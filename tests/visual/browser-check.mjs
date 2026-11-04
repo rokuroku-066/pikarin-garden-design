@@ -920,11 +920,17 @@ async function bushesCase() {
             { name: 'cream', kind: 0 },
             { name: 'lavender', kind: 2 },
             { name: 'other-shape', shape: 1187 },
+            { name: 'bloom-opening', phase: 'bloom', progress: 0 },
+            { name: 'bloom-fading', phase: 'bloom', progress: 0.82 },
+            { name: 'bloom-spent', phase: 'bloom', progress: 1 },
+            { name: 'seed-green', phase: 'seed', progress: 0 },
+            { name: 'seed-ripe', phase: 'seed', progress: 1 },
+            ...['bud', 'bloom', 'seed'].map(phase => ({ name: `single-${phase}`, phase, vitality: 0.17 })),
           ];
-          const gallery = document.createElement('canvas'); gallery.width = 640; gallery.height = 576;
+          const gallery = document.createElement('canvas'); gallery.width = 640; gallery.height = Math.ceil(fixtures.length / 4) * 144;
           const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
           g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
-          const areas = {}, stages = [], seasonal = [];
+          const areas = {}, stages = [], seasonal = [], bloomProgress = [], seedProgress = [], singleStages = [];
           for (const [index, fixture] of fixtures.entries()) {
             world.config.season = fixture.season ?? 'spring';
             world.bushes = [{ ...bush, ...fixture }];
@@ -937,6 +943,9 @@ async function bushesCase() {
               areas[fixture.name] = area;
             }
             if (['bud', 'bloom', 'seed', 'dormant', 'young'].includes(fixture.name)) stages.push(value);
+            if (fixture.name === 'bloom' || fixture.name.startsWith('bloom-')) bloomProgress.push(value);
+            if (fixture.name.startsWith('seed-')) seedProgress.push(value);
+            if (fixture.name.startsWith('single-')) singleStages.push(value);
             if (fixture.season) seasonal.push(value);
             const x = index % 4 * 160, y = Math.floor(index / 4) * 144;
             g.fillStyle = '#39442c'; g.fillText(`${size}: ${fixture.name}`, x + 4, y + 16);
@@ -947,6 +956,9 @@ async function bushesCase() {
           require(areas.weak < areas.bloom * 0.7, `${size}: 衰弱で葉量が減らない`);
           require(areas.exhausted < areas.young * 0.35, `${size}: 極弱の休眠株に葉塊が残る`);
           require(new Set(stages).size === 5 && new Set(seasonal).size === 4, `${size}: 段階・季節の描き分け不足`);
+          require(new Set(bloomProgress).size === 4, `${size}: 開きかけ・満開・咲き終わり・花後の形が区別できない`);
+          require(new Set(seedProgress).size === 2, `${size}: 種房の成熟が読めない`);
+          require(new Set(singleStages).size === 3, `${size}: 1輪でもつぼみ・花・種房を区別できる`);
           scenes.push({ name: `bushes-stages-${size}`, data: gallery.toDataURL() });
           world.config.season = 'spring';
           const overlappingBushes = [bush, { ...bush, id: 1, x: 16, shape: 1187, kind: 0 }];

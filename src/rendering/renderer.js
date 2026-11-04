@@ -3,6 +3,7 @@ import { TICKS_PER_DAY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
+import { bushFlowerStages } from './bush-flowers.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -599,6 +600,46 @@ function plantOverlapsNest(object, tile, nest, foliage) {
 const BUSH_FLOWER_POINTS = [[-0.29, -0.3], [0.13, -0.58], [-0.06, -0.7], [0.3, -0.33],
   [-0.34, -0.5], [0.03, -0.27], [0.28, -0.57]];
 
+function drawBushFlower(ctx, stage, x, y, tint, compact, mirror) {
+  if (stage === 'bud') {
+    rect(ctx, tint, x, y - 1, 1, 2);
+  } else if (stage === 'swollen') {
+    rect(ctx, '#7f8265', x, y + 1);
+    rect(ctx, tint, x - 1, y - 1, 2, 2);
+  } else if (stage === 'green-seed' || stage === 'ripe-seed') {
+    const ripe = stage === 'ripe-seed';
+    rect(ctx, '#796c50', x, y - 1, 1, 4);
+    rect(ctx, '#796c50', x - 1, y, 3, 2);
+    rect(ctx, ripe ? '#bba06a' : '#adb579', x - 1, y, 2, 1);
+    rect(ctx, ripe ? '#d5c298' : '#ced0a0', x, y - 1);
+    if (ripe) rect(ctx, '#655b45', x, y + 1);
+  } else if (stage === 'spent') {
+    rect(ctx, '#8f805b', x, y, 1, 3);
+    rect(ctx, tint, x - 1, y + 1);
+    rect(ctx, tint, x + 1, y);
+  } else if (stage === 'fading') {
+    const faded = mixColor(tint, '#ad9d7b', 0.3);
+    rect(ctx, faded, x - 1, y - 1, 3, 2);
+    rect(ctx, faded, x - (compact ? 1 : 2), y, compact ? 3 : 5, 1);
+    rect(ctx, faded, x + mirror, y + 1);
+    rect(ctx, '#a48b5e', x, y);
+  } else if (stage === 'opening' || compact) {
+    rect(ctx, tint, x - 1, y, 3, 1);
+    rect(ctx, tint, x, y - 1, 1, 3);
+    // compactでも花の幅は3pxのまま、満開の花弁を5px十字より読める密度にする。
+    if (stage === 'open') {
+      rect(ctx, tint, x - 1, y - 1);
+      rect(ctx, tint, x + 1, y + 1);
+      rect(ctx, tint, x + mirror, y - mirror);
+    }
+    rect(ctx, '#c49b5d', x, y);
+  } else {
+    rect(ctx, tint, x - 2, y - 1, 5, 3);
+    rect(ctx, tint, x - 1, y - 2, 3, 5);
+    rect(ctx, '#c49b5d', x, y);
+  }
+}
+
 function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   if (!Number.isFinite(bush.x) || !Number.isFinite(bush.y)) return;
   const { x, y, growth, vitality, width, height, fullness } = bushGeometry(bush, tile, foliage);
@@ -635,28 +676,14 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
     // 広い葉面を残し、木の樹冠のような大きな頂部の円や全面の点描にしない。
     rect(ctx, green[2], lx - Math.floor(rx / 2), ly - Math.floor(ry / 2), Math.max(2, Math.round(rx * 0.6)), 1);
   }
-  const progress = clamp(finite(bush.progress), 0, 1);
-  const potential = Math.max(0, Math.round((3 + growth * 4) * vitality));
   const phase = bush.phase;
-  const count = phase === 'bloom' ? Math.round(potential * (0.65 + Math.sin(progress * Math.PI) * 0.35))
-    : phase === 'bud' ? Math.round(potential * (0.55 + progress * 0.45)) : phase === 'seed' ? potential : 0;
   const tint = ['#f1dfb1', '#e7b3bc', '#bfc5e7'][clamp(Math.floor(finite(bush.kind)), 0, 2)];
-  for (let i = 0; i < count; i++) {
+  for (const [i, stage] of bushFlowerStages(bush).entries()) {
     const [fx, fy] = BUSH_FLOWER_POINTS[i];
     const h = hash(i, 57, shape);
     const hx = x + Math.round(fx * foliageWidth) * mirror + sway;
     const hy = y + Math.round(fy * foliageHeight) + ((h >>> 4) % 2);
-    if (phase === 'seed') {
-      rect(ctx, '#a3956d', hx, hy, 2, 2);
-      rect(ctx, '#d5c298', hx, hy - 1);
-    } else if (phase === 'bud') {
-      rect(ctx, tint, hx, hy - 1, progress > 0.5 && tile > 8 ? 2 : 1, 2);
-    } else {
-      const radius = tile > 8 ? 2 : 1;
-      rect(ctx, tint, hx - radius, hy - radius + 1, radius * 2 + 1, radius * 2 - 1);
-      rect(ctx, tint, hx - radius + 1, hy - radius, radius * 2 - 1, radius * 2 + 1);
-      rect(ctx, '#c49b5d', hx, hy);
-    }
+    drawBushFlower(ctx, stage, hx, hy, tint, tile <= 8, mirror);
   }
   if (phase === 'dormant') {
     for (const direction of [-1, 1]) {
