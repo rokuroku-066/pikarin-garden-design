@@ -8,6 +8,9 @@ import { memoryStorage } from './memory-storage.js';
 
 function version4(world) {
   const legacy = structuredClone(world);
+  delete legacy.bushes;
+  delete legacy.nextBushId;
+  for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete legacy.stats[key];
   legacy.simulationVersion = 4;
   for (const flower of legacy.flowers) delete flower.reserve;
   delete legacy.stats.flowersWithered;
@@ -17,6 +20,7 @@ function version4(world) {
 test('v4の花・雨・材料・経路を維持して蓄えだけを補い、旧原文を予備へ残す', () => {
   const original = createWorld({ seed: '花の引き継ぎ', season: 'autumn' });
   stepWorld(original, 5321);
+  original.diary = original.diary.filter(entry => !entry.type.startsWith('bush'));
   const legacy = version4(original), raw = JSON.stringify(legacy);
   for (const source of ['primary', 'backup']) {
     const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }

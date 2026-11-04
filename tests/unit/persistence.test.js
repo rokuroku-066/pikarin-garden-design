@@ -161,6 +161,9 @@ function removeExperienceFields(world) {
 }
 
 function removeGardenFields(world) {
+  delete world.bushes;
+  delete world.nextBushId;
+  for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete world.stats[key];
   delete world.stats.flowersWithered;
   delete world.config.season;
   delete world.flowers;
@@ -178,7 +181,8 @@ function legacyWorld(version = 1) {
   // 旧版で存在した行動を持つfixture。新機能の活動履歴を旧保存へ混ぜない。
   Object.assign(world.character, { action: 'explore', intent: 'explore', target: null,
     path: [], carrying: null, carryingFrom: null });
-  world.diary = world.diary.filter(entry => !['flower', 'bloom', 'inspect', 'shake', 'build', 'gather'].includes(entry.type));
+  world.diary = world.diary.filter(entry => !entry.type.startsWith('bush')
+    && !['flower', 'bloom', 'inspect', 'shake', 'build', 'gather'].includes(entry.type));
   removeGardenFields(world);
   if (version < 3) removeExperienceFields(world);
   if (version === 1) {

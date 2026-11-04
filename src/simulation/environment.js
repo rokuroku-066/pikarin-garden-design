@@ -4,6 +4,7 @@ import { recordEvent } from './events.js';
 import { daylight, seasonInfo } from './time.js';
 import { distance, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
+import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
 
 export function updateShade(world) {
   const seasonalFoliage = seasonInfo(world).foliage;
@@ -52,14 +53,16 @@ export function changeWeather(world) {
 export function updateEnvironment(world) {
   const light = daylight(world);
   const season = seasonInfo(world);
-  for (const tile of world.tiles) {
+  for (const [index, tile] of world.tiles.entries()) {
     if (tile.terrain === 'water') continue;
     const baseline = { mild: 0.42, dry: 0.23, wet: 0.59 }[world.config.climate];
     const target = clamp(baseline + (tile.shore ? 0.22 : 0) + (world.weather === 'rain' ? 0.29 : 0)
       + tile.shade * 0.06 + tile.puddle * 0.08 - light * 0.07 - (season.temperature - 17) * 0.002);
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
     tile.wear = clamp(tile.wear - 0.0008 * (0.4 + tile.moisture));
-    const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear));
+    const cover = bushCoverAt(world, index % world.width, Math.floor(index / world.width));
+    const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear)
+      * (1 - cover * 0.35));
     tile.grass = clamp(tile.grass + (capacity * (0.65 + season.foliage * 0.35) - tile.grass)
       * 0.012 * tile.moisture * season.growthFactor);
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);
@@ -123,6 +126,7 @@ export function updateEnvironment(world) {
     const suitable = tile.terrain === 'land' && tile.moisture >= 0.24 && tile.moisture <= 0.88
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
       && distance(seed, world.nest) > 1
+      && !bushCrowdsPoint(world, seed)
       && world.trees.every(tree => distance(tree, seed) >= 4);
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
       && nextRandom(world) < 0.06 * season.growthFactor) {

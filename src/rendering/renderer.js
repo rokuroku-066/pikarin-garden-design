@@ -522,6 +522,97 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   }
 }
 
+function bushGeometry(bush, tile, foliage = 1) {
+  const growth = clamp(finite(bush.growth), 0, 1);
+  const vitality = clamp(finite(bush.vitality, 1), 0, 1);
+  const unit = tile / 12;
+  const width = Math.max(8, Math.round((16 + growth * 28) * unit));
+  const height = Math.max(5, Math.round((10 + growth * 18) * unit));
+  const fullness = (0.45 + vitality * 0.55) * (0.55 + clamp(foliage, 0, 1) * 0.45)
+    * clamp(vitality / 0.12, 0.18, 1);
+  return { x: Math.round((bush.x + 0.5) * tile), y: Math.round((bush.y + 0.7) * tile),
+    growth, vitality, width, height, fullness };
+}
+
+function bushOverlaps(bush, tile, point, foliage) {
+  if (!point || !Number.isFinite(bush.x) || !Number.isFinite(bush.y)) return false;
+  const { x, y, width, height } = bushGeometry(bush, tile, foliage);
+  return Math.abs(point.x - x) < width / 2 + PIKARIN_SIZE / 2 + 5
+    && point.y + 5 > y - height - 3 && point.y - PIKARIN_ANCHOR.y - 4 < y + 3;
+}
+
+const BUSH_FLOWER_POINTS = [[-0.29, -0.3], [0.13, -0.58], [-0.06, -0.7], [0.3, -0.33],
+  [-0.34, -0.5], [0.03, -0.27], [0.28, -0.57]];
+
+function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
+  if (!Number.isFinite(bush.x) || !Number.isFinite(bush.y)) return;
+  const { x, y, growth, vitality, width, height, fullness } = bushGeometry(bush, tile, foliage);
+  const shape = finite(bush.shape, hash(bush.x, bush.y, finite(bush.id))) >>> 0;
+  const mirror = shape % 2 ? -1 : 1;
+  const lean = ((shape >>> 8) % 3 - 1) * Math.max(1, Math.round(tile / 12));
+  const sway = growth > 0.2 ? breeze(visualTime, (shape % 79) / 13, rainy) : 0;
+  const green = ['#4f7467', '#729582', '#9ab69c'].map((color, i) => {
+    const seasonal = mixColor(color, palette[['leavesDark', 'leaves', 'leavesTop'][i]], 0.35);
+    return mixColor(seasonal, '#9d967b', (1 - vitality) * 0.7);
+  });
+  // 幹のない三本の短い枝。衰弱や冬で葉が減っても、株の向きと枝先を保つ。
+  for (const [endX, endY] of [[-0.28, -0.29], [0.25, -0.36], [0, -0.57]]) {
+    const dx = Math.round(endX * width) * mirror, dy = Math.round(endY * height);
+    const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+    for (let step = 0; step <= steps; step++) {
+      rect(ctx, '#7f8265', x + Math.round(dx * step / steps), y + Math.round(dy * step / steps));
+    }
+  }
+  // 地上部をほぼ失った休眠株には、再生を待つ低い根元だけを残す。
+  if (bush.phase === 'dormant' && growth < 0.25 && vitality < 0.06) return;
+  const foliageWidth = width * fullness, foliageHeight = height * fullness;
+  const lobes = [
+    { dx: -0.28, dy: -0.29, rx: 0.22, ry: 0.29 },
+    { dx: 0.25, dy: -0.36, rx: 0.23, ry: 0.36 },
+    { dx: 0, dy: -0.57, rx: 0.28, ry: 0.4 },
+  ];
+  for (const [index, lobe] of lobes.entries()) {
+    const lx = x + Math.round(lobe.dx * foliageWidth) * mirror + (index === 2 ? lean : 0) + sway;
+    const ly = y + Math.round(lobe.dy * foliageHeight);
+    const rx = Math.max(2, Math.round(lobe.rx * foliageWidth)), ry = Math.max(2, Math.round(lobe.ry * foliageHeight));
+    ellipse(ctx, green[0], lx, ly, rx, ry);
+    ellipse(ctx, green[1], lx - mirror, ly - 1, Math.max(1, rx - 1), Math.max(1, ry - 1));
+    // 広い葉面を残し、木の樹冠のような大きな頂部の円や全面の点描にしない。
+    rect(ctx, green[2], lx - Math.floor(rx / 2), ly - Math.floor(ry / 2), Math.max(2, Math.round(rx * 0.6)), 1);
+  }
+  const progress = clamp(finite(bush.progress), 0, 1);
+  const potential = Math.max(0, Math.round((3 + growth * 4) * vitality));
+  const phase = bush.phase;
+  const count = phase === 'bloom' ? Math.round(potential * (0.65 + Math.sin(progress * Math.PI) * 0.35))
+    : phase === 'bud' ? Math.round(potential * (0.55 + progress * 0.45)) : phase === 'seed' ? potential : 0;
+  const tint = ['#f1dfb1', '#e7b3bc', '#bfc5e7'][clamp(Math.floor(finite(bush.kind)), 0, 2)];
+  for (let i = 0; i < count; i++) {
+    const [fx, fy] = BUSH_FLOWER_POINTS[i];
+    const h = hash(i, 57, shape);
+    const hx = x + Math.round(fx * foliageWidth) * mirror + sway;
+    const hy = y + Math.round(fy * foliageHeight) + ((h >>> 4) % 2);
+    if (phase === 'seed') {
+      rect(ctx, '#a3956d', hx, hy, 2, 2);
+      rect(ctx, '#d5c298', hx, hy - 1);
+    } else if (phase === 'bud') {
+      rect(ctx, tint, hx, hy - 1, progress > 0.5 && tile > 8 ? 2 : 1, 2);
+    } else {
+      const radius = tile > 8 ? 2 : 1;
+      rect(ctx, tint, hx - radius, hy - radius + 1, radius * 2 + 1, radius * 2 - 1);
+      rect(ctx, tint, hx - radius + 1, hy - radius, radius * 2 - 1, radius * 2 + 1);
+      rect(ctx, '#c49b5d', hx, hy);
+    }
+  }
+  if (phase === 'dormant') {
+    for (const direction of [-1, 1]) {
+      const sx = x + direction * Math.round(foliageWidth * 0.2);
+      rect(ctx, '#9b906c', sx, y - Math.round(foliageHeight * 0.6), 1, Math.max(2, Math.round(tile / 4)));
+    }
+  } else if (phase === 'sprout') {
+    rect(ctx, green[2], x + lean + sway, y - Math.round(foliageHeight * 0.82), 2, 1);
+  }
+}
+
 function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, action, season) {
   const hour = ((finite(world.tick) % TICKS_PER_DAY) / TICKS_PER_DAY * 24 + 6) % 24;
   const dayLength = clamp(finite(season.dayLength, 14), 1, 24);
@@ -577,7 +668,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
   ctx.imageSmoothingEnabled = false;
   if (canvas.style) canvas.style.imageRendering = 'pixelated';
   let wetPattern = null, wetPatternKey = '';
-  let characterLayer, treeLayer;
+  let characterLayer, objectLayer;
 
   function makeLayer() {
     const layer = canvas.ownerDocument.createElement('canvas');
@@ -613,10 +704,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
     drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern);
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
+    const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
     for (const tree of trees) {
       if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) continue;
       const geometry = treeGeometry(tree, tile, foliage);
       shadow(ctx, geometry.x + 3, geometry.y + 1, geometry.leafWidth, Math.max(2, Math.round(geometry.leafWidth * 0.3)));
+    }
+    for (const bush of bushes) {
+      if (!Number.isFinite(bush.x) || !Number.isFinite(bush.y)) continue;
+      const geometry = bushGeometry(bush, tile, foliage);
+      shadow(ctx, geometry.x, geometry.y + 1, Math.round(geometry.width * geometry.fullness * 0.44), Math.max(2, Math.round(tile / 4)));
     }
     for (const flower of Array.isArray(world.flowers) ? world.flowers : []) drawFlower(ctx, flower, tile, time, world.weather === 'rain');
     drawNest(ctx, world.nest, tile);
@@ -637,11 +734,14 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } : null;
     if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
 
-    const objects = trees.map((tree, index) => ({ kind: 'tree', y: finite(tree.y) + 0.7, tree, index }));
+    const objects = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
+    objects.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
     if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
-    const obscuring = new Set(objects.filter(object => object.kind === 'tree' && characterPoint
-      && object.y >= position.y + 0.8 && treeOverlaps(object.tree, tile, characterPoint, foliage)).map(object => object.tree));
+    const obscuring = new Set(objects.filter(object => object.kind !== 'character' && characterPoint
+      && object.y >= position.y + 0.8 && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage)));
+    const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
+      object.item, tile, time, world.weather === 'rain', palette, foliage);
     const characterOptions = characterPoint ? {
       facing: character.facing, action, moving: pose?.moving, carrying: character.carrying,
       materialKind: character.materialKind, inspectKind: character.inspectKind,
@@ -649,25 +749,25 @@ export function createRenderer(canvas, { compact = false } = {}) {
     } : null;
     if (obscuring.size) {
       characterLayer ??= makeLayer();
-      treeLayer ??= makeLayer();
+      objectLayer ??= makeLayer();
       characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
       drawPikarin(characterLayer.ctx, characterPoint.x, characterPoint.y, characterOptions);
     }
-    // n本を重ねても本体の寄与を最低68%残す。木の内部の葉層数には依存しない。
+    // 木と茂みを合わせたn個が重なっても本体の寄与を最低68%残す。
     const eraseAlpha = Math.pow(0.68, 1 / Math.max(1, obscuring.size));
     for (const object of objects) {
-      if (object.kind === 'tree') {
-        if (obscuring.has(object.tree)) {
-          const layer = treeLayer.ctx;
+      if (object.kind !== 'character') {
+        if (obscuring.has(object)) {
+          const layer = objectLayer.ctx;
           layer.clearRect(0, 0, pixelWidth, pixelHeight);
-          drawTree(layer, object.tree, tile, time, world.weather === 'rain', palette, foliage);
+          drawObject(layer, object);
           layer.save();
           layer.globalCompositeOperation = 'destination-out';
           layer.globalAlpha = eraseAlpha;
           layer.drawImage(characterLayer.canvas, 0, 0);
           layer.restore();
-          ctx.drawImage(treeLayer.canvas, 0, 0);
-        } else drawTree(ctx, object.tree, tile, time, world.weather === 'rain', palette, foliage);
+          ctx.drawImage(objectLayer.canvas, 0, 0);
+        } else drawObject(ctx, object);
       } else if (obscuring.size) ctx.drawImage(characterLayer.canvas, 0, 0);
       else drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
     }

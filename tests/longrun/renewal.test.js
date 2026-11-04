@@ -17,6 +17,8 @@ const scenarios = [
 for (const config of scenarios) {
   test(`${DAYS}日の代表条件で植物更新と食事継続: ${config.climate}`, context => {
     const world = createWorld(config);
+    const initialBushIds = new Set(world.bushes.map(bush => bush.id));
+    let minBushes = world.bushes.length, maxBushes = world.bushes.length;
     let previousMeals = 0;
     let previousSteps = 0;
     let germinationsAtDaysMinus60 = 0;
@@ -34,6 +36,9 @@ for (const config of scenarios) {
       maxTrees = Math.max(maxTrees, world.trees.length);
       assert.ok(world.trees.length > 0, `day ${day}: 全木の消失`);
       assert.ok(world.flowers.length > 0, `day ${day}: 全花の消失`);
+      assert.ok(world.bushes.length > 0, `day ${day}: 代表条件で全茂みの消失`);
+      minBushes = Math.min(minBushes, world.bushes.length);
+      maxBushes = Math.max(maxBushes, world.bushes.length);
       if (day === Math.floor(DAYS / 2)) {
         flowerSeedsAtHalf = world.stats.flowersSeeded;
         flowerDeathsAtHalf = world.stats.flowersWithered;
@@ -63,6 +68,9 @@ for (const config of scenarios) {
     assert.ok(world.stats.flowersSeeded > flowerSeedsAtHalf, '後半にも実在株から新しい花が定着する');
     assert.ok(world.stats.flowersWithered > 0, '不適地の株が場所を空ける');
     assert.ok(world.flowers.some(flower => !flowersAtHalf.has(flower.id)), '後半に生まれた株が残る');
+    assert.ok(world.stats.bushesBloomed > 0 && world.stats.bushesSeeded > 0,
+      '大きな茂みも実在株から開花・散種する');
+    assert.ok(world.bushes.some(bush => !initialBushIds.has(bush.id)), '新しい小株が長期の庭にも残る');
     context.diagnostic(JSON.stringify({ climate: config.climate, days: DAYS, minTrees, maxTrees,
       meals: world.stats.meals, withered: world.stats.withered,
       germinations: world.stats.germinations,
@@ -75,5 +83,8 @@ for (const config of scenarios) {
       recentFlowerSeeds: world.stats.flowersSeeded - flowerSeedsAtHalf,
       recentFlowerDeaths: world.stats.flowersWithered - flowerDeathsAtHalf,
       survivingNewFlowers: world.flowers.filter(flower => !flowersAtHalf.has(flower.id)).length }));
+    context.diagnostic(JSON.stringify({ climate: config.climate, minBushes, maxBushes,
+      bushes: world.bushes.length, bushBlooms: world.stats.bushesBloomed,
+      bushSeeds: world.stats.bushesSeeded, bushDeaths: world.stats.bushesWithered }));
   });
 }

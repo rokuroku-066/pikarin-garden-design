@@ -1,6 +1,6 @@
 import {
   WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
-  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, SEASONS,
+  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, SEASONS,
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
 
@@ -149,6 +149,24 @@ function validateVersion(world, simulationVersion) {
         if (simulationVersion >= 5) number(flower.reserve, 0, 1, '花.reserve');
       }
     }
+    if (simulationVersion >= 6) {
+      array(world.bushes, MAX_BUSHES, '花の茂み');
+      integer(world.nextBushId, '次の茂みID');
+      const bushIds = new Set(), bushPositions = new Set();
+      for (const bush of world.bushes) {
+        point(bush, '茂みの位置');
+        integer(bush.id, '茂みID');
+        requireThat(bush.id < world.nextBushId && !bushIds.has(bush.id), '茂みIDの一意性');
+        bushIds.add(bush.id);
+        const position = bush.y * WIDTH + bush.x;
+        requireThat(!bushPositions.has(position), '茂みの重複位置');
+        bushPositions.add(position);
+        integer(bush.shape, '茂みの形', 0xffffffff);
+        choice(bush.kind, [0, 1, 2], '茂みの種類');
+        choice(bush.phase, ['sprout', 'bud', 'bloom', 'seed', 'dormant'], '茂みの段階');
+        for (const key of ['growth', 'vitality', 'reserve', 'progress']) number(bush[key], 0, 1, `茂み.${key}`);
+      }
+    }
     point(world.character, 'ぴかりん');
     const character = world.character;
     point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
@@ -223,6 +241,7 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 2) integer(world.stats.withered, '統計.withered');
     if (simulationVersion >= 4) for (const key of GARDEN_STATS) integer(world.stats[key], `統計.${key}`);
     if (simulationVersion >= 5) integer(world.stats.flowersWithered, '統計.flowersWithered');
+    if (simulationVersion >= 6) for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) integer(world.stats[key], `統計.${key}`);
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -233,7 +252,7 @@ function decode(raw) {
   try {
     let world = JSON.parse(raw);
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -261,7 +280,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

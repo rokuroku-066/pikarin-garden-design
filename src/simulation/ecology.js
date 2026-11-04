@@ -3,6 +3,7 @@ import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent } from './events.js';
+import { initializeBushes, updateBushes } from './bushes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const FLOWER_PHASES = ['sprout', 'bud', 'bloom', 'seed'];
@@ -57,6 +58,7 @@ export function initializeGarden(world) {
   world.character.lastLeisureTick ??= 0;
   world.character.lastBuildTick ??= 0;
   world.character.wetness ??= 0;
+  initializeBushes(world);
   return world;
 }
 
@@ -204,4 +206,5 @@ export function updateGarden(world) {
   const season = seasonInfo(world);
   updateGround(world, light, season);
   updateFlowers(world, light, season);
+  updateBushes(world, light, season);
 }
