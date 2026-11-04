@@ -12,6 +12,9 @@ const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 
 function version5(world) {
   const legacy = legacyArea(world);
+  delete legacy.nest.dampExposure;
+  delete legacy.abandonedNests;
+  delete legacy.stats.nestMoves;
   legacy.simulationVersion = 5;
   delete legacy.bushes;
   delete legacy.nextBushId;

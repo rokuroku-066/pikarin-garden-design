@@ -11,7 +11,8 @@ const SEEDS = 20;
 for (const climate of ['mild', 'dry', 'wet']) {
   test(`30日×20シードの範囲・上限・生活継続: ${climate}（CHECK-09の初期確認）`, context => {
     const summary = { worlds: 0, meals: 0, sprouts: 0, minVisited: Infinity, maxTrees: 0, maxSeeds: 0,
-      blooms: 0, flowerSeeds: 0, builds: 0, inspections: 0, shakes: 0, maxFlowers: 0 };
+      blooms: 0, flowerSeeds: 0, builds: 0, inspections: 0, shakes: 0, maxFlowers: 0,
+      nestMoves: 0, maxAbandonedNests: 0 };
     for (let seed = 0; seed < SEEDS; seed++) {
       const world = createWorld({
         seed: `長期確認-${seed}`, climate,
@@ -29,6 +30,7 @@ for (const climate of ['mild', 'dry', 'wet']) {
         summary.maxTrees = Math.max(summary.maxTrees, world.trees.length);
         summary.maxSeeds = Math.max(summary.maxSeeds, world.seeds.length);
         summary.maxFlowers = Math.max(summary.maxFlowers, world.flowers.length);
+        summary.maxAbandonedNests = Math.max(summary.maxAbandonedNests, world.abandonedNests.length);
         if (day % 5 === 0) {
           assert.ok(world.stats.steps > previousSteps, `${climate} / seed ${seed}: 5日間移動がない`);
           assert.ok(world.stats.meals > previousMeals, `${climate} / seed ${seed}: 5日間食事がない`);
@@ -42,6 +44,7 @@ for (const climate of ['mild', 'dry', 'wet']) {
       summary.blooms += world.stats.flowersBloomed;
       summary.flowerSeeds += world.stats.flowersSeeded;
       summary.builds += world.stats.nestBuilds;
+      summary.nestMoves += world.stats.nestMoves;
       summary.inspections += world.stats.inspections;
       summary.shakes += world.stats.shakes;
       summary.minVisited = Math.min(summary.minVisited, summarizeWorld(world).visitedTiles);

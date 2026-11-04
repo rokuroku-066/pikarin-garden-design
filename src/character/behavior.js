@@ -1,10 +1,11 @@
-import { clamp, MAX_MEMORY, MAX_SEEDS } from '../core/config.js';
+import { clamp, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent } from '../simulation/events.js';
 import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
-import { updateNestComfort } from '../simulation/ecology.js';
+import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
+  canRelocateTo, completeRelocation } from '../simulation/homes.js';
 
 const MATERIAL_BUNDLE = 0.16;
 const LEISURE_INTERVAL = 120;
@@ -269,6 +270,9 @@ function decide(world) {
   if (night && character.energy < 97) {
     if (start(world, 'sleep', world.nest)) return;
   }
+  if (!needsCare(world)) {
+    for (const candidate of relocationCandidates(world)) if (start(world, 'relocate', candidate)) return;
+  }
   if (leisure(world) || gatherMaterials(world)) return;
   explore(world);
 }
@@ -294,8 +298,8 @@ function move(world) {
   character.moveCooldown = character.energy < 10 || character.hunger > 90 ? 5 : 2;
   const tile = tileAt(world, character.x, character.y);
   tile.visits += 1;
-  tile.wear = clamp(tile.wear + 0.075);
-  tile.grass = clamp(tile.grass - 0.055);
+  tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
+  tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
   if (tile.moisture >= 0.7 || tile.puddle > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
   world.stats.steps += 1;
   observe(world);
@@ -355,9 +359,10 @@ export function stepCharacter(world) {
   const character = world.character;
   fadeExperiences(world);
   updateBody(world);
+  updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
-  const optional = ['gather', 'build', 'inspect', 'shake'].includes(character.intent);
+  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate'].includes(character.intent);
   if (optional && needsCare(world) && returnMaterial(world)) {
     finish(character);
     decide(world);
@@ -365,7 +370,9 @@ export function stepCharacter(world) {
   }
   if (character.target && ((character.intent === 'gather'
     && !materialAvailable(world, character.target, character.materialKind))
-    || (character.intent === 'inspect' && !inspectionSubject(world, character.target, character.inspectKind)))) {
+    || (character.intent === 'inspect' && !inspectionSubject(world, character.target, character.inspectKind))
+    || (character.intent === 'relocate' && distance(character, character.target) <= homeObservationRadius(world)
+      && !canRelocateTo(world, character.target)))) {
     finish(character);
     decide(world);
     return;
@@ -375,7 +382,11 @@ export function stepCharacter(world) {
     return;
   }
   if (character.target) {
-    if (character.intent === 'gather') {
+    if (character.intent === 'relocate') {
+      if (character.actionTicks < 32) return;
+      completeRelocation(world);
+      finish(character);
+    } else if (character.intent === 'gather') {
       if (character.actionTicks < 12) return;
       const tile = tileAt(world, character.x, character.y);
       const field = materialField(character.materialKind);

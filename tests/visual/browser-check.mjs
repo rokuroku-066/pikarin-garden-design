@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { SAVE_KEY } from '../../src/persistence/storage.js';
+import { nestRelocationCase } from './nest-relocation.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1542,6 +1543,11 @@ try {
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
   await check('大きな花の茂みの成長・段階・季節・木との多重遮蔽', bushesCase);
   await check('雨宿りの時間列・文言・保存再開・遮蔽・動き低減', rainShelterCase);
+  await check('寝床の移転・旧居の材料と風化・描画不変', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await nestRelocationCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
   await check('樹冠の画素保持・多重遮蔽・四方向・四季・前後の描画', canopyVisibilityCase);
   await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));

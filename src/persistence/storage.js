@@ -1,9 +1,10 @@
 import {
   WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
-  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, SEASONS,
+  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, SEASONS,
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
 import { expandWorld } from '../simulation/expansion.js';
+import { initializeHomes } from '../simulation/homes.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -170,12 +171,26 @@ function validateVersion(world, simulationVersion) {
         for (const key of ['growth', 'vitality', 'reserve', 'progress']) number(bush[key], 0, 1, `茂み.${key}`);
       }
     }
+    if (simulationVersion >= 8) {
+      number(world.nest.dampExposure, 0, 1, '寝床の濡れ経験');
+      array(world.abandonedNests, MAX_ABANDONED_NESTS, '旧寝床');
+      const nestPositions = new Set([world.nest.y * width + world.nest.x]);
+      for (const nest of world.abandonedNests) {
+        point(nest, '旧寝床の位置');
+        const position = nest.y * width + nest.x;
+        requireThat(!nestPositions.has(position), '寝床の重複位置');
+        nestPositions.add(position);
+        for (const key of ['leaves', 'twigs']) number(nest[key], 0, 1, `旧寝床.${key}`);
+      }
+    }
     point(world.character, 'ぴかりん');
     const character = world.character;
     point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
-    choice(character.action, simulationVersion >= 4 ? [...ACTIONS, ...GARDEN_ACTIONS] : ACTIONS, '行動');
-    choice(character.intent, simulationVersion >= 4 ? [...INTENTS, ...GARDEN_ACTIONS] : INTENTS, '目的');
+    const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
+      ...(simulationVersion >= 8 ? ['relocate'] : [])];
+    choice(character.action, [...ACTIONS, ...additionalActions], '行動');
+    choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
     for (const key of ['hunger', 'energy', 'light']) number(character[key], 0, 100, key);
     integer(character.actionTicks, '行動経過');
@@ -197,11 +212,16 @@ function validateVersion(world, simulationVersion) {
       requireThat(Math.abs(previous.x - step.x) + Math.abs(previous.y - step.y) === 1, '経路の隣接');
       previous = step;
     }
-    if (simulationVersion >= 4 && GARDEN_ACTIONS.includes(character.intent)) {
+    if (additionalActions.includes(character.intent)) {
       requireThat(character.target !== null && previous.x === character.target.x
         && previous.y === character.target.y, '追加行動の目標と経路終点');
       if (character.intent === 'gather') requireThat(character.materialKind !== null, '採集材料の種類');
       if (character.intent === 'inspect') requireThat(character.inspectKind !== null, '観察対象の種類');
+    }
+    if (simulationVersion >= 8 && (character.intent === 'relocate' || character.action === 'relocate')) {
+      requireThat(character.intent === 'relocate', '移転の目的');
+      requireThat(character.carrying === null, '移転中の持ち物');
+      requireThat(character.action === (character.path.length ? 'walk' : 'relocate'), '移転の移動と定着');
     }
     array(character.memory, MAX_MEMORY, '記憶');
     for (const memory of character.memory) {
@@ -245,6 +265,7 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 4) for (const key of GARDEN_STATS) integer(world.stats[key], `統計.${key}`);
     if (simulationVersion >= 5) integer(world.stats.flowersWithered, '統計.flowersWithered');
     if (simulationVersion >= 6) for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) integer(world.stats[key], `統計.${key}`);
+    if (simulationVersion >= 8) integer(world.stats.nestMoves, '統計.nestMoves');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -260,7 +281,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -274,6 +295,11 @@ function decode(raw) {
       // 旧サイズの範囲で補完を終えてから広げ、追加領域への植物の補充を防ぐ。
       if (previousVersion < 6) initializeGarden(world);
       expandWorld(world);
+      // 旧版で意味を持たなかった同名フィールドを過去の移転履歴として受け入れない。
+      delete world.nest.dampExposure;
+      delete world.abandonedNests;
+      delete world.stats.nestMoves;
+      initializeHomes(world);
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -290,7 +316,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

@@ -162,6 +162,9 @@ function removeExperienceFields(world) {
 }
 
 function removeGardenFields(world) {
+  delete world.nest.dampExposure;
+  delete world.abandonedNests;
+  delete world.stats.nestMoves;
   delete world.bushes;
   delete world.nextBushId;
   for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete world.stats[key];

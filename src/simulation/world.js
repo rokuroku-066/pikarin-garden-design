@@ -6,6 +6,7 @@ import { recordEvent } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
 import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
+import { initializeHomes } from './homes.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -77,7 +78,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
   observe(world);
   recordEvent(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。');
-  if (!legacySize) expandWorld(world);
+  if (!legacySize) { expandWorld(world); initializeHomes(world); }
   return world;
 }
 

@@ -7,6 +7,9 @@ import { legacyArea } from './legacy-world.js';
 
 function toVersion3(world) {
   const legacy = legacyArea(world);
+  delete legacy.nest.dampExposure;
+  delete legacy.abandonedNests;
+  delete legacy.stats.nestMoves;
   delete legacy.bushes;
   delete legacy.nextBushId;
   for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete legacy.stats[key];

@@ -4,6 +4,8 @@ import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent } from './events.js';
 import { initializeBushes, updateBushes } from './bushes.js';
+import { updateNestComfort, updateAbandonedNests } from './homes.js';
+export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const FLOWER_PHASES = ['sprout', 'bud', 'bloom', 'seed'];
@@ -62,11 +64,6 @@ export function initializeGarden(world) {
   return world;
 }
 
-export function updateNestComfort(world) {
-  const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
-  world.nest.comfort = clamp(world.nest.leaves * 0.65 + world.nest.twigs * 0.35) * (1 - wet * 0.5);
-}
-
 function updateGround(world, light, season) {
   const rain = world.weather === 'rain';
   for (let index = 0; index < world.tiles.length; index += 1) {
@@ -104,6 +101,7 @@ function updateGround(world, light, season) {
   world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016));
   world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005));
   updateNestComfort(world);
+  updateAbandonedNests(world);
 }
 
 // 寒さや夜だけでは地下の蓄えを消耗しない。土地と株の適性を全段階で共有する。

@@ -8,6 +8,9 @@ import { legacyArea } from './legacy-world.js';
 
 function oldFields(world, version = 6) {
   const result = legacyArea(world);
+  delete result.nest.dampExposure;
+  delete result.abandonedNests;
+  delete result.stats.nestMoves;
   result.simulationVersion = version;
   if (version < 6) {
     delete result.bushes; delete result.nextBushId;
@@ -55,8 +58,9 @@ function checkExpansion(world) {
 
 test('v6の主保存と予備を拡張し、旧全フィールド・原文・途中再開を保つ（CHECK-08/18）', () => {
   for (const climate of ['mild', 'dry', 'wet']) {
-    const before = legacy({ seed: `map-resume-${climate}`, climate });
-    stepWorld(before, 3600);
+    const current = legacy({ seed: `map-resume-${climate}`, climate });
+    stepWorld(current, 3600);
+    const before = oldFields(current);
     const raw = JSON.stringify(before, null, 1);
     for (const source of ['primary', 'backup']) {
       const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }

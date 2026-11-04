@@ -25,7 +25,11 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     assert.equal(current.simulationVersion, SIMULATION_VERSION);
     assert.equal(current.tiles.length - legacy.tiles.length, 432);
     assert.deepEqual(oldTiles(current), legacy.tiles);
-    assert.deepEqual({ ...otherFields(current), simulationVersion: 6 }, otherFields(legacy));
+    const expected = structuredClone(otherFields(legacy));
+    expected.nest.dampExposure = 0;
+    expected.abandonedNests = [];
+    expected.stats.nestMoves = 0;
+    assert.deepEqual({ ...otherFields(current), simulationVersion: 6 }, expected);
     assert.equal('legacySize' in current.config, false);
     assert.equal('width' in current.config, false);
     assert.deepEqual(createWorld(config), current, '世界と拡張地形がシードから再現する');

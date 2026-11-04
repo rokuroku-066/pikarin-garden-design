@@ -5,10 +5,11 @@ import { shelterPose } from '../character/shelter-pose.js';
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   carry: '実を運んで、お食事の場所へ', eat: '木の実をいただきます', sleep: 'すやすや眠っています',
   sunbathe: 'ひかりを集めています', shelter: '雨宿りしながらひと休みしています', rest: 'ひと休みしています',
-  gather: '寝床の材料を集めています', build: '寝床に材料を重ねています', shake: '体の水滴を振り払っています' };
+  gather: '寝床の材料を集めています', build: '寝床に材料を重ねています', relocate: '新しい寝床の場所を整えています',
+  shake: '体の水滴を振り払っています' };
 const destinations = { explore: '草地をあちこち、てくてく', forage: '覚えている実の木へ',
   sleep: '寝床へ帰っています', sunbathe: '日当たりを探して歩いています', shelter: '雨をしのげる場所へ',
-  gather: '落ち葉や小枝を拾いに', build: '材料を運んで、寝床へ' };
+  gather: '落ち葉や小枝を拾いに', build: '材料を運んで、寝床へ', relocate: '乾いた場所へ、寝床のお引っ越し' };
 
 export function describeAction(world) {
   const c = world.character;

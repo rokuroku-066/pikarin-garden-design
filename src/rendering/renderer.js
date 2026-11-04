@@ -426,6 +426,32 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
   }
 }
 
+function drawAbandonedNest(ctx, nest, tile, groundColor) {
+  if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
+  const leaves = clamp(finite(nest.leaves), 0, 1), twigs = clamp(finite(nest.twigs), 0, 1);
+  if (leaves === 0 && twigs === 0) return;
+  const unit = tile / 12;
+  const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
+  const twigColor = mixColor(groundColor, '#827151', 0.25 + twigs * 0.45);
+  const leafColors = ['#b1a474', '#8f9561'].map(color => mixColor(groundColor, color, 0.25 + leaves * 0.45));
+  const leafLight = mixColor(groundColor, '#b5b77d', 0.2 + leaves * 0.35);
+  // 場所ごとの片の位置を保ち、材料が減ると片が順に消える低い跡にする。
+  // 現役寝床の明るい敷面や厚みは残さず、根元の地色へ近づけて風化を示す。
+  for (let i = 0; i < Math.ceil(twigs * 11); i += 1) {
+    const h = hash(i, nest.y, nest.x);
+    const lx = x + ((h % 25) - 12) * unit;
+    const ly = y + (((h >>> 6) % 5) - 2) * unit;
+    rect(ctx, twigColor, lx, ly, 4 * unit, 1);
+  }
+  for (let i = 0; i < Math.ceil(leaves * 17); i += 1) {
+    const h = hash(i, nest.y + 17, nest.x);
+    const lx = x + ((h % 25) - 12) * unit;
+    const ly = y + (((h >>> 6) % 6) - 3) * unit;
+    rect(ctx, leafColors[i % 2], lx, ly, 3 * unit, 1);
+    if (unit === 1) rect(ctx, leafLight, lx + 1, ly + 1, 2, 1);
+  }
+}
+
 function drawNest(ctx, nest, tile) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
@@ -727,6 +753,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
       const geometry = bushGeometry(bush, tile, foliage);
       shadow(ctx, geometry.x, geometry.y + 1, Math.round(geometry.width * geometry.fullness * 0.44), Math.max(2, Math.round(tile / 4)));
     }
+    for (const nest of Array.isArray(world.abandonedNests) ? world.abandonedNests.filter(Boolean) : []) {
+      const cell = world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)];
+      const colors = cell?.moisture < 0.25 ? palette.dry : cell?.shade > 0.35 && cell?.moisture > 0.45 ? palette.shaded : palette.grass;
+      drawAbandonedNest(ctx, nest, tile, colors[groundPatch(nest.x, nest.y, seed)]);
+    }
     for (const flower of Array.isArray(world.flowers) ? world.flowers : []) drawFlower(ctx, flower, tile, time, world.weather === 'rain');
     drawNest(ctx, world.nest, tile);
     for (const seedling of Array.isArray(world.seeds) ? world.seeds : []) {
@@ -757,9 +788,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
       object.item, tile, time, world.weather === 'rain', palette, foliage);
     const characterOptions = characterPoint ? {
       facing: shelter?.facing ?? character.facing,
-      action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action,
+      action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying,
-      materialKind: character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
+      materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time,
     } : null;
     if (obscuring.size) {
