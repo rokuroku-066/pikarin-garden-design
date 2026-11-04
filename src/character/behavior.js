@@ -73,14 +73,10 @@ function returnMaterial(world) {
   const character = world.character;
   if (!isMaterial(character.carrying)) return true;
   const field = materialField(character.carrying);
-  const ground = world.tiles.map((tile, index) => ({ tile,
-    x: index % world.width, y: Math.floor(index / world.width) }))
-    .filter(point => point.tile.terrain === 'land' && point.tile[field] <= 1 - MATERIAL_BUNDLE)
-    .sort((a, b) => distance(character, a) - distance(character, b));
-  const destination = ground[0]?.tile ?? tileAt(world, character.x, character.y);
+  const destination = tileAt(world, character.x, character.y);
   const surplus = Math.max(0, destination[field] + MATERIAL_BUNDLE - 1);
   destination[field] = clamp(destination[field] + MATERIAL_BUNDLE);
-  // 地面がすべて満杯でも生活を優先する。戻せない分は分解して土へ還元する。
+  // 足元が満杯でも生活を優先する。置けない分は同じ場所の土へ還元し、遠くへ移さない。
   destination.fertility = clamp(destination.fertility + surplus * 0.06);
   character.carrying = null;
   character.carryingFrom = null;

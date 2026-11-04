@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
-import { tileAt } from '../../src/simulation/spatial.js';
+import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
@@ -53,6 +53,28 @@ function inspecting(world, kind = 'flower') {
     target: { x: 10, y: 10 }, path: [], actionTicks: 0, lastLeisureTick: world.tick });
 }
 
+// 実採取から8歩運んだ状態。採取元だけに一束分の空きがあり、現在地は満杯に近い。
+function carryingMaterial(kind, footAmount = 1, island = false) {
+  const world = garden(), field = kind === 'leaf' ? 'litter' : 'twigs';
+  world.bushes = []; world.seeds = [];
+  for (const tile of world.tiles) Object.assign(tile, { litter: 0, twigs: 0, fertility: 0.3, [field]: 1 });
+  Object.assign(world.nest, { leaves: kind === 'leaf' ? 0 : 1, twigs: kind === 'twig' ? 0 : 1 });
+  updateNestComfort(world);
+  Object.assign(world.character, { x: 20, y: 10, previousX: 20, previousY: 10 });
+  tileAt(world, 12, 10)[field] = footAmount;
+  if (island) {
+    for (const [x, y] of [[11, 12], [13, 12], [12, 11], [12, 13]]) tileAt(world, x, y).terrain = 'water';
+    tileAt(world, 12, 12)[field] = 0;
+  }
+  until(world, () => world.character.carrying === kind);
+  assert.equal(world.stats.materialsGathered, 1);
+  assert.deepEqual(world.character.carryingFrom, { x: 20, y: 10 });
+  until(world, () => world.character.x === 12);
+  assert.equal(world.character.intent, 'build');
+  assert.deepEqual(validateWorld(world), { ok: true });
+  return world;
+}
+
 test('実在する材料だけを一束採り、運搬途中の保存からも一度だけ寝床へ組み込む', () => {
   const world = garden();
   const source = tileAt(world, 11, 10);
@@ -98,11 +120,17 @@ test('材料運搬中に空腹になると材料を地面へ戻し、食事探�
   const world = garden();
   tileAt(world, 11, 10).litter = 0.48;
   until(world, () => world.character.carrying === 'leaf');
+  const foot = tileAt(world, world.character.x, world.character.y), before = structuredClone(world.tiles);
   world.character.hunger = 60;
   advance(world);
   assert.equal(world.character.carrying, null);
+  assert.equal(world.character.carryingFrom, null);
+  assert.equal(world.character.materialKind, null);
   assert.notEqual(world.character.intent, 'build');
   assert.equal(world.stats.nestBuilds, 0);
+  assert.equal(world.stats.materialsGathered, 1);
+  assert.ok(Math.abs(foot.litter - 0.48) < 1e-10, '空いている足元へ一度だけ戻す');
+  for (const [index, tile] of world.tiles.entries()) if (tile !== foot) assert.deepEqual(tile, before[index]);
   const material = world.tiles.reduce((sum, tile) => sum + tile.litter, 0) + world.nest.leaves;
   assert.ok(Math.abs(material - 0.48) < 1e-10);
 });
@@ -120,6 +148,77 @@ test('材料返却先が満杯でも生活を優先し、余剰を土へ還元�
   assert.equal(ground.litter, 1);
   assert.ok(Math.abs(ground.fertility - (0.3 + 0.16 * 0.06)) < 1e-10);
   assert.equal(world.stats.nestBuilds, 0);
+  assert.equal(world.character.carryingFrom, null);
+  assert.equal(world.character.materialKind, null);
+  const returnedFertility = ground.fertility;
+  advance(world);
+  assert.equal(ground.fertility, returnedFertility, '持ち物を空にした後は二重還元しない');
+});
+
+test('足元が一部満杯/満杯なら遠方の空きへ飛ばさず、葉と枝の余剰をその場の土へ戻す', () => {
+  for (const kind of ['leaf', 'twig']) for (const amount of [0.9, 1]) {
+    const world = carryingMaterial(kind, amount), field = kind === 'leaf' ? 'litter' : 'twigs';
+    const foot = tileAt(world, 12, 10), before = structuredClone(world.tiles);
+    // 生活優先後は寝床へ向かう。返却そのものが乱数・作業回数・日記を増やさないことも分離できる。
+    world.character.energy = 10;
+    const rng = world.rngState, stats = structuredClone(world.stats), diary = structuredClone(world.diary);
+    advance(world);
+    assert.equal(world.character.intent, 'sleep');
+    assert.equal(world.character.carrying, null);
+    assert.equal(world.character.carryingFrom, null);
+    assert.equal(world.character.materialKind, null);
+    assert.equal(foot[field], 1);
+    assert.ok(Math.abs(foot.fertility - (0.3 + (amount + 0.16 - 1) * 0.06)) < 1e-12);
+    for (const [index, tile] of world.tiles.entries()) if (tile !== foot) assert.deepEqual(tile, before[index]);
+    assert.equal(world.rngState, rng); assert.deepEqual(world.stats, stats); assert.deepEqual(world.diary, diary);
+    assert.deepEqual(validateWorld(world), { ok: true });
+  }
+});
+
+test('水に囲まれた空きにも材料を転送せず、足元の肥沃度上限を保つ', () => {
+  const world = carryingMaterial('twig', 1, true), foot = tileAt(world, 12, 10);
+  assert.equal(findPath(world, world.character, { x: 12, y: 12 }), null);
+  foot.fertility = 0.999;
+  world.character.hunger = 60;
+  advance(world);
+  assert.equal(foot.twigs, 1); assert.equal(foot.fertility, 1);
+  assert.equal(tileAt(world, 12, 12).twigs, 0);
+  assert.equal(tileAt(world, 20, 10).twigs, 0.84);
+  assert.equal(world.character.carrying, null);
+  assert.deepEqual(validateWorld(world), { ok: true });
+});
+
+test('採取前の中断では材料を作らず、到達不能や満床の返却も現在地だけで終える', () => {
+  const ungathered = garden(); tileAt(ungathered, 11, 10).litter = 0.48;
+  advance(ungathered); assert.equal(ungathered.character.intent, 'gather');
+  const before = structuredClone(ungathered.tiles);
+  ungathered.character.energy = 10; advance(ungathered);
+  assert.deepEqual(ungathered.tiles, before);
+  assert.equal(ungathered.stats.materialsGathered, 0);
+  assert.equal(ungathered.character.carrying, null);
+
+  for (const situation of ['unreachable', 'full']) {
+    const world = garden(); world.bushes = [];
+    const c = world.character;
+    Object.assign(c, { carrying: 'leaf', carryingFrom: { x: 2, y: 2 }, materialKind: 'leaf',
+      action: 'explore', intent: 'explore', target: null, path: [], lastBuildTick: world.tick });
+    if (situation === 'unreachable') {
+      Object.assign(c, { x: 2, y: 2, previousX: 2, previousY: 2 });
+      for (const [x, y] of [[9, 10], [11, 10], [10, 9], [10, 11]]) tileAt(world, x, y).terrain = 'water';
+    } else {
+      world.nest.leaves = 1;
+      Object.assign(c, { action: 'build', intent: 'build', target: { x: 10, y: 10 }, actionTicks: 23 });
+    }
+    const foot = tileAt(world, c.x, c.y); foot.litter = 0.9; foot.fertility = 0.3;
+    const beforeTiles = structuredClone(world.tiles);
+    assert.deepEqual(validateWorld(world), { ok: true });
+    advance(world);
+    assert.equal(foot.litter, 1); assert.ok(Math.abs(foot.fertility - 0.3036) < 1e-12);
+    assert.equal(c.carrying, null); assert.equal(c.carryingFrom, null); assert.equal(c.materialKind, null);
+    assert.equal(world.stats.nestBuilds, 0);
+    for (const [index, tile] of world.tiles.entries()) if (tile !== foot) assert.deepEqual(tile, beforeTiles[index]);
+    assert.deepEqual(validateWorld(world), { ok: true });
+  }
 });
 
 test('観察の目標と経路が食い違う保存を拒否し、対象なしでも行動処理は停止しない', () => {
