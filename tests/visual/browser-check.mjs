@@ -17,6 +17,7 @@ import { bushGrowthCase } from './bush-growth.mjs';
 import { deadwoodCase } from './deadwood.mjs';
 import { treeDeclineCase } from './tree-decline.mjs';
 import { rainInspectionCase } from './rain-inspection.mjs';
+import { flowerViewCase } from './flower-view.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1647,6 +1648,11 @@ try {
   await check('雨宿りからの観察・木陰の経路・実歩行と再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await rainInspectionCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('小花へ実歩行・対象IDと向き・花頭部の可読性と再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await flowerViewCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

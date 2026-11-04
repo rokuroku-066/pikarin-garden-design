@@ -89,6 +89,7 @@ test('近く見える花も水を大回りする経路・途中の日陰不足�
 
 test('最短の道が木陰を外れても、4歩で届く木陰の迂回を見つけてそのまま歩く', () => {
   const w = sheltered();
+  w.flowers[0].x = 15;
   for (const tile of w.tiles) tile.shade = 0;
   for (const [x, y] of [[10, 10], [10, 9], [11, 9], [12, 9], [12, 10]]) tileAt(w, x, y).shade = 0.6;
   advance(w); assert.equal(w.character.intent, 'inspect');

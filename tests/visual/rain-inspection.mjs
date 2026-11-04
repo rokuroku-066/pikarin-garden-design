@@ -33,7 +33,8 @@ export async function rainInspectionCase(page, output) {
       world.trees = [{ x: 10, y: 10 }, { x: 12, y: 11 }, { x: 13, y: 9 }].map((p, id) => ({ ...p, id,
         growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: id + 1 }));
       world.nextTreeId = 3; world.deadwood = []; world.bushes = []; world.seeds = [];
-      world.flowers = [{ id: 0, x: 13, y: 10, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
+      // 迂回は従来の4歩を保ち、新しい西3セルの立ち位置が(12,10)になる花を置く。
+      world.flowers = [{ id: 0, x: detour ? 15 : 13, y: 10, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
       world.nextFlowerId = 1; world.abandonedNests = [];
       Object.assign(world.nest, { x: 4, y: 4, leaves: .8, twigs: .7, comfort: .6, dampExposure: 0 });
       Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10, facing: 'front',
@@ -75,7 +76,7 @@ export async function rainInspectionCase(page, output) {
         if (c.action === 'inspect' && !stages.has('arrived')) stages.set('arrived', clone(world));
         if (c.action === 'inspect' && c.actionTicks === 7) {
           stages.set('observing', clone(world));
-          require(c.facing === (detour ? 'right' : 'back') && describeAction(world) === '花を眺めています', `${kind}: 到着後の向き/文言`);
+          require(c.facing === (detour ? 'right' : 'front') && describeAction(world) === '花を眺めています', `${kind}: 到着後の向き/文言`);
           require(world.stats.inspections === initial.stats.inspections, `${kind}: 観察途中の完了重複`);
         }
         if (world.stats.inspections === initial.stats.inspections + 1 && !stages.has('completed')) {
@@ -117,7 +118,7 @@ export async function rainInspectionCase(page, output) {
         const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
         g.fillStyle = '#edf0e5'; g.fillRect(0, 0, gallery.width, gallery.height); g.fillStyle = '#34452c'; g.font = '12px sans-serif';
         g.fillText(`制御した配置 / ${episode.kind} / ${size} / 環境更新を含む実stepWorld・時間0（微動停止）`, 7, 18);
-        let bodyVisible = 0, footprintPixels = 0, footprintDiagnosticPixels = 0;
+        let bodyVisible = 0, footprintPixels = 0, footprintDiagnosticPixels = 0, footprintGroundDiagnosticPixels = 0;
         const order = ['rest', 'selected', 'walking', 'arrived', 'observing', 'completed', 'returned'];
         for (const [column, label] of order.entries()) {
           const sample = episode.stages.find(s => s.label === label); if (!sample) continue;
@@ -153,14 +154,22 @@ export async function rainInspectionCase(page, output) {
             const noFoot = clone(ground); for (const t of noFoot.tiles) t.footprints = 0;
             const prior = render(noFoot);
             for (let p = 0; p < actual.length; p += 4) if (!same(actual, prior, p)) footprintDiagnosticPixels++;
-            require(footprintDiagnosticPixels > 0, `${size}/${episode.kind}: 実足跡の画素がない`);
+            // 北側へ回る近距離往復では実足跡が樹冠下へ隠れる。植物も除いた別診断で
+            // 実際の足跡量の描画を確かめ、通常画面や主役だけ非表示の値と混同しない。
+            ground.trees = []; ground.bushes = [];
+            const exposed = render(ground), bare = clone(ground);
+            for (const t of bare.tiles) t.footprints = 0;
+            const bareWithout = render(bare);
+            for (let p = 0; p < exposed.length; p += 4) if (!same(exposed, bareWithout, p)) footprintGroundDiagnosticPixels++;
+            require(footprintGroundDiagnosticPixels > 0, `${size}/${episode.kind}: 実足跡の地面描画がない`);
+            if (episode.kind === 'detour') require(footprintDiagnosticPixels > 0, `${size}/detour: 既存の迂回足跡が見えない`);
           }
         }
         scenes.push({ name: `rain-inspection-${episode.kind}-${size}`, data: gallery.toDataURL() });
         checks.push({ size, kind: episode.kind, selectedPath: episode.selectedPath, visited: episode.visited,
           stages: episode.stages.map(s => ({ label: s.label, tick: s.world.tick, x: s.world.character.x, y: s.world.character.y,
             action: s.world.character.action, facing: s.world.character.facing, text: describeAction(s.world) })),
-          bodyVisible, footprintPixels, footprintDiagnosticPixels });
+          bodyVisible, footprintPixels, footprintDiagnosticPixels, footprintGroundDiagnosticPixels });
       }
       checks.push({ size, draws });
     }
@@ -223,7 +232,7 @@ export async function rainInspectionCase(page, output) {
     }
   }
   const report = { checks: facts.checks, uiChecks, scenes: facts.scenes.map(s => s.name), failures: facts.failures, errors,
-    setup: '配置・初期日陰のみ制御。以後は環境更新を含む実stepWorld。足跡差分と主役非表示は別診断。実UIは動き低減で再開。' };
+    setup: '配置・初期日陰のみ制御。以後は環境更新を含む実stepWorld。足跡差分、主役非表示、主役と植物非表示は別診断。実UIは動き低減で再開。' };
   await writeFile(resolve(output, 'rain-inspection-results.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(errors, [], '雨中観察の再開UIにブラウザエラーなし');
   assert.deepEqual(facts.failures, [], '雨中の実出発・木陰経路・観察・帰還と描画/保存再開');

@@ -82,6 +82,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     expandWorld(world);
     initializeHomes(world);
     world.deadwood = [];
+    world.character.inspectFlowerId = null;
   }
   return world;
 }

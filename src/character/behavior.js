@@ -48,6 +48,7 @@ function finish(character) {
   character.path = [];
   character.actionTicks = 0;
   character.inspectKind = null;
+  if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
 }
 
@@ -62,6 +63,7 @@ function start(world, intent, target, plannedPath) {
   character.lastDecisionTick = world.tick;
   character.sunbathGain = 0;
   character.sunbathRecorded = false;
+  if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
     : intent === 'carry' ? 'eat' : intent;
@@ -161,6 +163,14 @@ function gatherMaterials(world) {
 const observableBush = bush => bush.growth >= 0.45 && bush.vitality >= 0.2 && bush.reserve > 0
   && (bush.phase === 'bud' || bush.phase === 'bloom');
 
+const observableFlower = flower => flower.phase === 'bud' || flower.phase === 'bloom';
+
+function flowerViewingPoints(flower) {
+  // 体や背中で小花を覆わない地点。通常/compactで共通の世界座標を使う。
+  return [{ x: flower.x, y: flower.y - 1 }, { x: flower.x - 3, y: flower.y },
+    { x: flower.x + 3, y: flower.y }];
+}
+
 function bushViewingGround(world, point) {
   return isWalkable(world, point.x, point.y) && !bushCrowdsPoint(world, point)
     && !world.trees.some(tree => distance(point, tree) === 0)
@@ -173,8 +183,15 @@ function bushViewingPoints(bush) {
 }
 
 function inspectionSubject(world, point, kind, observer = point) {
-  if (kind === 'flower') return world.flowers.find(flower => distance(point, flower) <= 1
-    && (flower.phase === 'bloom' || flower.phase === 'bud'));
+  if (kind === 'flower') {
+    // 旧サイズ生成の検証では従来の形式と行動を保つ。利用者の旧保存は読込時にIDを補う。
+    if (world.simulationVersion < 16) return world.flowers.find(flower => distance(point, flower) <= 1 && observableFlower(flower));
+    const flower = world.flowers.find(item => item.id === world.character.inspectFlowerId);
+    if (!flower || !observableFlower(flower)) return null;
+    // 移行した計画の隣接姿勢も一度続けられる。新規選択には下の3地点だけを使う。
+    return distance(point, flower) <= 1 || flowerViewingPoints(flower).some(view => distance(view, point) === 0)
+      ? flower : null;
+  }
   if (kind === 'bush' && bushViewingGround(world, point)) return world.bushes
     .filter(bush => observableBush(bush) && distance(observer, bush) <= 6
       && bushViewingPoints(bush).some(view => distance(view, point) === 0))
@@ -202,7 +219,7 @@ function leisure(world, rain = false) {
     for (let dx = -4; dx <= 4; dx++) {
       const point = { x: c.x + dx, y: c.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 4 || !isWalkable(world, point.x, point.y)) continue;
-      for (const kind of ['flower', 'water', 'nest']) {
+      for (const kind of world.simulationVersion < 16 ? ['flower', 'water', 'nest'] : ['water', 'nest']) {
         if (rain && kind === 'nest') continue;
         if (!inspectionSubject(world, point, kind)) continue;
         // 自分の足で花を隠さないよう、隣から眺める。
@@ -211,6 +228,17 @@ function leisure(world, rain = false) {
         candidates.push({ ...point, kind, score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
       }
     }
+  }
+  if (world.simulationVersion >= 16) for (const flower of world.flowers) {
+    if (!observableFlower(flower) || distance(c, flower) > 5) continue;
+    const points = flowerViewingPoints(flower).filter(point => distance(c, point) <= 4
+      && isWalkable(world, point.x, point.y)
+      && !world.flowers.some(other => distance(point, other) === 0)
+      && (!rain || rainPath(point)?.length));
+    if (!points.length) continue;
+    const interest = nextRandom(world) * 2;
+    for (const point of points) candidates.push({ ...point, kind: 'flower', flowerId: flower.id,
+      score: interest - distance(c, point) * 0.25 });
   }
   for (const bush of world.bushes) {
     if (!observableBush(bush) || distance(c, bush) > 6) continue;
@@ -227,6 +255,7 @@ function leisure(world, rain = false) {
   for (const point of candidates) {
     if (!start(world, 'inspect', point, rain ? rainPath(point) : undefined)) continue;
     c.inspectKind = point.kind;
+    if (world.simulationVersion >= 16) c.inspectFlowerId = point.kind === 'flower' ? point.flowerId : null;
     c.lastLeisureTick = world.tick;
     return true;
   }

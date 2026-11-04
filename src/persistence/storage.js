@@ -219,6 +219,12 @@ function validateVersion(world, simulationVersion) {
       integer(character.lastBuildTick, '寝床作業時刻', world.tick);
       number(character.wetness, 0, 1, '体の濡れ');
     }
+    if (simulationVersion >= 16 && character.inspectFlowerId !== null) {
+      integer(character.inspectFlowerId, '観察する花ID');
+      requireThat(character.inspectFlowerId < world.nextFlowerId, '観察する花IDの範囲');
+      requireThat(character.intent === 'inspect' && character.inspectKind === 'flower', '花IDと観察の目的');
+      // 消失直後の保存も受け入れ、参照先の実在・段階は次の行動更新で確かめる。
+    }
     if (character.target !== null) point(character.target, '目標');
     if (character.carryingFrom !== null) point(character.carryingFrom, '採集元');
     array(character.path, width * height, '経路');
@@ -297,7 +303,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -320,6 +326,11 @@ function decode(raw) {
       }
       // 版14で記録された倒木と枯死順は保持し、それ以前の未知の同名項目だけを初期化する。
       if (previousVersion < 14) world.deadwood = [];
+      // 旧版の次の更新が確かめる対象を、保存済みの立ち位置から結び直す。同名の未知値は使わない。
+      const character = world.character;
+      character.inspectFlowerId = character.intent === 'inspect' && character.inspectKind === 'flower' && character.target
+        ? world.flowers.find(flower => Math.abs(character.target.x - flower.x) + Math.abs(character.target.y - flower.y) <= 1
+          && (flower.phase === 'bud' || flower.phase === 'bloom'))?.id ?? null : null;
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -336,7 +347,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }
