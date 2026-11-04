@@ -185,20 +185,37 @@ function groundNoise(x, y, seed) {
 function createWetPattern(width, height, tile, seed) {
   const pixelWidth = width * tile, pixelHeight = height * tile;
   const levels = new Float32Array(pixelWidth * pixelHeight);
+  const coreLevels = new Float32Array(levels.length);
   for (let y = 0; y < pixelHeight; y += 1) {
     for (let x = 0; x < pixelWidth; x += 1) {
       const wx = (x + 0.5) / tile, wy = (y + 0.5) / tile;
-      levels[y * pixelWidth + x] = groundNoise(wx / 1.85, wy / 1.35, seed ^ 0x51ed270b) * 0.8
-        + groundNoise(wx / 0.63, wy / 0.58, seed ^ 0x2c9277b5) * 0.2;
+      const broad = groundNoise(wx / 1.85, wy / 1.35, seed ^ 0x51ed270b);
+      const fine = groundNoise(wx / 0.63, wy / 0.58, seed ^ 0x2c9277b5);
+      levels[y * pixelWidth + x] = broad * 0.8 + fine * 0.2;
+      coreLevels[y * pixelWidth + x] = broad * 0.2 + fine * 0.8;
     }
+  }
+  // 広い凹凸の値が低い場所にも、同じ模様の細かな成分から小さな水面を残す。
+  // 水量では順位を変えず、乾燥時には同じ位置から縮める。中央の定型模様は使わない。
+  const coreRanks = new Uint8Array(levels.length);
+  const maxCorePixels = Math.round(tile * tile * 0.14);
+  const pixels = Array.from({ length: tile * tile }, (_, index) => index);
+  for (let cy = 0; cy < height; cy += 1) for (let cx = 0; cx < width; cx += 1) {
+    for (let y = 0; y < tile; y += 1) for (let x = 0; x < tile; x += 1) {
+      pixels[y * tile + x] = (cy * tile + y) * pixelWidth + cx * tile + x;
+    }
+    pixels.sort((a, b) => coreLevels[b] - coreLevels[a] || a - b);
+    for (let rank = 0; rank < maxCorePixels; rank += 1) coreRanks[pixels[rank]] = rank + 1;
   }
   const interpolation = Array.from({ length: tile }, (_, pixel) => {
     const coordinate = (pixel + 0.5) / tile - 0.5;
     const offset = Math.floor(coordinate), fraction = coordinate - offset;
     return { offset, weight: fraction * fraction * (3 - 2 * fraction) };
   });
-  return { levels, pixelWidth, width, height, interpolation,
-    wetness: new Float32Array(width * height), mask: new Uint8Array(tile * tile) };
+  return { levels, coreRanks, maxCorePixels, pixelWidth, width, height, interpolation,
+    wetness: new Float32Array(width * height), puddles: new Float64Array(width * height).fill(NaN),
+    mask: new Uint8Array(levels.length), dirty: new Uint8Array(width * height).fill(1),
+    spans: Array.from({ length: width * height }, () => []) };
 }
 
 function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, groundColor, pattern) {
@@ -209,34 +226,45 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, groundCo
   if (puddle <= 0.035) return;
   const water = mixColor(groundColor, '#7caaa9', 0.56);
   const reflection = mixColor(water, '#c7d7ce', 0.35);
-  const { levels, pixelWidth, mask, wetness, width, height, interpolation } = pattern;
+  const { levels, coreRanks, maxCorePixels, pixelWidth, mask, wetness, width, height, interpolation, dirty } = pattern;
+  const coreCount = Math.floor(Math.max(0, puddle - 0.2) / 0.8 * maxCorePixels);
   const cellX = px / tile, cellY = py / tile;
+  const cellIndex = cellY * width + cellX, maskOffset = cellIndex * tile * tile;
+  const spans = pattern.spans[cellIndex];
   const amountAt = (x, y) => wetness[clamp(y, 0, height - 1) * width + clamp(x, 0, width - 1)];
-  mask.fill(0);
   // 水量が減ると同じ凹みの内側へ縮む。横につながる水面もセル外へ描き越さない。
-  for (let y = 0; y < tile; y += 1) {
-    const iy = interpolation[y], sy = cellY + iy.offset;
-    let start = -1;
-    for (let x = 0; x <= tile; x += 1) {
-      let wet = false;
-      if (x < tile) {
-        const ix = interpolation[x], sx = cellX + ix.offset;
-        const upper = amountAt(sx, sy) * (1 - ix.weight) + amountAt(sx + 1, sy) * ix.weight;
-        const lower = amountAt(sx, sy + 1) * (1 - ix.weight) + amountAt(sx + 1, sy + 1) * ix.weight;
-        // 隣接する水量も描画だけでなじませ、セル境界の四角い切れ目を避ける。
-        const local = upper * (1 - iy.weight) + lower * iy.weight;
-        wet = levels[(py + y) * pixelWidth + px + x] > 0.83 - local * 0.2;
-      }
-      if (wet) {
-        mask[y * tile + x] = 1;
-        if (start < 0) start = x;
-      } else if (start >= 0) {
-        rect(ctx, water, px + start, py + y, x - start, 1);
-        start = -1;
+  // 色と波紋は毎回描き、全セルの水量が同じ間だけ形状を再利用する。
+  if (dirty[cellIndex]) {
+    mask.fill(0, maskOffset, maskOffset + tile * tile);
+    spans.length = 0;
+    for (let y = 0; y < tile; y += 1) {
+      const iy = interpolation[y], sy = cellY + iy.offset;
+      let start = -1;
+      for (let x = 0; x <= tile; x += 1) {
+        let wet = false;
+        if (x < tile) {
+          const ix = interpolation[x], sx = cellX + ix.offset;
+          const upper = amountAt(sx, sy) * (1 - ix.weight) + amountAt(sx + 1, sy) * ix.weight;
+          const lower = amountAt(sx, sy + 1) * (1 - ix.weight) + amountAt(sx + 1, sy + 1) * ix.weight;
+          // 隣接する水量も描画だけでなじませ、セル境界の四角い切れ目を避ける。
+          const local = upper * (1 - iy.weight) + lower * iy.weight;
+          const index = (py + y) * pixelWidth + px + x;
+          const rank = coreRanks[index];
+          wet = levels[index] > 0.83 - local * 0.2 || (rank > 0 && rank <= coreCount);
+        }
+        if (wet) {
+          mask[maskOffset + y * tile + x] = 1;
+          if (start < 0) start = x;
+        } else if (start >= 0) {
+          spans.push(start, y, x - start);
+          start = -1;
+        }
       }
     }
+    dirty[cellIndex] = 0;
   }
-  const onWater = (x, y) => x >= 0 && x < tile && y >= 0 && y < tile && mask[y * tile + x];
+  for (let i = 0; i < spans.length; i += 3) rect(ctx, water, px + spans[i], py + spans[i + 1], spans[i + 2], 1);
+  const onWater = (x, y) => x >= 0 && x < tile && y >= 0 && y < tile && mask[maskOffset + y * tile + x];
   const cx = 1 + (h >>> 4) % Math.max(1, tile - 2), cy = 1 + (h >>> 12) % Math.max(1, tile - 2);
   if (h % 5 === 0 && onWater(cx - 1, cy) && onWater(cx, cy) && onWater(cx + 1, cy)) {
     rect(ctx, reflection, px + cx - 1, py + cy, 3, 1);
@@ -790,10 +818,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
       wetPattern = createWetPattern(width, height, tile, seed);
       wetPatternKey = patternKey;
     }
+    let waterChanged = false;
     for (let index = 0; index < width * height; index += 1) {
       const cell = world.tiles[index];
-      wetPattern.wetness[index] = cell?.terrain === 'land' ? clamp(finite(cell.puddle), 0, 1) : 0;
+      const puddle = cell?.terrain === 'land' ? clamp(finite(cell.puddle), 0, 1) : 0;
+      // 核の閾値は元のNumberを読むため、Float32の丸めで小さな変化を隠さない。
+      if (puddle !== wetPattern.puddles[index]) waterChanged = true;
+      wetPattern.puddles[index] = puddle;
+      wetPattern.wetness[index] = puddle;
     }
+    if (waterChanged) wetPattern.dirty.fill(1);
     drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern);
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];

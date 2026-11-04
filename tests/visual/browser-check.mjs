@@ -12,6 +12,7 @@ import { bushObservationCase } from './bush-observation.mjs';
 import { sunbathExpressionCase } from './sunbath-expression.mjs';
 import { bushLitterCase } from './bush-litter.mjs';
 import { puddlePathsCase } from './puddle-paths.mjs';
+import { puddleReadabilityCase } from './puddle-readability.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1595,6 +1596,11 @@ try {
   await check('見える水たまりを回る実歩行・道の変化・乾燥と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await puddlePathsCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('孤立・細い列の深い水面と乾燥・岸・固定模様の復元', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await puddleReadabilityCase(page, output); }
     finally { await context.close(); }
   });
   await check('樹冠の画素保持・多重遮蔽・四方向・四季・前後の描画', canopyVisibilityCase);
