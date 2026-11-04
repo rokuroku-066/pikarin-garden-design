@@ -1,6 +1,7 @@
 import { distance, tileAt } from '../simulation/spatial.js';
 import { familiarity } from '../character/experience.js';
 import { shelterPose } from '../character/shelter-pose.js';
+import { sunbathPose } from '../character/sunbath-pose.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   carry: '実を運んで、お食事の場所へ', eat: '木の実をいただきます', sleep: 'すやすや眠っています',
@@ -13,6 +14,12 @@ const destinations = { explore: '草地をあちこち、てくてく', forage: 
 
 export function describeAction(world) {
   const c = world.character;
+  if (c.action === 'sunbathe') {
+    const sunlight = sunbathPose(world);
+    if (!sunlight) return 'ひと休みしています';
+    return { sunny: 'ひかりを集めています', cloudy: '薄明かりを少しずつ集めています',
+      rain: '雨空のひかりを少しずつ集めています' }[sunlight.weather];
+  }
   const shelter = shelterPose(world);
   if (shelter?.kind === 'shake') return '雨宿りしながら身震いしています';
   if (shelter?.kind === 'look') {

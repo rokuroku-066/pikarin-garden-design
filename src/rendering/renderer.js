@@ -2,6 +2,7 @@ import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
+import { sunbathPose } from '../character/sunbath-pose.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -667,7 +668,7 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   }
 }
 
-function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, action, season, rainCount) {
+function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, season, rainCount) {
   const hour = ((finite(world.tick) % TICKS_PER_DAY) / TICKS_PER_DAY * 24 + 6) % 24;
   const dayLength = clamp(finite(season.dayLength, 14), 1, 24);
   const sunriseHour = 13 - dayLength / 2, sunsetHour = 13 + dayLength / 2;
@@ -690,7 +691,7 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
       rect(ctx, 'rgba(221,237,225,0.4)', x - 1, y + 3, 1, 2);
     }
   }
-  const sunbathing = action === 'sunbathe' && world.weather === 'sunny' && hour >= sunriseHour && hour < sunsetHour;
+  const sunbathing = sunlight?.weather === 'sunny';
   if (characterPoint && ((night > 0.12 && finite(world.character?.light) > 20) || sunbathing)) {
     const { x, y } = characterPoint;
     // 点滅は装飾のみ。光の回復・消耗は世界側の状態を読む。
@@ -797,6 +798,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const position = pose ?? character;
     const action = pose?.moving ? (character.carrying ? 'carry' : 'walk') : character?.action;
     const shelter = pose?.moving ? null : shelterPose(world);
+    const sunlight = pose?.moving ? null : sunbathPose(world);
     const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
       ? {
         x: clamp(Math.round((position.x + 0.5) * tile), PIKARIN_ANCHOR.x, pixelWidth - (PIKARIN_SIZE - PIKARIN_ANCHOR.x)),
@@ -829,7 +831,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying,
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
-      wetness: character.wetness, visualTime: time,
+      wetness: character.wetness, visualTime: time, sunbath: sunlight,
     } : null;
     if (obscuring.size) {
       characterLayer ??= makeLayer();
@@ -879,7 +881,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         if (nestDrawn) addNestMask();
       } else drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
     }
-    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action, season,
+    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, sunlight, season,
       Math.round(36 * width * height / (32 * 24)));
     // 描画を画面端へずらした場合も、世界上の位置は一切変えない。
     return { characterBounds: characterPoint ? {

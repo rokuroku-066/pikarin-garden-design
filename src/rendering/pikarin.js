@@ -117,7 +117,9 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
   const moving = options.moving ?? ['walk', 'carry'].includes(action);
-  const expression = sleeping ? 'sleep' : action === 'shake' || time % 4700 > 4520 ? 'blink'
+  const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
+  const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
+  const expression = sleeping ? 'sleep' : receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
     : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
   const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
   if (!frame) return;
@@ -126,7 +128,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
     : sleeping && time % 3600 > 2200 ? 1
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
-    : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : 0;
+    : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : receiving ? -1 : 0;
   const lean = action === 'shake' ? Math.round(Math.sin(time / 65))
     : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
   const ox = Math.round(x) - PIKARIN_ANCHOR.x + lean;
@@ -139,6 +141,18 @@ export function drawPikarin(ctx, x, y, options = {}) {
     ctx.drawImage(frame, 0, 0);
   } else ctx.drawImage(frame, ox, oy);
   ctx.restore();
+
+  // 曇雨の弱い光は頭の脇から内側へ。小さな芯と暗い外側で、雨粒や地面から区別する。
+  if (sunlight && sunlight.weather !== 'sunny') {
+    for (let i = 0; i < 2; i++) {
+      const phase = Math.floor((time + i * 1400) / 700) % 4;
+      const px = ox + (i ? 41 - phase : 2 + phase), py = oy + 5 + i * 2 + phase;
+      ctx.fillStyle = '#9ba688';
+      ctx.fillRect(px + (i ? 2 : -1), py + 1, 1, 1);
+      ctx.fillStyle = sunlight.strength < 0.25 ? '#ebe8c8' : '#f4edcc';
+      ctx.fillRect(px, py, 2, 2);
+    }
+  }
 
   // 呼吸のしるし。既存の全身を上下させ、独立した手足や別の顔を追加しない。
   if (sleeping) {
