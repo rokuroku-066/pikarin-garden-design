@@ -583,6 +583,8 @@ function treeGeometry(tree, tile, foliage = 1) {
     y: Math.round((tree.y + 0.7) * tile),
     growth, vitality, height, width,
     leafWidth: Math.max(3, Math.round(width * (0.66 + vitality * 0.34) * (0.18 + clamp(foliage, 0, 1) * 0.82))),
+    // 配置の基準幅は保ち、衰弱で減る葉量だけを別に扱う。回復時も同じ枝へ戻る。
+    leafScale: Math.sqrt(clamp((vitality - 0.035) / (0.55 - 0.035), 0, 1)),
   };
 }
 
@@ -600,7 +602,7 @@ function treeOverlaps(tree, tile, point, foliage) {
 
 function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
-  const { x, y, growth, vitality, height, width, leafWidth } = treeGeometry(tree, tile, foliage);
+  const { x, y, growth, vitality, height, width, leafWidth, leafScale } = treeGeometry(tree, tile, foliage);
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
   const trunkWidth = growth > 0.6 ? 3 : 2;
   rect(ctx, PALETTE.trunk, x - 1, y - height + 4, trunkWidth, height - 3);
@@ -621,19 +623,44 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   const lean = ((shape >>> 12) % 5) - 2;
   const sway = growth > 0.2 ? breeze(visualTime, (shape % 101) / 17, rainy) : 0;
   const crownX = x + sway;
-  const fading = vitality < 0.42;
-  // 葉層を先に不透明で描く。遮蔽時も木全体の健全さや枝の見え方を変えない。
-  const leafColor = key => fading ? mixColor(palette[key], '#9c956c', 0.45) : palette[key];
-  ellipse(ctx, leafColor('leavesDark'), crownX, leafY + 4, leafWidth, Math.round(leafWidth * 0.67));
-  ellipse(ctx, leafColor('leaves'), crownX - Math.round(leafWidth * 0.34), leafY, Math.round(leafWidth * 0.7), Math.round(leafWidth * 0.65));
-  ellipse(ctx, leafColor('leavesLight'), crownX + Math.round(leafWidth * 0.22) + lean, leafY - 3, Math.round(leafWidth * 0.72), Math.round(leafWidth * 0.65));
-  ellipse(ctx, leafColor('leavesTop'), crownX - Math.round(leafWidth * 0.25) + lean, leafY - Math.round(leafWidth * 0.42), Math.round(leafWidth * 0.55), Math.round(leafWidth * 0.34));
+  const fullLeaves = [
+    ['leavesDark', crownX, leafY + 4, leafWidth, Math.round(leafWidth * 0.67)],
+    ['leaves', crownX - Math.round(leafWidth * 0.34), leafY, Math.round(leafWidth * 0.7), Math.round(leafWidth * 0.65)],
+    ['leavesLight', crownX + Math.round(leafWidth * 0.22) + lean, leafY - 3, Math.round(leafWidth * 0.72), Math.round(leafWidth * 0.65)],
+    ['leavesTop', crownX - Math.round(leafWidth * 0.25) + lean, leafY - Math.round(leafWidth * 0.42), Math.round(leafWidth * 0.55), Math.round(leafWidth * 0.34)],
+  ];
+  const leaves = fullLeaves.map(([key, cx, cy, rx, ry]) => [key, cx, cy, Math.round(rx * leafScale), Math.round(ry * leafScale)]);
+  const leavesReduced = leaves.some((leaf, i) => leaf[3] !== fullLeaves[i][3] || leaf[4] !== fullLeaves[i][4]);
+  const leafColor = key => leafScale < 1 ? mixColor(palette[key], '#9c956c', (1 - leafScale) * 0.45) : palette[key];
+  const onLeaf = (px, py) => leaves.some(([, cx, cy, rx, ry]) => rx > 0 && ry > 0
+    && ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1);
+  const tips = Array.from({ length: 6 }, (_, i) => {
+    const h = hash(i, 7, shape);
+    return { x: crownX + Math.round(((h % 100) / 100 - 0.5) * leafWidth * 1.5),
+      y: leafY + Math.round((((h >>> 8) % 100) / 100 - 0.5) * leafWidth * 0.9) };
+  });
+  if (leavesReduced) {
+    // 実の有無で枝を生やさない。元の葉塊と六つの実の位置を幹へつなぎ、葉の下から露出させる。
+    const branchTips = tips.map(tip => ({ x: tip.x + 2, y: tip.y + 3 }));
+    branchTips.push(...leaves.map(([, cx, cy]) => ({ x: cx, y: cy })));
+    for (const tip of branchTips) {
+      const dx = tip.x - x, dy = tip.y - (leafY + 5);
+      const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+      for (let step = 0; step <= steps; step++) {
+        rect(ctx, PALETTE.trunk, x + dx * step / steps, leafY + 5 + dy * step / steps);
+      }
+    }
+  }
+  // 葉塊は不透明のまま小さくする。半径0はellipseの最小1pxへ丸めず省略する。
+  for (const [key, cx, cy, rx, ry] of leaves) if (rx > 0 && ry > 0) ellipse(ctx, leafColor(key), cx, cy, rx, ry);
   // 固定shapeから枝先・葉のまとまりを得る。成長しても配置を再抽選しない。
   for (let i = 0; i < 6; i += 1) {
-    const h = hash(i, 7, shape);
-    const lx = crownX + Math.round(((h % 100) / 100 - 0.5) * leafWidth * 1.5);
-    const ly = leafY + Math.round((((h >>> 8) % 100) / 100 - 0.5) * leafWidth * 0.9);
-    if (i < (3 + vitality * 3) * foliage) rect(ctx, leafColor(i % 2 ? 'leavesTop' : 'leavesDark'), lx, ly, growth > 0.55 ? 3 : 2, 1);
+    const { x: lx, y: ly } = tips[i];
+    const markWidth = growth > 0.55 ? 3 : 2;
+    if (i < (3 + vitality * 3) * foliage && (!leavesReduced
+      || (onLeaf(lx, ly) && onLeaf(lx + markWidth - 1, ly)))) {
+      rect(ctx, leafColor(i % 2 ? 'leavesTop' : 'leavesDark'), lx, ly, markWidth, 1);
+    }
     if (i < Math.min(6, Math.max(0, finite(tree.fruit)))) {
       rect(ctx, '#985c3e', lx + 1, ly + 2, 3, 3);
       rect(ctx, '#e3a46b', lx + 1, ly + 2, 2, 2);
@@ -917,7 +944,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const tree of trees) {
       if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) continue;
       const geometry = treeGeometry(tree, tile, foliage);
-      shadow(ctx, geometry.x + 3, geometry.y + 1, geometry.leafWidth, Math.max(2, Math.round(geometry.leafWidth * 0.3)));
+      const shadowWidth = Math.round(geometry.leafWidth * geometry.leafScale);
+      if (shadowWidth > 0) shadow(ctx, geometry.x + 3, geometry.y + 1, shadowWidth,
+        Math.max(1, Math.round(Math.max(2, Math.round(geometry.leafWidth * 0.3)) * geometry.leafScale)));
     }
     for (const bush of bushes) {
       if (!Number.isFinite(bush.x) || !Number.isFinite(bush.y)) continue;

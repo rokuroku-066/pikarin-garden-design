@@ -15,6 +15,7 @@ import { puddlePathsCase } from './puddle-paths.mjs';
 import { puddleReadabilityCase } from './puddle-readability.mjs';
 import { bushGrowthCase } from './bush-growth.mjs';
 import { deadwoodCase } from './deadwood.mjs';
+import { treeDeclineCase } from './tree-decline.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1635,6 +1636,11 @@ try {
   await check('倒木の固定形・風化・岸と端・新芽と主役の重なり', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await deadwoodCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('木の衰弱・回復・残果の接続と四季・多重遮蔽', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await treeDeclineCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
