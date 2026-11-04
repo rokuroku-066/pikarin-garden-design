@@ -145,10 +145,12 @@ test('湿った適地のつぼみは冬の低い健全さだけで進行を失�
 
 test('短い悪条件から回復し、長い不適地では縮小と枯死の生体量だけを落葉に戻す', () => {
   const recovered = nursery(), harmed = nursery();
+  const leafMass = plant => plant.growth * (0.12 + 0.88 * plant.vitality);
   for (const world of [recovered, harmed]) {
     world.bushes[0].growth = 0.9;
     tileAt(world, 10, 10).wear = 1;
   }
+  const initialMass = leafMass(harmed.bushes[0]);
   for (let i = 0; i < 720; i++) {
     updateBushes(recovered, 1, spring);
     updateBushes(harmed, 1, spring);
@@ -156,7 +158,7 @@ test('短い悪条件から回復し、長い不適地では縮小と枯死の�
   const reserve = recovered.bushes[0].reserve, growth = recovered.bushes[0].growth;
   assert.ok(reserve > 0 && reserve < 0.65);
   assert.ok(growth < 0.9);
-  assert.ok(Math.abs(tileAt(harmed, 10, 10).litter - (0.9 - growth) * 0.12) < 1e-10);
+  assert.ok(Math.abs(tileAt(harmed, 9, 11).litter + leafMass(harmed.bushes[0]) - initialMass) < 1e-10);
   tileAt(recovered, 10, 10).wear = 0;
   for (let i = 0; i < 600; i++) updateBushes(recovered, 1, spring);
   assert.ok(recovered.bushes[0].reserve > reserve);
@@ -164,7 +166,7 @@ test('短い悪条件から回復し、長い不適地では縮小と枯死の�
   for (let i = 0; i < 5500 && harmed.bushes.length; i++) updateBushes(harmed, 1, spring);
   assert.equal(harmed.bushes.length, 0);
   assert.equal(harmed.stats.bushesWithered, 1);
-  assert.ok(Math.abs(tileAt(harmed, 10, 10).litter - 0.9 * 0.12) < 1e-10);
+  assert.ok(Math.abs(tileAt(harmed, 9, 11).litter - initialMass) < 1e-10);
   assert.equal(harmed.diary.filter(entry => entry.type === 'bush-wither').length, 1);
   const before = structuredClone(harmed);
   updateBushes(harmed, 1, spring);

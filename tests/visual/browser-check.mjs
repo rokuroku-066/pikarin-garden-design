@@ -10,6 +10,7 @@ import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
 import { sunbathExpressionCase } from './sunbath-expression.mjs';
+import { bushLitterCase } from './bush-litter.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1570,6 +1571,11 @@ try {
   await check('曇雨の日光浴・受光姿勢と文言・実回復条件・遮蔽と再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await sunbathExpressionCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('茂みの実落葉・採集・運搬・寝床補修の描画', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await bushLitterCase(page, output); }
     finally { await context.close(); }
   });
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);

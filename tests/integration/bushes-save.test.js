@@ -185,7 +185,7 @@ test('成長・開花・散種・衰弱の途中保存が株・地面・乱数�
     if (scenario === 'wither') {
       assert.equal(world.bushes.length, 0);
       assert.equal(world.stats.bushesWithered, 1, '枯死を二重計上しない');
-      assert.ok(world.tiles[bush.y * world.width + bush.x].litter > 0, '枯死した株を落葉へ戻す');
+      assert.ok(world.tiles[11 * world.width + 10].litter > 0, '固定shapeで選ぶ南縁へ枯死した株を落葉に戻す');
     }
   }
 });

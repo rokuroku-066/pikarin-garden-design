@@ -49,7 +49,7 @@ function resume(world) {
   return loaded.world;
 }
 
-test('版8の主/予備を版9へ移行し、移転経験を含む全状態・原文・初回予備を保つ（CHECK-08/21）', () => {
+test('版8の主/予備を現行版へ移行し、移転経験を含む全状態・原文・初回予備を保つ（CHECK-08/21）', () => {
   for (const climate of ['mild', 'dry', 'wet']) {
     const previous = asVersion8(withHomeHistory(climate)), raw = JSON.stringify(previous, null, 1);
     for (const source of ['primary', 'backup']) {
@@ -95,7 +95,7 @@ test('版8の正式な寝床状態の破損を移行時の初期化で隠さな�
   }
 });
 
-test('茂み観察は版9のみ受け入れ、旧版1〜8の新しい観察種別を拒否する', () => {
+test('茂み観察は版9以降で受け入れ、旧版1〜8の新しい観察種別を拒否する', () => {
   const current = observing();
   assert.deepEqual(validateWorld(current), { ok: true });
   assert.deepEqual(resume(current), current);
@@ -112,7 +112,7 @@ test('茂み観察は版9のみ受け入れ、旧版1〜8の新しい観察種�
   }
 });
 
-test('観察対象・目標・経路が壊れた版9を保存せず、正常予備を復元する', () => {
+test('観察対象・目標・経路が壊れた現行版を保存せず、正常予備を復元する', () => {
   const valid = observing(), backup = JSON.stringify(valid);
   for (const mutate of [
     w => { w.character.inspectKind = 'butterfly'; },

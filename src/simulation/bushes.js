@@ -8,6 +8,22 @@ const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const INITIAL_PHASES = ['bloom', 'bud', 'sprout', 'dormant', 'seed'];
 const INITIAL_GROWTH = [0.82, 0.62, 0.35, 0.72, 0.5];
 
+// 地上部の葉量を既存状態から読む。回復して増えた葉も、後の衰えで土や暮らしへ戻る。
+const leafMass = bush => bush.growth * (0.12 + 0.88 * bush.vitality);
+
+// 株の形から南縁の落下先を固定する。水際でも既存の落葉や乱数は動かさない。
+function returnLeaves(world, bush, amount) {
+  if (amount <= 0) return;
+  let ground = tileAt(world, bush.x, bush.y);
+  for (let offset = 0; offset < 3; offset++) {
+    const tile = tileAt(world, bush.x + (bush.shape % 3 + offset) % 3 - 1, bush.y + 1);
+    if (tile?.terrain !== 'land') continue;
+    ground = tile;
+    break;
+  }
+  ground.litter = clamp(ground.litter + amount);
+}
+
 function siteQuality(tile, kind) {
   const water = clamp(1 - Math.abs(tile.moisture - [0.34, 0.52, 0.68][kind]) * 2.4)
     * clamp(tile.moisture / 0.18);
@@ -102,6 +118,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
   const previous = world.bushes.map(bush => ({ ...bush }));
   for (const bush of world.bushes) {
     const tile = tileAt(world, bush.x, bush.y);
+    const leavesBefore = leafMass(bush);
     const pressure = world.trees.reduce((sum, tree) => sum
       + Math.max(0, 1 - distance(bush, tree) / 4) * tree.growth * tree.vitality, 0)
       + previous.reduce((sum, other) => other.id === bush.id ? sum : sum
@@ -111,14 +128,13 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     const capacity = quality * (0.3 + warmth * 0.7);
     bush.vitality = clamp(bush.vitality + (capacity - bush.vitality) * 0.01);
     bush.reserve = clamp(bush.reserve + (quality - 0.16) * 0.0007);
-    const before = bush.growth;
     const change = quality > 0.16
       ? 0.0012 * (quality - 0.16) * season.growthFactor * (0.25 + light * 0.75)
         * (1 - bush.growth) * bush.vitality
       : -(0.16 - quality) * 0.0008;
     bush.growth = clamp(bush.growth + change);
-    // 小さくなった分だけを落葉へ返し、健康な株から材料を無限に加算しない。
-    tile.litter = clamp(tile.litter + Math.max(0, before - bush.growth) * 0.12);
+    // 成長量だけでなく、季節や土地条件で薄くなった葉も実減少分だけ返す。
+    returnLeaves(world, bush, Math.max(0, leavesBefore - leafMass(bush)));
     if (bush.reserve === 0) withered.push(bush);
     else growing.push({ bush, quality, warmth });
   }
@@ -126,8 +142,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
   if (withered.length) {
     world.bushes = growing.map(({ bush }) => bush);
     for (const bush of withered) {
-      const tile = tileAt(world, bush.x, bush.y);
-      tile.litter = clamp(tile.litter + bush.growth * 0.12);
+      returnLeaves(world, bush, leafMass(bush));
     }
     world.stats.bushesWithered += withered.length;
     const first = withered[0];
