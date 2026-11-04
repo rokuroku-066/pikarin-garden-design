@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { SAVE_KEY } from '../../src/persistence/storage.js';
 import { nestRelocationCase } from './nest-relocation.mjs';
+import { nestVisibilityCase } from './nest-visibility.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -763,13 +764,19 @@ async function rainShelterCase() {
               const plain = structuredClone(reference); plain.trees = []; plain.bushes = [];
               const actorOnly = render(plain, time);
               plain.character = null; const ground = render(plain, time);
+              const withoutNest = structuredClone(plain); withoutNest.nest = null;
+              const bareGround = render(withoutNest, time);
+              const nearNest = world.nest && Math.abs(world.character.x - world.nest.x)
+                + Math.abs(world.character.y - world.nest.y) < 3;
               const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
               const m = maskCanvas.getContext('2d');
               drawPikarin(m, Math.round(15.5 * tile), Math.round(13.8 * tile), { ...reference.character, visualTime: time });
               const mask = m.getImageData(0, 0, canvas.width, canvas.height).data;
               let outsideChanged = 0, retentionFailures = 0, outsideRounding = 0;
               for (let p = 0; p < pixels.length; p += 4) {
-                if (mask[p + 3] === 0 && same(actorOnly, ground, p) && !same(pixels, backdrop, p)) {
+                // 近くの現役寝床にも遮蔽補助がある。実際の寝床画素以外は従来どおり厳密に保つ。
+                if (mask[p + 3] === 0 && same(actorOnly, ground, p) && (!nearNest || same(ground, bareGround, p))
+                  && !same(pixels, backdrop, p)) {
                   // 雨の半透明色を直接/別Canvasへ重ねる際のRGB丸めは1階調まで許す。
                   const delta = Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - backdrop[p + c])));
                   if (delta > 1) outsideChanged++;
@@ -1546,6 +1553,11 @@ try {
   await check('寝床の移転・旧居の材料と風化・描画不変', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await nestRelocationCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('近くの寝床の可読性・前後関係・植物の画素保持', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await nestVisibilityCase(page, output); }
     finally { await context.close(); }
   });
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);

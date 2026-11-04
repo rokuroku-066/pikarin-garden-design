@@ -452,12 +452,17 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
   }
 }
 
-function drawNest(ctx, nest, tile) {
-  if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
+function nestGeometry(nest, tile) {
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
   const leaves = clamp(finite(nest.leaves), 0, 1), twigs = clamp(finite(nest.twigs), 0, 1);
   const thickness = Math.round(leaves * 3 + twigs * 2);
   const radius = 10 + Math.round(leaves * 3 + twigs * 3);
+  return { x, y, leaves, twigs, thickness, radius };
+}
+
+function drawNest(ctx, nest, tile) {
+  if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
+  const { x, y, leaves, twigs, thickness, radius } = nestGeometry(nest, tile);
   ellipse(ctx, '#8c8e5e', x, y, radius, 3 + Math.floor(thickness / 2));
   ellipse(ctx, '#a79a66', x, y - thickness, radius, 3 + Math.floor(thickness / 2));
   ellipse(ctx, '#c1b77d', x, y - thickness - 1, Math.max(6, radius - 3), 3);
@@ -566,6 +571,28 @@ function bushOverlaps(bush, tile, point, foliage) {
   const { x, y, width, height } = bushGeometry(bush, tile, foliage);
   return Math.abs(point.x - x) < width / 2 + PIKARIN_SIZE / 2 + 5
     && point.y + 5 > y - height - 3 && point.y - PIKARIN_ANCHOR.y - 4 < y + 3;
+}
+
+function plantOverlapsNest(object, tile, nest, foliage) {
+  const plant = object.item;
+  if (!Number.isFinite(plant.x) || !Number.isFinite(plant.y)) return false;
+  const n = nestGeometry(nest, tile);
+  let left, right, top, bottom;
+  if (object.kind === 'tree') {
+    const g = treeGeometry(plant, tile, foliage);
+    const leafY = g.y - g.height + Math.round(g.width * 0.55);
+    const halfWidth = Math.max(g.leafWidth * 1.2 + 4, g.width * 0.7 + 1);
+    left = g.x - halfWidth; right = g.x + halfWidth;
+    top = leafY - g.leafWidth * 1.1 - 4;
+    bottom = Math.max(g.y + 1, leafY + g.leafWidth * 0.7 + 4);
+  } else {
+    const g = bushGeometry(plant, tile, foliage);
+    left = g.x - g.width / 2 - 3; right = g.x + g.width / 2 + 3;
+    top = g.y - g.height - 3; bottom = g.y + 3;
+  }
+  // 枝・葉片まで含む粗い範囲。実際の透過は寝床の画素だけに限定する。
+  return right > n.x - n.radius - 3 && left < n.x + n.radius + 4
+    && bottom > n.y - n.thickness - 5 && top < n.y + 6;
 }
 
 const BUSH_FLOWER_POINTS = [[-0.29, -0.3], [0.13, -0.58], [-0.06, -0.7], [0.3, -0.33],
@@ -759,7 +786,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
       drawAbandonedNest(ctx, nest, tile, colors[groundPatch(nest.x, nest.y, seed)]);
     }
     for (const flower of Array.isArray(world.flowers) ? world.flowers : []) drawFlower(ctx, flower, tile, time, world.weather === 'rain');
-    drawNest(ctx, world.nest, tile);
     for (const seedling of Array.isArray(world.seeds) ? world.seeds : []) {
       if (!seedling || !Number.isFinite(seedling.x) || !Number.isFinite(seedling.y)) continue;
       const x = Math.round((seedling.x + 0.5) * tile), y = Math.round((seedling.y + 0.7) * tile);
@@ -778,12 +804,24 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } : null;
     if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
 
-    const objects = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
-    objects.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
+    const nest = world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
+    // 行動名が切り替わっても近くにいる間は保ち、離れる一歩で徐々に戻す。
+    const nestVisibility = nest && characterPoint
+      ? clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
+    const plants = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
+    plants.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
+    const objects = [...plants];
+    if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2 });
     if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
-    const obscuring = new Set(objects.filter(object => object.kind !== 'character' && characterPoint
-      && object.y >= position.y + 0.8 && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage)));
+    const characterObscuring = new Set(plants.filter(object => characterPoint && object.y >= position.y + 0.8
+      && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage)));
+    const nestObscuring = new Set(plants.filter(object => nestVisibility > 0
+      && object.y >= nest.y + 0.7 && plantOverlapsNest(object, tile, nest, foliage)));
+    const obscuring = new Set([...characterObscuring, ...nestObscuring]);
+    // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
+    const characterErase = Math.pow(0.68, 1 / Math.max(1, characterObscuring.size));
+    const nestErase = Math.pow(0.68, 1 / Math.max(1, nestObscuring.size));
     const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
       object.item, tile, time, world.weather === 'rain', palette, foliage);
     const characterOptions = characterPoint ? {
@@ -797,25 +835,49 @@ export function createRenderer(canvas, { compact = false } = {}) {
       characterLayer ??= makeLayer();
       objectLayer ??= makeLayer();
       characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-      drawPikarin(characterLayer.ctx, characterPoint.x, characterPoint.y, characterOptions);
     }
-    // 木と茂みを合わせたn個が重なっても本体の寄与を最低68%残す。
-    const eraseAlpha = Math.pow(0.68, 1 / Math.max(1, obscuring.size));
+    const addNestMask = () => {
+      if (!obscuring.size || nestVisibility === 0) return;
+      const mask = characterLayer.ctx;
+      // 片を半透明で重ねず、寝床全体を一度描いてから均一な強度で合成する。
+      objectLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+      drawNest(objectLayer.ctx, nest, tile);
+      mask.save();
+      mask.globalCompositeOperation = 'destination-over';
+      mask.globalAlpha = nestVisibility * nestErase;
+      mask.drawImage(objectLayer.canvas, 0, 0);
+      mask.restore();
+    };
+    let nestDrawn = false;
+    // 木と茂みを合わせたn個でも本体と近くの寝床の寄与を最低68%残す。
     for (const object of objects) {
-      if (object.kind !== 'character') {
+      if (object.kind === 'nest') {
+        drawNest(ctx, nest, tile);
+        nestDrawn = true;
+        addNestMask();
+      } else if (object.kind !== 'character') {
         if (obscuring.has(object)) {
           const layer = objectLayer.ctx;
           layer.clearRect(0, 0, pixelWidth, pixelHeight);
           drawObject(layer, object);
           layer.save();
           layer.globalCompositeOperation = 'destination-out';
-          layer.globalAlpha = eraseAlpha;
           layer.drawImage(characterLayer.canvas, 0, 0);
           layer.restore();
           ctx.drawImage(objectLayer.canvas, 0, 0);
         } else drawObject(ctx, object);
-      } else if (obscuring.size) ctx.drawImage(characterLayer.canvas, 0, 0);
-      else drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
+      } else if (obscuring.size) {
+        // この層はマスクも兼ねる。寝床を主役の深度で二重描画しない。
+        characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+        drawPikarin(characterLayer.ctx, characterPoint.x, characterPoint.y, characterOptions);
+        ctx.drawImage(characterLayer.canvas, 0, 0);
+        characterLayer.ctx.save();
+        characterLayer.ctx.globalCompositeOperation = 'destination-in';
+        characterLayer.ctx.globalAlpha = characterErase;
+        rect(characterLayer.ctx, '#000000', 0, 0, pixelWidth, pixelHeight);
+        characterLayer.ctx.restore();
+        if (nestDrawn) addNestMask();
+      } else drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
     }
     drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action, season,
       Math.round(36 * width * height / (32 * 24)));
