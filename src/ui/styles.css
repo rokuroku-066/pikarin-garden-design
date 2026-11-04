@@ -110,6 +110,7 @@ body.observing[data-weather='rain']:not([data-phase='夜']) { --garden-surround:
 .observing .panel-top h2 { font-size: 11px; }
 .observing .garden-caption { position: absolute; top: 66px; left: 24px; z-index: 2; padding: 8px 13px; border: 0; border-radius: 4px; background: #f8f9e6c2; color: #4f674b; pointer-events: none; }
 .observing .side-panel { position: fixed; z-index: 2; right: 24px; bottom: 24px; width: 292px; max-height: calc(100dvh - 140px); padding: 18px 20px 3px; border: 1px solid #ffffed70; background: #f8f9e6d9; box-shadow: 0 4px 24px #21392512; pointer-events: none; }
+.observing.diary-left .side-panel { left: 24px; right: auto; }
 .observing .side-panel .eyebrow { font-size: 8px; margin-bottom: 6px; color: #738367; }
 .observing .side-panel h2 { font-size: 18px; margin-bottom: 0; }
 .observing .character-status { padding: 12px 0 14px; margin-bottom: 14px; border-bottom: 1px solid #65755526; gap: 10px; }
@@ -129,10 +130,12 @@ body.observing[data-weather='rain']:not([data-phase='夜']) { --garden-surround:
   .observing .panel-top { left: 12px; top: 12px; padding: 9px 12px; }
   .observing .garden-caption { left: 12px; top: 51px; }
   .observing .side-panel { right: 12px; bottom: 12px; width: min(292px, calc(100vw - 24px)); padding: 14px 16px 0; }
+  .observing.diary-left .side-panel { left: 12px; }
   .observing .notice-stack { top: 90px; left: 12px; width: calc(100vw - 24px); }
 }
 @media (max-height: 560px) {
   .observing .side-panel { bottom: 12px; right: 12px; width: 250px; padding: 10px 13px 0; }
+  .observing.diary-left .side-panel { left: 12px; }
   .observing .side-panel .eyebrow, .observing .side-panel h2 { display: none; }
   .observing .character-status { padding: 0 0 8px; margin-bottom: 8px; }
   .observing .diary li { padding-bottom: 9px; }

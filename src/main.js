@@ -29,6 +29,7 @@ let world;
 let storage;
 let lastSave = 0;
 let lastDisplayTick = -1;
+let lastOverlayCheck = -Infinity;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let reducedMotion = motionPreference.matches;
 motionPreference.addEventListener('change', event => {
@@ -85,7 +86,7 @@ if (loaded.world) {
   begin(loaded.world);
   const notices = [];
   if (loaded.error || loaded.source === 'backup') notices.push(`前回の予備保存から再開しました。${loaded.error || ''}`);
-  if (loaded.migratedFrom) notices.push('前の箱庭を引き継ぎました。これからは、木々の衰えと芽吹きも循環します。');
+  if (loaded.migratedFrom) notices.push('前の箱庭を引き継ぎました。木々の更新と、経験によって変わる通い先を見守れます。');
   if (notices.length) ui.notice(notices.join(' '));
 } else {
   preview();
@@ -125,7 +126,11 @@ function frame(now) {
       }
       if (now - lastSave >= 10000) persist();
     }
-    renderer.render(world, reducedMotion ? 0 : now, motion.sample(world, now, reducedMotion));
+    const scene = renderer.render(world, reducedMotion ? 0 : now, motion.sample(world, now, reducedMotion));
+    if (started && now - lastOverlayCheck >= 250) {
+      ui.avoidCharacter(scene.characterBounds);
+      lastOverlayCheck = now;
+    }
   }
   requestAnimationFrame(frame);
 }

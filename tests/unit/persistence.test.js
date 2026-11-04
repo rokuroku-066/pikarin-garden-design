@@ -153,15 +153,24 @@ test('壊れた内部状態を受け入れず既存の正常保存を守る', ()
   }
 });
 
-function legacyWorld() {
+function removeExperienceFields(world) {
+  delete world.character.experiences;
+  delete world.character.sunbathGain;
+  delete world.character.sunbathRecorded;
+}
+
+function legacyWorld(version = 1) {
   const world = worldForTest();
   stepWorld(world, 340);
-  world.simulationVersion = 1;
-  for (const tree of world.trees) {
-    delete tree.vitality;
-    delete tree.exhaustion;
+  world.simulationVersion = version;
+  removeExperienceFields(world);
+  if (version === 1) {
+    for (const tree of world.trees) {
+      delete tree.vitality;
+      delete tree.exhaustion;
+    }
+    delete world.stats.withered;
   }
-  delete world.stats.withered;
   return world;
 }
 
@@ -172,13 +181,17 @@ test('検証済みv1保存は履歴を推測せず移行し、初回保存まで
   const loaded = loadWorld(storage);
   assert.equal(loaded.migratedFrom, 1);
   assert.equal(loaded.error, null);
-  assert.equal(loaded.world.simulationVersion, 2);
+  assert.equal(loaded.world.simulationVersion, 3);
   assert.ok(loaded.world.trees.every(tree => tree.vitality === 1 && tree.exhaustion === 0));
   assert.equal(loaded.world.stats.withered, 0);
+  assert.deepEqual(loaded.world.character.experiences, []);
+  assert.equal(loaded.world.character.sunbathGain, 0);
+  assert.equal(loaded.world.character.sunbathRecorded, false);
   const originalFields = structuredClone(loaded.world);
   originalFields.simulationVersion = 1;
   for (const tree of originalFields.trees) { delete tree.vitality; delete tree.exhaustion; }
   delete originalFields.stats.withered;
+  removeExperienceFields(originalFields);
   assert.deepEqual(originalFields, legacy, 'tick・乱数・道・ID・経路・記憶・日記を保持');
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.equal(storage.getItem(BACKUP_KEY), null);
@@ -211,4 +224,141 @@ test('壊れたv1は移行によって正常扱いせず、保存先も変更し
   assert.equal(loaded.world, null);
   assert.equal(loaded.migratedFrom, undefined);
   assert.equal(storage.getItem(SAVE_KEY), raw);
+});
+
+test('v2保存は植物の履歴を保持し、経験を推測せずv3へ移行する', () => {
+  const legacy = legacyWorld(2);
+  legacy.trees[0].vitality = 0.41;
+  legacy.trees[0].exhaustion = 0.83;
+  legacy.stats.withered = 7;
+  const raw = JSON.stringify(legacy);
+  for (const source of ['primary', 'backup']) {
+    const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
+      : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.source, source);
+    assert.equal(loaded.migratedFrom, 2);
+    assert.equal(loaded.world.simulationVersion, 3);
+    assert.deepEqual(loaded.world.character.experiences, []);
+    assert.equal(loaded.world.character.sunbathGain, 0);
+    assert.equal(loaded.world.character.sunbathRecorded, false);
+    const originalFields = structuredClone(loaded.world);
+    originalFields.simulationVersion = 2;
+    removeExperienceFields(originalFields);
+    assert.deepEqual(originalFields, legacy, '植物・tick・乱数・経路・記憶・日記は維持');
+    assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw, '読込で原文を書き換えない');
+    assert.equal(saveWorld(loaded.world, storage).ok, true);
+    assert.equal(storage.getItem(BACKUP_KEY), raw, '初回の新規則保存でも旧原文を予備へ保持');
+    assert.equal(loadWorld(storage).migratedFrom, undefined);
+  }
+});
+
+test('壊れたv2の植物や経路を移行で補修せず、元の保存を保護する', () => {
+  for (const mutate of [
+    world => { delete world.trees[0].vitality; },
+    world => { world.trees[0].exhaustion = 2; },
+    world => { delete world.stats.withered; },
+    world => { world.character.path = [{ x: -1, y: 0 }]; },
+  ]) {
+    const legacy = legacyWorld(2);
+    mutate(legacy);
+    const raw = JSON.stringify(legacy);
+    const storage = memoryStorage({ [SAVE_KEY]: raw });
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.world, null, String(mutate));
+    assert.equal(loaded.migratedFrom, undefined);
+    assert.equal(storage.getItem(SAVE_KEY), raw);
+    assert.equal(storage.getItem(BACKUP_KEY), null);
+  }
+});
+
+function experienceFor(world, point = world.nest, kind = 'forage') {
+  return { kind, x: point.x, y: point.y, strength: 0.5, successes: 3, lastUsed: world.tick, announced: false };
+}
+
+function landPoints(world) {
+  return world.tiles.flatMap((tile, index) => tile.terrain === 'land'
+    ? [{ x: index % world.width, y: Math.floor(index / world.width) }] : []);
+}
+
+test('経験は同じ座標の別用途を区別し、各6地点・計12地点を保存できる', () => {
+  const world = worldForTest();
+  const points = landPoints(world).slice(0, 6);
+  world.character.experiences = ['forage', 'sunbathe'].flatMap(kind => points.map(point => experienceFor(world, point, kind)));
+  const storage = memoryStorage();
+  assert.deepEqual(validateWorld(world), { ok: true });
+  assert.equal(saveWorld(world, storage).ok, true);
+  assert.deepEqual(loadWorld(storage).world, world);
+});
+
+test('経験と進行中の日光浴の破損を拒否し、正常保存を書き換えない', () => {
+  const mutations = [
+    world => { delete world.character.experiences; },
+    world => { world.character.experiences = null; },
+    world => { world.character.experiences[0] = null; },
+    world => { world.character.experiences[0].kind = 'sleep'; },
+    world => { world.character.experiences[0].x = -1; },
+    world => { world.character.experiences[0].y = world.height; },
+    world => {
+      const water = world.tiles.findIndex(tile => tile.terrain === 'water');
+      assert(water >= 0);
+      Object.assign(world.character.experiences[0], { x: water % world.width, y: Math.floor(water / world.width) });
+    },
+    world => { world.character.experiences[0].strength = -0.1; },
+    world => { world.character.experiences[0].strength = 1.1; },
+    world => { world.character.experiences[0].strength = NaN; },
+    world => { world.character.experiences[0].successes = 0; },
+    world => { world.character.experiences[0].successes = 1.5; },
+    world => { world.character.experiences[0].successes = Number.MAX_SAFE_INTEGER + 1; },
+    world => { world.character.experiences[0].lastUsed = world.tick + 1; },
+    world => { world.character.experiences[0].lastUsed = -1; },
+    world => { delete world.character.experiences[0].announced; },
+    world => { world.character.experiences[0].announced = 1; },
+    world => { world.character.experiences.push({ ...world.character.experiences[0] }); },
+    world => { world.character.experiences = landPoints(world).slice(0, 7).map(point => experienceFor(world, point)); },
+    world => { world.character.experiences = landPoints(world).slice(0, 13).map((point, index) => experienceFor(world, point, index % 2 ? 'forage' : 'sunbathe')); },
+    world => { delete world.character.sunbathGain; },
+    world => { world.character.sunbathGain = -1; },
+    world => { world.character.sunbathGain = 100.1; },
+    world => { world.character.sunbathGain = Infinity; },
+    world => { delete world.character.sunbathRecorded; },
+    world => { world.character.sunbathRecorded = 'false'; },
+  ];
+  for (const mutate of mutations) {
+    const world = worldForTest();
+    world.character.experiences = [experienceFor(world)];
+    const storage = memoryStorage();
+    assert.equal(saveWorld(world, storage).ok, true);
+    const before = storage.getItem(SAVE_KEY);
+    mutate(world);
+    assert.equal(validateWorld(world).ok, false, String(mutate));
+    assert.equal(saveWorld(world, storage).ok, false, String(mutate));
+    assert.equal(storage.getItem(SAVE_KEY), before);
+    assert.equal(storage.getItem(BACKUP_KEY), null);
+    assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(world) })).world, null, String(mutate));
+  }
+});
+
+test('経験と日光浴の途中経過を保存再開しても、成功を二重記録せず通し実行と一致する', () => {
+  const world = worldForTest();
+  world.tick = 600;
+  world.weather = 'sunny';
+  world.tiles[world.nest.y * world.width + world.nest.x].shade = 0;
+  Object.assign(world.character, { action: 'sunbathe', intent: 'sunbathe', target: { ...world.nest }, path: [],
+    light: 20, hunger: 25, sunbathGain: 7.9, sunbathRecorded: false });
+  world.character.experiences = [experienceFor(world, world.nest, 'sunbathe')];
+  const uninterrupted = structuredClone(world);
+  const storage = memoryStorage();
+  assert.equal(saveWorld(world, storage).ok, true);
+  let resumed = loadWorld(storage).world;
+  assert.deepEqual(resumed, world, '8未満の回復量を含めて保存');
+  stepWorld(uninterrupted, 40);
+  stepWorld(resumed, 1);
+  assert.equal(resumed.character.sunbathRecorded, true);
+  assert.equal(resumed.character.experiences[0].successes, 4);
+  assert.equal(saveWorld(resumed, storage).ok, true);
+  resumed = loadWorld(storage).world;
+  stepWorld(resumed, 39);
+  assert.equal(resumed.character.experiences[0].successes, 4, '同じ日光浴の成功を再開後に加算しない');
+  assert.deepEqual(resumed, uninterrupted);
 });

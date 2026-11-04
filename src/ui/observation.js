@@ -66,5 +66,21 @@ export function createObservationUI(document) {
       : warning;
   }
 
-  return { update, start, notice, saved };
+  function avoidCharacter(bounds) {
+    if (!bounds) return;
+    const canvas = byId('garden'), garden = canvas.getBoundingClientRect();
+    const panel = byId('observation-panel').parentElement.getBoundingClientRect();
+    const scale = garden.width / canvas.width;
+    const actor = { left: garden.left + bounds.left * scale - 12,
+      top: garden.top + bounds.top * scale - 12,
+      right: garden.left + (bounds.left + bounds.width) * scale + 12,
+      bottom: garden.top + (bounds.top + bounds.height) * scale + 12 };
+    const overlaps = left => actor.left < left + panel.width && actor.right > left
+      && actor.top < panel.bottom && actor.bottom > panel.top;
+    const opposite = document.documentElement.clientWidth - panel.right;
+    // 移動した側を保ち、主役を避けられるときだけ切り替える。
+    if (overlaps(panel.left) && !overlaps(opposite)) document.body.classList.toggle('diary-left');
+  }
+
+  return { update, start, notice, saved, avoidCharacter };
 }

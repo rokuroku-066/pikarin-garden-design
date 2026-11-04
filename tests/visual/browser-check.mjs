@@ -207,6 +207,57 @@ async function sceneCase(name, world, viewport) {
   } finally { await context.close(); }
 }
 
+async function diaryAvoidanceCase() {
+  const world = createWorld({ seed: 'こもれび' });
+  world.tick = 600;
+  world.weather = 'sunny';
+  Object.assign(world.character, { x: 29, y: 22, previousX: 29, previousY: 22,
+    facing: 'front', action: 'rest', target: null, path: [] });
+  assert.equal(world.tiles[22 * world.width + 29].terrain, 'land', '右下のfixtureは陸地');
+  const original = JSON.stringify(world);
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 }, { world });
+  try {
+    assert.equal(await page.evaluate(() => document.body.classList.contains('diary-left')), true,
+      '保存からの起動後、主役を避けて日記が自動で左へ移る');
+    const facts = await page.evaluate(async fixture => {
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const { createObservationUI } = await import('/src/ui/observation.js');
+      const original = JSON.stringify(fixture), rng = fixture.rngState;
+      // live mainのCanvasと日記を別世界で上書きせず、実rendererの描画範囲を使う。
+      const offscreen = document.createElement('canvas');
+      const { characterBounds: bounds } = createRenderer(offscreen).render(fixture, 0);
+      const canvas = document.getElementById('garden');
+      const garden = canvas.getBoundingClientRect(), scale = garden.width / canvas.width;
+      const panel = document.getElementById('observation-panel').parentElement.getBoundingClientRect();
+      const actor = { left: garden.left + bounds.left * scale, top: garden.top + bounds.top * scale,
+        right: garden.left + (bounds.left + bounds.width) * scale,
+        bottom: garden.top + (bounds.top + bounds.height) * scale };
+      const overlaps = left => actor.left < left + panel.width && actor.right > left
+        && actor.top < panel.bottom && actor.bottom > panel.top;
+      const rightPosition = document.documentElement.clientWidth - panel.left - panel.width;
+      const ui = createObservationUI(document);
+      ui.avoidCharacter(bounds);
+      ui.avoidCharacter({ left: 170, top: 100, width: 44, height: 46 });
+      return { actor, panel: { left: panel.left, top: panel.top, right: panel.right, bottom: panel.bottom },
+        overlapsPanel: overlaps(panel.left), wouldOverlapRight: overlaps(rightPosition),
+        remainsLeft: document.body.classList.contains('diary-left'),
+        worldUnchanged: original === JSON.stringify(fixture), rngUnchanged: rng === fixture.rngState };
+    }, world);
+    assert.equal(facts.wouldOverlapRight, true, '元の右下位置なら主役に重なるfixture');
+    assert.equal(facts.overlapsPanel, false, '移動した日記は主役の描画範囲と重ならない');
+    assert.equal(facts.remainsLeft, true, '主役が離れても日記は移動先を維持する');
+    assert.equal(facts.worldUnchanged, true, '描画範囲取得と日記回避は世界を変更しない');
+    assert.equal(facts.rngUnchanged, true, '描画範囲取得と日記回避は乱数を消費しない');
+    // 固定tickを進めず、製品の保存ハンドラからlive世界も比較する。
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const saved = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
+    assert.equal(saved, original, '日記の移動前後でlive世界JSON・tick・乱数が完全一致');
+    assertObservationLayout(await layoutFacts(page));
+    await screenshot(page, 'diary-avoidance-1440');
+    return { ...facts, tick: JSON.parse(saved).tick };
+  } finally { await context.close(); }
+}
+
 async function rendererCase() {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
@@ -354,6 +405,7 @@ try {
     await check(`${name}の実描画と日記3件`, () => sceneCase(name, world, { width: 1440, height: 900 }));
   }
   await check('成長庭の狭幅表示', () => sceneCase('grown60', grown, { width: 375, height: 900 }));
+  await check('日記が主役を避けて移動し世界は不変', diaryAvoidanceCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));

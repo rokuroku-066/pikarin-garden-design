@@ -3,6 +3,7 @@ import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent } from '../simulation/events.js';
 import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
+import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 
 export function observe(world) {
   const character = world.character;
@@ -47,6 +48,8 @@ function start(world, intent, target) {
   character.path = path;
   character.actionTicks = 0;
   character.lastDecisionTick = world.tick;
+  character.sunbathGain = 0;
+  character.sunbathRecorded = false;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
     : intent === 'carry' ? 'eat' : intent;
   return true;
@@ -87,7 +90,7 @@ function findSun(world) {
       if (Math.abs(dx) + Math.abs(dy) > 7 || !isWalkable(world, point.x, point.y)) continue;
       const tile = tileAt(world, point.x, point.y);
       candidates.push({ ...point, score: (1 - tile.shade) * 6 - distance(character, point) * 0.2
-        + tile.grass * 0.2 });
+        + tile.grass * 0.2 + familiarity(world, 'sunbathe', point) * 1.2 });
     }
   }
   candidates.sort((a, b) => b.score - a.score);
@@ -130,8 +133,10 @@ function decide(world) {
   }
   if (character.light < 28 && daylight(world) > 0 && findSun(world)) return;
   if (character.hunger >= 48) {
+    const foodCost = point => distance(character, point)
+      - (character.hunger < 80 ? familiarity(world, 'forage', point) * 3 : 0);
     const knownFood = character.memory.filter(memory => memory.fruit >= 1)
-      .sort((a, b) => distance(character, a) - distance(character, b) || b.lastSeen - a.lastSeen);
+      .sort((a, b) => foodCost(a) - foodCost(b) || b.lastSeen - a.lastSeen);
     for (const food of knownFood) {
       if (start(world, 'forage', food)) return;
       food.fruit = 0;
@@ -195,8 +200,16 @@ function updateBody(world) {
   const energyChange = sleeping ? 0.24 : sheltering ? 0.065 : sunbathing ? 0.025 : -0.03;
   character.energy = clamp(character.energy + energyChange * (hungry && energyChange > 0 ? 0.6 : 1), 0, 100);
   const sunlight = daylight(world) * (1 - tile.shade);
+  const beforeLight = character.light;
   character.light = clamp(character.light + (sunbathing ? sunlight * 0.32 - 0.008
     : sleeping ? -0.005 : sunlight * 0.012 - 0.018), 0, 100);
+  if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
+    character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
+    if (character.sunbathGain >= 8) {
+      rememberSuccess(world, 'sunbathe', character);
+      character.sunbathRecorded = true;
+    }
+  }
   if (sleeping) world.stats.sleptTicks += 1;
   if (sunbathing) world.stats.sunbathedTicks += 1;
   if (sheltering) world.stats.rainShelteredTicks += 1;
@@ -221,6 +234,7 @@ function completeMeal(world) {
 
 export function stepCharacter(world) {
   const character = world.character;
+  fadeExperiences(world);
   updateBody(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
@@ -237,7 +251,8 @@ export function stepCharacter(world) {
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';
         character.carryingFrom = { x: tree.x, y: tree.y };
-      }
+        rememberSuccess(world, 'forage', tree);
+      } else rememberFailure(world, 'forage', character);
       observe(world);
       finish(character);
     } else if (character.intent === 'carry') {

@@ -18,6 +18,7 @@ export function createWorld(input = {}) {
       x: 15, y: 14, previousX: 15, previousY: 14, facing: 'front', action: 'explore', intent: 'explore',
       target: null, path: [], hunger: 25, energy: 90, light: 65, carrying: null, carryingFrom: null,
       memory: [], actionTicks: 0, moveCooldown: 0, lastDecisionTick: 0,
+      experiences: [], sunbathGain: 0, sunbathRecorded: false,
     },
     weather: 'sunny', diary: [], nextTreeId: 0,
     stats: { steps: 0, meals: 0, seedsDropped: 0, germinations: 0, matured: 0,

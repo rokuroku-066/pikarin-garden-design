@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/config.js';
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
   dry: ['#a9b778', '#b0bc7a', '#b4bd7c', '#b6be7d', '#bdc383'],
+  shaded: ['#8da575', '#95ad79', '#9bb37d', '#a0b781', '#a5bc84'],
   tuft: '#7e9f5e', tuftLight: '#b9ce87', soil: '#c7b586', soilLight: '#d8c49a',
   water: '#79b6ba', deep: '#6ca9b0', waterLight: '#c2ded3', bank: '#b8bb8a', bankShade: '#8faaa0',
   trunk: '#786b45', trunkLight: '#a18a54', leavesDark: '#557d50',
@@ -76,6 +77,25 @@ function ripple(ctx, x, y, radius, color) {
   rect(ctx, color, x + radius, y);
 }
 
+function pathWidth(wear, tile) {
+  return clamp(Math.round(tile * (0.06 + wear * 0.27)) * 2 + 1, 1, Math.max(1, tile - 2));
+}
+
+function grassClump(ctx, x, rootY, amount, fertility, tile, sway, dry, shaded) {
+  const count = amount > 0.58 ? 3 : amount > 0.34 ? 2 : 1;
+  const maximum = clamp(Math.round(tile / 3), 2, 4);
+  const height = clamp(1 + Math.floor(amount * maximum), 1, maximum);
+  const color = dry ? '#929f65' : shaded ? '#738d61' : PALETTE.tuft;
+  for (let blade = 0; blade < count; blade += 1) {
+    const bx = x + [0, -2, 2][blade];
+    const tall = Math.max(1, height - (blade ? 1 : 0));
+    const top = rootY - tall + 1;
+    if (tall > 1) rect(ctx, color, bx, top + 1, 1, tall - 1);
+    const tip = blade === 2 && amount > 0.58 && fertility > 0.6 ? PALETTE.tuftLight : color;
+    rect(ctx, tip, bx + (tall > 1 ? sway : 0), top);
+  }
+}
+
 function drawGround(ctx, world, tile, width, height, seed, visualTime) {
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
@@ -124,40 +144,55 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime) {
         continue;
       }
 
-      const dry = finite(cell.moisture, 0.5) < 0.25;
-      const palette = dry ? PALETTE.dry : PALETTE.grass;
+      const moisture = clamp(finite(cell.moisture, 0.5), 0, 1);
+      const dry = moisture < 0.25;
+      const shaded = moisture > 0.45 && finite(cell.shade) > 0.35;
+      const palette = dry ? PALETTE.dry : shaded ? PALETTE.shaded : PALETTE.grass;
       const patch = groundPatch(x, y, seed);
       rect(ctx, palette[patch], px, py, tile, tile);
       const grass = clamp(finite(cell.grass, 0.7), 0, 1);
       const wear = clamp(finite(cell.wear), 0, 1);
-      if (wear > 0.14 || grass < 0.18) {
-        const radius = Math.round(tile * (0.22 + Math.max(wear, 1 - grass) * 0.3));
-        ellipse(ctx, PALETTE.soil, px + tile / 2, py + tile / 2, radius, Math.max(2, radius - 1));
-        // 通行の残る隣接セルへ道の芯をつなぐ。
-        if (wear > 0.2) {
-          for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-            const next = x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height ? landAt(x + dx, y + dy) : null;
-            if (next?.terrain !== 'water' && finite(next?.wear) > 0.2) {
-              // 自セル内だけを塗り、後続セルの地面に道を消されないようにする。
-              const startX = dx < 0 ? px : dx > 0 ? px + tile / 2 : px + tile / 2 - 2;
-              const startY = dy < 0 ? py : dy > 0 ? py + tile / 2 : py + tile / 2 - 2;
-              rect(ctx, PALETTE.soil, startX, startY, dx ? tile / 2 : 4, dy ? tile / 2 : 4);
-            }
+      const fertility = clamp(finite(cell.fertility, 0.5), 0, 1);
+      const soil = shaded ? '#b8b18a' : PALETTE.soil;
+      const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
+      const hasPath = wear > 0.14;
+      if (hasPath) {
+        const core = pathWidth(wear, tile), radius = Math.floor(core / 2);
+        if (core < 3) rect(ctx, soil, centerX, centerY);
+        else ellipse(ctx, soil, centerX, centerY, radius, radius);
+        // 境目は両セルの細い方へそろえ、描画順で接続が切れないようにする。
+        for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+          const next = landAt(x + dx, y + dy);
+          if (next?.terrain === 'land' && finite(next.wear) > 0.14) {
+            const joining = Math.min(core, pathWidth(clamp(finite(next.wear), 0, 1), tile));
+            const half = Math.floor(joining / 2);
+            const startX = dx < 0 ? px : dx > 0 ? centerX : centerX - half;
+            const startY = dy < 0 ? py : dy > 0 ? centerY : centerY - half;
+            rect(ctx, soil, startX, startY, dx ? (dx < 0 ? centerX - px + 1 : px + tile - centerX) : joining,
+              dy ? (dy < 0 ? centerY - py + 1 : py + tile - centerY) : joining);
           }
         }
-        if (h % 4 === 0) rect(ctx, PALETTE.soilLight, px + 4, py + 5, 2, 1);
+        if (wear < 0.6 && grass > 0.22 && tile >= 6) {
+          // 回復する葉は固定した隅から戻す。道の芯には描かない。
+          const edgeX = px + (h % 2 ? 2 : tile - 3);
+          const edgeY = py + ((h >>> 3) % 2 ? 2 : tile - 2);
+          const edgeHeight = grass > 0.45 ? 2 : 1;
+          rect(ctx, dry ? '#929f65' : PALETTE.tuft, edgeX, edgeY - edgeHeight + 1, 1, edgeHeight);
+          rect(ctx, dry ? '#929f65' : PALETTE.tuft, edgeX + (h % 2 ? -1 : 1), edgeY);
+        }
+      } else if (grass < 0.18) {
+        const radius = clamp(Math.round(tile * (0.2 + (0.18 - grass) * 0.8)), 1, Math.max(1, Math.floor(tile / 2) - 1));
+        ellipse(ctx, shaded ? '#a7aa7c' : '#b6b782', centerX, centerY, radius, Math.max(1, radius - 1));
       }
 
-      if (grass > 0.32 && wear < 0.65 && h % 3 === 0) {
-        const tx = px + 2 + h % Math.max(2, tile - 4);
-        const ty = py + 3 + (h >>> 6) % Math.max(2, tile - 5);
-        const tall = grass > 0.72 ? 3 : 2;
+      // 固定した広い群落の中に草をまとめる。本数と背丈は実際の草量だけで決める。
+      const meadowPatch = groundPatch(x + 17, y + 11, seed);
+      if (!hasPath && grass > 0.18 && h % (meadowPatch >= 3 ? 3 : 5) === 0 && tile >= 6) {
+        const tx = px + 3 + h % Math.max(1, tile - 6);
+        const rootY = py + 3 + (h >>> 6) % Math.max(1, tile - 4);
         const sway = breeze(visualTime, x * 0.35 + y * 0.18, raining);
-        rect(ctx, PALETTE.tuft, tx, ty + 1, 1, tall - 1);
-        rect(ctx, PALETTE.tuft, tx + sway, ty);
-        rect(ctx, PALETTE.tuft, tx - 2, ty + 1, 1, tall - 1);
-        rect(ctx, PALETTE.tuftLight, tx + 2, ty + 1, 1, tall - 1);
-        if (grass > 0.65 && finite(cell.fertility, 0.5) > 0.55 && h % 31 === 0) {
+        grassClump(ctx, tx, rootY, grass, fertility, tile, sway, dry, shaded);
+        if (grass > 0.65 && fertility > 0.55 && h % 31 === 0) {
           flower(ctx, px + tile / 2, py + tile / 2, h % 2 ? '#f5e9bf' : '#e9c6b0');
         }
       }
@@ -362,6 +397,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
     }
     drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action);
     // 描画を画面端へずらした場合も、世界上の位置は一切変えない。
+    return { characterBounds: characterPoint ? {
+      left: characterPoint.x - PIKARIN_ANCHOR.x,
+      top: characterPoint.y - PIKARIN_ANCHOR.y - 1,
+      width: PIKARIN_SIZE, height: PIKARIN_SIZE + 2,
+    } : null };
   }
 
   return Object.freeze({ render, width: pixelWidth, height: pixelHeight });

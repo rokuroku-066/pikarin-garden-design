@@ -1,6 +1,6 @@
 import {
   WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
-  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY,
+  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES,
 } from '../core/config.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
@@ -148,6 +148,26 @@ function validateVersion(world, simulationVersion) {
       integer(memory.lastSeen, '記憶の時刻', world.tick);
       number(memory.fruit, 0, 4, '記憶の実');
     }
+    if (simulationVersion >= 3) {
+      array(character.experiences, MAX_EXPERIENCES, '経験');
+      const experiencePositions = new Set();
+      const counts = { forage: 0, sunbathe: 0 };
+      for (const experience of character.experiences) {
+        point(experience, '経験の位置');
+        choice(experience.kind, ['forage', 'sunbathe'], '経験の種類');
+        counts[experience.kind] += 1;
+        requireThat(counts[experience.kind] <= 6, '種類ごとの経験数');
+        const key = `${experience.kind}:${experience.x}:${experience.y}`;
+        requireThat(!experiencePositions.has(key), '経験の位置の一意性');
+        experiencePositions.add(key);
+        number(experience.strength, 0, 1, '経験の強さ');
+        number(experience.successes, 1, Number.MAX_SAFE_INTEGER, '経験の成功回数', true);
+        integer(experience.lastUsed, '経験の最終利用時刻', world.tick);
+        requireThat(typeof experience.announced === 'boolean', '経験の日記記録状態');
+      }
+      number(character.sunbathGain, 0, 100, '日光浴中の光回復量');
+      requireThat(typeof character.sunbathRecorded === 'boolean', '日光浴中の経験記録状態');
+    }
     array(world.diary, MAX_DIARY, '日記');
     let previousTick = 0;
     for (const entry of world.diary) {
@@ -171,15 +191,19 @@ function decode(raw) {
   try {
     let world = JSON.parse(raw);
     let migratedFrom;
-    if (isRecord(world) && world.version === 1 && world.simulationVersion === 1) {
-      const legacy = validateVersion(world, 1);
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2].includes(world.simulationVersion)) {
+      const previousVersion = world.simulationVersion;
+      const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
-      // 過去の消耗を推測せず補完する。元の保存文字列・乱数・経路・履歴は変えない。
+      // 過去の消耗や成功を推測せず補完する。保存原文・乱数・経路・履歴は変えない。
       world = structuredClone(world);
       world.simulationVersion = SIMULATION_VERSION;
-      for (const tree of world.trees) Object.assign(tree, { vitality: 1, exhaustion: 0 });
-      world.stats.withered = 0;
-      migratedFrom = 1;
+      if (previousVersion === 1) {
+        for (const tree of world.trees) Object.assign(tree, { vitality: 1, exhaustion: 0 });
+        world.stats.withered = 0;
+      }
+      Object.assign(world.character, { experiences: [], sunbathGain: 0, sunbathRecorded: false });
+      migratedFrom = previousVersion;
     }
     const result = validateWorld(world);
     return result.ok ? { world, error: null, ...(migratedFrom ? { migratedFrom } : {}) }
@@ -194,7 +218,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }
