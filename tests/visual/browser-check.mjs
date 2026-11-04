@@ -13,6 +13,7 @@ import { sunbathExpressionCase } from './sunbath-expression.mjs';
 import { bushLitterCase } from './bush-litter.mjs';
 import { puddlePathsCase } from './puddle-paths.mjs';
 import { puddleReadabilityCase } from './puddle-readability.mjs';
+import { bushGrowthCase } from './bush-growth.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -933,6 +934,7 @@ async function bushesCase() {
           const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
           g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
           const areas = {}, stages = [], seasonal = [], bloomProgress = [], seedProgress = [], singleStages = [];
+          let exhaustedRoot = null;
           for (const [index, fixture] of fixtures.entries()) {
             world.config.season = fixture.season ?? 'spring';
             world.bushes = [{ ...bush, ...fixture }];
@@ -943,6 +945,16 @@ async function bushesCase() {
               let area = 0;
               for (let p = 0; p < pixels.length; p += 4) if (!same(pixels, ground, p)) area++;
               areas[fixture.name] = area;
+              if (fixture.name === 'exhausted') {
+                const rootX = Math.round((bush.x + 0.5) * tile), rootY = Math.round((bush.y + 0.7) * tile);
+                const points = [];
+                for (let p = 0; p < pixels.length; p += 4) if (!same(pixels, ground, p)) points.push(p / 4);
+                exhaustedRoot = { area, atRoot: !same(pixels, ground, (rootY * canvas.width + rootX) * 4),
+                  left: Math.min(...points.map(p => p % canvas.width)) - rootX,
+                  right: Math.max(...points.map(p => p % canvas.width)) - rootX,
+                  top: Math.min(...points.map(p => Math.floor(p / canvas.width))) - rootY,
+                  bottom: Math.max(...points.map(p => Math.floor(p / canvas.width))) - rootY };
+              }
             }
             if (['bud', 'bloom', 'seed', 'dormant', 'young'].includes(fixture.name)) stages.push(value);
             if (fixture.name === 'bloom' || fixture.name.startsWith('bloom-')) bloomProgress.push(value);
@@ -956,7 +968,13 @@ async function bushesCase() {
           }
           require(areas.young < areas.bloom * 0.5 && areas.growing < areas.bloom, `${size}: 成長の大きさが区別できない`);
           require(areas.weak < areas.bloom * 0.7, `${size}: 衰弱で葉量が減らない`);
-          require(areas.exhausted < areas.young * 0.35, `${size}: 極弱の休眠株に葉塊が残る`);
+          // 若株も根元だけの段階を持つため、その面積比では葉塊の有無を判定できない。
+          // 地面との差から、影を含めても半セル内の低い根元だけが実在することを確認する。
+          require(exhaustedRoot?.atRoot && exhaustedRoot.area <= 24
+            && exhaustedRoot.right - exhaustedRoot.left + 1 <= Math.ceil(tile / 2)
+            && exhaustedRoot.bottom - exhaustedRoot.top + 1 <= Math.ceil(tile / 2)
+            && exhaustedRoot.top >= -2 && exhaustedRoot.bottom <= 3,
+          `${size}: 極弱の休眠株が低い根元にならない`);
           require(new Set(stages).size === 5 && new Set(seasonal).size === 4, `${size}: 段階・季節の描き分け不足`);
           require(new Set(bloomProgress).size === 4, `${size}: 開きかけ・満開・咲き終わり・花後の形が区別できない`);
           require(new Set(seedProgress).size === 2, `${size}: 種房の成熟が読めない`);
@@ -1021,7 +1039,7 @@ async function bushesCase() {
           world.bushes = [{ ...bush, x: 10 }, { ...bush, id: 1, x: 5, y: 10, kind: 2, shape: 2157, growth: 0.3, phase: 'bud' }];
           world.flowers = [{ id: 0, x: 14, y: 14, kind: 1, phase: 'bloom', progress: 0.5, vitality: 1 }];
           render(); scenes.push({ name: `bushes-comparison-${size}`, data: canvas.toDataURL() });
-          checks.push({ size, areas, stages, seasonal, layerCount });
+          checks.push({ size, areas, exhaustedRoot, stages, seasonal, layerCount });
         }
       } finally {
         for (const [name, method] of Object.entries(originals)) prototype[name] = method;
@@ -1566,6 +1584,11 @@ try {
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
   await check('大きな花の茂みの成長・段階・季節・木との多重遮蔽', bushesCase);
+  await check('若い茂みの小葉・根元・成長境界・四季・再開・遮蔽', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await bushGrowthCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('雨宿りの時間列・文言・保存再開・遮蔽・動き低減', rainShelterCase);
   await check('寝床の移転・旧居の材料と風化・描画不変', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });

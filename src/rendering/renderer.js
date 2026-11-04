@@ -594,8 +594,11 @@ function bushGeometry(bush, tile, foliage = 1) {
   const height = Math.max(5, Math.round((10 + growth * 18) * unit));
   const fullness = (0.45 + vitality * 0.55) * (0.55 + clamp(foliage, 0, 1) * 0.45)
     * clamp(vitality / 0.12, 0.18, 1);
+  // 小さい再生株も同じ姿にする。根の蓄えや経過時間から葉を推測しない。
+  const shoot = bush.phase === 'sprout' || bush.phase === 'dormant'
+    ? clamp((growth - 0.02) / 0.38, 0, 1) : 1;
   return { x: Math.round((bush.x + 0.5) * tile), y: Math.round((bush.y + 0.7) * tile),
-    growth, vitality, width, height, fullness };
+    growth, vitality, width, height, fullness, shoot };
 }
 
 function bushOverlaps(bush, tile, point, foliage) {
@@ -672,7 +675,7 @@ function drawBushFlower(ctx, stage, x, y, tint, compact, mirror) {
 
 function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   if (!Number.isFinite(bush.x) || !Number.isFinite(bush.y)) return;
-  const { x, y, growth, vitality, width, height, fullness } = bushGeometry(bush, tile, foliage);
+  const { x, y, growth, vitality, width, height, fullness, shoot } = bushGeometry(bush, tile, foliage);
   const shape = finite(bush.shape, hash(bush.x, bush.y, finite(bush.id))) >>> 0;
   const mirror = shape % 2 ? -1 : 1;
   const lean = ((shape >>> 8) % 3 - 1) * Math.max(1, Math.round(tile / 12));
@@ -681,9 +684,18 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
     const seasonal = mixColor(color, palette[['leavesDark', 'leaves', 'leavesTop'][i]], 0.35);
     return mixColor(seasonal, '#9d967b', (1 - vitality) * 0.7);
   });
+  if (shoot <= 0.08) {
+    // 地上部をほぼ失った株には、葉塊の最小半径を適用しない。
+    rect(ctx, '#7f8265', x - 1, y, 3, 1);
+    rect(ctx, '#7f8265', x, y - 1, 1, 2);
+    return;
+  }
+  const branchGrowth = [0.2, 0.45, 0].map(offset => clamp((shoot - offset) / (1 - offset), 0, 1));
   // 幹のない三本の短い枝。衰弱や冬で葉が減っても、株の向きと枝先を保つ。
-  for (const [endX, endY] of [[-0.28, -0.29], [0.25, -0.36], [0, -0.57]]) {
-    const dx = Math.round(endX * width) * mirror, dy = Math.round(endY * height);
+  for (const [index, [endX, endY]] of [[-0.28, -0.29], [0.25, -0.36], [0, -0.57]].entries()) {
+    if (branchGrowth[index] <= 0.08) continue;
+    const extent = shoot === 1 ? 1 : fullness + (1 - fullness) * shoot;
+    const dx = Math.round(endX * width * extent) * mirror, dy = Math.round(endY * height * extent);
     const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
     for (let step = 0; step <= steps; step++) {
       rect(ctx, '#7f8265', x + Math.round(dx * step / steps), y + Math.round(dy * step / steps));
@@ -698,9 +710,21 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
     { dx: 0, dy: -0.57, rx: 0.28, ry: 0.4 },
   ];
   for (const [index, lobe] of lobes.entries()) {
+    const development = branchGrowth[index];
+    if (development <= 0.08) continue;
     const lx = x + Math.round(lobe.dx * foliageWidth) * mirror + (index === 2 ? lean : 0) + sway;
     const ly = y + Math.round(lobe.dy * foliageHeight);
-    const rx = Math.max(2, Math.round(lobe.rx * foliageWidth)), ry = Math.max(2, Math.round(lobe.ry * foliageHeight));
+    const rx = Math.round(Math.max(2, Math.round(lobe.rx * foliageWidth)) * development);
+    const ry = Math.round(Math.max(2, Math.round(lobe.ry * foliageHeight)) * development);
+    if (rx < 2 || ry < 2) {
+      // 幼い葉は短い枝の両側に付く。葉塊を縮小した丸だけにしない。
+      rect(ctx, green[0], lx - 1, ly, 3, 1);
+      rect(ctx, green[1], lx - 2, ly - 2, 2, 2);
+      rect(ctx, green[1], lx + 1, ly - 2, 2, 2);
+      rect(ctx, green[2], lx - 2, ly - 2);
+      rect(ctx, green[2], lx + 2, ly - 2);
+      continue;
+    }
     ellipse(ctx, green[0], lx, ly, rx, ry);
     ellipse(ctx, green[1], lx - mirror, ly - 1, Math.max(1, rx - 1), Math.max(1, ry - 1));
     // 広い葉面を残し、木の樹冠のような大きな頂部の円や全面の点描にしない。
@@ -715,12 +739,12 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
     const hy = y + Math.round(fy * foliageHeight) + ((h >>> 4) % 2);
     drawBushFlower(ctx, stage, hx, hy, tint, tile <= 8, mirror);
   }
-  if (phase === 'dormant') {
+  if (phase === 'dormant' && shoot > 0.6) {
     for (const direction of [-1, 1]) {
       const sx = x + direction * Math.round(foliageWidth * 0.2);
       rect(ctx, '#9b906c', sx, y - Math.round(foliageHeight * 0.6), 1, Math.max(2, Math.round(tile / 4)));
     }
-  } else if (phase === 'sprout') {
+  } else if (phase === 'sprout' && shoot > 0.85) {
     rect(ctx, green[2], x + lean + sway, y - Math.round(foliageHeight * 0.82), 2, 1);
   }
 }
@@ -842,7 +866,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const bush of bushes) {
       if (!Number.isFinite(bush.x) || !Number.isFinite(bush.y)) continue;
       const geometry = bushGeometry(bush, tile, foliage);
-      shadow(ctx, geometry.x, geometry.y + 1, Math.round(geometry.width * geometry.fullness * 0.44), Math.max(2, Math.round(tile / 4)));
+      const shadowWidth = Math.round(geometry.width * geometry.fullness * 0.44);
+      const shadowHeight = Math.max(2, Math.round(tile / 4));
+      shadow(ctx, geometry.x, geometry.y + 1,
+        geometry.shoot === 1 ? shadowWidth : Math.max(1, Math.round(shadowWidth * (0.25 + geometry.shoot * 0.75))),
+        geometry.shoot === 1 ? shadowHeight : Math.max(1, Math.round(shadowHeight * (0.5 + geometry.shoot * 0.5))));
     }
     for (const nest of Array.isArray(world.abandonedNests) ? world.abandonedNests.filter(Boolean) : []) {
       const cell = world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)];

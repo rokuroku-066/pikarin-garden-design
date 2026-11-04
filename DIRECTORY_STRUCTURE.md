@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-04 / 状態: v0.25で水面の同色計算と設定を集約し、全画素の一致・短時間の負荷・描画回帰を確認。保存版11を維持、Git管理中
+更新日: 2026-11-04 / 状態: v0.26で若い茂みの小葉・枝・地上部の後退を描き分け、専用の画像確認を追加。保存版11を維持、Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
@@ -84,6 +84,7 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | tests/longrun/renewal.test.js | 3条件×240日の植物更新・食事継続と後半の発芽・開花・花の新株とその残存、期間全体の花の枯死を確認。茂みの存続・上限・開花・散種と子株の残存も確認。PIKARIN_LONG_DAYSで960日等へ延長可能 |
 | tests/visual/nest-relocation.mjs | 通常/compactで現役寝床と旧居の高さ、材料量・風化による固定位置の消失、世界/乱数不変・整数座標・再描画一致、移転姿勢と行動文・多重遮蔽を確認。browser-checkから呼ぶ |
 | tests/visual/bush-observation.mjs | 通常/compactの茂みへの実歩行・向き・20tick完了・保存再開・消失と行動文、株と主役の実画素保持・描画前後の世界不変を確認 |
+| tests/visual/bush-growth.mjs | 通常/compact×四季の根元・小葉・枝・葉塊と衰弱、成長境界、保存再開・世界/乱数不変、主役との前後・局所透過とCanvas再利用を実画素で確認。browser-checkから呼ぶ |
 | tests/visual/bush-litter.mjs | 木と既存材料を除いた制御条件で、実際の葉量減少から地面の落葉・採集・運搬・補修まで進め、通常/compactの6段階・材料の画素と行動文・世界不変を確認 |
 | tests/visual/sunbath-expression.mjs | 通常/compact×晴曇雨×四方向の受光姿勢と本体保持、光粒・文言・実回復条件・補間歩行・植物遮蔽・整数・世界不変・Canvas再利用、実UIの動き低減と保存再開を確認 |
 | tests/visual/nest-visibility.mjs | 現役寝床の前後/同値深度、材料0/1、近接と離脱の均一な遮蔽強度、主役不在・旧居/候補の非強調、実画素外の保持、多重遮蔽・世界/pose不変・Canvas2枚再利用を画像で確認 |
