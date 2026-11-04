@@ -1,0 +1,14 @@
+{
+  "name": "pikarin-garden",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ぴかりんの暮らしを眺める、小さな自律型の箱庭",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test tests/unit/*.test.js tests/integration/*.test.js",
+    "test:longrun": "node --test tests/longrun/*.test.js"
+  }
+}

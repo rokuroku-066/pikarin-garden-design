@@ -1,0 +1,143 @@
+// 指定された基本三面原稿の実測範囲。画像幅の等分ではなく、不透明な輪郭から測定。
+export const PIKARIN_SIZE = 44;
+export const PIKARIN_ANCHOR = Object.freeze({ x: 22, y: 42 });
+export const PIKARIN_SOURCE_URL = new URL('../../assets/pikarin/pikarin_base_views.png', import.meta.url).href;
+export const PIKARIN_VIEWS = Object.freeze({
+  front: Object.freeze({ x: 80, y: 85, width: 570, height: 563 }),
+  right: Object.freeze({ x: 830, y: 85, width: 500, height: 563 }),
+  back: Object.freeze({ x: 1521, y: 85, width: 569, height: 563 }),
+});
+
+const BODY_HEIGHT = 40;
+const OUTLINE = '#592503';
+const sprites = new Map();
+let loading;
+
+function makeCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+// 元の目だけを周囲の本体色で置換する。頬・輪郭・腕には重ね描きしない。
+function closeEyes(canvas, facing) {
+  const ctx = canvas.getContext('2d');
+  const positions = facing === 'front' ? [133, 345] : [330];
+  for (const x of positions) {
+    ctx.drawImage(canvas, x - 1, 142, 92, 1, x - 1, 148, 92, 95);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(x + 3, 192, 17, 11);
+    ctx.fillRect(x + 19, 202, 52, 11);
+    ctx.fillRect(x + 70, 192, 17, 11);
+  }
+}
+
+function closeMouth(canvas, facing) {
+  const ctx = canvas.getContext('2d');
+  if (facing === 'front') {
+    // 口の左の本体を同じ高さから採り、目や頬を消さない。
+    ctx.drawImage(canvas, 232, 197, 1, 114, 238, 197, 94, 114);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(252, 235, 18, 12);
+    ctx.fillRect(270, 246, 28, 12);
+    ctx.fillRect(298, 235, 18, 12);
+    return;
+  }
+  // 横顔の口は外周につながるため、実際の右端に輪郭を残して内側だけを閉じる。
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const original = new Uint8ClampedArray(image.data);
+  for (let y = 210; y < 330; y++) {
+    let edge = canvas.width - 1;
+    while (edge >= 0 && original[(y * canvas.width + edge) * 4 + 3] < 128) edge--;
+    for (let x = 425; x <= edge; x++) {
+      const p = (y * canvas.width + x) * 4;
+      if (original[p + 3] < 128) continue;
+      const body = (y * canvas.width + 422) * 4;
+      const outline = x > edge - 13;
+      image.data[p] = outline ? 89 : original[body];
+      image.data[p + 1] = outline ? 37 : original[body + 1];
+      image.data[p + 2] = outline ? 3 : original[body + 2];
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  ctx.fillStyle = OUTLINE;
+  ctx.fillRect(452, 270, 29, 12);
+}
+
+function cacheSprite(source, facing, expression) {
+  const bounds = PIKARIN_VIEWS[facing];
+  const original = makeCanvas(bounds.width, bounds.height);
+  original.getContext('2d').drawImage(source, bounds.x, bounds.y, bounds.width, bounds.height,
+    0, 0, bounds.width, bounds.height);
+  if (facing !== 'back') {
+    if (expression === 'blink' || expression === 'sleep') closeEyes(original, facing);
+    if (expression === 'sleep' || expression === 'chew') closeMouth(original, facing);
+  }
+  const frame = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
+  const ctx = frame.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const width = Math.round(bounds.width * BODY_HEIGHT / bounds.height);
+  const left = Math.floor((PIKARIN_SIZE - width) / 2);
+  ctx.drawImage(original, 0, 0, bounds.width, bounds.height, left, 2, width, BODY_HEIGHT);
+  // 輪郭の半透明画素を論理ピクセル単位で確定し、背景色のにじみを防ぐ。
+  const pixels = ctx.getImageData(0, 0, PIKARIN_SIZE, PIKARIN_SIZE);
+  for (let p = 3; p < pixels.data.length; p += 4) pixels.data[p] = pixels.data[p] < 128 ? 0 : 255;
+  ctx.putImageData(pixels, 0, 0);
+  sprites.set(`${facing}:${expression}`, frame);
+}
+
+/** 原稿を一度だけ読み、描画専用の小さなキャッシュを作る。保存データには入れない。 */
+export function loadPikarinSprites() {
+  if (loading) return loading;
+  loading = new Promise((resolve, reject) => {
+    const source = new Image();
+    source.onload = () => {
+      try {
+        if (source.naturalWidth !== 2172 || source.naturalHeight !== 724) {
+          throw new Error('ぴかりんの素材画像の寸法が変更されています。');
+        }
+        for (const facing of ['front', 'right', 'back']) {
+          for (const expression of ['normal', 'blink', 'sleep', 'chew']) cacheSprite(source, facing, expression);
+        }
+        resolve();
+      } catch (error) { reject(error); }
+    };
+    source.onerror = () => reject(new Error('ぴかりんの素材画像を読み込めませんでした。'));
+    source.src = PIKARIN_SOURCE_URL;
+  });
+  return loading;
+}
+
+/** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
+export function drawPikarin(ctx, x, y, options = {}) {
+  if (!ctx) return;
+  const facing = ['front', 'back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
+  const action = String(options.action ?? 'idle');
+  const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
+  const sleeping = action === 'sleep';
+  const moving = ['walk', 'carry'].includes(action);
+  const expression = sleeping ? 'sleep' : time % 4700 > 4520 ? 'blink'
+    : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
+  const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
+  if (!frame) return;
+  const bob = moving && Math.floor(time / 220) % 2 === 0 ? -1 : 0;
+  const ox = Math.round(x) - PIKARIN_ANCHOR.x;
+  const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (facing === 'left') {
+    ctx.translate(ox + PIKARIN_SIZE, oy);
+    ctx.scale(-1, 1);
+    ctx.drawImage(frame, 0, 0);
+  } else ctx.drawImage(frame, ox, oy);
+  ctx.restore();
+
+  if (options.carrying === 'fruit' && facing !== 'back') {
+    const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);
+    const fy = oy + 28;
+    ctx.fillStyle = '#934c35'; ctx.fillRect(fx, fy, 5, 5);
+    ctx.fillStyle = '#e99a65'; ctx.fillRect(fx + 1, fy, 3, 3);
+    ctx.fillStyle = '#46683e'; ctx.fillRect(fx + 2, fy - 2, 3, 2);
+  }
+}

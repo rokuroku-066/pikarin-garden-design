@@ -1,0 +1,38 @@
+export const WIDTH = 32;
+export const HEIGHT = 24;
+export const TICK_MS = 250;
+export const TICKS_PER_DAY = 2400;
+export const SIMULATION_VERSION = 1;
+export const SAVE_VERSION = 1;
+export const MAX_TREES = 64;
+export const MAX_SEEDS = 96;
+export const MAX_DIARY = 80;
+export const MAX_MEMORY = 64;
+export const MAX_FRUIT = 4;
+export const ENVIRONMENT_INTERVAL = 20;
+export const DEFAULT_CONFIG = Object.freeze({
+  seed: 'ぴかりんの庭', terrain: 'meadow', climate: 'mild',
+  richness: 'balanced', personality: 'balanced', speed: 1,
+});
+
+export const CONFIG_OPTIONS = Object.freeze({
+  terrain: ['meadow', 'grove', 'waterside'],
+  climate: ['mild', 'dry', 'wet'],
+  richness: ['sparse', 'balanced', 'lush'],
+  personality: ['curious', 'balanced', 'cautious'],
+  speed: [0.5, 1, 2],
+});
+
+export function normalizeConfig(input = {}) {
+  const config = { ...DEFAULT_CONFIG };
+  config.seed = typeof input.seed === 'string' && input.seed.trim()
+    ? input.seed.trim().slice(0, 80) : DEFAULT_CONFIG.seed;
+  for (const [key, options] of Object.entries(CONFIG_OPTIONS)) {
+    if (options.includes(input[key])) config[key] = input[key];
+  }
+  return config;
+}
+
+export function clamp(value, min = 0, max = 1) {
+  return Math.max(min, Math.min(max, value));
+}

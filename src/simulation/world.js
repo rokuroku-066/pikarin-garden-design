@@ -1,0 +1,96 @@
+import { WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONMENT_INTERVAL, normalizeConfig, clamp } from '../core/config.js';
+import { hashString, nextRandom, randomInt } from '../core/random.js';
+import { stepCharacter, observe } from '../character/behavior.js';
+import { updateEnvironment, updateShade, changeWeather } from './environment.js';
+import { recordEvent } from './events.js';
+import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
+export { dayInfo } from './time.js';
+
+export function createWorld(input = {}) {
+  const config = normalizeConfig(input);
+  const initialSeed = hashString(config.seed);
+  const world = {
+    version: SAVE_VERSION, simulationVersion: SIMULATION_VERSION,
+    id: `garden-${hashString(JSON.stringify(config)).toString(16)}`,
+    config, width: WIDTH, height: HEIGHT, tick: 0, rngState: initialSeed,
+    tiles: [], trees: [], seeds: [], nest: { x: 15, y: 14 },
+    character: {
+      x: 15, y: 14, previousX: 15, previousY: 14, facing: 'front', action: 'explore', intent: 'explore',
+      target: null, path: [], hunger: 25, energy: 90, light: 65, carrying: null, carryingFrom: null,
+      memory: [], actionTicks: 0, moveCooldown: 0, lastDecisionTick: 0,
+    },
+    weather: 'sunny', diary: [], nextTreeId: 0,
+    stats: { steps: 0, meals: 0, seedsDropped: 0, germinations: 0, matured: 0,
+      sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0 },
+  };
+
+  const pond = { x: 23 + randomInt(world, 4), y: 6 + randomInt(world, 4) };
+  const radiusX = config.terrain === 'waterside' ? 7 : config.terrain === 'grove' ? 3 : 4;
+  const radiusY = config.terrain === 'waterside' ? 8 : 4;
+  const richness = { sparse: 0.35, balanced: 0.6, lush: 0.85 }[config.richness];
+  for (let y = 0; y < HEIGHT; y += 1) {
+    for (let x = 0; x < WIDTH; x += 1) {
+      const pondDistance = ((x - pond.x) / radiusX) ** 2 + ((y - pond.y) / radiusY) ** 2;
+      const water = pondDistance < 1 + (nextRandom(world) - 0.5) * 0.17 && distance({ x, y }, world.nest) > 4;
+      const fertility = clamp(richness * (0.65 + nextRandom(world) * 0.55));
+      const moisture = clamp({ mild: 0.48, dry: 0.3, wet: 0.65 }[config.climate] + nextRandom(world) * 0.12);
+      world.tiles.push({ terrain: water ? 'water' : 'land', grass: water ? 0 : fertility * (0.4 + nextRandom(world) * 0.5),
+        moisture: water ? 1 : moisture, fertility, wear: 0, visits: 0, shade: 0, shore: false });
+    }
+  }
+  // 孤立した小島を陸の候補から外し、生成時点ですべての資源へ到達できるようにする。
+  const reachable = reachableIndices(world, world.nest);
+  for (let index = 0; index < world.tiles.length; index += 1) {
+    const tile = world.tiles[index];
+    if (!reachable.has(index)) {
+      tile.terrain = 'water'; tile.grass = 0; tile.moisture = 1;
+    }
+    const x = index % WIDTH;
+    const y = Math.floor(index / WIDTH);
+    tile.shore = tile.terrain === 'land' && [index - WIDTH, index + WIDTH,
+      ...(x > 0 ? [index - 1] : []), ...(x < WIDTH - 1 ? [index + 1] : [])]
+      .some(neighbor => world.tiles[neighbor]?.terrain === 'water');
+  }
+
+  const count = { sparse: 6, balanced: 10, lush: 14 }[config.richness] + (config.terrain === 'grove' ? 6 : 0);
+  const addTree = (x, y) => {
+    world.trees.push({ id: world.nextTreeId++, x, y, growth: 0.83 + nextRandom(world) * 0.17,
+      fruit: 1.5 + nextRandom(world) * 2.5, shape: Math.floor(nextRandom(world) * 4294967296) >>> 0 });
+  };
+  addTree(11, 13);
+  for (let attempt = 0; attempt < 2000 && world.trees.length < count; attempt += 1) {
+    const x = 2 + randomInt(world, WIDTH - 4);
+    const y = 2 + randomInt(world, HEIGHT - 4);
+    const point = { x, y };
+    if (!isWalkable(world, x, y) || distance(point, world.nest) < 4) continue;
+    if (world.trees.some(tree => distance(point, tree) < 4)) continue;
+    addTree(x, y);
+  }
+  updateShade(world);
+  world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
+  observe(world);
+  recordEvent(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。');
+  return world;
+}
+
+export function stepWorld(world, count = 1) {
+  if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('tick数は0以上の整数にしてください。');
+  for (let index = 0; index < count; index += 1) {
+    world.tick += 1;
+    if (world.tick % 400 === 0) changeWeather(world);
+    if (world.tick % ENVIRONMENT_INTERVAL === 0) updateEnvironment(world);
+    stepCharacter(world);
+  }
+  return world;
+}
+
+export function summarizeWorld(world) {
+  return {
+    trees: world.trees.filter(tree => tree.growth >= 0.8).length,
+    seedlings: world.trees.filter(tree => tree.growth < 0.8).length,
+    seeds: world.seeds.length,
+    fruit: world.trees.reduce((sum, tree) => sum + Math.floor(tree.fruit), 0),
+    pathTiles: world.tiles.filter(tile => tile.terrain === 'land' && tile.wear >= 0.25).length,
+    visitedTiles: world.tiles.filter(tile => tile.visits > 0).length,
+  };
+}

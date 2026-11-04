@@ -1,43 +1,64 @@
 # ディレクトリ構成
 
-作成日: 2026-11-04 / 状態: 実装前
+更新日: 2026-11-04 / 状態: ブラウザ試作・指定素材による描画を実装、Git管理中
 
-pikarin-garden-design/ をルートとする。実ファイルは仕様文書3点、AGENTS.md、画像5点の合計9点。加えて、将来用の空ディレクトリを収録する。
+pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、依存ライブラリなしのJavaScriptとNode.jsの配信・検証を追加した。
 
-## 収録済みのファイル
+## 文書・原素材
 
 | パス（ルートからの相対パス） | 内容 |
 |---|---|
-| AGENTS.md | このプロジェクトで作業するエージェント向けの指針。現在は実装しない |
+| AGENTS.md | 作業指針、仕様を更新する手順、Git・コミットの運用規約 |
+| README.md | 起動・検証・保存・現在の制約 |
 | SPECIFICATION.md | 要件、シミュレーションと描画の設計案、保存、確認シナリオ |
 | ASSET_SPECIFICATION.md | 素材一覧、部品の用途、外見基準、今後の整備事項 |
 | DIRECTORY_STRUCTURE.md | 本書 |
-| assets/pikarin/pikarin_base_views.png | 正面・右向き・背面の生成済み素材原稿 |
-| assets/pikarin/pikarin_expression_parts.png | 正面・右向きの顔なし体、目・口の生成済み素材原稿 |
+| assets/pikarin/pikarin_base_views.png | 正面・右向き・背面の生成済み素材原稿。現行のぴかりん描画に使用 |
+| assets/pikarin/pikarin_expression_parts.png | 正面・右向きの顔なし体、目・口の生成済み素材原稿。現行描画では未使用 |
 | assets/references/pikarin_outline.png | 輪郭付きの原参考画像 |
 | assets/references/pikarin_flat.jpg | 輪郭なしの平面的な原参考画像 |
 | assets/references/pikarin_volume.jpg | 体積感を参照する原参考画像 |
 
-## 実在する空ディレクトリ
+## 実装の構成
 
-以下のフォルダにはファイルを置いていない。ZIPには空ディレクトリのエントリを含める。プレースホルダー、実行用の設定、テストコードは入れない。
+世界の計算と行動はDOM・Canvas・localStorageに依存しない。描画は世界を読み取るだけで、世界用乱数を消費しない。main.jsが実時間と保存タイミングを管理し、テストは固定tickを直接進める。
 
-| パス | 将来の責務・用途 |
+| パス | 現在の責務・用途 |
 |---|---|
-| assets/prepared/ | 今後整備する切り出し・減色済み素材。原画像を上書きしない |
-| src/core/ | 時間、乱数、識別子、共通設定 |
-| src/simulation/ | 地形、植物、資源、環境の相互作用 |
-| src/character/ | ぴかりんの身体状態、記憶、行動選択、移動目標 |
-| src/rendering/ | 手続き的なドット描画、素材合成、演出 |
-| src/ui/ | 初期設定と観察表示 |
-| src/persistence/ | 保存、再開、保存形式の版管理 |
-| tests/unit/ | 将来の局所ルール・境界条件の確認 |
-| tests/integration/ | 将来の相互作用・保存再開の確認 |
-| tests/visual/ | 将来の素材合成・描画の確認 |
-| tests/longrun/ | 将来の長期挙動・停滞・増殖・再現性の確認 |
+| index.html | 日本語の初期設定と観察画面 |
+| package.json | 起動とNode標準テストのコマンド。依存追加なし |
+| .gitignore | node_modules/、test-results/、coverage/、キャッシュ・ログ等のGit管理除外 |
+| scripts/serve.mjs | 127.0.0.1での静的配信 |
+| src/main.js | 素材読み込み後の起動、固定tick、可視状態、描画・UI・保存の接続 |
+| src/core/config.js | 地図サイズ、時間、上限、設定の正規化 |
+| src/core/random.js | シードのハッシュ、状態を保持する世界用乱数 |
+| src/core/clock.js | 描画間隔から固定tickへの変換。中断時間は進めない |
+| src/simulation/world.js | 世界生成、固定順序の更新、観察用集計 |
+| src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候 |
+| src/simulation/spatial.js | 座標、到達可能性、道を考慮した経路探索 |
+| src/simulation/time.js | 日・時刻・日照条件 |
+| src/simulation/events.js | 上限付きの事実の日記 |
+| src/character/behavior.js | 欲求、近隣観測・記憶、行動選択、移動・食事・回復 |
+| src/rendering/renderer.js | 地面・水・道・植物・寝床・天候と重なりの描画 |
+| src/rendering/pikarin.js | 指定の基本三面PNGを実測範囲で切り出し、44×44pxのCanvasに本体高さ40px・アンカー(22,42)で顔差分をキャッシュ。左向きは右向きの反転 |
+| src/ui/observation.js | 時刻・行動・状態・日記・保存結果の表示 |
+| src/ui/styles.css | 画面構成と画面幅への対応 |
+| src/persistence/storage.js | JSON v1の検証、主保存・予備、読込と失敗処理 |
+| tests/unit/ | 固定時計、局所循環、保存の境界・失敗テスト |
+| tests/integration/ | 保存再開・固定tick再現性と検証用メモリ保存領域 |
+| tests/longrun/ | 20シード×3気候×30日の状態範囲・生活継続確認 |
 
-src/ と tests/ は用途の予約であり、実装を意味しない。技術選定後に必要な範囲で構成を調整できる。
+ローカル保存はリポジトリ内に書かず、ブラウザの同一オリジンのlocalStorageに置く。test-results/、ログ、キャッシュは .gitignore 対象。配布ビルド・公開・クラウド同期は未実装。
+
+## 将来用のパス
+
+次のパスには現在ファイルがない。Gitは空ディレクトリを追跡しないため、作業コピーに存在するとは限らない。必要なファイルを追加する段階で作成する。
+
+| パス | 予定する用途と現在の状態 |
+|---|---|
+| tests/visual/ | 視覚確認用テストの保存先。これまでのブラウザ目視確認は仕様書に記録済みだが、自動画像比較は未実装 |
+| assets/prepared/ | 整備済み派生画像の保存先。現在の描画用Canvasはブラウザ内だけに保持し、派生PNGは出力しない |
 
 ## 読む順序
 
-[AGENTS.md](AGENTS.md) → [SPECIFICATION.md](SPECIFICATION.md) → [ASSET_SPECIFICATION.md](ASSET_SPECIFICATION.md)。実装を開始する場合は、その時点のユーザー指示と暫定項目を確認する。
+[README.md](README.md) → [SPECIFICATION.md](SPECIFICATION.md) → [ASSET_SPECIFICATION.md](ASSET_SPECIFICATION.md)。開発前には [AGENTS.md](AGENTS.md) も読む。

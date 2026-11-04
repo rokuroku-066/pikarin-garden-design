@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ed">
+  <meta name="description" content="光を集めて、実を食べて、ひと休み。ぴかりんの暮らしが小さな世界を変えていく、観察する箱庭。">
+  <title>ぴかりんの箱庭 — 小さな暮らしの観察室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='3' width='20' height='26' rx='10' fill='%23fff4a4' stroke='%23592503' stroke-width='2'/%3E%3Cpath d='M11 12v3m10-3v3m-7 4q2 4 4 0' stroke='%23592503' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/src/ui/styles.css">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="ぴかりんの箱庭 ホーム"><span class="brand-mark" aria-hidden="true">✳</span><span>ぴかりんの箱庭</span></a>
+      <span class="header-note">小さな暮らしの観察室 <span class="tiny-dot"></span></span>
+    </header>
+
+    <main>
+      <section class="intro" aria-labelledby="page-title">
+        <div><p class="eyebrow">PIKARIN’S LITTLE GARDEN</p><h1 id="page-title">ただ、ここで暮らしていく。</h1></div>
+        <p class="intro-description">光を集めて、実を食べて、ひと休み。<br>ぴかりんの毎日が、小さな世界を育てます。</p>
+      </section>
+
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div class="garden-layout">
+        <section class="garden-panel" aria-labelledby="garden-title">
+          <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2><span class="weather" id="weather">晴れ</span></div>
+          <div class="canvas-wrap" id="canvas-wrap"><canvas id="garden" width="384" height="288" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas></div>
+          <div class="garden-caption"><span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span><span id="world-mode">はじまる前の、小さな世界</span></div>
+          <div class="landscape-note"><span class="leaf-icon" aria-hidden="true">⌁</span><p id="landscape-note">何度も歩いたところは道に。食べた実の種は、いつか新しい木に。</p></div>
+        </section>
+
+        <aside class="side-panel">
+          <section id="setup-panel" aria-labelledby="setup-title">
+            <p class="eyebrow">BEFORE THE FIRST DAY</p><h2 id="setup-title">はじめのひとさじ</h2>
+            <p class="panel-description">この世界のはじまりを決めましょう。<br>あとは、ぴかりんにおまかせ。</p>
+            <form id="setup-form">
+              <label class="field seed-field" for="seed"><span>世界のたね <small>同じ言葉で、同じはじまり</small></span><input id="seed" name="seed" value="こもれび" maxlength="64" required autocomplete="off" spellcheck="false"></label>
+              <div class="field-grid">
+                <label class="field" for="terrain"><span>風景</span><select id="terrain" name="terrain"><option value="meadow">ひらけた草原</option><option value="grove">木漏れ日の森</option><option value="waterside">水辺のほとり</option></select></label>
+                <label class="field" for="climate"><span>気候</span><select id="climate" name="climate"><option value="mild">おだやか</option><option value="dry">晴れが多い</option><option value="wet">雨が多い</option></select></label>
+                <label class="field" for="richness"><span>土地の豊かさ</span><select id="richness" name="richness"><option value="sparse">ひかえめ</option><option value="balanced" selected>ほどよく</option><option value="lush">豊か</option></select></label>
+                <label class="field" for="personality"><span>ぴかりんの性格</span><select id="personality" name="personality"><option value="balanced">マイペース</option><option value="curious">好奇心いっぱい</option><option value="cautious">慎重派</option></select></label>
+              </div>
+              <fieldset class="speed-field"><legend>時間の流れ</legend><div class="speed-options"><label><input type="radio" name="speed" value="0.5"><span>ゆっくり</span></label><label><input type="radio" name="speed" value="1" checked><span>ふつう</span></label><label><input type="radio" name="speed" value="2"><span>はやめ</span></label></div><p id="speed-description">箱庭の1日 ≈ 現実の10分</p></fieldset>
+              <p class="setup-promise"><span aria-hidden="true">✧</span> はじめたあとは、そっと見守るだけ。<br><span class="promise-indent">この設定は、途中で変えられません。</span></p>
+              <button class="start-button" type="submit" id="start-button">この箱庭をはじめる <span aria-hidden="true">↗</span></button>
+            </form>
+          </section>
+
+          <section id="observation-panel" aria-labelledby="observation-title" hidden>
+            <p class="eyebrow">A LITTLE LIFE, UNFOLDING</p><h2 id="observation-title">ぴかりんの一日</h2>
+            <div class="character-status"><span class="status-spark" aria-hidden="true">✳</span><div><span class="small-label">いまのようす</span><p id="current-action">あたりを探索中</p></div></div>
+            <div class="needs"><div class="need"><span>おなか</span><meter id="need-food" min="0" max="100" value="80" aria-label="おなかの満たされ具合"></meter><small id="need-food-text">80</small></div><div class="need"><span>元気</span><meter id="need-energy" min="0" max="100" value="80" aria-label="元気"></meter><small id="need-energy-text">80</small></div><div class="need"><span>ひかり</span><meter id="need-light" min="0" max="100" value="80" aria-label="ひかりの残量"></meter><small id="need-light-text">80</small></div></div>
+            <div class="diary-header"><h3>箱庭のきろく</h3><span>FIELD NOTES</span></div>
+            <ol class="diary" id="diary"></ol>
+            <div class="world-details"><span>世界のたね</span><span id="world-seed"></span><span>時間の流れ</span><span id="fixed-speed"></span></div>
+          </section>
+        </aside>
+      </div>
+
+      <section class="observation-guide" aria-label="箱庭で見つけること">
+        <div><span class="guide-number">01</span><div><h3>暮らしのあとを、見つける。</h3><p>通い慣れた道や、食事のあとに残る小さな種。</p></div></div>
+        <div><span class="guide-number">02</span><div><h3>同じ景色も、少しずつ。</h3><p>雨と日差し、木々の成長が、次の暮らしを変えます。</p></div></div>
+        <div><span class="guide-number">03</span><div><h3>また、続きから。</h3><p>自動で保存。閉じている間は、時間もひと休み。</p></div></div>
+      </section>
+    </main>
+
+    <footer class="site-footer"><span>ぴかりんと、なんでもない一日。</span><span id="save-status" role="status">はじめると、このブラウザに自動保存されます</span></footer>
+    <noscript><p class="notice">箱庭を動かすには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
+  </div>
+</body>
+</html>

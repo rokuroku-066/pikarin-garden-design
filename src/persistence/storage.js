@@ -1,0 +1,230 @@
+import {
+  WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
+  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY,
+} from '../core/config.js';
+
+export const SAVE_KEY = 'pikarin-garden.v1.world';
+export const BACKUP_KEY = 'pikarin-garden.v1.backup';
+
+const ACTIONS = ['explore', 'walk', 'forage', 'carry', 'eat', 'sleep', 'sunbathe', 'shelter', 'rest'];
+const INTENTS = ['explore', 'forage', 'carry', 'sleep', 'sunbathe', 'shelter'];
+const STAT_KEYS = [
+  'steps', 'meals', 'seedsDropped', 'germinations', 'matured',
+  'sleptTicks', 'sunbathedTicks', 'rainShelteredTicks', 'fruitHarvested',
+];
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function requireThat(condition, field) {
+  if (!condition) throw new Error(`保存データの ${field} が不正です。`);
+}
+
+function number(value, min, max, field, integer = false) {
+  requireThat(Number.isFinite(value) && value >= min && value <= max
+    && (!integer || Number.isSafeInteger(value)), field);
+}
+
+function integer(value, field, max = Number.MAX_SAFE_INTEGER) {
+  number(value, 0, max, field, true);
+}
+
+function choice(value, values, field) {
+  requireThat(values.includes(value), field);
+}
+
+function text(value, field, maximum = 500) {
+  requireThat(typeof value === 'string' && value.length > 0 && value.length <= maximum, field);
+}
+
+function array(value, maximum, field) {
+  requireThat(Array.isArray(value) && value.length <= maximum, field);
+}
+
+// JSON化で消える値や循環を先に拒否し、保存成功後の状態欠損を防ぐ。
+function inspectJson(value, seen = new Set(), depth = 0, budget = { left: 50000 }) {
+  requireThat(depth <= 24 && --budget.left >= 0, '構造の大きさ');
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return;
+  if (typeof value === 'number') {
+    requireThat(Number.isFinite(value), '数値');
+    return;
+  }
+  requireThat(typeof value === 'object' && !seen.has(value), 'JSON構造');
+  requireThat(Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype, 'JSON構造');
+  seen.add(value);
+  for (const child of Object.values(value)) inspectJson(child, seen, depth + 1, budget);
+  seen.delete(value);
+}
+
+/** 現行版を安全に再開できる状態かを検査する。入力は変更しない。 */
+export function validateWorld(world) {
+  try {
+    requireThat(isRecord(world), '世界');
+    requireThat(world.version === SAVE_VERSION, '保存形式の版（対応外）');
+    requireThat(world.simulationVersion === SIMULATION_VERSION, 'シミュレーションの版（対応外）');
+    inspectJson(world);
+    text(world.id, '世界ID', 256);
+    requireThat(world.width === WIDTH && world.height === HEIGHT, '地図サイズ');
+    integer(world.tick, 'tick');
+    integer(world.rngState, '乱数状態', 0xffffffff);
+    integer(world.nextTreeId, '次の木ID');
+    requireThat(isRecord(world.config), '初期設定');
+    text(world.config.seed, 'シード', 128);
+    choice(world.config.terrain, ['meadow', 'grove', 'waterside'], '初期地形');
+    choice(world.config.climate, ['mild', 'dry', 'wet'], '初期気候');
+    choice(world.config.richness, ['sparse', 'balanced', 'lush'], '豊かさ');
+    choice(world.config.personality, ['curious', 'balanced', 'cautious'], '性格');
+    choice(world.config.speed, [0.5, 1, 2], '速度');
+    choice(world.weather, ['sunny', 'cloudy', 'rain'], '天候');
+
+    array(world.tiles, WIDTH * HEIGHT, '地形');
+    requireThat(world.tiles.length === WIDTH * HEIGHT, '地形セル数');
+    for (const tile of world.tiles) {
+      requireThat(isRecord(tile), '地形セル');
+      choice(tile.terrain, ['land', 'water'], '地形の種類');
+      for (const key of ['grass', 'moisture', 'fertility', 'wear', 'shade']) {
+        number(tile[key], 0, 1, `地形.${key}`);
+      }
+      integer(tile.visits, '通行回数');
+      requireThat(typeof tile.shore === 'boolean', '岸辺');
+    }
+    const point = (value, field) => {
+      requireThat(isRecord(value), field);
+      integer(value.x, `${field}.x`, WIDTH - 1);
+      integer(value.y, `${field}.y`, HEIGHT - 1);
+      requireThat(world.tiles[value.y * WIDTH + value.x].terrain === 'land', `${field}の陸地`);
+    };
+
+    array(world.trees, MAX_TREES, '木');
+    const ids = new Set();
+    const positions = new Set();
+    for (const tree of world.trees) {
+      point(tree, '木の位置');
+      integer(tree.id, '木ID');
+      requireThat(tree.id < world.nextTreeId && !ids.has(tree.id), '木IDの一意性');
+      ids.add(tree.id);
+      const position = tree.y * WIDTH + tree.x;
+      requireThat(!positions.has(position), '木の重複位置');
+      positions.add(position);
+      number(tree.growth, 0, 1, '木の成長');
+      number(tree.fruit, 0, 4, '実の量');
+      integer(tree.shape, '木の形', 0xffffffff);
+    }
+    array(world.seeds, MAX_SEEDS, '種');
+    for (const seed of world.seeds) {
+      point(seed, '種の位置');
+      integer(seed.age, '種の経過時間');
+    }
+    point(world.nest, '寝床');
+    point(world.character, 'ぴかりん');
+    const character = world.character;
+    point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
+    choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
+    choice(character.action, ACTIONS, '行動');
+    choice(character.intent, INTENTS, '目的');
+    choice(character.carrying, [null, 'fruit'], '運んでいる物');
+    for (const key of ['hunger', 'energy', 'light']) number(character[key], 0, 100, key);
+    integer(character.actionTicks, '行動経過');
+    integer(character.moveCooldown, '移動待ち');
+    integer(character.lastDecisionTick, '判断時刻', world.tick);
+    if (character.target !== null) point(character.target, '目標');
+    if (character.carryingFrom !== null) point(character.carryingFrom, '採集元');
+    array(character.path, WIDTH * HEIGHT, '経路');
+    let previous = character;
+    for (const step of character.path) {
+      point(step, '経路セル');
+      requireThat(Math.abs(previous.x - step.x) + Math.abs(previous.y - step.y) === 1, '経路の隣接');
+      previous = step;
+    }
+    array(character.memory, MAX_MEMORY, '記憶');
+    for (const memory of character.memory) {
+      point(memory, '記憶の位置');
+      integer(memory.lastSeen, '記憶の時刻', world.tick);
+      number(memory.fruit, 0, 4, '記憶の実');
+    }
+    array(world.diary, MAX_DIARY, '日記');
+    let previousTick = 0;
+    for (const entry of world.diary) {
+      requireThat(isRecord(entry), '日記の項目');
+      integer(entry.tick, '日記の時刻', world.tick);
+      requireThat(entry.tick >= previousTick, '日記の順序');
+      previousTick = entry.tick;
+      text(entry.type, '日記の種類', 80);
+      text(entry.text, '日記の本文', 1000);
+    }
+    requireThat(isRecord(world.stats), '統計');
+    for (const key of STAT_KEYS) integer(world.stats[key], `統計.${key}`);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
+  }
+}
+
+function decode(raw) {
+  try {
+    const world = JSON.parse(raw);
+    const result = validateWorld(world);
+    return result.ok ? { world, error: null } : { world: null, error: result.error };
+  } catch {
+    return { world: null, error: '保存データのJSONが破損しています。' };
+  }
+}
+
+function incompatibleVersion(raw) {
+  if (raw === null) return false;
+  try {
+    const value = JSON.parse(raw);
+    return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
+      || (Number.isInteger(value.simulationVersion) && value.simulationVersion !== SIMULATION_VERSION));
+  } catch {
+    return false;
+  }
+}
+
+/** 前回の正常保存だけを予備へ退避する。書き込み失敗時に成功を返さない。 */
+export function saveWorld(world, storage) {
+  const validation = validateWorld(world);
+  if (!validation.ok) return validation;
+  try {
+    const previous = storage.getItem(SAVE_KEY);
+    if (incompatibleVersion(previous)) {
+      return { ok: false, error: '対応していない版の保存データを保護するため、上書きしませんでした。' };
+    }
+    const serialized = JSON.stringify(world);
+    if (previous !== null && decode(previous).world !== null) {
+      storage.setItem(BACKUP_KEY, previous);
+    }
+    storage.setItem(SAVE_KEY, serialized);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: '保存できませんでした。ブラウザの保存容量や保存の許可を確認してください。' };
+  }
+}
+
+/** 主保存に問題があれば予備を検証する。読み込みで既存データを書き換えない。 */
+export function loadWorld(storage) {
+  let primary;
+  let primaryError = null;
+  try {
+    primary = storage.getItem(SAVE_KEY);
+    if (primary !== null) {
+      const result = decode(primary);
+      if (result.world) return { ...result, source: 'primary' };
+      primaryError = result.error;
+    }
+  } catch {
+    primaryError = 'ブラウザの保存データを読み込めませんでした。';
+  }
+  try {
+    const backup = storage.getItem(BACKUP_KEY);
+    if (backup !== null) {
+      const result = decode(backup);
+      if (result.world) return {
+        world: result.world, source: 'backup',
+        error: `${primaryError ?? '主保存が見つかりませんでした。'} 前回の正常な保存から再開します。`,
+      };
+      return { world: null, source: null, error: `${primaryError ?? ''} 予備データも読み込めませんでした。${result.error}`.trim() };
+    }
+  } catch {
+    return { world: null, source: null, error: primaryError ?? '予備の保存データを読み込めませんでした。' };
+  }
+  return { world: null, source: null, error: primaryError };
+}
