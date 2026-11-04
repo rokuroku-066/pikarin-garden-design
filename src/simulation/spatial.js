@@ -35,6 +35,15 @@ export function reachableIndices(world, start) {
 export function findPath(world, start, goal) {
   if (!isWalkable(world, goal.x, goal.y)) return null;
   if (start.x === goal.x && start.y === goal.y) return [];
+  // 今いる場所から見える足場の差だけを使う。遠くの現在の水量は先読みしない。
+  const radius = world.config?.personality === 'curious' ? 7 : 6;
+  let shallowest = 1;
+  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+    if (Math.abs(dx) + Math.abs(dy) > radius) continue;
+    const tile = tileAt(world, start.x + dx, start.y + dy);
+    if (tile?.terrain === 'land') shallowest = Math.min(shallowest, tile.puddle ?? 0);
+  }
+  const puddleFloor = Math.max(0.2, shallowest);
   const size = world.width * world.height;
   const costs = new Float64Array(size).fill(Infinity);
   const previous = new Int32Array(size).fill(-1);
@@ -87,7 +96,12 @@ export function findPath(world, start, goal) {
     for (const point of neighbors(world, x, y)) {
       const index = tileIndex(world, point.x, point.y);
       const tile = world.tiles[index];
-      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
+      // 一様に濡れた地面では従来の費用を保ち、見える浅い足場には回り込める。
+      // 水たまりは通行禁止にせず、計画済み経路もここでは変更しない。
+      const groundCost = 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
+      const waterCost = distance(start, point) <= radius ? Math.max(0, (tile.puddle ?? 0) - puddleFloor) : 0;
+      // 水量差がない場合は旧式の演算順も保ち、丸め誤差で同点経路を入れ替えない。
+      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost;
       if (cost >= costs[index]) continue;
       costs[index] = cost;
       previous[index] = current.index;

@@ -11,6 +11,7 @@ import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
 import { sunbathExpressionCase } from './sunbath-expression.mjs';
 import { bushLitterCase } from './bush-litter.mjs';
+import { puddlePathsCase } from './puddle-paths.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1591,6 +1592,11 @@ try {
     finally { await context.close(); }
   });
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
+  await check('見える水たまりを回る実歩行・道の変化・乾燥と保存再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await puddlePathsCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('樹冠の画素保持・多重遮蔽・四方向・四季・前後の描画', canopyVisibilityCase);
   await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
