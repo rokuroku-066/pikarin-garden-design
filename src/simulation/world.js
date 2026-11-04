@@ -21,7 +21,7 @@ export function createWorld(input = {}) {
     },
     weather: 'sunny', diary: [], nextTreeId: 0,
     stats: { steps: 0, meals: 0, seedsDropped: 0, germinations: 0, matured: 0,
-      sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0 },
+      sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0, withered: 0 },
   };
 
   const pond = { x: 23 + randomInt(world, 4), y: 6 + randomInt(world, 4) };
@@ -54,8 +54,11 @@ export function createWorld(input = {}) {
 
   const count = { sparse: 6, balanced: 10, lush: 14 }[config.richness] + (config.terrain === 'grove' ? 6 : 0);
   const addTree = (x, y) => {
-    world.trees.push({ id: world.nextTreeId++, x, y, growth: 0.83 + nextRandom(world) * 0.17,
-      fruit: 1.5 + nextRandom(world) * 2.5, shape: Math.floor(nextRandom(world) * 4294967296) >>> 0 });
+    const growth = 0.83 + nextRandom(world) * 0.17;
+    const fruit = 1.5 + nextRandom(world) * 2.5;
+    const shape = Math.floor(nextRandom(world) * 4294967296) >>> 0;
+    world.trees.push({ id: world.nextTreeId++, x, y, growth, fruit, shape,
+      vitality: 1, exhaustion: 0.05 + shape / 4294967296 * 0.45 });
   };
   addTree(11, 13);
   for (let attempt = 0; attempt < 2000 && world.trees.length < count; attempt += 1) {

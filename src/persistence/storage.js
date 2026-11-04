@@ -56,10 +56,14 @@ function inspectJson(value, seen = new Set(), depth = 0, budget = { left: 50000 
 
 /** 現行版を安全に再開できる状態かを検査する。入力は変更しない。 */
 export function validateWorld(world) {
+  return validateVersion(world, SIMULATION_VERSION);
+}
+
+function validateVersion(world, simulationVersion) {
   try {
     requireThat(isRecord(world), '世界');
     requireThat(world.version === SAVE_VERSION, '保存形式の版（対応外）');
-    requireThat(world.simulationVersion === SIMULATION_VERSION, 'シミュレーションの版（対応外）');
+    requireThat(world.simulationVersion === simulationVersion, 'シミュレーションの版（対応外）');
     inspectJson(world);
     text(world.id, '世界ID', 256);
     requireThat(world.width === WIDTH && world.height === HEIGHT, '地図サイズ');
@@ -107,6 +111,10 @@ export function validateWorld(world) {
       number(tree.growth, 0, 1, '木の成長');
       number(tree.fruit, 0, 4, '実の量');
       integer(tree.shape, '木の形', 0xffffffff);
+      if (simulationVersion >= 2) {
+        number(tree.vitality, 0, 1, '木の健全さ');
+        number(tree.exhaustion, 0, 1, '木の累積消耗');
+      }
     }
     array(world.seeds, MAX_SEEDS, '種');
     for (const seed of world.seeds) {
@@ -152,6 +160,7 @@ export function validateWorld(world) {
     }
     requireThat(isRecord(world.stats), '統計');
     for (const key of STAT_KEYS) integer(world.stats[key], `統計.${key}`);
+    if (simulationVersion >= 2) integer(world.stats.withered, '統計.withered');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -160,9 +169,21 @@ export function validateWorld(world) {
 
 function decode(raw) {
   try {
-    const world = JSON.parse(raw);
+    let world = JSON.parse(raw);
+    let migratedFrom;
+    if (isRecord(world) && world.version === 1 && world.simulationVersion === 1) {
+      const legacy = validateVersion(world, 1);
+      if (!legacy.ok) return { world: null, error: legacy.error };
+      // 過去の消耗を推測せず補完する。元の保存文字列・乱数・経路・履歴は変えない。
+      world = structuredClone(world);
+      world.simulationVersion = SIMULATION_VERSION;
+      for (const tree of world.trees) Object.assign(tree, { vitality: 1, exhaustion: 0 });
+      world.stats.withered = 0;
+      migratedFrom = 1;
+    }
     const result = validateWorld(world);
-    return result.ok ? { world, error: null } : { world: null, error: result.error };
+    return result.ok ? { world, error: null, ...(migratedFrom ? { migratedFrom } : {}) }
+      : { world: null, error: result.error };
   } catch {
     return { world: null, error: '保存データのJSONが破損しています。' };
   }
@@ -173,7 +194,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && value.simulationVersion !== SIMULATION_VERSION));
+      || (Number.isInteger(value.simulationVersion) && ![1, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }
@@ -219,6 +240,7 @@ export function loadWorld(storage) {
       const result = decode(backup);
       if (result.world) return {
         world: result.world, source: 'backup',
+        ...(result.migratedFrom ? { migratedFrom: result.migratedFrom } : {}),
         error: `${primaryError ?? '主保存が見つかりませんでした。'} 前回の正常な保存から再開します。`,
       };
       return { world: null, source: null, error: `${primaryError ?? ''} 予備データも読み込めませんでした。${result.error}`.trim() };

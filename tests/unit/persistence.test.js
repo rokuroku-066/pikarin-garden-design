@@ -129,6 +129,10 @@ test('壊れた内部状態を受け入れず既存の正常保存を守る', ()
     world => { world.tick = 1.5; },
     world => { world.trees[0].id = world.nextTreeId; },
     world => { world.trees[0].fruit = -1; },
+    world => { world.trees[0].vitality = NaN; },
+    world => { delete world.trees[0].exhaustion; },
+    world => { world.trees[0].exhaustion = 1.1; },
+    world => { world.stats.withered = -1; },
     world => { world.diary.push({ tick: 1, type: 'future', text: '未来の記録' }); },
     world => { world.stats.meals = -1; },
     world => { world.config.speed = 10; },
@@ -147,4 +151,64 @@ test('壊れた内部状態を受け入れず既存の正常保存を守る', ()
     assert.equal(storage.getItem(SAVE_KEY), before);
     assert.equal(storage.getItem(BACKUP_KEY), null);
   }
+});
+
+function legacyWorld() {
+  const world = worldForTest();
+  stepWorld(world, 340);
+  world.simulationVersion = 1;
+  for (const tree of world.trees) {
+    delete tree.vitality;
+    delete tree.exhaustion;
+  }
+  delete world.stats.withered;
+  return world;
+}
+
+test('検証済みv1保存は履歴を推測せず移行し、初回保存まで原文を保持する', () => {
+  const legacy = legacyWorld();
+  const raw = JSON.stringify(legacy);
+  const storage = memoryStorage({ [SAVE_KEY]: raw });
+  const loaded = loadWorld(storage);
+  assert.equal(loaded.migratedFrom, 1);
+  assert.equal(loaded.error, null);
+  assert.equal(loaded.world.simulationVersion, 2);
+  assert.ok(loaded.world.trees.every(tree => tree.vitality === 1 && tree.exhaustion === 0));
+  assert.equal(loaded.world.stats.withered, 0);
+  const originalFields = structuredClone(loaded.world);
+  originalFields.simulationVersion = 1;
+  for (const tree of originalFields.trees) { delete tree.vitality; delete tree.exhaustion; }
+  delete originalFields.stats.withered;
+  assert.deepEqual(originalFields, legacy, 'tick・乱数・道・ID・経路・記憶・日記を保持');
+  assert.equal(storage.getItem(SAVE_KEY), raw);
+  assert.equal(storage.getItem(BACKUP_KEY), null);
+  assert.equal(saveWorld(loaded.world, storage).ok, true);
+  assert.equal(storage.getItem(BACKUP_KEY), raw);
+  assert.equal(loadWorld(storage).migratedFrom, undefined, '二度目は移行しない');
+});
+
+test('v1予備の移行と移行後の保存再開が決定的に一致する', () => {
+  const raw = JSON.stringify(legacyWorld());
+  const storage = memoryStorage({ [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
+  const loaded = loadWorld(storage);
+  assert.equal(loaded.migratedFrom, 1);
+  assert.equal(loaded.source, 'backup');
+  const uninterrupted = structuredClone(loaded.world);
+  stepWorld(uninterrupted, 4000);
+  stepWorld(loaded.world, 1700);
+  assert.equal(saveWorld(loaded.world, storage).ok, true);
+  const resumed = loadWorld(storage).world;
+  stepWorld(resumed, 2300);
+  assert.deepEqual(resumed, uninterrupted);
+});
+
+test('壊れたv1は移行によって正常扱いせず、保存先も変更しない', () => {
+  const legacy = legacyWorld();
+  legacy.character.path = [{ x: -1, y: 0 }];
+  const raw = JSON.stringify(legacy);
+  const storage = memoryStorage({ [SAVE_KEY]: raw });
+  const loaded = loadWorld(storage);
+  assert.equal(loaded.world, null);
+  assert.equal(loaded.migratedFrom, undefined);
+  assert.equal(storage.getItem(SAVE_KEY), raw);
 });

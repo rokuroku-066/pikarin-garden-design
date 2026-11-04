@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-04 / 状態: ブラウザ試作・指定素材による描画を実装、Git管理中
+更新日: 2026-11-04 / 状態: 採食分散・植物更新・シミュレーション版2への移行を実装、Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、依存ライブラリなしのJavaScriptとNode.jsの配信・検証を追加した。
 
@@ -30,23 +30,23 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | .gitignore | node_modules/、test-results/、coverage/、キャッシュ・ログ等のGit管理除外 |
 | scripts/serve.mjs | 127.0.0.1での静的配信 |
 | src/main.js | 素材読み込み後の起動、固定tick、可視状態、描画・UI・保存の接続 |
-| src/core/config.js | 地図サイズ、時間、上限、設定の正規化 |
+| src/core/config.js | 地図サイズ、時間、上限、保存/シミュレーション版、設定の正規化 |
 | src/core/random.js | シードのハッシュ、状態を保持する世界用乱数 |
 | src/core/clock.js | 描画間隔から固定tickへの変換。中断時間は進めない |
 | src/simulation/world.js | 世界生成、固定順序の更新、観察用集計 |
-| src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候 |
+| src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候。光/水/土/競合と代謝消耗による健全さ・枯死・残存実の落下種、4セル間隔の発芽 |
 | src/simulation/spatial.js | 座標、到達可能性、道を考慮した経路探索 |
 | src/simulation/time.js | 日・時刻・日照条件 |
 | src/simulation/events.js | 上限付きの事実の日記 |
-| src/character/behavior.js | 欲求、近隣観測・記憶、行動選択、移動・食事・回復 |
+| src/character/behavior.js | 欲求、近隣観測・記憶、行動選択、移動・食事・回復。巣/採集地周辺への食事分散、木陰変化に応じた日光浴、失われた食物の近隣観測 |
 | src/rendering/renderer.js | 地面・水・道・植物・寝床・天候と重なりの描画 |
 | src/rendering/pikarin.js | 指定の基本三面PNGを実測範囲で切り出し、44×44pxのCanvasに本体高さ40px・アンカー(22,42)で顔差分をキャッシュ。左向きは右向きの反転 |
 | src/ui/observation.js | 時刻・行動・状態・日記・保存結果の表示 |
 | src/ui/styles.css | 画面構成と画面幅への対応 |
-| src/persistence/storage.js | JSON v1の検証、主保存・予備、読込と失敗処理 |
-| tests/unit/ | 固定時計、局所循環、保存の境界・失敗テスト |
+| src/persistence/storage.js | JSON v1の検証、シミュレーション版1から2への決定的移行、主保存・予備、読込と失敗処理 |
+| tests/unit/ | 固定時計、局所循環、植物の衰弱/回復/更新、採食分散・記憶、保存移行・境界・失敗テスト |
 | tests/integration/ | 保存再開・固定tick再現性と検証用メモリ保存領域 |
-| tests/longrun/ | 20シード×3気候×30日の状態範囲・生活継続確認 |
+| tests/longrun/ | 20シード×3気候×30日の状態範囲・生活継続と、代表3条件×240日の植物更新確認。renewal.test.jsはPIKARIN_LONG_DAYSで960日等へ延長可能 |
 
 ローカル保存はリポジトリ内に書かず、ブラウザの同一オリジンのlocalStorageに置く。test-results/、ログ、キャッシュは .gitignore 対象。配布ビルド・公開・クラウド同期は未実装。
 

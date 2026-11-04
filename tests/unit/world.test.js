@@ -54,7 +54,8 @@ test('眠っている間に未使用の道が薄れ、草が戻る', () => {
 
 function seedWorld({ dry = false, competing = false } = {}) {
   const world = createWorld({ seed: '発芽の条件比較', climate: dry ? 'dry' : 'mild' });
-  world.trees = competing ? [{ id: 0, x: 6, y: 5, growth: 1, fruit: 1, shape: 10 }] : [];
+  world.trees = competing ? [{ id: 0, x: 6, y: 5, growth: 1, fruit: 1, shape: 10,
+    vitality: 1, exhaustion: 0 }] : [];
   world.seeds = [{ x: 5, y: 5, age: 240 }];
   for (const tile of world.tiles) tile.shade = 0;
   Object.assign(world.tiles[indexOf(world, world.seeds[0])], {

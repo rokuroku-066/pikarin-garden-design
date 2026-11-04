@@ -7,6 +7,15 @@ import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation
 export function observe(world) {
   const character = world.character;
   const radius = world.config.personality === 'curious' ? 7 : 6;
+  const treePositions = new Set(world.trees.map(tree => tree.y * world.width + tree.x));
+  // 枯れた採集先も、近くを実際に観測してから記憶を更新する。
+  for (const memory of character.memory) {
+    if (distance(character, memory) <= radius
+      && !treePositions.has(memory.y * world.width + memory.x)) {
+      memory.fruit = 0;
+      memory.lastSeen = world.tick;
+    }
+  }
   for (const tree of world.trees) {
     if (distance(character, tree) > radius) continue;
     let memory = character.memory.find(item => item.x === tree.x && item.y === tree.y);
@@ -46,14 +55,22 @@ function start(world, intent, target) {
 function eatingPlace(world) {
   const character = world.character;
   const candidates = [];
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const point = { x: world.nest.x + randomInt(world, 11) - 5,
-      y: world.nest.y + randomInt(world, 11) - 5 };
-    if (!isWalkable(world, point.x, point.y) || distance(point, world.nest) < 2
-      || distance(point, world.nest) > 6 || distance(character, point) === 0) continue;
+  const source = character.carryingFrom ?? character;
+  const homePreference = (dayInfo(world).phase === '夜' ? 0.24 : 0)
+    + (world.weather === 'rain' ? 0.16 : 0)
+    + { curious: 0.015, balanced: 0.04, cautious: 0.09 }[world.config.personality];
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const center = attempt < 20 ? world.nest : source;
+    const point = { x: center.x + randomInt(world, 11) - 5,
+      y: center.y + randomInt(world, 11) - 5 };
+    if (!isWalkable(world, point.x, point.y) || distance(point, center) < 2
+      || distance(point, center) > 6 || distance(point, world.nest) < 2
+      || distance(character, point) === 0) continue;
     const tile = tileAt(world, point.x, point.y);
-    const score = nextRandom(world) * 3 + tile.grass * 0.6 + tile.shade * 0.4
-      - distance(point, character) * 0.055;
+    const room = Math.min(4, ...world.trees.map(tree => distance(point, tree)));
+    const score = nextRandom(world) * 1.5 + tile.grass * 0.8 + tile.shade * 0.2
+      + room * 0.18 - tile.wear * 0.8 - distance(point, character) * 0.12
+      - distance(point, world.nest) * homePreference;
     candidates.push({ ...point, score });
   }
   candidates.sort((a, b) => b.score - a.score);
@@ -124,7 +141,8 @@ function decide(world) {
   }
   if (character.light < 48 && daylight(world) > 0 && findSun(world)) return;
   if (world.weather === 'rain') {
-    const shelter = world.trees.filter(tree => tree.growth >= 0.8 && distance(character, tree) <= 6)
+    const shelter = world.trees.filter(tree => tree.growth >= 0.8 && tree.vitality >= 0.35
+      && distance(character, tree) <= 6)
       .sort((a, b) => distance(character, a) - distance(character, b));
     for (const tree of shelter) if (start(world, 'shelter', tree)) return;
     if (start(world, 'shelter', world.nest)) return;
