@@ -371,12 +371,25 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         ellipse(ctx, '#9aab83', px + 4, py + tile - 3, 3, 2);
         rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
       }
-      drawGroundTraces(ctx, cell, px, py, tile, h);
+      drawGroundTraces(ctx, cell, px, py, tile, h, palette[patch]);
     }
   }
 }
 
-function drawGroundTraces(ctx, cell, px, py, tile, h) {
+const LEAF_MARKS = [
+  [[0, 0], [1, 0], [1, -1]],
+  [[0, 0], [0, -1], [1, -1]],
+  [[0, 0], [1, 0], [0, 1]],
+  [[0, 0], [0, -1], [-1, -1]],
+];
+const TWIG_MARKS = [
+  [[0, 0], [1, 0], [2, -1], [3, -1]],
+  [[0, 1], [1, 0], [2, 0], [3, -1]],
+  [[0, 0], [1, 0], [2, -1], [3, -1], [2, 1]],
+  [[0, -1], [1, -1], [2, 0], [3, 0], [1, 1]],
+];
+
+function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
   const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
   const footprints = clamp(finite(cell.footprints), 0, 1);
   if (footprints > 0.045) {
@@ -387,23 +400,28 @@ function drawGroundTraces(ctx, cell, px, py, tile, h) {
     rect(ctx, tint, centerX + 1, centerY + 1, vertical ? 1 : 2, vertical ? 2 : 1);
   }
   const litter = clamp(finite(cell.litter), 0, 1);
-  for (let i = 0; i < Math.ceil(Math.max(0, litter - 0.025) * 4); i += 1) {
+  for (let i = 0; i < 3; i += 1) {
     const leafHash = hash(i, 31, h);
-    const x = px + 1 + leafHash % Math.max(1, tile - 4);
+    // 出現順は量と固定ハッシュだけで決め、採集可能な0.16なら最初の片を必ず残す。
+    const threshold = [0.03, 0.38, 0.72][i] + [0.1, 0.16, 0.14][i] * (leafHash >>> 24) / 255;
+    if (litter < threshold) continue;
+    const x = px + 1 + leafHash % Math.max(1, tile - 3);
     const y = py + 1 + (leafHash >>> 8) % Math.max(1, tile - 3);
-    const color = ['#bfa36c', '#b48c5d', '#cfb77b'][leafHash % 3];
-    rect(ctx, color, x, y, 3, 1);
-    rect(ctx, color, x + 1, y - 1, 2, 1);
-    rect(ctx, '#8c8054', x + 1, y);
+    const color = mixColor(groundColor, ['#bfa36c', '#b48c5d', '#cfb77b'][leafHash % 3], 0.35 + litter * 0.65);
+    for (const [dx, dy] of LEAF_MARKS[(leafHash >>> 20) % LEAF_MARKS.length]) {
+      rect(ctx, color, x + dx, y + dy);
+    }
   }
   const twigs = clamp(finite(cell.twigs), 0, 1);
-  for (let i = 0; i < Math.ceil(Math.max(0, twigs - 0.035) * 2); i += 1) {
-    const twigHash = hash(i, 43, h);
+  const twigHash = hash(0, 43, h);
+  if (twigs >= 0.04 + 0.1 * (twigHash >>> 24) / 255) {
     const x = px + 1 + twigHash % Math.max(1, tile - 5);
     const y = py + 2 + (twigHash >>> 8) % Math.max(1, tile - 4);
-    rect(ctx, '#827151', x, y, 4, 1);
-    rect(ctx, '#a08b60', x + 2, y - 1, 3, 1);
-    rect(ctx, '#827151', x + 2, y + 1, 1, 2);
+    const color = mixColor(groundColor, '#827151', 0.4 + twigs * 0.6);
+    // 同じT字を反復せず、短い枝の形と向きを位置に固定する。
+    for (const [dx, dy] of TWIG_MARKS[(twigHash >>> 20) % TWIG_MARKS.length]) {
+      rect(ctx, color, x + dx, y + dy);
+    }
   }
 }
 

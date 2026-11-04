@@ -506,6 +506,105 @@ async function flowerRenewalCase() {
   } finally { await context.close(); }
 }
 
+async function groundMaterialsCase() {
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  try {
+    const facts = await page.evaluate(async () => {
+      const { createWorld } = await import('/src/simulation/world.js');
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const scenes = [], checks = [], invalid = [];
+      const amounts = [0, 0.03, 0.08, 0.16, 0.4, 0.7, 1];
+      for (const compact of [false, true]) {
+        const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        const renderer = createRenderer(canvas, { compact });
+        for (const name of ['fillRect', 'drawImage', 'translate']) {
+          const original = ctx[name].bind(ctx);
+          ctx[name] = (...args) => {
+            const values = name === 'drawImage' ? args.slice(1) : args;
+            if (values.some(value => !Number.isInteger(value))
+              || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) invalid.push({ name, values });
+            return original(...args);
+          };
+        }
+        const world = createWorld({ seed: '落材の読み取り' });
+        world.tick = 600; world.weather = 'cloudy';
+        world.trees = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
+        for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
+          moisture: 0.55, fertility: 0.6, shade: 0, grass: 0.6, wear: 0,
+          puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        const render = () => {
+          const before = JSON.stringify(world);
+          renderer.render(world, 520);
+          if (before !== JSON.stringify(world)) throw new Error('落材の描画で世界または乱数が変化');
+          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        render();
+        for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+          world.config.season = season;
+          for (const kind of ['litter', 'twigs', 'both']) {
+            for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
+            const baseline = render();
+            let fullMask, lightMask;
+            const totals = [], frames = [];
+            for (const amount of amounts) {
+              for (const cell of world.tiles) {
+                cell.litter = kind === 'twigs' ? 0 : amount;
+                cell.twigs = kind === 'litter' ? 0 : amount;
+              }
+              const pixels = render(), repeated = render();
+              if (pixels.some((value, index) => value !== repeated[index])) throw new Error('落材の再描画が不一致');
+              const mask = new Uint8Array(canvas.width * canvas.height);
+              const perCell = new Uint16Array(world.width * world.height);
+              for (let p = 0; p < mask.length; p++) {
+                const offset = p * 4;
+                if (pixels[offset] === baseline[offset] && pixels[offset + 1] === baseline[offset + 1]
+                  && pixels[offset + 2] === baseline[offset + 2]) continue;
+                mask[p] = 1;
+                perCell[Math.floor(p / canvas.width / tile) * world.width + Math.floor((p % canvas.width) / tile)]++;
+              }
+              const total = perCell.reduce((sum, count) => sum + count, 0);
+              if (amount === 0 && total !== 0) throw new Error('材料ゼロなのに描画が残る');
+              if (amount >= 0.16 && perCell.some(count => count === 0)) throw new Error('採集できる材料が地面に表示されない');
+              if (Math.max(...perCell) > tile * tile / 3) throw new Error('落材がセルの三分の一以上を覆う');
+              totals.push(total);
+              if (amount === 0.16) lightMask = mask;
+              if (amount === 1) fullMask = mask;
+              if (season === 'spring') {
+                const frame = document.createElement('canvas'); frame.width = canvas.width; frame.height = canvas.height;
+                frame.getContext('2d').drawImage(canvas, 0, 0); frames.push(frame);
+              }
+            }
+            if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
+            if (lightMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で材料位置が再抽選された');
+            for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
+            if (render().some((value, index) => value !== baseline[index])) throw new Error('材料消失後の地面が復元しない');
+            checks.push({ size, season, kind, totals });
+            if (season === 'spring') {
+              const gallery = document.createElement('canvas'); gallery.width = canvas.width * 4; gallery.height = (canvas.height + 22) * 2;
+              const g = gallery.getContext('2d'); g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
+              g.font = '12px sans-serif'; g.fillStyle = '#39442c';
+              frames.forEach((frame, index) => {
+                const x = index % 4 * canvas.width, y = Math.floor(index / 4) * (canvas.height + 22);
+                g.fillText(`${kind} ${amounts[index]}`, x + 4, y + 15); g.drawImage(frame, x, y + 22);
+              });
+              scenes.push({ name: `ground-material-${kind}-${size}`, data: gallery.toDataURL() });
+            }
+          }
+          for (const cell of world.tiles) { cell.litter = 0.7; cell.twigs = 0.7; }
+          render(); scenes.push({ name: `ground-material-${season}-${size}`, data: canvas.toDataURL() });
+        }
+      }
+      return { scenes, checks, invalid: invalid.slice(0, 10) };
+    });
+    for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    assert.deepEqual(facts.invalid, [], '落材は整数座標と正の矩形で描く');
+    assert.equal(facts.checks.length, 24);
+    return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
+  } finally { await context.close(); }
+}
+
 async function rainGroundCase(naturalWorld) {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
@@ -748,6 +847,7 @@ try {
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
+  await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
   await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));
