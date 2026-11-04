@@ -218,14 +218,12 @@ function createWetPattern(width, height, tile, seed) {
     spans: Array.from({ length: width * height }, () => []) };
 }
 
-function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, groundColor, pattern) {
+function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, reflection, pattern) {
   const puddle = clamp(finite(cell.puddle), 0, 1);
   if (puddle <= 0) return;
   // 少量の水は土の湿りとして見せ、すべてのセルへ水面を置かない。
   rect(ctx, `rgba(57,82,69,${(puddle * 0.12).toFixed(3)})`, px, py, tile, tile);
   if (puddle <= 0.035) return;
-  const water = mixColor(groundColor, '#7caaa9', 0.56);
-  const reflection = mixColor(water, '#c7d7ce', 0.35);
   const { levels, coreRanks, maxCorePixels, pixelWidth, mask, wetness, width, height, interpolation, dirty } = pattern;
   const coreCount = Math.floor(Math.max(0, puddle - 0.2) / 0.8 * maxCorePixels);
   const cellX = px / tile, cellY = py / tile;
@@ -263,7 +261,9 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, groundCo
     }
     dirty[cellIndex] = 0;
   }
-  for (let i = 0; i < spans.length; i += 3) rect(ctx, water, px + spans[i], py + spans[i + 1], spans[i + 2], 1);
+  // 横区間は整数座標・正の長さで確定済み。同じ色の設定をまとめる。
+  if (spans.length) ctx.fillStyle = water;
+  for (let i = 0; i < spans.length; i += 3) ctx.fillRect(px + spans[i], py + spans[i + 1], spans[i + 2], 1);
   const onWater = (x, y) => x >= 0 && x < tile && y >= 0 && y < tile && mask[maskOffset + y * tile + x];
   const cx = 1 + (h >>> 4) % Math.max(1, tile - 2), cy = 1 + (h >>> 12) % Math.max(1, tile - 2);
   if (h % 5 === 0 && onWater(cx - 1, cy) && onWater(cx, cy) && onWater(cx + 1, cy)) {
@@ -287,6 +287,8 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, groundCo
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern) {
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
+  const wetColor = mixColor(seasonPalette.grass[2], '#7caaa9', 0.56);
+  const wetReflection = mixColor(wetColor, '#c7d7ce', 0.35);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const cell = landAt(x, y) ?? {};
@@ -373,7 +375,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         ellipse(ctx, shaded ? '#a7aa7c' : '#b6b782', centerX, centerY, radius, Math.max(1, radius - 1));
       }
 
-      drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, seasonPalette.grass[2], wetPattern);
+      drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, wetColor, wetReflection, wetPattern);
 
       // 固定した広い群落の中に草をまとめる。本数と背丈は実際の草量だけで決める。
       const meadowPatch = groundPatch(x + 17, y + 11, seed);
