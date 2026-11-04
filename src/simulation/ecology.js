@@ -74,7 +74,9 @@ function updateGround(world, light, season) {
     const fixedIndex = x < LEGACY_WIDTH && y < LEGACY_HEIGHT ? y * LEGACY_WIDTH + x
       : LEGACY_WIDTH * LEGACY_HEIGHT + y * WIDTH + x;
     const retention = 0.35 + ((Math.imul(fixedIndex + 1, 1103515245) >>> 0) % 1000) / 1540;
-    const added = rain ? 0.015 * retention * (0.4 + tile.moisture) : 0;
+    // 通行や寝床で踏まれた場所には雨水が溜まりやすい。排水速度は場所固有のまま保つ。
+    const rainRetention = retention + 0.20 * tile.wear * (1 - retention);
+    const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) : 0;
     const drainage = 0.0025 * (1.25 - retention) + light * 0.004 * (0.5 + season.temperature / 28);
     tile.puddle = clamp(tile.puddle + added - drainage);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
