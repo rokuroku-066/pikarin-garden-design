@@ -168,7 +168,92 @@ function grassClump(ctx, x, rootY, amount, fertility, tile, sway, dry, shaded, p
   }
 }
 
-function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette) {
+// 地図をまたぐ固定の凹凸模様。描画時刻や世界用乱数によって位置を変えない。
+function groundNoise(x, y, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const value = (dx, dy) => hash(ix + dx, iy + dy, seed) / 4294967295;
+  const top = value(0, 0) * (1 - sx) + value(1, 0) * sx;
+  const bottom = value(0, 1) * (1 - sx) + value(1, 1) * sx;
+  return top * (1 - sy) + bottom * sy;
+}
+
+function createWetPattern(width, height, tile, seed) {
+  const pixelWidth = width * tile, pixelHeight = height * tile;
+  const levels = new Float32Array(pixelWidth * pixelHeight);
+  for (let y = 0; y < pixelHeight; y += 1) {
+    for (let x = 0; x < pixelWidth; x += 1) {
+      const wx = (x + 0.5) / tile, wy = (y + 0.5) / tile;
+      levels[y * pixelWidth + x] = groundNoise(wx / 1.85, wy / 1.35, seed ^ 0x51ed270b) * 0.8
+        + groundNoise(wx / 0.63, wy / 0.58, seed ^ 0x2c9277b5) * 0.2;
+    }
+  }
+  const interpolation = Array.from({ length: tile }, (_, pixel) => {
+    const coordinate = (pixel + 0.5) / tile - 0.5;
+    const offset = Math.floor(coordinate), fraction = coordinate - offset;
+    return { offset, weight: fraction * fraction * (3 - 2 * fraction) };
+  });
+  return { levels, pixelWidth, width, height, interpolation,
+    wetness: new Float32Array(width * height), mask: new Uint8Array(tile * tile) };
+}
+
+function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, groundColor, pattern) {
+  const puddle = clamp(finite(cell.puddle), 0, 1);
+  if (puddle <= 0) return;
+  // 少量の水は土の湿りとして見せ、すべてのセルへ水面を置かない。
+  rect(ctx, `rgba(57,82,69,${(puddle * 0.12).toFixed(3)})`, px, py, tile, tile);
+  if (puddle <= 0.035) return;
+  const water = mixColor(groundColor, '#7caaa9', 0.56);
+  const reflection = mixColor(water, '#c7d7ce', 0.35);
+  const { levels, pixelWidth, mask, wetness, width, height, interpolation } = pattern;
+  const cellX = px / tile, cellY = py / tile;
+  const amountAt = (x, y) => wetness[clamp(y, 0, height - 1) * width + clamp(x, 0, width - 1)];
+  mask.fill(0);
+  // 水量が減ると同じ凹みの内側へ縮む。横につながる水面もセル外へ描き越さない。
+  for (let y = 0; y < tile; y += 1) {
+    const iy = interpolation[y], sy = cellY + iy.offset;
+    let start = -1;
+    for (let x = 0; x <= tile; x += 1) {
+      let wet = false;
+      if (x < tile) {
+        const ix = interpolation[x], sx = cellX + ix.offset;
+        const upper = amountAt(sx, sy) * (1 - ix.weight) + amountAt(sx + 1, sy) * ix.weight;
+        const lower = amountAt(sx, sy + 1) * (1 - ix.weight) + amountAt(sx + 1, sy + 1) * ix.weight;
+        // 隣接する水量も描画だけでなじませ、セル境界の四角い切れ目を避ける。
+        const local = upper * (1 - iy.weight) + lower * iy.weight;
+        wet = levels[(py + y) * pixelWidth + px + x] > 0.83 - local * 0.2;
+      }
+      if (wet) {
+        mask[y * tile + x] = 1;
+        if (start < 0) start = x;
+      } else if (start >= 0) {
+        rect(ctx, water, px + start, py + y, x - start, 1);
+        start = -1;
+      }
+    }
+  }
+  const onWater = (x, y) => x >= 0 && x < tile && y >= 0 && y < tile && mask[y * tile + x];
+  const cx = 1 + (h >>> 4) % Math.max(1, tile - 2), cy = 1 + (h >>> 12) % Math.max(1, tile - 2);
+  if (h % 5 === 0 && onWater(cx - 1, cy) && onWater(cx, cy) && onWater(cx + 1, cy)) {
+    rect(ctx, reflection, px + cx - 1, py + cy, 3, 1);
+  }
+  const phase = (visualTime + h % 2300) % 2300;
+  if (raining && h % 4 === 0 && onWater(cx, cy) && phase < 1050) {
+    const radius = 1 + Math.floor(phase / 360);
+    // 波紋の点も水面の形で切り取り、草地や隣の岸へ白い輪をはみ出させない。
+    for (let dx = -radius + 1; dx < radius; dx += 1) {
+      for (const dy of [-1, 1]) if (onWater(cx + dx, cy + dy)) {
+        rect(ctx, reflection, px + cx + dx, py + cy + dy);
+      }
+    }
+    for (const dx of [-radius, radius]) if (onWater(cx + dx, cy)) {
+      rect(ctx, reflection, px + cx + dx, py + cy);
+    }
+  }
+}
+
+function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern) {
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
   for (let y = 0; y < height; y += 1) {
@@ -257,6 +342,8 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         ellipse(ctx, shaded ? '#a7aa7c' : '#b6b782', centerX, centerY, radius, Math.max(1, radius - 1));
       }
 
+      drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, seasonPalette.grass[2], wetPattern);
+
       // 固定した広い群落の中に草をまとめる。本数と背丈は実際の草量だけで決める。
       const meadowPatch = groundPatch(x + 17, y + 11, seed);
       if (!hasPath && grass > 0.18 && h % (meadowPatch >= 3 ? 3 : 5) === 0 && tile >= 6) {
@@ -284,24 +371,13 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         ellipse(ctx, '#9aab83', px + 4, py + tile - 3, 3, 2);
         rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
       }
-      drawGroundTraces(ctx, cell, px, py, tile, h, visualTime, raining);
+      drawGroundTraces(ctx, cell, px, py, tile, h);
     }
   }
 }
 
-function drawGroundTraces(ctx, cell, px, py, tile, h, visualTime, raining) {
+function drawGroundTraces(ctx, cell, px, py, tile, h) {
   const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
-  const puddle = clamp(finite(cell.puddle), 0, 1);
-  if (puddle > 0.035) {
-    const radius = Math.max(1, Math.round(tile * (0.15 + puddle * 0.25)));
-    ellipse(ctx, '#8faea5', centerX, centerY + 1, radius + 1, Math.max(1, Math.round(radius * 0.55)));
-    ellipse(ctx, puddle > 0.35 ? '#8dbabe' : '#a1bcb1', centerX, centerY, radius, Math.max(1, Math.round(radius * 0.5)));
-    rect(ctx, '#c6d7c8', centerX - Math.max(1, Math.floor(radius / 2)), centerY - 1, radius, 1);
-    const phase = (visualTime + h % 1900) % 1900;
-    if (raining && puddle > 0.3 && h % 5 === 0 && phase < 1150) {
-      ripple(ctx, centerX, centerY, Math.min(radius, 1 + Math.floor(phase / 420)), '#d0dfd4');
-    }
-  }
   const footprints = clamp(finite(cell.footprints), 0, 1);
   if (footprints > 0.045) {
     const tint = footprints > 0.4 ? '#8c8c6d' : '#a6a281';
@@ -481,6 +557,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
   canvas.height = pixelHeight;
   ctx.imageSmoothingEnabled = false;
   if (canvas.style) canvas.style.imageRendering = 'pixelated';
+  let wetPattern = null, wetPatternKey = '';
 
   function render(world, visualTime = 0, pose = null) {
     ctx.globalAlpha = 1;
@@ -495,7 +572,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const season = seasonInfo({ tick: Math.max(0, finite(world.tick)), config: world.config ?? {} });
     const palette = seasonalPalette(season);
     const foliage = clamp(finite(season.foliage, 1), 0, 1);
-    drawGround(ctx, world, tile, width, height, seed, time, palette);
+    const patternKey = `${width}:${height}:${tile}:${seed}`;
+    if (wetPatternKey !== patternKey) {
+      wetPattern = createWetPattern(width, height, tile, seed);
+      wetPatternKey = patternKey;
+    }
+    for (let index = 0; index < width * height; index += 1) {
+      const cell = world.tiles[index];
+      wetPattern.wetness[index] = cell?.terrain === 'land' ? clamp(finite(cell.puddle), 0, 1) : 0;
+    }
+    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern);
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
     for (const tree of trees) {

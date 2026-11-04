@@ -298,6 +298,18 @@ async function cameraResizeCase() {
       for (const viewport of sizes) {
         await page.setViewportSize(viewport);
         await page.clock.runFor(32);
+        // CDPのviewport変更とネイティブResizeObserverの配送は別タスク。
+        // 仮想時計を進めず、実サイズに対応した整数倍率が反映されるまで待つ。
+        await waitUntil(() => page.evaluate(expected => {
+          const canvas = document.getElementById('garden');
+          const wrap = document.getElementById('canvas-wrap').getBoundingClientRect();
+          const box = canvas.getBoundingClientRect();
+          const scale = Math.max(1, Math.ceil(Math.max(expected.width / canvas.width, expected.height / canvas.height)));
+          return innerWidth === expected.width && innerHeight === expected.height
+            && Math.abs(wrap.width - expected.width) <= 1 && Math.abs(wrap.height - expected.height) <= 1
+            && Math.abs(box.width - canvas.width * scale) <= 1
+            && Math.abs(box.height - canvas.height * scale) <= 1;
+        }, viewport), 'リサイズ後のCanvas倍率が表示領域へ追従しません。');
         const layout = await layoutFacts(page);
         assertObservationLayout(layout);
         const actor = await assertActorVisible(page, world);
@@ -458,6 +470,154 @@ async function gardenFeaturesCase() {
   } finally { await context.close(); }
 }
 
+async function rainGroundCase(naturalWorld) {
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  try {
+    const facts = await page.evaluate(async natural => {
+      const { createWorld } = await import('/src/simulation/world.js');
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const scenes = [], checks = [], invalid = [];
+      const hash = pixels => {
+        let value = 2166136261;
+        for (const byte of pixels) value = Math.imul(value ^ byte, 16777619);
+        return value >>> 0;
+      };
+      const differs = (a, b, offset) => a[offset] !== b[offset] || a[offset + 1] !== b[offset + 1]
+        || a[offset + 2] !== b[offset + 2];
+      const colorAt = (pixels, offset) => (pixels[offset] << 16) | (pixels[offset + 1] << 8) | pixels[offset + 2];
+      const mode = values => {
+        const counts = new Map();
+        for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+        return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+      };
+      for (const compact of [false, true]) {
+        const size = compact ? 'compact' : 'normal';
+        const canvas = document.createElement('canvas');
+        // 繰り返す画素読取の途中でChromeがGPU→CPU描画へ切り替えると、
+        // 同じ半透明合成でもRGBが1段階変わる。比較用Canvasは最初から読取向けに固定する。
+        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        const renderer = createRenderer(canvas, { compact });
+        for (const name of ['fillRect', 'drawImage', 'translate']) {
+          const original = ctx[name].bind(ctx);
+          ctx[name] = (...args) => {
+            const values = name === 'drawImage' ? args.slice(1) : args;
+            if (values.some(value => !Number.isInteger(value))
+              || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) {
+              if (invalid.length < 10) invalid.push({ size, name, values });
+            }
+            return original(...args);
+          };
+        }
+        const render = (world, time = 520) => {
+          const before = JSON.stringify(world), random = world.rngState;
+          renderer.render(world, time);
+          if (before !== JSON.stringify(world) || random !== world.rngState) {
+            throw new Error('雨の地面描画で世界JSON・乱数が変化した');
+          }
+          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        // 画像を含む合成経路も先に初期化し、以降は同じCanvasの条件で厳密比較する。
+        render(natural, 0);
+        const capture = name => {
+          const image = document.createElement('canvas'); image.width = canvas.width; image.height = canvas.height;
+          image.getContext('2d').drawImage(canvas, 0, 0);
+          scenes.push({ name: `rain-ground-${name}-${size}`, data: canvas.toDataURL() });
+          return image;
+        };
+        const world = createWorld({ seed: '雨の地面比較', season: 'spring' });
+        // 地面だけを比較するfixture。雨粒・波紋・時刻変化を除き、保存puddle量だけを変える。
+        world.tick = 600; world.weather = 'cloudy';
+        world.trees = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
+        for (let index = 0; index < world.tiles.length; index++) {
+          const x = index % world.width, y = Math.floor(index / world.width);
+          Object.assign(world.tiles[index], { terrain: 'land', moisture: 0.55, fertility: 0.6, shade: 0,
+            grass: y < 9 ? 0.18 : 0.75, wear: y === 11 || (x === 18 && y > 11) ? 0.85 : 0.1,
+            puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        }
+        const frames = [];
+        for (const [name, amount] of [['dry', 0], ['light', 0.08], ['middle', 0.45], ['long', 1],
+          ['receding', 0.2], ['dried', 0]]) {
+          for (const cell of world.tiles) cell.puddle = amount;
+          const pixels = render(world), value = hash(pixels);
+          const repeat = hash(render(world));
+          if (repeat !== value) throw new Error(`${size}/${name}: 同じ世界と時刻の再描画が一致しない`);
+          frames.push({ name, amount, pixels, hash: value, image: capture(name) });
+        }
+        const [dry, light, middle, long, receding, dried] = frames;
+        let longChanges = 0, recedingChanges = 0, driftPixels = 0;
+        for (let offset = 0; offset < dry.pixels.length; offset += 4) {
+          const wet = differs(dry.pixels, long.pixels, offset), fading = differs(dry.pixels, receding.pixels, offset);
+          if (wet) longChanges++;
+          if (fading) recedingChanges++;
+          if (fading && !wet) driftPixels++;
+        }
+        // 色コードを固定せず、均一な草地でセル内の模様を比較する。
+        // 旧描画のように全セル中央へ同じ水玉を置くと、ほぼ全パターンが一致する。
+        const tile = canvas.width / world.width, patterns = new Map();
+        let patternedCells = 0;
+        for (let y = 1; y < 8; y++) {
+          for (let x = 1; x < world.width - 1; x++) {
+            const offsets = [];
+            for (let sy = 0; sy < tile; sy++) for (let sx = 0; sx < tile; sx++) {
+              offsets.push(((y * tile + sy) * canvas.width + x * tile + sx) * 4);
+            }
+            const base = mode(offsets.map(offset => colorAt(dry.pixels, offset)));
+            const wetBase = mode(offsets.map(offset => colorAt(long.pixels, offset)));
+            const pattern = offsets.map(offset => colorAt(dry.pixels, offset) === base
+              && colorAt(long.pixels, offset) !== wetBase ? '1' : '0').join('');
+            if (!pattern.includes('1')) continue;
+            patternedCells++;
+            patterns.set(pattern, (patterns.get(pattern) ?? 0) + 1);
+          }
+        }
+        const mostRepeated = Math.max(0, ...patterns.values());
+        const gallery = document.createElement('canvas');
+        gallery.width = canvas.width * 3; gallery.height = (canvas.height + 22) * 2;
+        const galleryCtx = gallery.getContext('2d');
+        galleryCtx.fillStyle = '#f0f0e6'; galleryCtx.fillRect(0, 0, gallery.width, gallery.height);
+        galleryCtx.font = '12px sans-serif'; galleryCtx.fillStyle = '#39442c';
+        for (const [index, frame] of frames.entries()) {
+          const x = index % 3 * canvas.width, y = Math.floor(index / 3) * (canvas.height + 22);
+          galleryCtx.fillText(`${frame.name} / puddle ${frame.amount}`, x + 4, y + 15);
+          galleryCtx.drawImage(frame.image, x, y + 22);
+        }
+        scenes.push({ name: `rain-ground-comparison-${size}`, data: gallery.toDataURL() });
+        for (const cell of world.tiles) cell.puddle = 0.8;
+        for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+          world.config.season = season;
+          render(world);
+          capture(`season-${season}`);
+        }
+        // 実際に進めた既存の雨世界は地形・草木・足跡を保持して確認する。
+        for (const time of [0, 800, 1600]) {
+          const pixels = render(natural, time);
+          const repeated = render(natural, time);
+          if (hash(repeated) !== hash(pixels)) throw new Error(`${size}/${time}: 自然な雨世界の再描画が一致しない`);
+          capture(`natural-${time}`);
+        }
+        checks.push({ size, hashes: frames.map(({ name, hash }) => ({ name, hash })),
+          lightChanged: light.hash !== dry.hash, amountsDiffer: new Set([light.hash, middle.hash, long.hash]).size === 3,
+          driedRestored: dried.hash === dry.hash, longChanges, recedingChanges, driftPixels,
+          patternedCells, uniquePatterns: patterns.size, mostRepeated });
+      }
+      return { scenes, checks, invalid };
+    }, naturalWorld);
+    for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    assert.deepEqual(facts.invalid, [], '雨地面も有限な整数座標・正の矩形で描く');
+    for (const check of facts.checks) {
+      assert.equal(check.lightChanged, true, `${check.size}: 少量の雨でも濡れた地面が見える`);
+      assert.equal(check.amountsDiffer, true, `${check.size}: 小雨・中程度・長雨の蓄積を描き分ける`);
+      assert.equal(check.driedRestored, true, `${check.size}: 水がなくなると元の地面へ戻る`);
+      assert(check.longChanges > 0 && check.recedingChanges > 0, `${check.size}: 雨上がりにも濡れが残る`);
+      assert.equal(check.driftPixels, 0, `${check.size}: 乾燥で濡れた場所を再抽選しない`);
+      assert(check.patternedCells > 0 && check.uniquePatterns > 1
+        && check.mostRepeated / check.patternedCells < 0.8,
+      `${check.size}: 全セル中央の同じ水玉を繰り返さない: ${JSON.stringify(check)}`);
+    }
+    return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
+  } finally { await context.close(); }
+}
+
 async function motionPreferenceCase(reducedMotion) {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 }, { reducedMotion });
   try {
@@ -551,6 +711,7 @@ try {
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
+  await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));
   await check('全画面API拒否・保存失敗でも観察を継続', unavailableServicesCase);
