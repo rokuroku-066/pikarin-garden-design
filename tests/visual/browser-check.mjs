@@ -212,7 +212,7 @@ async function assertActorVisible(page, world) {
     const liveCanvas = document.getElementById('garden');
     const offscreen = document.createElement('canvas');
     const before = JSON.stringify(fixture);
-    const { characterBounds: bounds } = createRenderer(offscreen, { compact: liveCanvas.width === 256 }).render(fixture, 0);
+    const { characterBounds: bounds } = createRenderer(offscreen, { compact: liveCanvas.width / fixture.width === 8 }).render(fixture, 0);
     const canvas = liveCanvas.getBoundingClientRect(), scale = canvas.width / liveCanvas.width;
     // 描画範囲には仕草用の透明余白があるため、実Canvas内の範囲を測る。
     return { actor: { left: canvas.left + Math.max(0, bounds.left) * scale,
@@ -235,6 +235,24 @@ async function uiCase(viewport) {
     assert.equal(await page.locator('#observation-panel').isVisible(), false);
     await page.locator('#season').selectOption('autumn');
     assert.match(await page.locator('#world-time').textContent(), /秋/);
+    const preview = await page.evaluate(() => {
+      const canvas = document.getElementById('garden'), frame = document.getElementById('canvas-wrap');
+      const box = canvas.getBoundingClientRect(), compact = canvas.width === 320;
+      const viewWidth = compact ? 256 : 384, viewHeight = compact ? 192 : 288;
+      return { internal: { width: canvas.width, height: canvas.height }, compact,
+        frameWidth: frame.clientWidth, frameHeight: frame.clientHeight,
+        inlineHeight: Number.parseFloat(frame.style.height), minHeight: Number.parseFloat(getComputedStyle(frame).minHeight) || 0,
+        displayedWidth: box.width, displayedHeight: box.height, viewWidth, viewHeight,
+        overflow: getComputedStyle(frame).overflow,
+        scale: Math.max(1, Math.floor(frame.clientWidth / viewWidth)) };
+    });
+    assert.equal(preview.internal.width, preview.compact ? 320 : 480, '設定画面も拡張世界のCanvas');
+    assert.equal(preview.internal.height, preview.compact ? 240 : 360);
+    assert.equal(preview.displayedWidth, preview.internal.width * preview.scale, '設定画面も従来のドット倍率を保つ');
+    assert.equal(preview.displayedHeight, preview.internal.height * preview.scale);
+    assert.equal(preview.inlineHeight, preview.viewHeight * preview.scale, '設定画面の高さ指定は従来の表示基準');
+    assert.equal(preview.frameHeight, Math.max(preview.minHeight, preview.viewHeight * preview.scale), '設定画面の表示範囲を保つ');
+    assert.equal(preview.overflow, 'hidden', '広い庭のプレビューが枠外へはみ出さない');
     await screenshot(page, `setup-${viewport.width}`);
     await page.locator('#start-button').click();
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), '観察画面へ移れません。');
@@ -267,7 +285,7 @@ async function uiCase(viewport) {
     await screenshot(page, `resumed-${viewport.width}`);
     assertObservationLayout(await layoutFacts(page));
     await assertActorVisible(page, JSON.parse(resumed));
-    return { ...layout, savedTick: saved.tick, resumedTick: JSON.parse(resumed).tick };
+    return { ...layout, preview, savedTick: saved.tick, resumedTick: JSON.parse(resumed).tick };
   } finally { await context.close(); }
 }
 
@@ -286,7 +304,9 @@ async function cameraResizeCase() {
   const cases = [];
   const sizes = [{ width: 1440, height: 900 }, { width: 375, height: 900 },
     { width: 900, height: 375 }, { width: 2560, height: 720 }, { width: 320, height: 568 }];
-  for (const [x, y] of [[0, 0], [31, 0], [0, 23], [31, 23]]) {
+  const initial = createWorld({ seed: 'こもれび' });
+  const right = initial.width - 1, bottom = initial.height - 1;
+  for (const [x, y] of [[0, 0], [right, 0], [0, bottom], [right, bottom]]) {
     const world = createWorld({ seed: 'こもれび' });
     world.tick = 600; world.weather = 'sunny';
     Object.assign(world.character, { x, y, previousX: x, previousY: y,
@@ -300,16 +320,17 @@ async function cameraResizeCase() {
         await page.clock.runFor(32);
         // CDPのviewport変更とネイティブResizeObserverの配送は別タスク。
         // 仮想時計を進めず、実サイズに対応した整数倍率が反映されるまで待つ。
-        await waitUntil(() => page.evaluate(expected => {
+        await waitUntil(() => page.evaluate(({ expected, worldWidth }) => {
           const canvas = document.getElementById('garden');
           const wrap = document.getElementById('canvas-wrap').getBoundingClientRect();
           const box = canvas.getBoundingClientRect();
-          const scale = Math.max(1, Math.ceil(Math.max(expected.width / canvas.width, expected.height / canvas.height)));
+          const compact = canvas.width / worldWidth === 8;
+          const scale = Math.max(1, Math.ceil(Math.max(expected.width / (compact ? 256 : 384), expected.height / (compact ? 192 : 288))));
           return innerWidth === expected.width && innerHeight === expected.height
             && Math.abs(wrap.width - expected.width) <= 1 && Math.abs(wrap.height - expected.height) <= 1
             && Math.abs(box.width - canvas.width * scale) <= 1
             && Math.abs(box.height - canvas.height * scale) <= 1;
-        }, viewport), 'リサイズ後のCanvas倍率が表示領域へ追従しません。');
+        }, { expected: viewport, worldWidth: world.width }), 'リサイズ後のCanvas倍率が表示領域へ追従しません。');
         const layout = await layoutFacts(page);
         assertObservationLayout(layout);
         const actor = await assertActorVisible(page, world);
@@ -317,11 +338,139 @@ async function cameraResizeCase() {
         const saved = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
         assert.equal(saved, original, 'リサイズ・カメラ移動前後で世界JSON・tick・乱数が完全一致');
         cases.push({ x, y, viewport, canvas: layout.canvas, actor });
-        if (x === 31 && y === 23) await screenshot(page, `camera-edge-${viewport.width}x${viewport.height}`);
+        if (x === right && y === bottom) await screenshot(page, `camera-edge-${viewport.width}x${viewport.height}`);
       }
     } finally { await context.close(); }
   }
   return { checks: cases.length, cases };
+}
+
+async function widerMapCase() {
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  try {
+    const facts = await page.evaluate(async () => {
+      const { createWorld } = await import('/src/simulation/world.js');
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const { gardenViewport } = await import('/src/rendering/viewport.js');
+      const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
+      await loadPikarinSprites();
+      const failures = [], checks = [], scenes = [];
+      const require = (condition, message) => { if (!condition && failures.length < 30) failures.push(message); };
+      const input = { seed: '広がる庭の比較', climate: 'mild' };
+      const oldWorld = createWorld(input, { legacySize: true }), wideWorld = createWorld(input);
+      require(oldWorld.width === 32 && oldWorld.height === 24 && wideWorld.width === 40 && wideWorld.height === 30, '新旧の世界寸法');
+      for (const world of [oldWorld, wideWorld]) {
+        world.tick = 600; world.weather = 'sunny';
+        Object.assign(world.character, { x: 15, y: 14, previousX: 15, previousY: 14,
+          facing: 'front', action: 'rest', intent: 'rest', path: [], target: null });
+        Object.assign(world.trees[0], { x: 15, y: 15, growth: 1, vitality: 1 });
+        Object.assign(world.bushes[0], { x: 16, y: 15, growth: 1, vitality: 1, phase: 'bloom' });
+      }
+      const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
+        { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }];
+      let recording = false, layers = [];
+      const originalCreate = document.createElement.bind(document);
+      document.createElement = (...args) => {
+        const element = originalCreate(...args);
+        if (recording && args[0] === 'canvas') layers.push(element);
+        return element;
+      };
+      try {
+        for (const compact of [false, true]) {
+          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+          const renderer = createRenderer(canvas, { compact });
+          const reference = { width: compact ? 256 : 384, height: compact ? 192 : 288 };
+          require(renderer.viewWidth === reference.width && renderer.viewHeight === reference.height, `${size}: 表示基準が変化`);
+          layers = [];
+          const render = world => {
+            const before = JSON.stringify(world);
+            let result;
+            recording = true;
+            try { result = renderer.render(world, 520); } finally { recording = false; }
+            require(before === JSON.stringify(world), `${size}: 描画で世界・乱数が変化`);
+            require(canvas.width === world.width * tile && canvas.height === world.height * tile
+              && renderer.width === canvas.width && renderer.height === canvas.height, `${size}: 世界Canvasの寸法`);
+            require(layers.length === 2, `${size}: 合成Canvasが${layers.length}枚`);
+            for (const layer of [canvas, ...layers]) {
+              const c = layer.getContext('2d');
+              require(layer.width === canvas.width && layer.height === canvas.height && !c.imageSmoothingEnabled
+                && c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over' && c.getTransform().isIdentity,
+              `${size}: サイズ切替後の合成Canvas状態`);
+            }
+            return { bounds: result.characterBounds, pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
+          };
+          const viewport = compact ? { width: 375, height: 900 } : viewports[0];
+          const ratio = compact ? 1 : 0.5;
+          const gallery = document.createElement('canvas');
+          gallery.width = viewport.width * ratio * 2; gallery.height = viewport.height * ratio + 24;
+          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+          let oldPixels, oldBounds, newPixels, newBounds, reusedLayers;
+          const sizes = [];
+          for (const [index, world] of [oldWorld, wideWorld, oldWorld].entries()) {
+            let frame;
+            for (let pass = 0; pass < 5; pass++) frame = render(world);
+            sizes.push([renderer.width, renderer.height]);
+            if (index === 0) { oldPixels = frame.pixels; oldBounds = frame.bounds; reusedLayers = [...layers]; }
+            else require(layers.every((layer, i) => layer === reusedLayers[i]), `${size}: サイズ変更で合成Canvasを作り直す`);
+            if (index === 1) { newPixels = frame.pixels; newBounds = frame.bounds; }
+            if (index === 2) require(frame.pixels.every((value, p) => value === oldPixels[p]), `${size}: 32→40→32で旧描画が変わる`);
+            if (index < 2) {
+              const placement = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
+              const image = document.createElement('canvas'); image.width = viewport.width; image.height = viewport.height;
+              const c = image.getContext('2d'); c.imageSmoothingEnabled = false;
+              c.drawImage(canvas, placement.left, placement.top, placement.width, placement.height);
+              g.fillStyle = '#39442c'; g.fillText(`${world.width} x ${world.height}: same dot scale / visible cells`, index * viewport.width * ratio + 4, 16);
+              g.drawImage(image, index * viewport.width * ratio, 24, viewport.width * ratio, viewport.height * ratio);
+            }
+          }
+          let changedInterior = 0;
+          for (let y = tile; y < 23 * tile; y++) for (let x = tile; x < 31 * tile; x++) {
+            const a = (y * 32 * tile + x) * 4, b = (y * 40 * tile + x) * 4;
+            if ([0, 1, 2, 3].some(channel => oldPixels[a + channel] !== newPixels[b + channel])) changedInterior++;
+          }
+          require(changedInterior === 0, `${size}: 旧領域内の描画${changedInterior}画素が変化`);
+          const comparisons = [];
+          for (const viewport of viewports) {
+            const old = gardenViewport(32 * tile, 24 * tile, viewport.width, viewport.height, oldBounds, reference);
+            const next = gardenViewport(40 * tile, 30 * tile, viewport.width, viewport.height, newBounds, reference);
+            const oldScale = old.width / (32 * tile), newScale = next.width / (40 * tile);
+            require(oldScale === newScale && Number.isInteger(newScale), `${size}: 同画面のドット倍率が変わる`);
+            require(viewport.width / (oldScale * tile) === viewport.width / (newScale * tile)
+              && viewport.height / (oldScale * tile) === viewport.height / (newScale * tile), `${size}: 表示セル範囲が変わる`);
+            comparisons.push({ viewport, scale: newScale, visibleCells: [viewport.width / (newScale * tile), viewport.height / (newScale * tile)] });
+          }
+          const corners = [];
+          for (const [x, y] of [[0, 0], [39, 0], [0, 29], [39, 29]]) {
+            const corner = structuredClone(wideWorld);
+            Object.assign(corner.character, { x, y, previousX: x, previousY: y });
+            const frame = render(corner);
+            for (const viewport of viewports) {
+              const p = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
+              const scale = p.width / canvas.width, b = frame.bounds;
+              require(p.left <= 0 && p.top <= 0 && p.left + p.width >= viewport.width && p.top + p.height >= viewport.height,
+                `${size}/${x},${y}: 四隅に余白`);
+              require(p.left + Math.max(0, b.left) * scale >= -1 && p.top + Math.max(0, b.top) * scale >= -1
+                && p.left + Math.min(canvas.width, b.left + b.width) * scale <= viewport.width + 1
+                && p.top + Math.min(canvas.height, b.top + b.height) * scale <= viewport.height + 1,
+              `${size}/${x},${y}: 主役が画面外`);
+              corners.push({ x, y, viewport, scale });
+            }
+            if (x === 39 && y === 29) scenes.push({ name: `wider-map-southeast-${size}`, data: canvas.toDataURL() });
+          }
+          scenes.push({ name: `wider-map-comparison-${size}`, data: gallery.toDataURL() });
+          checks.push({ size, sizes, layers: layers.length, changedInterior, comparisons, corners: corners.length });
+        }
+      } finally { document.createElement = originalCreate; }
+      return { failures, checks, scenes };
+    });
+    for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    await writeFile(resolve(output, 'wider-map-results.json'), JSON.stringify({ ...facts, scenes: facts.scenes.map(scene => scene.name) }, null, 2));
+    assert.deepEqual(facts.failures, [], '世界拡張後の倍率・旧領域・四隅・Canvas再利用');
+    return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
+  } finally { await context.close(); }
 }
 
 async function rendererCase() {
@@ -939,10 +1088,11 @@ async function canopyVisibilityCase() {
             const character = world.character, trees = world.trees, time = fixture.time ?? 520;
             const position = fixture.pose ?? character;
             const point = { x: Math.round((position.x + 0.5) * tile), y: Math.round((position.y + 0.8) * tile) };
-            const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = world.width * tile; maskCanvas.height = world.height * tile;
             const maskCtx = maskCanvas.getContext('2d');
             drawPikarin(maskCtx, point.x, point.y, { ...character, visualTime: time, moving: fixture.pose?.moving });
-            const mask = maskCtx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const mask = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data;
             const render = (actor, forest) => {
               world.character = actor; world.trees = forest;
               const before = JSON.stringify(world), poseBefore = JSON.stringify(fixture.pose);
@@ -1386,6 +1536,7 @@ try {
   }
   await check('成長庭の狭幅表示', () => sceneCase('grown60', grown, { width: 375, height: 900 }));
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
+  await check('マップ拡張の新旧倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);

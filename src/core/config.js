@@ -1,8 +1,10 @@
-export const WIDTH = 32;
-export const HEIGHT = 24;
+export const WIDTH = 40;
+export const HEIGHT = 30;
+export const LEGACY_WIDTH = 32;
+export const LEGACY_HEIGHT = 24;
 export const TICK_MS = 250;
 export const TICKS_PER_DAY = 2400;
-export const SIMULATION_VERSION = 6;
+export const SIMULATION_VERSION = 7;
 export const SAVE_VERSION = 1;
 export const MAX_TREES = 64;
 export const MAX_SEEDS = 96;

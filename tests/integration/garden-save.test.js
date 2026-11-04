@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { legacyArea } from './legacy-world.js';
 
 function toVersion3(world) {
-  const legacy = structuredClone(world);
+  const legacy = legacyArea(world);
   delete legacy.bushes;
   delete legacy.nextBushId;
   for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete legacy.stats[key];
@@ -22,7 +23,7 @@ function toVersion3(world) {
 }
 
 test('v3の経験・日光浴途中・旧データを保持し、新しい庭の初期化が決定的（CHECK-08）', () => {
-  const world = createWorld({ seed: '旧庭の継続' });
+  const world = createWorld({ seed: '旧庭の継続' }, { legacySize: true });
   world.tick = 43210;
   Object.assign(world.character, { action: 'sunbathe', intent: 'sunbathe',
     target: { x: world.nest.x, y: world.nest.y }, path: [], sunbathGain: 7.5, sunbathRecorded: false });

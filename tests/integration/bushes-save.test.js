@@ -5,12 +5,13 @@ import { updateBushes } from '../../src/simulation/bushes.js';
 import { MAX_BUSHES, SIMULATION_VERSION } from '../../src/core/config.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { legacyArea } from './legacy-world.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 
 function version5(world) {
-  const legacy = structuredClone(world);
+  const legacy = legacyArea(world);
   legacy.simulationVersion = 5;
   delete legacy.bushes;
   delete legacy.nextBushId;
@@ -38,7 +39,7 @@ function advanceBushes(world, count) {
 
 test('v5の主保存と予備を既存状態・乱数・原文を保って決定的に移行する（CHECK-08/16）', () => {
   for (const climate of ['mild', 'dry', 'wet']) {
-    const current = createWorld({ seed: `茂み移行-${climate}`, climate, season: 'autumn' });
+    const current = createWorld({ seed: `茂み移行-${climate}`, climate, season: 'autumn' }, { legacySize: true });
     stepWorld(current, 3600);
     current.diary = current.diary.filter(entry => !entry.type.startsWith('bush'));
     const legacy = version5(current), raw = JSON.stringify(legacy);
@@ -77,7 +78,7 @@ test('壊れたv5の既存フィールドは茂みの初期化で修復せず原
     world => { world.stats.flowersWithered = 0.5; },
     world => { world.character.path = [{ x: -1, y: 0 }]; },
   ]) {
-    const legacy = version5(createWorld()); mutate(legacy);
+    const legacy = version5(createWorld({}, { legacySize: true })); mutate(legacy);
     const raw = JSON.stringify(legacy), storage = memoryStorage({ [SAVE_KEY]: raw });
     assert.equal(loadWorld(storage).world, null, String(mutate));
     assert.equal(storage.getItem(SAVE_KEY), raw);

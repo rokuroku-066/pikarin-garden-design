@@ -1,19 +1,21 @@
-import { WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONMENT_INTERVAL, normalizeConfig, clamp } from '../core/config.js';
+import { LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONMENT_INTERVAL, normalizeConfig, clamp } from '../core/config.js';
 import { hashString, nextRandom, randomInt } from '../core/random.js';
 import { stepCharacter, observe } from '../character/behavior.js';
 import { updateEnvironment, updateShade, changeWeather } from './environment.js';
 import { recordEvent } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
 import { initializeGarden } from './ecology.js';
+import { expandWorld } from './expansion.js';
 export { dayInfo, seasonInfo } from './time.js';
 
-export function createWorld(input = {}) {
+// legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
+export function createWorld(input = {}, { legacySize = false } = {}) {
   const config = normalizeConfig(input);
   const initialSeed = hashString(config.seed);
   const world = {
-    version: SAVE_VERSION, simulationVersion: SIMULATION_VERSION,
+    version: SAVE_VERSION, simulationVersion: legacySize ? 6 : SIMULATION_VERSION,
     id: `garden-${hashString(JSON.stringify(config)).toString(16)}`,
-    config, width: WIDTH, height: HEIGHT, tick: 0, rngState: initialSeed,
+    config, width: LEGACY_WIDTH, height: LEGACY_HEIGHT, tick: 0, rngState: initialSeed,
     tiles: [], trees: [], seeds: [], nest: { x: 15, y: 14 },
     character: {
       x: 15, y: 14, previousX: 15, previousY: 14, facing: 'front', action: 'explore', intent: 'explore',
@@ -30,8 +32,8 @@ export function createWorld(input = {}) {
   const radiusX = config.terrain === 'waterside' ? 7 : config.terrain === 'grove' ? 3 : 4;
   const radiusY = config.terrain === 'waterside' ? 8 : 4;
   const richness = { sparse: 0.35, balanced: 0.6, lush: 0.85 }[config.richness];
-  for (let y = 0; y < HEIGHT; y += 1) {
-    for (let x = 0; x < WIDTH; x += 1) {
+  for (let y = 0; y < world.height; y += 1) {
+    for (let x = 0; x < world.width; x += 1) {
       const pondDistance = ((x - pond.x) / radiusX) ** 2 + ((y - pond.y) / radiusY) ** 2;
       const water = pondDistance < 1 + (nextRandom(world) - 0.5) * 0.17 && distance({ x, y }, world.nest) > 4;
       const fertility = clamp(richness * (0.65 + nextRandom(world) * 0.55));
@@ -47,10 +49,9 @@ export function createWorld(input = {}) {
     if (!reachable.has(index)) {
       tile.terrain = 'water'; tile.grass = 0; tile.moisture = 1;
     }
-    const x = index % WIDTH;
-    const y = Math.floor(index / WIDTH);
-    tile.shore = tile.terrain === 'land' && [index - WIDTH, index + WIDTH,
-      ...(x > 0 ? [index - 1] : []), ...(x < WIDTH - 1 ? [index + 1] : [])]
+    const x = index % world.width;
+    tile.shore = tile.terrain === 'land' && [index - world.width, index + world.width,
+      ...(x > 0 ? [index - 1] : []), ...(x < world.width - 1 ? [index + 1] : [])]
       .some(neighbor => world.tiles[neighbor]?.terrain === 'water');
   }
 
@@ -64,8 +65,8 @@ export function createWorld(input = {}) {
   };
   addTree(11, 13);
   for (let attempt = 0; attempt < 2000 && world.trees.length < count; attempt += 1) {
-    const x = 2 + randomInt(world, WIDTH - 4);
-    const y = 2 + randomInt(world, HEIGHT - 4);
+    const x = 2 + randomInt(world, world.width - 4);
+    const y = 2 + randomInt(world, world.height - 4);
     const point = { x, y };
     if (!isWalkable(world, x, y) || distance(point, world.nest) < 4) continue;
     if (world.trees.some(tree => distance(point, tree) < 4)) continue;
@@ -76,6 +77,7 @@ export function createWorld(input = {}) {
   world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
   observe(world);
   recordEvent(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。');
+  if (!legacySize) expandWorld(world);
   return world;
 }
 

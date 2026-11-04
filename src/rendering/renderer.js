@@ -614,7 +614,7 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   }
 }
 
-function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, action, season) {
+function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, action, season, rainCount) {
   const hour = ((finite(world.tick) % TICKS_PER_DAY) / TICKS_PER_DAY * 24 + 6) % 24;
   const dayLength = clamp(finite(season.dayLength, 14), 1, 24);
   const sunriseHour = 13 - dayLength / 2, sunsetHour = 13 + dayLength / 2;
@@ -629,7 +629,7 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
   if (world.weather === 'cloudy') rect(ctx, 'rgba(78,103,109,0.07)', 0, 0, width, height);
   if (world.weather === 'rain') {
     rect(ctx, 'rgba(66,103,112,0.12)', 0, 0, width, height);
-    for (let i = 0; i < 36; i += 1) {
+    for (let i = 0; i < rainCount; i += 1) {
       const h = hash(i, 17, seed);
       const x = (h % width + Math.floor(visualTime / 100)) % width;
       const y = ((h >>> 8) % height + Math.floor(visualTime / 35)) % height;
@@ -662,8 +662,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
   if (!canvas?.getContext) throw new TypeError('描画先のCanvasが必要です。');
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Canvas 2Dを利用できません。');
-  const pixelWidth = compact ? 256 : 384;
-  const pixelHeight = compact ? 192 : 288;
+  // 画面の基準寸法と世界Canvasを分離し、広い庭でもドットを縮めない。
+  const viewWidth = compact ? 256 : 384;
+  const viewHeight = compact ? 192 : 288;
+  const tile = compact ? 8 : 12;
+  let pixelWidth = viewWidth, pixelHeight = viewHeight;
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   ctx.imageSmoothingEnabled = false;
@@ -681,13 +684,21 @@ export function createRenderer(canvas, { compact = false } = {}) {
   }
 
   function render(world, visualTime = 0, pose = null) {
+    const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
+    const height = clamp(Math.floor(finite(world?.height, 24)), 1, 256);
+    if (world && Array.isArray(world.tiles) && (pixelWidth !== width * tile || pixelHeight !== height * tile)) {
+      pixelWidth = width * tile; pixelHeight = height * tile;
+      canvas.width = pixelWidth; canvas.height = pixelHeight;
+      // Canvasは増やさず、再開や世界切替でも本体と遮蔽の座標系をそろえる。
+      for (const layer of [characterLayer, objectLayer]) if (layer) {
+        layer.canvas.width = pixelWidth; layer.canvas.height = pixelHeight;
+        layer.ctx.imageSmoothingEnabled = false;
+      }
+    }
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
     rect(ctx, PALETTE.grass[0], 0, 0, pixelWidth, pixelHeight);
     if (!world || !Array.isArray(world.tiles)) return;
-    const width = clamp(Math.floor(finite(world.width, 32)), 1, 256);
-    const height = clamp(Math.floor(finite(world.height, 24)), 1, 256);
-    const tile = Math.max(1, Math.floor(Math.min(pixelWidth / width, pixelHeight / height)));
     const seed = seedNumber(world.config?.seed);
     const time = Math.max(0, finite(visualTime));
     const season = seasonInfo({ tick: Math.max(0, finite(world.tick)), config: world.config ?? {} });
@@ -775,7 +786,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } else if (obscuring.size) ctx.drawImage(characterLayer.canvas, 0, 0);
       else drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
     }
-    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action, season);
+    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action, season,
+      Math.round(36 * width * height / (32 * 24)));
     // 描画を画面端へずらした場合も、世界上の位置は一切変えない。
     return { characterBounds: characterPoint ? {
       left: characterPoint.x - PIKARIN_ANCHOR.x,
@@ -784,5 +796,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
     } : null };
   }
 
-  return Object.freeze({ render, width: pixelWidth, height: pixelHeight });
+  return Object.freeze({ render, viewWidth, viewHeight,
+    get width() { return pixelWidth; }, get height() { return pixelHeight; } });
 }

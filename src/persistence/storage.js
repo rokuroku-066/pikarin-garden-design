@@ -1,8 +1,9 @@
 import {
-  WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
+  WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
   MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, SEASONS,
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
+import { expandWorld } from '../simulation/expansion.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -69,7 +70,9 @@ function validateVersion(world, simulationVersion) {
     requireThat(world.simulationVersion === simulationVersion, 'シミュレーションの版（対応外）');
     inspectJson(world);
     text(world.id, '世界ID', 256);
-    requireThat(world.width === WIDTH && world.height === HEIGHT, '地図サイズ');
+    const width = simulationVersion <= 6 ? LEGACY_WIDTH : WIDTH;
+    const height = simulationVersion <= 6 ? LEGACY_HEIGHT : HEIGHT;
+    requireThat(world.width === width && world.height === height, '地図サイズ');
     integer(world.tick, 'tick');
     integer(world.rngState, '乱数状態', 0xffffffff);
     integer(world.nextTreeId, '次の木ID');
@@ -83,8 +86,8 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 4) choice(world.config.season, SEASONS, '開始季節');
     choice(world.weather, ['sunny', 'cloudy', 'rain'], '天候');
 
-    array(world.tiles, WIDTH * HEIGHT, '地形');
-    requireThat(world.tiles.length === WIDTH * HEIGHT, '地形セル数');
+    array(world.tiles, width * height, '地形');
+    requireThat(world.tiles.length === width * height, '地形セル数');
     for (const tile of world.tiles) {
       requireThat(isRecord(tile), '地形セル');
       choice(tile.terrain, ['land', 'water'], '地形の種類');
@@ -99,9 +102,9 @@ function validateVersion(world, simulationVersion) {
     }
     const point = (value, field) => {
       requireThat(isRecord(value), field);
-      integer(value.x, `${field}.x`, WIDTH - 1);
-      integer(value.y, `${field}.y`, HEIGHT - 1);
-      requireThat(world.tiles[value.y * WIDTH + value.x].terrain === 'land', `${field}の陸地`);
+      integer(value.x, `${field}.x`, width - 1);
+      integer(value.y, `${field}.y`, height - 1);
+      requireThat(world.tiles[value.y * width + value.x].terrain === 'land', `${field}の陸地`);
     };
 
     array(world.trees, MAX_TREES, '木');
@@ -112,7 +115,7 @@ function validateVersion(world, simulationVersion) {
       integer(tree.id, '木ID');
       requireThat(tree.id < world.nextTreeId && !ids.has(tree.id), '木IDの一意性');
       ids.add(tree.id);
-      const position = tree.y * WIDTH + tree.x;
+      const position = tree.y * width + tree.x;
       requireThat(!positions.has(position), '木の重複位置');
       positions.add(position);
       number(tree.growth, 0, 1, '木の成長');
@@ -140,7 +143,7 @@ function validateVersion(world, simulationVersion) {
         integer(flower.id, '花ID');
         requireThat(flower.id < world.nextFlowerId && !flowerIds.has(flower.id), '花IDの一意性');
         flowerIds.add(flower.id);
-        const position = flower.y * WIDTH + flower.x;
+        const position = flower.y * width + flower.x;
         requireThat(!flowerPositions.has(position), '花の重複位置');
         flowerPositions.add(position);
         choice(flower.kind, [0, 1, 2], '花の種類');
@@ -158,7 +161,7 @@ function validateVersion(world, simulationVersion) {
         integer(bush.id, '茂みID');
         requireThat(bush.id < world.nextBushId && !bushIds.has(bush.id), '茂みIDの一意性');
         bushIds.add(bush.id);
-        const position = bush.y * WIDTH + bush.x;
+        const position = bush.y * width + bush.x;
         requireThat(!bushPositions.has(position), '茂みの重複位置');
         bushPositions.add(position);
         integer(bush.shape, '茂みの形', 0xffffffff);
@@ -187,7 +190,7 @@ function validateVersion(world, simulationVersion) {
     }
     if (character.target !== null) point(character.target, '目標');
     if (character.carryingFrom !== null) point(character.carryingFrom, '採集元');
-    array(character.path, WIDTH * HEIGHT, '経路');
+    array(character.path, width * height, '経路');
     let previous = character;
     for (const step of character.path) {
       point(step, '経路セル');
@@ -249,29 +252,36 @@ function validateVersion(world, simulationVersion) {
 }
 
 function decode(raw) {
+  let world;
   try {
-    let world = JSON.parse(raw);
+    world = JSON.parse(raw);
+  } catch {
+    return { world: null, error: '保存データのJSONが破損しています。' };
+  }
+  try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
       // 過去の消耗や成功を推測せず補完する。保存原文・乱数・経路・履歴は変えない。
       world = structuredClone(world);
-      world.simulationVersion = SIMULATION_VERSION;
       if (previousVersion === 1) {
         for (const tree of world.trees) Object.assign(tree, { vitality: 1, exhaustion: 0 });
         world.stats.withered = 0;
       }
       if (previousVersion < 3) Object.assign(world.character, { experiences: [], sunbathGain: 0, sunbathRecorded: false });
-      initializeGarden(world);
+      // 旧サイズの範囲で補完を終えてから広げ、追加領域への植物の補充を防ぐ。
+      if (previousVersion < 6) initializeGarden(world);
+      expandWorld(world);
+      world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
     const result = validateWorld(world);
     return result.ok ? { world, error: null, ...(migratedFrom ? { migratedFrom } : {}) }
       : { world: null, error: result.error };
-  } catch {
-    return { world: null, error: '保存データのJSONが破損しています。' };
+  } catch (error) {
+    return { world: null, error: error instanceof Error ? error.message : '保存データを移行できませんでした。' };
   }
 }
 
@@ -280,7 +290,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

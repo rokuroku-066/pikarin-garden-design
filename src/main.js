@@ -46,16 +46,19 @@ function readConfig() {
 }
 
 function sizeCanvas() {
+  if (started) container.style.height = '';
   viewportWidth = container.clientWidth;
   viewportHeight = container.clientHeight;
   if (started) return positionCanvas();
-  const scale = Math.max(1, Math.floor(viewportWidth / canvas.width));
+  const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth));
+  container.style.height = `${renderer.viewHeight * scale}px`;
   canvas.style.width = `${canvas.width * scale}px`;
   canvas.style.height = `${canvas.height * scale}px`;
 }
 
 function positionCanvas() {
-  const placement = gardenViewport(canvas.width, canvas.height, viewportWidth, viewportHeight, characterBounds);
+  const placement = gardenViewport(canvas.width, canvas.height, viewportWidth, viewportHeight, characterBounds,
+    { width: renderer.viewWidth, height: renderer.viewHeight });
   for (const [property, value] of Object.entries(placement)) {
     const pixels = `${value}px`;
     if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
@@ -68,6 +71,7 @@ function preview() {
   document.getElementById('speed-description').textContent = `箱庭の1日 ≈ 現実の${10 / world.config.speed}分`;
   ui.update(world, false);
   renderer.render(world, 0);
+  sizeCanvas();
 }
 
 function persist() {

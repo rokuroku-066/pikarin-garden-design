@@ -5,9 +5,10 @@ import { updateFlowers } from '../../src/simulation/ecology.js';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { legacyArea } from './legacy-world.js';
 
 function version4(world) {
-  const legacy = structuredClone(world);
+  const legacy = legacyArea(world);
   delete legacy.bushes;
   delete legacy.nextBushId;
   for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete legacy.stats[key];
@@ -18,7 +19,7 @@ function version4(world) {
 }
 
 test('v4の花・雨・材料・経路を維持して蓄えだけを補い、旧原文を予備へ残す', () => {
-  const original = createWorld({ seed: '花の引き継ぎ', season: 'autumn' });
+  const original = createWorld({ seed: '花の引き継ぎ', season: 'autumn' }, { legacySize: true });
   stepWorld(original, 5321);
   original.diary = original.diary.filter(entry => !entry.type.startsWith('bush'));
   const legacy = version4(original), raw = JSON.stringify(legacy);
@@ -47,7 +48,7 @@ test('壊れたv4とv5の花を移行で正常扱いせず、対応外の版も�
     w => { w.flowers[0].progress = 2; },
     w => { w.flowers.push({ ...w.flowers[0] }); },
   ]) {
-    const legacy = version4(createWorld());
+    const legacy = version4(createWorld({}, { legacySize: true }));
     mutate(legacy);
     const raw = JSON.stringify(legacy), storage = memoryStorage({ [SAVE_KEY]: raw });
     assert.equal(loadWorld(storage).world, null);

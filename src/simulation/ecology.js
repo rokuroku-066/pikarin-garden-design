@@ -1,4 +1,4 @@
-import { clamp, MAX_FLOWERS } from '../core/config.js';
+import { clamp, MAX_FLOWERS, WIDTH, LEGACY_WIDTH, LEGACY_HEIGHT } from '../core/config.js';
 import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
@@ -72,8 +72,11 @@ function updateGround(world, light, season) {
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
     if (tile.terrain !== 'land') continue;
-    // 土地ごとの排水差は座標から固定し、描画や再開で再抽選しない。
-    const retention = 0.35 + ((Math.imul(index + 1, 1103515245) >>> 0) % 1000) / 1540;
+    // 配列の行幅を広げても、旧地域の排水特性を同じ座標に保つ。
+    const x = index % world.width, y = Math.floor(index / world.width);
+    const fixedIndex = x < LEGACY_WIDTH && y < LEGACY_HEIGHT ? y * LEGACY_WIDTH + x
+      : LEGACY_WIDTH * LEGACY_HEIGHT + y * WIDTH + x;
+    const retention = 0.35 + ((Math.imul(fixedIndex + 1, 1103515245) >>> 0) % 1000) / 1540;
     const added = rain ? 0.015 * retention * (0.4 + tile.moisture) : 0;
     const drainage = 0.0025 * (1.25 - retention) + light * 0.004 * (0.5 + season.temperature / 28);
     tile.puddle = clamp(tile.puddle + added - drainage);

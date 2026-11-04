@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../integration/memory-storage.js';
+import { legacyArea } from '../integration/legacy-world.js';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
 
 const worldForTest = () => createWorld({ seed: '保存の検証' });
@@ -175,7 +176,7 @@ function removeGardenFields(world) {
 }
 
 function legacyWorld(version = 1) {
-  const world = worldForTest();
+  const world = createWorld({ seed: '保存の検証' }, { legacySize: true });
   stepWorld(world, 340);
   world.simulationVersion = version;
   // 旧版で存在した行動を持つfixture。新機能の活動履歴を旧保存へ混ぜない。
@@ -208,7 +209,7 @@ test('検証済みv1保存は履歴を推測せず移行し、初回保存まで
   assert.deepEqual(loaded.world.character.experiences, []);
   assert.equal(loaded.world.character.sunbathGain, 0);
   assert.equal(loaded.world.character.sunbathRecorded, false);
-  const originalFields = structuredClone(loaded.world);
+  const originalFields = legacyArea(loaded.world);
   originalFields.simulationVersion = 1;
   for (const tree of originalFields.trees) { delete tree.vitality; delete tree.exhaustion; }
   delete originalFields.stats.withered;
@@ -264,7 +265,7 @@ test('v2保存は植物の履歴を保持し、経験を推測せず現行版へ
     assert.deepEqual(loaded.world.character.experiences, []);
     assert.equal(loaded.world.character.sunbathGain, 0);
     assert.equal(loaded.world.character.sunbathRecorded, false);
-    const originalFields = structuredClone(loaded.world);
+    const originalFields = legacyArea(loaded.world);
     originalFields.simulationVersion = 2;
     removeExperienceFields(originalFields);
     removeGardenFields(originalFields);
