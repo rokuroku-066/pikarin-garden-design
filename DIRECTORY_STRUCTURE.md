@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-04 / 状態: 観察画面・描画演出・植物更新を改善、Git管理中
+更新日: 2026-11-04 / 状態: v0.6の寄り道・花・寝床材料・雨の痕跡・季節を追加、Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
@@ -25,32 +25,36 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 
 | パス | 現在の責務・用途 |
 |---|---|
-| index.html | 日本語の初期設定と観察画面 |
+| index.html | 開始季節を含む日本語の初期設定と観察画面 |
 | package.json | 起動、Node標準テスト、長期試験、ブラウザ確認のコマンド。製品の依存追加なし |
 | .gitignore | node_modules/、test-results/、coverage/、キャッシュ・ログ等のGit管理除外 |
 | scripts/serve.mjs | 127.0.0.1での静的配信 |
 | src/main.js | 素材読み込み後の起動、固定tick、可視状態、位置補間・UI・保存の接続。開始クリックでの全画面要求、viewport内の整数倍率調整、動き低減設定への対応 |
-| src/core/config.js | 地図サイズ、時間、上限、設定の正規化 |
+| src/core/config.js | 地図サイズ、日・季節の時間、花を含む件数上限、開始季節等の設定の正規化 |
 | src/core/random.js | シードのハッシュ、状態を保持する世界用乱数 |
 | src/core/clock.js | 描画間隔から固定tickへの変換。中断時間は進めない |
-| src/simulation/world.js | 世界生成、固定順序の更新、観察用集計 |
-| src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候。競合・健全さ・累積消耗、枯死と残存果実からの落下種、間隔を保った発芽 |
+| src/simulation/world.js | 世界生成、追加の庭状態の初期化との接続、固定順序の更新、観察用集計 |
+| src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候。季節を反映した条件、競合・健全さ・累積消耗、枯死と残存果実からの落下種、間隔を保った発芽 |
+| src/simulation/ecology.js | 花の段階・種の拡散・休眠、雨の水たまりと足跡の減衰、落葉・小枝の供給と分解、寝床材料の風化と居心地。旧保存にも使う追加状態の決定的な初期化 |
 | src/simulation/spatial.js | 座標、到達可能性、道を考慮した経路探索 |
-| src/simulation/time.js | 日・時刻・日照条件 |
+| src/simulation/time.js | 日・時刻・日照条件。seasonInfoによる開始季節・経過tickからの季節と年、季節内で連続的に変わる気温・日長・生育・雨・落葉の係数 |
 | src/simulation/events.js | 上限付きの事実の日記 |
-| src/character/behavior.js | 欲求、近隣観測・記憶、行動選択、移動・食事・回復。食事場所の分散、木陰の変化に応じた日光浴先の選択 |
+| src/character/behavior.js | 欲求、近隣観測・記憶、行動選択、移動・食事・回復。食事場所の分散、日光浴先の選択、生活を優先する寄り道と水滴払い、材料の採集・運搬・寝床補修、実通行の足跡 |
 | src/character/experience.js | 実採集・実光回復の地点経験を最大12件に保つ。成功・失敗・非利用による更新と、記録された利用回数の日記 |
-| src/rendering/renderer.js | 地面・水・道・植物・寝床・天候と前後関係。草量の群落、踏圧の道幅・接続・回復縁、草木の風、水面・雨波紋、朝夕・夜、健全さに応じた葉と多重樹冠の遮蔽軽減 |
-| src/rendering/pikarin.js | 指定の基本三面PNGを実測範囲で切り出し、44×44pxのCanvasに本体高さ40px・アンカー(22,42)で顔差分をキャッシュ。左反転、歩行の弾み、睡眠の呼吸 |
+| src/rendering/renderer.js | 地面・水・道・植物・寝床・天候と前後関係。草量の群落、踏圧の道、季節の色と葉量、花の生育段階、水たまり・足跡・地面材料、材料量で変わる寝床、草木の風・波紋・朝夕夜と樹冠の遮蔽軽減 |
+| src/rendering/pikarin.js | 指定の基本三面PNGを実測範囲で切り出し、44×44pxのCanvasに本体高さ40px・アンカー(22,42)で顔差分をキャッシュ。左反転、歩行・睡眠・寄り道・材料採集と補修・水滴払い、実際に持つ材料の表示 |
 | src/rendering/motion.js | 実際の前後位置から描画位置だけを補間。再開・中断時のリセットと動き低減。世界の状態や乱数は変更しない |
-| src/ui/observation.js | 観察画面への切り替え、時刻・天候・行動・現在地、最新3件の日記、主役との重なりを避ける配置、保存失敗の警告表示 |
-| src/ui/narrative.js | 行動・目的・現在地の事実から短い観察文を作る。DOMや生成AIに依存しない |
+| src/ui/observation.js | 観察画面への切り替え、季節・時刻・天候・行動・現在地、最新3件の日記、主役との重なりを避ける配置、保存失敗の警告表示 |
+| src/ui/narrative.js | 行動・目的・現在地の事実から短い観察文を作る。寄り道の対象、材料運搬・補修・水滴払いも表示。DOMや生成AIに依存しない |
 | src/ui/styles.css | 初期設定と画面全域の観察画面、日記等の重ね表示、画面幅・高さへの対応 |
-| src/persistence/storage.js | 保存形式v1・シミュレーション版3の検証。旧版1/2の検証後の補完、経験・日光浴途中状態、主保存・予備、読込・失敗・対応外の版の保護 |
+| src/persistence/storage.js | 保存形式v1・シミュレーション版4の検証。旧版1〜3の検証後に追加状態を補完し、既存tick・乱数・経路・経験を保持。花・雨の痕跡・寝床材料・仕草途中状態、主保存・予備、読込・失敗・対応外の版の保護 |
 | tests/unit/ | 固定時計、局所循環、植物更新、経験・忘却・日陰変化による通い先変更、保存の境界・移行・失敗テスト、位置補間と観察文 |
+| tests/unit/garden.test.js | 花の生育条件と休眠・種の上限、季節境界、雨の蓄積と乾燥、材料と寝床の風化 |
+| tests/unit/garden-behavior.test.js | 材料の採集・運搬・補修と生活優先、対象消失時の寄り道終了、仕草途中の保存再開、実通行の足跡、寝床の回復 |
 | tests/integration/ | 保存再開・固定tick再現性と検証用メモリ保存領域 |
-| tests/longrun/stability.test.js | 20シード×3気候×30日の状態範囲・配列上限・生活継続確認 |
-| tests/longrun/renewal.test.js | 3条件×240日の植物更新・食事継続と後半の発芽確認。PIKARIN_LONG_DAYSで960日等へ延長可能 |
+| tests/integration/garden-save.test.js | 版3保存の既存状態保持と決定的移行、追加状態の破損拒否、材料運搬・補修・寄り道・水滴払いの途中再開一致 |
+| tests/longrun/stability.test.js | 20シード×3気候×30日の状態範囲・木/種/花の上限・生活継続確認 |
+| tests/longrun/renewal.test.js | 3条件×240日の植物更新・食事継続と後半の発芽・開花確認。PIKARIN_LONG_DAYSで960日等へ延長可能 |
 | tests/visual/browser-check.mjs | PlaywrightとChromeによる隔離したブラウザ確認。全画面/画面幅、昼夜雨/成長庭、保存再開、描画不変・整数座標・動き低減を調べ、PNGと結果を出力 |
 
 ローカル保存はリポジトリ内に書かず、ブラウザの同一オリジンのlocalStorageに置く。`test-results/browser/` の検証用依存、`test-results/visual/` のスクリーンショット・結果、その他の `test-results/`、ログ、キャッシュは .gitignore 対象。配布ビルド・公開・クラウド同期は未実装。検証コードの存在と検証の通過は区別し、実施結果は[仕様書の開発状況](SPECIFICATION.md#13-開発状況)を参照する。

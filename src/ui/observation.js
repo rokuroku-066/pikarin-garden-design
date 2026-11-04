@@ -1,4 +1,5 @@
 import { dayInfo } from '../simulation/world.js';
+import { seasonInfo } from '../simulation/time.js';
 import { describeAction, describePlace } from './narrative.js';
 
 const weather = { sunny: '☀ 晴れ', cloudy: '☁ くもり', rain: '☂ 雨' };
@@ -10,11 +11,12 @@ export function createObservationUI(document) {
 
   function update(world, started) {
     const time = dayInfo(world);
-    byId('world-time').textContent = `${time.day}日目 ／ ${time.phase} ${pad(time.hour)}:${pad(time.minute)}`;
+    const season = seasonInfo(world);
+    byId('world-time').textContent = `${season.label} · ${time.day}日目 ／ ${time.phase} ${pad(time.hour)}:${pad(time.minute)}`;
     byId('weather').textContent = weather[world.weather] || world.weather;
     document.body.dataset.phase = time.phase;
     document.body.dataset.weather = world.weather;
-    byId('garden').setAttribute('aria-label', `${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${describeAction(world)}。`);
+    byId('garden').setAttribute('aria-label', `${season.label}、${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${describeAction(world)}。`);
     if (!started) return;
     byId('current-action').textContent = describeAction(world);
     byId('current-place').textContent = describePlace(world);

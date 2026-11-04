@@ -117,13 +117,19 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
   const moving = options.moving ?? ['walk', 'carry'].includes(action);
-  const expression = sleeping ? 'sleep' : time % 4700 > 4520 ? 'blink'
+  const expression = sleeping ? 'sleep' : action === 'shake' || time % 4700 > 4520 ? 'blink'
     : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
   const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
   if (!frame) return;
+  const working = action === 'gather' || action === 'build';
+  const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
-    : sleeping && time % 3600 > 2200 ? 1 : 0;
-  const ox = Math.round(x) - PIKARIN_ANCHOR.x;
+    : sleeping && time % 3600 > 2200 ? 1
+    : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
+    : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : 0;
+  const lean = action === 'shake' ? Math.round(Math.sin(time / 65))
+    : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
+  const ox = Math.round(x) - PIKARIN_ANCHOR.x + lean;
   const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -151,5 +157,36 @@ export function drawPikarin(ctx, x, y, options = {}) {
     ctx.fillStyle = '#934c35'; ctx.fillRect(fx, fy, 5, 5);
     ctx.fillStyle = '#e99a65'; ctx.fillRect(fx + 1, fy, 3, 3);
     ctx.fillStyle = '#46683e'; ctx.fillRect(fx + 2, fy - 2, 3, 2);
+  }
+
+  // 手足は本体のまま。採集・組み込みは全身の小さな上下動と実際の材料で表す。
+  const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying
+    : working ? options.materialKind : null;
+  if (material === 'leaf' || material === 'twig') {
+    const fx = ox + (facing === 'left' ? 4 : facing === 'right' || facing === 'back' ? 34 : 20);
+    const fy = oy + (action === 'build' ? 32 : action === 'gather' ? 31 : 28);
+    if (material === 'leaf') {
+      ctx.fillStyle = '#66834d'; ctx.fillRect(fx, fy + 1, 6, 3);
+      ctx.fillStyle = '#a8b76b'; ctx.fillRect(fx + 1, fy, 5, 2);
+      ctx.fillStyle = '#d0ca87'; ctx.fillRect(fx + 2, fy + 1, 3, 1);
+      ctx.fillStyle = '#776a43'; ctx.fillRect(fx + 1, fy + 3, 1, 2);
+    } else {
+      ctx.fillStyle = '#785b3f'; ctx.fillRect(fx - 1, fy + 1, 8, 2);
+      ctx.fillRect(fx + 3, fy - 1, 1, 3);
+      ctx.fillStyle = '#b89762'; ctx.fillRect(fx, fy + 1, 6, 1);
+    }
+  }
+
+  if (action === 'shake' && Number.isFinite(options.wetness) && options.wetness > 0) {
+    const phase = (time % 720) / 720;
+    for (let i = 0; i < 4; i += 1) {
+      const side = i % 2 ? -1 : 1;
+      const dx = Math.round(x) + side * (19 + Math.floor(phase * 7));
+      const dy = Math.round(y) - 13 - Math.floor(i / 2) * 13 - Math.round(Math.sin(phase * Math.PI) * 4);
+      const sx = Math.max(0, Math.min(ctx.canvas.width - 2, dx));
+      const sy = Math.max(0, Math.min(ctx.canvas.height - 2, dy));
+      ctx.fillStyle = i % 2 ? '#c7e0de' : '#91bcc2';
+      ctx.fillRect(sx, sy, 1, 2);
+    }
   }
 }

@@ -4,7 +4,8 @@ import { stepCharacter, observe } from '../character/behavior.js';
 import { updateEnvironment, updateShade, changeWeather } from './environment.js';
 import { recordEvent } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
-export { dayInfo } from './time.js';
+import { initializeGarden } from './ecology.js';
+export { dayInfo, seasonInfo } from './time.js';
 
 export function createWorld(input = {}) {
   const config = normalizeConfig(input);
@@ -71,6 +72,7 @@ export function createWorld(input = {}) {
     addTree(x, y);
   }
   updateShade(world);
+  initializeGarden(world);
   world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
   observe(world);
   recordEvent(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。');
@@ -93,6 +95,7 @@ export function summarizeWorld(world) {
     trees: world.trees.filter(tree => tree.growth >= 0.8).length,
     seedlings: world.trees.filter(tree => tree.growth < 0.8).length,
     seeds: world.seeds.length,
+    flowers: world.flowers.filter(flower => flower.phase === 'bloom').length,
     fruit: world.trees.reduce((sum, tree) => sum + Math.floor(tree.fruit), 0),
     pathTiles: world.tiles.filter(tile => tile.terrain === 'land' && tile.wear >= 0.25).length,
     visitedTiles: world.tiles.filter(tile => tile.visits > 0).length,

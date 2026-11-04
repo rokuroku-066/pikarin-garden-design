@@ -170,6 +170,8 @@ async function uiCase(viewport) {
   try {
     assert.equal(await page.locator('#setup-panel').isVisible(), true);
     assert.equal(await page.locator('#observation-panel').isVisible(), false);
+    await page.locator('#season').selectOption('autumn');
+    assert.match(await page.locator('#world-time').textContent(), /秋/);
     await screenshot(page, `setup-${viewport.width}`);
     await page.locator('#start-button').click();
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), '観察画面へ移れません。');
@@ -179,6 +181,7 @@ async function uiCase(viewport) {
     assertObservationLayout(layout);
     // 数秒ぶんの実RAF/固定tick/保存経路を動かす。
     const initial = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+    assert.equal(initial.config.season, 'autumn', '開始前の季節選択が保存される');
     await page.clock.runFor(12000);
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
     assert(saved.tick > initial.tick, '実RAFで世界が進み自動保存される');
@@ -316,6 +319,94 @@ async function rendererCase() {
   } finally { await context.close(); }
 }
 
+async function gardenFeaturesCase() {
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  try {
+    const facts = await page.evaluate(async () => {
+      const { createWorld } = await import('/src/simulation/world.js');
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const { drawPikarin } = await import('/src/rendering/pikarin.js');
+      const scenes = [], invalid = [], seasons = [], stages = [], nests = [];
+      let checks = 0;
+      const hash = ctx => {
+        let value = 2166136261;
+        for (const byte of ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height).data) value = Math.imul(value ^ byte, 16777619);
+        return value >>> 0;
+      };
+      for (const compact of [false, true]) {
+        const canvas = document.createElement('canvas');
+        const renderer = createRenderer(canvas, { compact });
+        const ctx = canvas.getContext('2d');
+        for (const name of ['fillRect', 'drawImage', 'translate']) {
+          const original = ctx[name].bind(ctx);
+          ctx[name] = (...args) => {
+            const values = name === 'drawImage' ? args.slice(1) : args;
+            if (values.some(value => !Number.isInteger(value))) invalid.push({ name, values });
+            if (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0)) invalid.push({ name, values });
+            return original(...args);
+          };
+        }
+        const render = world => {
+          const before = JSON.stringify(world);
+          renderer.render(world, 520);
+          if (before !== JSON.stringify(world)) throw new Error('新機能の描画で世界が変化した');
+          checks++;
+          return hash(ctx);
+        };
+        for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+          const world = createWorld({ seed: '季節の比較', season });
+          world.tick = 600;
+          const value = render(world);
+          if (!compact) seasons.push(value);
+          scenes.push({ name: `season-${season}-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
+        }
+        const world = createWorld({ seed: '変化の比較' });
+        world.tick = 600;
+        world.trees = [];
+        world.flowers = [{ id: 0, x: 5, y: 5, kind: 0, phase: 'sprout', progress: 0.6, vitality: 0.8 }];
+        world.nextFlowerId = 1;
+        for (const phase of ['sprout', 'bud', 'bloom', 'seed', 'dormant']) {
+          world.flowers[0].phase = phase;
+          const value = render(world);
+          if (!compact) stages.push(value);
+        }
+        for (const amount of [0, 0.5, 1]) {
+          Object.assign(world.nest, { leaves: amount, twigs: amount, comfort: amount });
+          const value = render(world);
+          if (!compact) nests.push(value);
+        }
+        const dry = render(world);
+        for (let index = 0; index < world.tiles.length; index++) {
+          if (world.tiles[index].terrain === 'land') Object.assign(world.tiles[index],
+            { puddle: index % 5 === 0 ? 0.75 : 0, footprints: index % 5 === 1 ? 0.8 : 0,
+              litter: index % 7 === 0 ? 0.5 : 0, twigs: index % 7 === 1 ? 0.5 : 0 });
+        }
+        if (render(world) === dry) throw new Error('雨の痕跡と材料が描画に反映されない');
+        scenes.push({ name: `rain-traces-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
+      }
+      const gallery = document.createElement('canvas'); gallery.width = 440; gallery.height = 240;
+      const ctx = gallery.getContext('2d'); ctx.fillStyle = '#dbe5cd'; ctx.fillRect(0, 0, 440, 240);
+      const actions = ['inspect', 'shake', 'gather', 'build'];
+      for (let row = 0; row < 4; row++) {
+        ctx.fillStyle = '#39442c'; ctx.font = '12px sans-serif'; ctx.fillText(actions[row], 2, row * 60 + 13);
+        for (let col = 0; col < 4; col++) {
+          drawPikarin(ctx, 100 + col * 80, row * 60 + 55, { action: actions[row],
+            facing: ['front', 'right', 'left', 'back'][col], visualTime: 520, moving: false,
+            carrying: row === 3 ? (col % 2 ? 'twig' : 'leaf') : null, inspectKind: 'flower', wetness: 0.8 });
+        }
+      }
+      scenes.push({ name: 'garden-actions', data: gallery.toDataURL() });
+      return { scenes, invalid: invalid.slice(0, 10), checks, seasons, stages, nests };
+    });
+    for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    assert.deepEqual(facts.invalid, [], '追加描画も整数座標・正の矩形');
+    assert.equal(new Set(facts.seasons).size, 4, '4季節の景色が異なる');
+    assert.equal(new Set(facts.stages).size, 5, '花の5段階を描き分ける');
+    assert.equal(new Set(facts.nests).size, 3, '材料量で寝床の形が変わる');
+    return { checks: facts.checks, seasons: facts.seasons, stages: facts.stages, nests: facts.nests, images: facts.scenes.map(scene => scene.name) };
+  } finally { await context.close(); }
+}
+
 async function motionPreferenceCase(reducedMotion) {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 }, { reducedMotion });
   try {
@@ -407,6 +498,7 @@ try {
   await check('成長庭の狭幅表示', () => sceneCase('grown60', grown, { width: 375, height: 900 }));
   await check('日記が主役を避けて移動し世界は不変', diaryAvoidanceCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
+  await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));
   await check('全画面API拒否・保存失敗でも観察を継続', unavailableServicesCase);

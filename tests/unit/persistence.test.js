@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../integration/memory-storage.js';
+import { SIMULATION_VERSION } from '../../src/core/config.js';
 
 const worldForTest = () => createWorld({ seed: '保存の検証' });
 
@@ -159,11 +160,26 @@ function removeExperienceFields(world) {
   delete world.character.sunbathRecorded;
 }
 
+function removeGardenFields(world) {
+  delete world.config.season;
+  delete world.flowers;
+  delete world.nextFlowerId;
+  for (const tile of world.tiles) for (const key of ['puddle', 'footprints', 'litter', 'twigs']) delete tile[key];
+  for (const key of ['leaves', 'twigs', 'comfort', 'repairs']) delete world.nest[key];
+  for (const key of ['materialKind', 'inspectKind', 'lastLeisureTick', 'lastBuildTick', 'wetness']) delete world.character[key];
+  for (const key of ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes']) delete world.stats[key];
+}
+
 function legacyWorld(version = 1) {
   const world = worldForTest();
   stepWorld(world, 340);
   world.simulationVersion = version;
-  removeExperienceFields(world);
+  // 旧版で存在した行動を持つfixture。新機能の活動履歴を旧保存へ混ぜない。
+  Object.assign(world.character, { action: 'explore', intent: 'explore', target: null,
+    path: [], carrying: null, carryingFrom: null });
+  world.diary = world.diary.filter(entry => !['flower', 'bloom', 'inspect', 'shake', 'build', 'gather'].includes(entry.type));
+  removeGardenFields(world);
+  if (version < 3) removeExperienceFields(world);
   if (version === 1) {
     for (const tree of world.trees) {
       delete tree.vitality;
@@ -181,7 +197,7 @@ test('検証済みv1保存は履歴を推測せず移行し、初回保存まで
   const loaded = loadWorld(storage);
   assert.equal(loaded.migratedFrom, 1);
   assert.equal(loaded.error, null);
-  assert.equal(loaded.world.simulationVersion, 3);
+  assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
   assert.ok(loaded.world.trees.every(tree => tree.vitality === 1 && tree.exhaustion === 0));
   assert.equal(loaded.world.stats.withered, 0);
   assert.deepEqual(loaded.world.character.experiences, []);
@@ -192,6 +208,7 @@ test('検証済みv1保存は履歴を推測せず移行し、初回保存まで
   for (const tree of originalFields.trees) { delete tree.vitality; delete tree.exhaustion; }
   delete originalFields.stats.withered;
   removeExperienceFields(originalFields);
+  removeGardenFields(originalFields);
   assert.deepEqual(originalFields, legacy, 'tick・乱数・道・ID・経路・記憶・日記を保持');
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.equal(storage.getItem(BACKUP_KEY), null);
@@ -226,7 +243,7 @@ test('壊れたv1は移行によって正常扱いせず、保存先も変更し
   assert.equal(storage.getItem(SAVE_KEY), raw);
 });
 
-test('v2保存は植物の履歴を保持し、経験を推測せずv3へ移行する', () => {
+test('v2保存は植物の履歴を保持し、経験を推測せず現行版へ移行する', () => {
   const legacy = legacyWorld(2);
   legacy.trees[0].vitality = 0.41;
   legacy.trees[0].exhaustion = 0.83;
@@ -238,13 +255,14 @@ test('v2保存は植物の履歴を保持し、経験を推測せずv3へ移行�
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, source);
     assert.equal(loaded.migratedFrom, 2);
-    assert.equal(loaded.world.simulationVersion, 3);
+    assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
     assert.deepEqual(loaded.world.character.experiences, []);
     assert.equal(loaded.world.character.sunbathGain, 0);
     assert.equal(loaded.world.character.sunbathRecorded, false);
     const originalFields = structuredClone(loaded.world);
     originalFields.simulationVersion = 2;
     removeExperienceFields(originalFields);
+    removeGardenFields(originalFields);
     assert.deepEqual(originalFields, legacy, '植物・tick・乱数・経路・記憶・日記は維持');
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw, '読込で原文を書き換えない');
     assert.equal(saveWorld(loaded.world, storage).ok, true);

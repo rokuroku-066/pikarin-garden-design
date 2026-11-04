@@ -1,13 +1,15 @@
 import { clamp, ENVIRONMENT_INTERVAL, MAX_TREES, MAX_FRUIT, MAX_SEEDS, TICKS_PER_DAY } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent } from './events.js';
-import { daylight } from './time.js';
+import { daylight, seasonInfo } from './time.js';
 import { distance, tileAt, tileIndex } from './spatial.js';
+import { updateGarden } from './ecology.js';
 
 export function updateShade(world) {
+  const seasonalFoliage = seasonInfo(world).foliage;
   for (const tile of world.tiles) tile.shade = 0;
   for (const tree of world.trees) {
-    const foliage = tree.growth * Math.sqrt(tree.vitality);
+    const foliage = tree.growth * Math.sqrt(tree.vitality) * seasonalFoliage;
     const radius = foliage * 3.5;
     const bounds = Math.ceil(radius);
     for (let dy = -bounds; dy <= bounds; dy += 1) {
@@ -38,8 +40,8 @@ function dropRemainingFruit(world, tree) {
 
 export function changeWeather(world) {
   const chance = nextRandom(world);
-  const rain = { mild: 0.28, dry: 0.12, wet: 0.5 }[world.config.climate];
-  const sun = { mild: 0.48, dry: 0.7, wet: 0.25 }[world.config.climate];
+  const rain = { mild: 0.28, dry: 0.12, wet: 0.5 }[world.config.climate] * seasonInfo(world).rainFactor;
+  const sun = Math.min(1 - rain, { mild: 0.48, dry: 0.7, wet: 0.25 }[world.config.climate]);
   const weather = chance < rain ? 'rain' : chance < rain + sun ? 'sunny' : 'cloudy';
   if (world.weather !== weather) {
     world.weather = weather;
@@ -49,15 +51,17 @@ export function changeWeather(world) {
 
 export function updateEnvironment(world) {
   const light = daylight(world);
+  const season = seasonInfo(world);
   for (const tile of world.tiles) {
     if (tile.terrain === 'water') continue;
     const baseline = { mild: 0.42, dry: 0.23, wet: 0.59 }[world.config.climate];
     const target = clamp(baseline + (tile.shore ? 0.22 : 0) + (world.weather === 'rain' ? 0.29 : 0)
-      + tile.shade * 0.06 - light * 0.07);
+      + tile.shade * 0.06 + tile.puddle * 0.08 - light * 0.07 - (season.temperature - 17) * 0.002);
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
     tile.wear = clamp(tile.wear - 0.0008 * (0.4 + tile.moisture));
     const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear));
-    tile.grass = clamp(tile.grass + (capacity - tile.grass) * 0.012 * tile.moisture);
+    tile.grass = clamp(tile.grass + (capacity * (0.65 + season.foliage * 0.35) - tile.grass)
+      * 0.012 * tile.moisture * season.growthFactor);
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);
   }
 
@@ -77,14 +81,15 @@ export function updateEnvironment(world) {
     tree.vitality = clamp(tree.vitality + (capacity - tree.vitality) * 0.003);
     const before = tree.growth;
     tree.growth = clamp(tree.growth + 0.0016 * water * (0.4 + tile.fertility) * room
-      * (0.25 + light) * tree.vitality);
+      * (0.25 + light) * tree.vitality * season.growthFactor);
     if (before < 0.8 && tree.growth >= 0.8) {
       world.stats.matured += 1;
       recordEvent(world, 'growth', `若木が育ち、実をつけられる大きさになった（${tree.x + 1}, ${tree.y + 1}）。`);
     }
     if (tree.growth >= 0.8 && light > 0 && tile.moisture > 0.15 && tile.fertility > 0.12) {
       const gained = Math.min(MAX_FRUIT - tree.fruit,
-        0.026 * light * water * room * (0.4 + tile.fertility) * tree.vitality);
+        0.026 * light * water * room * (0.4 + tile.fertility) * tree.vitality
+          * (0.65 + season.growthFactor * 0.35));
       tree.fruit += gained;
       tile.fertility = clamp(tile.fertility - gained * 0.0005);
       tree.exhaustion = clamp(tree.exhaustion + gained * 0.0006);
@@ -99,7 +104,10 @@ export function updateEnvironment(world) {
     const ids = new Set(withered.map(tree => tree.id));
     world.trees = world.trees.filter(tree => !ids.has(tree.id));
     for (const tree of withered) {
-      tileAt(world, tree.x, tree.y).fertility = clamp(tileAt(world, tree.x, tree.y).fertility + 0.04);
+      const root = tileAt(world, tree.x, tree.y);
+      root.fertility = clamp(root.fertility + 0.04);
+      root.litter = clamp(root.litter + tree.growth * 0.3);
+      root.twigs = clamp(root.twigs + tree.growth * 0.45);
       const dropped = dropRemainingFruit(world, tree);
       world.stats.withered += 1;
       recordEvent(world, 'wither', `木が枯れた（${tree.x + 1}, ${tree.y + 1}）。`
@@ -116,7 +124,8 @@ export function updateEnvironment(world) {
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
       && distance(seed, world.nest) > 1
       && world.trees.every(tree => distance(tree, seed) >= 4);
-    if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES && nextRandom(world) < 0.06) {
+    if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
+      && nextRandom(world) < 0.06 * season.growthFactor) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
         shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0 });
       world.stats.germinations += 1;
@@ -128,4 +137,5 @@ export function updateEnvironment(world) {
   }
   world.seeds = survivors;
   updateShade(world);
+  updateGarden(world);
 }

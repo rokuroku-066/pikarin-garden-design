@@ -39,7 +39,7 @@ motionPreference.addEventListener('change', event => {
 
 function readConfig() {
   const data = new FormData(form);
-  return { seed: String(data.get('seed')).trim() || 'こもれび', terrain: data.get('terrain'), climate: data.get('climate'), richness: data.get('richness'), personality: data.get('personality'), speed: Number(data.get('speed')) };
+  return { seed: String(data.get('seed')).trim() || 'こもれび', terrain: data.get('terrain'), climate: data.get('climate'), richness: data.get('richness'), personality: data.get('personality'), season: data.get('season'), speed: Number(data.get('speed')) };
 }
 
 function sizeCanvas() {
@@ -86,7 +86,7 @@ if (loaded.world) {
   begin(loaded.world);
   const notices = [];
   if (loaded.error || loaded.source === 'backup') notices.push(`前回の予備保存から再開しました。${loaded.error || ''}`);
-  if (loaded.migratedFrom) notices.push('前の箱庭を引き継ぎました。木々の更新と、経験によって変わる通い先を見守れます。');
+  if (loaded.migratedFrom) notices.push('前の箱庭を引き継ぎました。季節の移ろいと花、寝床づくりを見守れます。');
   if (notices.length) ui.notice(notices.join(' '));
 } else {
   preview();

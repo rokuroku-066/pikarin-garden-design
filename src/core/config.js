@@ -2,7 +2,7 @@ export const WIDTH = 32;
 export const HEIGHT = 24;
 export const TICK_MS = 250;
 export const TICKS_PER_DAY = 2400;
-export const SIMULATION_VERSION = 3;
+export const SIMULATION_VERSION = 4;
 export const SAVE_VERSION = 1;
 export const MAX_TREES = 64;
 export const MAX_SEEDS = 96;
@@ -10,10 +10,13 @@ export const MAX_DIARY = 80;
 export const MAX_MEMORY = 64;
 export const MAX_EXPERIENCES = 12;
 export const MAX_FRUIT = 4;
+export const MAX_FLOWERS = 96;
+export const DAYS_PER_SEASON = 6;
+export const SEASONS = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
 export const ENVIRONMENT_INTERVAL = 20;
 export const DEFAULT_CONFIG = Object.freeze({
   seed: 'ぴかりんの庭', terrain: 'meadow', climate: 'mild',
-  richness: 'balanced', personality: 'balanced', speed: 1,
+  richness: 'balanced', personality: 'balanced', season: 'spring', speed: 1,
 });
 
 export const CONFIG_OPTIONS = Object.freeze({
@@ -21,6 +24,7 @@ export const CONFIG_OPTIONS = Object.freeze({
   climate: ['mild', 'dry', 'wet'],
   richness: ['sparse', 'balanced', 'lush'],
   personality: ['curious', 'balanced', 'cautious'],
+  season: SEASONS,
   speed: [0.5, 1, 2],
 });
 

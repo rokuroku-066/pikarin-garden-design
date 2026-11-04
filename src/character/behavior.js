@@ -4,6 +4,14 @@ import { recordEvent } from '../simulation/events.js';
 import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
+import { updateNestComfort } from '../simulation/ecology.js';
+
+const MATERIAL_BUNDLE = 0.16;
+const LEISURE_INTERVAL = 120;
+const BUILD_INTERVAL = 120;
+const materialField = kind => kind === 'leaf' ? 'litter' : 'twigs';
+const nestField = kind => kind === 'leaf' ? 'leaves' : 'twigs';
+const isMaterial = kind => kind === 'leaf' || kind === 'twig';
 
 export function observe(world) {
   const character = world.character;
@@ -37,6 +45,8 @@ function finish(character) {
   character.target = null;
   character.path = [];
   character.actionTicks = 0;
+  character.inspectKind = null;
+  if (!isMaterial(character.carrying)) character.materialKind = null;
 }
 
 function start(world, intent, target) {
@@ -50,9 +60,109 @@ function start(world, intent, target) {
   character.lastDecisionTick = world.tick;
   character.sunbathGain = 0;
   character.sunbathRecorded = false;
+  if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
     : intent === 'carry' ? 'eat' : intent;
   return true;
+}
+
+// 材料の採取は一度だけ。中断時は地面へ戻し、空腹のまま運び続けない。
+function returnMaterial(world) {
+  const character = world.character;
+  if (!isMaterial(character.carrying)) return true;
+  const field = materialField(character.carrying);
+  const ground = world.tiles.map((tile, index) => ({ tile,
+    x: index % world.width, y: Math.floor(index / world.width) }))
+    .filter(point => point.tile.terrain === 'land' && point.tile[field] <= 1 - MATERIAL_BUNDLE)
+    .sort((a, b) => distance(character, a) - distance(character, b));
+  const destination = ground[0]?.tile ?? tileAt(world, character.x, character.y);
+  const surplus = Math.max(0, destination[field] + MATERIAL_BUNDLE - 1);
+  destination[field] = clamp(destination[field] + MATERIAL_BUNDLE);
+  // 地面がすべて満杯でも生活を優先する。戻せない分は分解して土へ還元する。
+  destination.fertility = clamp(destination.fertility + surplus * 0.06);
+  character.carrying = null;
+  character.carryingFrom = null;
+  character.materialKind = null;
+  return true;
+}
+
+function needsCare(world) {
+  const c = world.character;
+  return c.hunger >= 48 || c.energy < 25 || (c.light < 48 && daylight(world) > 0)
+    || (dayInfo(world).phase === '夜' && c.energy < 97) || world.weather === 'rain';
+}
+
+function materialAvailable(world, point, kind) {
+  return isMaterial(kind) && isWalkable(world, point.x, point.y)
+    && tileAt(world, point.x, point.y)[materialField(kind)] >= MATERIAL_BUNDLE
+    && world.nest[nestField(kind)] <= 1 - MATERIAL_BUNDLE;
+}
+
+function gatherMaterials(world) {
+  const c = world.character;
+  if (world.tick - c.lastBuildTick < BUILD_INTERVAL || distance(c, world.nest) > 12) return false;
+  const candidates = [];
+  for (let dy = -6; dy <= 6; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      const point = { x: c.x + dx, y: c.y + dy };
+      if (Math.abs(dx) + Math.abs(dy) > 6) continue;
+      for (const kind of ['leaf', 'twig']) {
+        if (!materialAvailable(world, point, kind)) continue;
+        candidates.push({ ...point, kind, score: (1 - world.nest[nestField(kind)]) * 3
+          - distance(c, point) * 0.35 - distance(world.nest, point) * 0.08 });
+      }
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  for (const point of candidates) {
+    if (!start(world, 'gather', point)) continue;
+    c.materialKind = point.kind;
+    c.lastBuildTick = world.tick;
+    return true;
+  }
+  return false;
+}
+
+function inspectionSubject(world, point, kind) {
+  if (kind === 'flower') return world.flowers.find(flower => distance(point, flower) <= 1
+    && (flower.phase === 'bloom' || flower.phase === 'bud'));
+  if (kind === 'nest') return distance(point, world.nest) <= 1 ? world.nest : null;
+  if (kind === 'water') {
+    return [{ x: point.x, y: point.y - 1 }, { x: point.x + 1, y: point.y },
+      { x: point.x, y: point.y + 1 }, { x: point.x - 1, y: point.y }]
+      .find(candidate => tileAt(world, candidate.x, candidate.y)?.terrain === 'water');
+  }
+  return null;
+}
+
+function leisure(world) {
+  const c = world.character;
+  if (world.tick - c.lastLeisureTick < LEISURE_INTERVAL) return false;
+  if (c.wetness >= 0.28 && world.weather !== 'rain' && start(world, 'shake', c)) {
+    c.lastLeisureTick = world.tick;
+    return true;
+  }
+  const candidates = [];
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const point = { x: c.x + dx, y: c.y + dy };
+      if (Math.abs(dx) + Math.abs(dy) > 4 || !isWalkable(world, point.x, point.y)) continue;
+      for (const kind of ['flower', 'water', 'nest']) {
+        if (!inspectionSubject(world, point, kind)) continue;
+        // 自分の足で花を隠さないよう、隣から眺める。
+        if (kind === 'flower' && world.flowers.some(flower => distance(point, flower) === 0)) continue;
+        candidates.push({ ...point, kind, score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
+      }
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  for (const point of candidates) {
+    if (!start(world, 'inspect', point)) continue;
+    c.inspectKind = point.kind;
+    c.lastLeisureTick = world.tick;
+    return true;
+  }
+  return false;
 }
 
 function eatingPlace(world) {
@@ -121,9 +231,13 @@ function explore(world) {
 function decide(world) {
   const character = world.character;
   observe(world);
-  if (character.carrying) {
+  if (character.carrying === 'fruit') {
     eatingPlace(world);
     return;
+  }
+  if (isMaterial(character.carrying)) {
+    if (start(world, 'build', world.nest)) return;
+    if (!returnMaterial(world)) return;
   }
   const night = dayInfo(world).phase === '夜';
   if (character.energy < 25 || (night && character.energy < 88 && character.hunger < 88)) {
@@ -155,6 +269,7 @@ function decide(world) {
   if (night && character.energy < 97) {
     if (start(world, 'sleep', world.nest)) return;
   }
+  if (leisure(world) || gatherMaterials(world)) return;
   explore(world);
 }
 
@@ -181,6 +296,7 @@ function move(world) {
   tile.visits += 1;
   tile.wear = clamp(tile.wear + 0.075);
   tile.grass = clamp(tile.grass - 0.055);
+  if (tile.moisture >= 0.7 || tile.puddle > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
   world.stats.steps += 1;
   observe(world);
   if (!character.path.length) {
@@ -197,12 +313,15 @@ function updateBody(world) {
   const sheltering = character.action === 'shelter';
   const hungry = character.hunger > 90;
   character.hunger = clamp(character.hunger + (sleeping ? 0.009 : sunbathing || sheltering ? 0.02 : 0.035), 0, 100);
-  const energyChange = sleeping ? 0.24 : sheltering ? 0.065 : sunbathing ? 0.025 : -0.03;
+  const sleepRecovery = 0.22 + (distance(character, world.nest) === 0 ? world.nest.comfort * 0.06 : 0);
+  const energyChange = sleeping ? sleepRecovery : sheltering ? 0.065 : sunbathing ? 0.025 : -0.03;
   character.energy = clamp(character.energy + energyChange * (hungry && energyChange > 0 ? 0.6 : 1), 0, 100);
   const sunlight = daylight(world) * (1 - tile.shade);
   const beforeLight = character.light;
   character.light = clamp(character.light + (sunbathing ? sunlight * 0.32 - 0.008
     : sleeping ? -0.005 : sunlight * 0.012 - 0.018), 0, 100);
+  character.wetness = clamp(character.wetness + (world.weather === 'rain'
+    ? (sheltering || sleeping ? 0.0003 : 0.003) : -0.0015));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
     if (character.sunbathGain >= 8) {
@@ -238,12 +357,69 @@ export function stepCharacter(world) {
   updateBody(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  const optional = ['gather', 'build', 'inspect', 'shake'].includes(character.intent);
+  if (optional && needsCare(world) && returnMaterial(world)) {
+    finish(character);
+    decide(world);
+    return;
+  }
+  if (character.target && ((character.intent === 'gather'
+    && !materialAvailable(world, character.target, character.materialKind))
+    || (character.intent === 'inspect' && !inspectionSubject(world, character.target, character.inspectKind)))) {
+    finish(character);
+    decide(world);
+    return;
+  }
   if (character.path.length) {
     move(world);
     return;
   }
   if (character.target) {
-    if (character.intent === 'forage') {
+    if (character.intent === 'gather') {
+      if (character.actionTicks < 12) return;
+      const tile = tileAt(world, character.x, character.y);
+      const field = materialField(character.materialKind);
+      tile[field] = clamp(tile[field] - MATERIAL_BUNDLE);
+      character.carrying = character.materialKind;
+      character.carryingFrom = { x: character.x, y: character.y };
+      world.stats.materialsGathered += 1;
+      finish(character);
+    } else if (character.intent === 'build') {
+      if (character.actionTicks < 24) return;
+      if (isMaterial(character.carrying) && distance(character, world.nest) === 0) {
+        const kind = character.carrying, field = nestField(kind);
+        if (world.nest[field] > 1 - MATERIAL_BUNDLE) {
+          if (!returnMaterial(world)) return;
+        } else {
+          world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE);
+          world.nest.repairs += 1;
+          world.stats.nestBuilds += 1;
+          character.lastBuildTick = world.tick;
+          updateNestComfort(world);
+          recordEvent(world, 'nest-build', `${kind === 'leaf' ? '落ち葉' : '小枝'}を運び、寝床を整えた。`);
+          character.carrying = null;
+          character.carryingFrom = null;
+        }
+      }
+      finish(character);
+    } else if (character.intent === 'inspect') {
+      const subject = inspectionSubject(world, character, character.inspectKind);
+      if (!subject) {
+        finish(character);
+        decide(world);
+        return;
+      }
+      character.facing = subject.x > character.x ? 'right' : subject.x < character.x ? 'left'
+        : subject.y < character.y ? 'back' : 'front';
+      if (character.actionTicks < 20) return;
+      world.stats.inspections += 1;
+      finish(character);
+    } else if (character.intent === 'shake') {
+      if (character.actionTicks < 8) return;
+      character.wetness *= 0.3;
+      world.stats.shakes += 1;
+      finish(character);
+    } else if (character.intent === 'forage') {
       if (character.actionTicks < 12) return;
       const tree = world.trees.find(item => item.x === character.x && item.y === character.y);
       if (tree && tree.fruit >= 1) {

@@ -1,0 +1,181 @@
+import { clamp, MAX_FLOWERS } from '../core/config.js';
+import { hashString, randomInt } from '../core/random.js';
+import { distance, tileAt } from './spatial.js';
+import { daylight, seasonInfo } from './time.js';
+import { recordEvent } from './events.js';
+
+const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
+const FLOWER_PHASES = ['sprout', 'bud', 'bloom', 'seed'];
+
+function placeInitialFlowers(world) {
+  const candidates = [];
+  for (let index = 0; index < world.tiles.length; index += 1) {
+    const tile = world.tiles[index];
+    const point = { x: index % world.width, y: Math.floor(index / world.width) };
+    if (tile.terrain !== 'land' || distance(point, world.nest) < 2 || tile.shade > 0.65) continue;
+    const hash = hashString(`${world.config.seed}:flower:${index}`);
+    // 近所にも花を置き、遠方はシードから決まる分布を保つ。
+    candidates.push({ ...point, hash, score: hash / 4294967296 + (distance(point, world.nest) <= 5 ? 0.5 : 0) });
+  }
+  candidates.sort((a, b) => b.score - a.score || a.y - b.y || a.x - b.x);
+  const count = { sparse: 16, balanced: 22, lush: 28 }[world.config.richness] ?? 22;
+  const flowers = [];
+  for (const candidate of candidates) {
+    if (flowers.some(flower => distance(flower, candidate) < 2)) continue;
+    const order = flowers.length;
+    flowers.push({ id: order, x: candidate.x, y: candidate.y, kind: candidate.hash % 3,
+      phase: FLOWER_PHASES[order % FLOWER_PHASES.length],
+      progress: 0.35 + (candidate.hash % 600) / 1000, vitality: 0.75 });
+    if (flowers.length >= count) break;
+  }
+  return flowers;
+}
+
+// 旧世界にも使う。新項目以外と世界用乱数に触れず、同じ地形から同じ補完結果を作る。
+export function initializeGarden(world) {
+  world.config.season ??= 'spring';
+  for (let index = 0; index < world.tiles.length; index += 1) {
+    const tile = world.tiles[index];
+    const point = { x: index % world.width, y: Math.floor(index / world.width) };
+    const proximity = tile.terrain === 'land'
+      ? Math.max(0, ...world.trees.map(tree => 1 - distance(point, tree) / 3)) : 0;
+    tile.puddle ??= 0;
+    tile.footprints ??= 0;
+    tile.litter ??= proximity * 0.42;
+    tile.twigs ??= proximity * 0.33;
+  }
+  world.flowers ??= placeInitialFlowers(world);
+  world.nextFlowerId ??= Math.max(-1, ...world.flowers.map(flower => flower.id)) + 1;
+  world.nest.leaves ??= 0.16;
+  world.nest.twigs ??= 0.12;
+  world.nest.repairs ??= 0;
+  if (world.nest.comfort === undefined) updateNestComfort(world);
+  for (const key of GARDEN_STATS) world.stats[key] ??= 0;
+  world.character.materialKind ??= null;
+  world.character.inspectKind ??= null;
+  world.character.lastLeisureTick ??= 0;
+  world.character.lastBuildTick ??= 0;
+  world.character.wetness ??= 0;
+  return world;
+}
+
+export function updateNestComfort(world) {
+  const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
+  world.nest.comfort = clamp(world.nest.leaves * 0.65 + world.nest.twigs * 0.35) * (1 - wet * 0.5);
+}
+
+function updateGround(world, light, season) {
+  const rain = world.weather === 'rain';
+  for (let index = 0; index < world.tiles.length; index += 1) {
+    const tile = world.tiles[index];
+    if (tile.terrain !== 'land') continue;
+    // 土地ごとの排水差は座標から固定し、描画や再開で再抽選しない。
+    const retention = 0.35 + ((Math.imul(index + 1, 1103515245) >>> 0) % 1000) / 1540;
+    const added = rain ? 0.015 * retention * (0.4 + tile.moisture) : 0;
+    const drainage = 0.0025 * (1.25 - retention) + light * 0.004 * (0.5 + season.temperature / 28);
+    tile.puddle = clamp(tile.puddle + added - drainage);
+    tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
+    const decomposed = Math.min(tile.litter, 0.00012 + tile.moisture * 0.00018);
+    tile.litter = clamp(tile.litter - decomposed);
+    tile.twigs = clamp(tile.twigs - 0.00004 - tile.moisture * 0.00004);
+    tile.fertility = clamp(tile.fertility + decomposed * 0.06);
+  }
+
+  for (const tree of world.trees) {
+    const amount = tree.growth * (0.35 + tree.vitality * 0.65);
+    const drift = tree.shape % 4;
+    for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const tile = tileAt(world, tree.x + dx, tree.y + dy);
+      if (tile?.terrain !== 'land') continue;
+      const center = dx === 0 && dy === 0;
+      tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6));
+      if (center || (drift === 0 && dx === -1) || (drift === 1 && dx === 1)
+        || (drift === 2 && dy === -1) || (drift === 3 && dy === 1)) {
+        tile.twigs = clamp(tile.twigs + amount * (rain ? 0.0005 : 0.00022));
+      }
+    }
+  }
+  world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016));
+  world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005));
+  updateNestComfort(world);
+}
+
+function spreadFlower(world, flower, occupied, newborn) {
+  if (world.flowers.length + newborn.length >= MAX_FLOWERS) return;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const x = flower.x + randomInt(world, 7) - 3;
+    const y = flower.y + randomInt(world, 7) - 3;
+    const tile = tileAt(world, x, y);
+    const key = y * world.width + x;
+    if (tile?.terrain !== 'land' || occupied.has(key) || tile.wear >= 0.5
+      || tile.fertility < 0.2 || tile.shade > 0.75 || tile.moisture < 0.18
+      || distance({ x, y }, world.nest) < 2) continue;
+    newborn.push({ id: world.nextFlowerId++, x, y, kind: flower.kind,
+      phase: 'sprout', progress: 0, vitality: 0.5 });
+    occupied.add(key);
+    world.stats.flowersSeeded += 1;
+    return;
+  }
+}
+
+export function updateFlowers(world, light = daylight(world), season = seasonInfo(world)) {
+  const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));
+  const newborn = [];
+  const blossomed = [];
+  for (const flower of world.flowers) {
+    const tile = tileAt(world, flower.x, flower.y);
+    // 色ごとに乾きに強い株・中間の株・湿地向きの株として適水分を分ける。
+    const idealMoisture = [0.34, 0.52, 0.68][flower.kind];
+    const water = clamp(1 - Math.abs(tile.moisture - idealMoisture) * 2.4) * clamp(tile.moisture / 0.18);
+    const warmth = clamp((season.temperature - (5 + flower.kind * 2)) / 9);
+    const quality = water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
+      * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55);
+    const capacity = quality * (0.2 + warmth * 0.8);
+    flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
+
+    if (flower.phase === 'dormant') {
+      if (warmth > 0.35 && quality > 0.18 && flower.vitality > 0.14) {
+        flower.progress = clamp(flower.progress + 0.018 * quality * season.growthFactor);
+        if (flower.progress >= 1) {
+          flower.phase = 'sprout';
+          flower.progress = 0;
+        }
+      } else if (quality < 0.1) flower.progress = clamp(flower.progress - 0.001);
+      continue;
+    }
+    if (flower.vitality < 0.13) {
+      flower.phase = 'dormant';
+      flower.progress = 0;
+      continue;
+    }
+    const pace = flower.phase === 'bloom' ? 0.018 : flower.phase === 'seed' ? 0.025 : 0.052;
+    const illumination = flower.phase === 'seed' ? 0.35 + light * 0.65 : light;
+    flower.progress = clamp(flower.progress + pace * quality * warmth * season.growthFactor * illumination);
+    if (flower.progress < 1) continue;
+    flower.progress = 0;
+    if (flower.phase === 'sprout') flower.phase = 'bud';
+    else if (flower.phase === 'bud') {
+      flower.phase = 'bloom';
+      world.stats.flowersBloomed += 1;
+      blossomed.push(flower);
+    } else if (flower.phase === 'bloom') flower.phase = 'seed';
+    else {
+      spreadFlower(world, flower, occupied, newborn);
+      flower.phase = 'dormant';
+    }
+  }
+  world.flowers.push(...newborn);
+  if (blossomed.length) {
+    const first = blossomed[0];
+    recordEvent(world, 'flower', blossomed.length === 1
+      ? `花が咲いた（${first.x + 1}, ${first.y + 1}）。`
+      : `${blossomed.length}株の花が咲いた。`);
+  }
+}
+
+export function updateGarden(world) {
+  const light = daylight(world);
+  const season = seasonInfo(world);
+  updateGround(world, light, season);
+  updateFlowers(world, light, season);
+}
