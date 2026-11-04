@@ -51,9 +51,9 @@ function finish(character) {
   if (!isMaterial(character.carrying)) character.materialKind = null;
 }
 
-function start(world, intent, target) {
+function start(world, intent, target, plannedPath) {
   const character = world.character;
-  const path = findPath(world, character, target);
+  const path = plannedPath ?? findPath(world, character, target);
   if (path === null) return false;
   character.intent = intent;
   character.target = { x: target.x, y: target.y };
@@ -84,10 +84,47 @@ function returnMaterial(world) {
   return true;
 }
 
-function needsCare(world) {
+function needsCare(world, includeRain = true) {
   const c = world.character;
   return c.hunger >= 48 || c.energy < 25 || (c.light < 48 && daylight(world) > 0)
-    || (dayInfo(world).phase === '夜' && c.energy < 97) || world.weather === 'rain';
+    || (dayInfo(world).phase === '夜' && c.energy < 97) || (includeRain && world.weather === 'rain');
+}
+
+function shelteredRoute(world, path) {
+  return [world.character, ...path].every(point => tileAt(world, point.x, point.y)?.shade >= 0.2);
+}
+
+function rainInspectionReady(world) {
+  const c = world.character;
+  return dayInfo(world).phase !== '夜' && daylight(world) > 0
+    && c.hunger < 40 && c.energy >= 75 && c.light >= 50 && c.wetness <= 0.65;
+}
+
+function canContinueRainInspection(world) {
+  const c = world.character;
+  return world.weather === 'rain' && c.intent === 'inspect' && c.inspectKind !== 'nest'
+    && !needsCare(world, false) && dayInfo(world).phase !== '夜' && c.wetness <= 0.85
+    && c.path.length <= 4 && shelteredRoute(world, c.path);
+}
+
+function rainInspectionPaths(world) {
+  const c = world.character, paths = new Map();
+  if (!shelteredRoute(world, [])) return paths;
+  const maximumPuddle = Math.max(0.35, tileAt(world, c.x, c.y).puddle + 0.1);
+  const key = point => point.y * world.width + point.x;
+  const queue = [{ x: c.x, y: c.y }];
+  paths.set(key(c), []);
+  for (let i = 0; i < queue.length; i++) {
+    const point = queue[i], path = paths.get(key(point));
+    if (path.length >= 4) continue;
+    for (const next of neighbors(world, point.x, point.y)) {
+      const tile = tileAt(world, next.x, next.y);
+      if (paths.has(key(next)) || tile.shade < 0.2 || tile.puddle > maximumPuddle) continue;
+      paths.set(key(next), [...path, next]);
+      queue.push(next);
+    }
+  }
+  return paths;
 }
 
 function materialAvailable(world, point, kind) {
@@ -151,9 +188,11 @@ function inspectionSubject(world, point, kind, observer = point) {
   return null;
 }
 
-function leisure(world) {
+function leisure(world, rain = false) {
   const c = world.character;
   if (world.tick - c.lastLeisureTick < LEISURE_INTERVAL) return false;
+  const rainPaths = rain ? rainInspectionPaths(world) : null;
+  const rainPath = point => rainPaths.get(point.y * world.width + point.x);
   if (c.wetness >= 0.28 && world.weather !== 'rain' && start(world, 'shake', c)) {
     c.lastLeisureTick = world.tick;
     return true;
@@ -164,9 +203,11 @@ function leisure(world) {
       const point = { x: c.x + dx, y: c.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 4 || !isWalkable(world, point.x, point.y)) continue;
       for (const kind of ['flower', 'water', 'nest']) {
+        if (rain && kind === 'nest') continue;
         if (!inspectionSubject(world, point, kind)) continue;
         // 自分の足で花を隠さないよう、隣から眺める。
         if (kind === 'flower' && world.flowers.some(flower => distance(point, flower) === 0)) continue;
+        if (rain && !rainPath(point)?.length) continue;
         candidates.push({ ...point, kind, score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
       }
     }
@@ -174,7 +215,8 @@ function leisure(world) {
   for (const bush of world.bushes) {
     if (!observableBush(bush) || distance(c, bush) > 6) continue;
     const points = bushViewingPoints(bush).filter(point => distance(c, point) <= 4
-      && bushViewingGround(world, point) && inspectionSubject(world, point, 'bush', c)?.id === bush.id);
+      && bushViewingGround(world, point) && inspectionSubject(world, point, 'bush', c)?.id === bush.id
+      && (!rain || rainPath(point)?.length));
     if (!points.length) continue;
     // 候補地点の数で当選率を増やさず、株ごとに一度だけ揺らぎを与える。
     const interest = nextRandom(world) * 2;
@@ -183,7 +225,7 @@ function leisure(world) {
   }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
-    if (!start(world, 'inspect', point)) continue;
+    if (!start(world, 'inspect', point, rain ? rainPath(point) : undefined)) continue;
     c.inspectKind = point.kind;
     c.lastLeisureTick = world.tick;
     return true;
@@ -388,7 +430,7 @@ export function stepCharacter(world) {
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
   const optional = ['gather', 'build', 'inspect', 'shake', 'relocate'].includes(character.intent);
-  if (optional && needsCare(world) && returnMaterial(world)) {
+  if (optional && needsCare(world) && !canContinueRainInspection(world) && returnMaterial(world)) {
     finish(character);
     decide(world);
     return;
@@ -481,6 +523,9 @@ export function stepCharacter(world) {
       if (daylight(world) > 0 && character.light < 88 && character.hunger < 83) return;
       finish(character);
     } else if (character.intent === 'shelter') {
+      // 休んで余裕がある時だけ、実在する近場の対象へ歩く。候補がなければ雨宿りを続ける。
+      if (world.weather === 'rain' && [80, 160].includes(character.actionTicks)
+        && rainInspectionReady(world) && leisure(world, true)) return;
       if (world.weather === 'rain' && character.hunger < 55 && character.light > 26
         && character.actionTicks < 180) return;
       finish(character);

@@ -191,13 +191,13 @@ test('途中の保存再開でも同tickの姿勢と実在対象を示す文言�
   }
 });
 
-test('実世界400tickの雨宿りで複数の仕草を見せても生活計算は変わらない', () => {
+test('濡れて外出しない実世界400tickの雨宿りで、仕草の参照は生活計算を変えない', () => {
   const world = createWorld({ seed: 'shelter-living-1', climate: 'wet' });
   const tree = world.trees[0];
   world.tick = 401; world.weather = 'rain';
   Object.assign(world.character, { x: tree.x, y: tree.y, previousX: tree.x, previousY: tree.y,
     action: 'shelter', intent: 'shelter', target: { x: tree.x, y: tree.y }, path: [],
-    hunger: 15, energy: 70, light: 90, wetness: 0.5, actionTicks: 0 });
+    hunger: 15, energy: 70, light: 90, wetness: 0.7, actionTicks: 0 });
   const control = structuredClone(world), kinds = new Set(), descriptions = new Set();
   for (let elapsed = 0; elapsed < 400; elapsed++) {
     stepWorld(world); stepWorld(control);
@@ -212,6 +212,6 @@ test('実世界400tickの雨宿りで複数の仕草を見せても生活計算�
   assert.equal(world.stats.rainShelteredTicks, 400);
   assert.equal(world.stats.shakes, control.stats.shakes, '見た目の身震いを水滴払いの成功として数えない');
   assert.ok(world.character.energy > 70, '既存の雨宿りの回復が続く');
-  assert.ok(world.character.wetness > 0.5, '見た目の身震いで濡れを勝手に減らさない');
+  assert.ok(world.character.wetness > 0.7, '見た目の身震いで濡れを勝手に減らさない');
   assert.deepEqual(validateWorld(world), { ok: true });
 });
