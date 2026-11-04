@@ -116,12 +116,13 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const action = String(options.action ?? 'idle');
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
-  const moving = ['walk', 'carry'].includes(action);
+  const moving = options.moving ?? ['walk', 'carry'].includes(action);
   const expression = sleeping ? 'sleep' : time % 4700 > 4520 ? 'blink'
     : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
   const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
   if (!frame) return;
-  const bob = moving && Math.floor(time / 220) % 2 === 0 ? -1 : 0;
+  const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
+    : sleeping && time % 3600 > 2200 ? 1 : 0;
   const ox = Math.round(x) - PIKARIN_ANCHOR.x;
   const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
   ctx.save();
@@ -132,6 +133,17 @@ export function drawPikarin(ctx, x, y, options = {}) {
     ctx.drawImage(frame, 0, 0);
   } else ctx.drawImage(frame, ox, oy);
   ctx.restore();
+
+  // 呼吸のしるし。既存の全身を上下させ、独立した手足や別の顔を追加しない。
+  if (sleeping) {
+    const phase = Math.floor(time / 900) % 4;
+    ctx.fillStyle = '#e4e8cb';
+    const sx = Math.min(ctx.canvas.width - 7, Math.max(2, ox + 35));
+    const sy = Math.max(3, oy + 5 - phase * 2);
+    ctx.fillRect(sx, sy, 3, 1);
+    ctx.fillRect(sx + 1, sy + 1, 1, 1);
+    ctx.fillRect(sx, sy + 2, 3, 1);
+  }
 
   if (options.carrying === 'fruit' && facing !== 'back') {
     const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);

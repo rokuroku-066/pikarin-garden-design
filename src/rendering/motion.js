@@ -1,0 +1,27 @@
+import { TICK_MS } from '../core/config.js';
+
+/** 世界の位置は変えず、確定した隣接セル間だけを描画用に補間する。 */
+export function createCharacterMotion() {
+  let state = null;
+  function reset() { state = null; }
+  function sample(world, now, reducedMotion = false) {
+    const c = world.character;
+    const position = { x: c.x, y: c.y };
+    const previous = state;
+    if (!previous || previous.world !== world || world.tick < previous.tick || reducedMotion) {
+      state = { world, tick: world.tick, from: position, to: position, at: now, duration: 0 };
+      return { ...position, moving: false };
+    }
+    if (c.x !== previous.to.x || c.y !== previous.to.y) {
+      const adjacent = Math.abs(c.x - previous.to.x) + Math.abs(c.y - previous.to.y) === 1;
+      // 中断中に複数セル進んだ場合は、未観測の経路を直線で横断しない。
+      state = { world, tick: world.tick, from: adjacent ? previous.to : position, to: position,
+        at: now, duration: adjacent ? (c.moveCooldown + 1) * TICK_MS / world.config.speed : 0 };
+    }
+    state.tick = world.tick;
+    const progress = state.duration ? Math.min(1, Math.max(0, (now - state.at) / state.duration)) : 1;
+    return { x: state.from.x + (state.to.x - state.from.x) * progress,
+      y: state.from.y + (state.to.y - state.from.y) * progress, moving: progress < 1 };
+  }
+  return { sample, reset };
+}

@@ -61,6 +61,8 @@ input:hover, select:hover { border-color: #a9b99b; }
 .status-spark { font-size: 35px; color: #c2a151; background: #f7f1d5; width: 52px; height: 52px; text-align: center; line-height: 52px; border-radius: 50%; }
 .small-label { font-size: 9px; color: #8b927f; }
 .character-status p { font-size: 14px; margin: 5px 0 0; }
+.character-status > div { min-width: 0; }
+.status-spark { flex: none; }
 .needs { padding-bottom: 22px; border-bottom: 1px solid var(--line); }
 .need { display: flex; align-items: center; gap: 13px; margin: 11px 0; font-size: 10px; }
 .need > span { width: 38px; color: #7c8773; }
@@ -93,3 +95,46 @@ meter::-moz-meter-bar { background: #9aac7d; border-radius: 9px; }
 @media (max-width: 1100px) { .page-shell { padding: 0 24px; } .garden-layout { gap: 20px; grid-template-columns: minmax(0, 1fr) 280px; } .side-panel { padding: 22px 18px; } .intro-description { font-size: 11px; } .canvas-wrap { min-height: 340px; } }
 @media (max-width: 790px) { .page-shell { padding: 0 20px; max-width: 680px; } .site-header { height: 74px; } .brand { font-size: 16px; } .header-note { font-size: 0; gap: 0; } .intro { display: block; padding: 29px 0 25px; } h1 { font-size: 26px; letter-spacing: .05em; } .intro-description { font-size: 11px; margin-top: 14px; } .intro-description br { display: none; } .garden-layout { grid-template-columns: 1fr; gap: 22px; } .canvas-wrap { min-height: 0; padding: 0; } .side-panel { padding: 25px; } .side-panel .panel-description br { display: none; } .field-grid { gap: 0 18px; } .field { font-size: 12px; } select { font-size: 12px; } .side-panel h2 { font-size: 23px; } .diary { max-height: 235px; } .observation-guide { grid-template-columns: 1fr; gap: 18px; } .site-footer { flex-direction: column; gap: 9px; } }
 @media (max-width: 430px) { .page-shell { padding: 0 14px; } h1 { font-size: 22px; } .intro-description { font-size: 10px; } .garden-caption { padding: 12px 13px; gap: 6px; font-size: 10px; } #world-mode { font-size: 8px; } .landscape-note { padding: 12px; gap: 8px; } .landscape-note p { font-size: 9px; } .panel-top { padding: 14px; } }
+
+/* 開始後は庭を表示領域全体へ。操作UIを置かず、記録だけを重ねる。 */
+body.observing { overflow: hidden; --garden-surround: #8da675; }
+body.observing[data-phase='夕方'] { --garden-surround: #8b9370; }
+body.observing[data-phase='夜'] { --garden-surround: #3e5752; }
+body.observing[data-weather='rain']:not([data-phase='夜']) { --garden-surround: #7b957a; }
+.observing .site-header, .observing .intro, .observing .observation-guide, .observing .site-footer,
+.observing .landscape-note, .observing #world-mode, .observing .world-details { display: none; }
+.observing .garden-layout { display: block; }
+.observing .garden-panel { position: fixed; inset: 0; border: 0; border-radius: 0; background: var(--garden-surround); }
+.observing .canvas-wrap { position: absolute; inset: 0; height: 100%; min-height: 0; padding: 0; background: var(--garden-surround); }
+.observing .panel-top { position: absolute; left: 24px; top: 22px; z-index: 2; padding: 11px 15px; gap: 22px; border: 1px solid #ffffed50; border-radius: 5px; background: #f8f9e6cf; pointer-events: none; }
+.observing .panel-top h2 { font-size: 11px; }
+.observing .garden-caption { position: absolute; top: 66px; left: 24px; z-index: 2; padding: 8px 13px; border: 0; border-radius: 4px; background: #f8f9e6c2; color: #4f674b; pointer-events: none; }
+.observing .side-panel { position: fixed; z-index: 2; right: 24px; bottom: 24px; width: 292px; max-height: calc(100dvh - 140px); padding: 18px 20px 3px; border: 1px solid #ffffed70; background: #f8f9e6d9; box-shadow: 0 4px 24px #21392512; pointer-events: none; }
+.observing .side-panel .eyebrow { font-size: 8px; margin-bottom: 6px; color: #738367; }
+.observing .side-panel h2 { font-size: 18px; margin-bottom: 0; }
+.observing .character-status { padding: 12px 0 14px; margin-bottom: 14px; border-bottom: 1px solid #65755526; gap: 10px; }
+.observing .status-spark { width: 29px; height: 29px; line-height: 29px; background: transparent; font-size: 25px; }
+.observing .character-status p { font-size: 12px; margin-top: 3px; }
+.observing .small-label { color: #728366; }
+.observing .diary { max-height: none; overflow: visible; }
+.observing .diary li { padding-bottom: 15px; border-left-color: #80946a40; }
+.observing .diary li:last-child { border-left-color: transparent; }
+.observing .diary time { color: #7a8a6a; }
+.observing .diary p { font-size: 11px; color: #4f6645; }
+.notice-stack { display: flex; flex-direction: column; gap: 8px; }
+.observing .notice-stack { position: fixed; z-index: 5; top: 110px; left: 24px; width: min(400px, calc(100vw - 48px)); }
+.observing .notice { margin: 0; }
+.save-warning { padding: 10px 14px; margin: 0; background: #fff0d8ed; border: 1px solid #c9a46c; border-radius: 4px; color: #815d30; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .observing .panel-top { left: 12px; top: 12px; padding: 9px 12px; }
+  .observing .garden-caption { left: 12px; top: 51px; }
+  .observing .side-panel { right: 12px; bottom: 12px; width: min(292px, calc(100vw - 24px)); padding: 14px 16px 0; }
+  .observing .notice-stack { top: 90px; left: 12px; width: calc(100vw - 24px); }
+}
+@media (max-height: 560px) {
+  .observing .side-panel { bottom: 12px; right: 12px; width: 250px; padding: 10px 13px 0; }
+  .observing .side-panel .eyebrow, .observing .side-panel h2 { display: none; }
+  .observing .character-status { padding: 0 0 8px; margin-bottom: 8px; }
+  .observing .diary li { padding-bottom: 9px; }
+  .observing .diary p { font-size: 10px; margin-top: 2px; }
+}

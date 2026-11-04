@@ -9,6 +9,7 @@
     "start": "node scripts/serve.mjs",
     "dev": "node scripts/serve.mjs",
     "test": "node --test tests/unit/*.test.js tests/integration/*.test.js",
-    "test:longrun": "node --test tests/longrun/*.test.js"
+    "test:longrun": "node --test tests/longrun/*.test.js",
+    "test:browser": "node tests/visual/browser-check.mjs"
   }
 }

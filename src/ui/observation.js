@@ -1,30 +1,27 @@
-import { dayInfo, summarizeWorld } from '../simulation/world.js';
+import { dayInfo } from '../simulation/world.js';
+import { describeAction, describePlace } from './narrative.js';
 
-const actions = { explore: 'あたりを探索中', walk: 'てくてく移動中', forage: '木の実を採集中', carry: '木の実を運んでいます', eat: '木の実をいただきます', sleep: 'すやすや睡眠中', sunbathe: 'ひかりを集めています', shelter: '木の下で雨宿り', rest: 'ひと休みしています' };
 const weather = { sunny: '☀ 晴れ', cloudy: '☁ くもり', rain: '☂ 雨' };
 const pad = value => String(value).padStart(2, '0');
 
 export function createObservationUI(document) {
   const byId = id => document.getElementById(id);
   let previousDiary = '';
-  let previousDay = 0;
 
   function update(world, started) {
     const time = dayInfo(world);
     byId('world-time').textContent = `${time.day}日目 ／ ${time.phase} ${pad(time.hour)}:${pad(time.minute)}`;
     byId('weather').textContent = weather[world.weather] || world.weather;
-    byId('garden').setAttribute('aria-label', `${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${actions[world.character.action] || 'ひと休みしています'}。`);
+    document.body.dataset.phase = time.phase;
+    document.body.dataset.weather = world.weather;
+    byId('garden').setAttribute('aria-label', `${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${describeAction(world)}。`);
     if (!started) return;
-    byId('current-action').textContent = actions[world.character.action] || 'ひと休みしています';
-    for (const [name, value] of [['food', 100 - world.character.hunger], ['energy', world.character.energy], ['light', world.character.light]]) {
-      const rounded = Math.round(value);
-      byId(`need-${name}`).value = rounded;
-      byId(`need-${name}-text`).textContent = rounded;
-    }
-    const signature = JSON.stringify(world.diary.slice(-5));
+    byId('current-action').textContent = describeAction(world);
+    byId('current-place').textContent = describePlace(world);
+    const signature = JSON.stringify(world.diary.slice(-3));
     if (signature !== previousDiary) {
       previousDiary = signature;
-      const entries = world.diary.slice(-5).reverse().map(entry => {
+      const entries = world.diary.slice(-3).reverse().map(entry => {
         const li = document.createElement('li');
         const stamp = document.createElement('time');
         const moment = dayInfo({ tick: entry.tick });
@@ -36,14 +33,10 @@ export function createObservationUI(document) {
       });
       byId('diary').replaceChildren(...entries);
     }
-    if (previousDay !== time.day || world.tick % 40 === 0) {
-      previousDay = time.day;
-      const summary = summarizeWorld(world);
-      byId('landscape-note').textContent = `木々 ${summary.trees}本 · 小さな芽 ${summary.seedlings}本 · 残った種 ${summary.seeds}粒 · 足あとが残る場所 ${summary.pathTiles}か所`;
-    }
   }
 
   function start(world) {
+    document.body.classList.add('observing');
     byId('setup-panel').hidden = true;
     // 非表示の設定も無効化し、開始後に入力が残らないようにする。
     for (const element of byId('setup-form').elements) element.disabled = true;
@@ -63,10 +56,14 @@ export function createObservationUI(document) {
 
   function saved(result, time) {
     const element = byId('save-status');
+    const warning = result.ok ? '' : result.error?.startsWith('保存できませんでした')
+      ? result.error : `保存できませんでした · ${result.error}`;
     element.classList.toggle('error', !result.ok);
+    byId('save-warning').hidden = result.ok;
+    byId('save-warning').textContent = warning;
     element.textContent = result.ok
       ? `自動保存しました · ${time.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} · このブラウザに保存`
-      : `保存できませんでした · ${result.error}`;
+      : warning;
   }
 
   return { update, start, notice, saved };

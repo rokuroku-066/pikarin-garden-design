@@ -23,7 +23,7 @@
         <p class="intro-description">光を集めて、実を食べて、ひと休み。<br>ぴかりんの毎日が、小さな世界を育てます。</p>
       </section>
 
-      <div id="notice" class="notice" role="status" hidden></div>
+      <div class="notice-stack"><div id="notice" class="notice" role="status" hidden></div><p id="save-warning" class="save-warning" role="status" hidden></p></div>
       <div class="garden-layout">
         <section class="garden-panel" aria-labelledby="garden-title">
           <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2><span class="weather" id="weather">晴れ</span></div>
@@ -51,10 +51,8 @@
           </section>
 
           <section id="observation-panel" aria-labelledby="observation-title" hidden>
-            <p class="eyebrow">A LITTLE LIFE, UNFOLDING</p><h2 id="observation-title">ぴかりんの一日</h2>
-            <div class="character-status"><span class="status-spark" aria-hidden="true">✳</span><div><span class="small-label">いまのようす</span><p id="current-action">あたりを探索中</p></div></div>
-            <div class="needs"><div class="need"><span>おなか</span><meter id="need-food" min="0" max="100" value="80" aria-label="おなかの満たされ具合"></meter><small id="need-food-text">80</small></div><div class="need"><span>元気</span><meter id="need-energy" min="0" max="100" value="80" aria-label="元気"></meter><small id="need-energy-text">80</small></div><div class="need"><span>ひかり</span><meter id="need-light" min="0" max="100" value="80" aria-label="ひかりの残量"></meter><small id="need-light-text">80</small></div></div>
-            <div class="diary-header"><h3>箱庭のきろく</h3><span>FIELD NOTES</span></div>
+            <p class="eyebrow">FIELD NOTES</p><h2 id="observation-title">暮らしのきろく</h2>
+            <div class="character-status"><span class="status-spark" aria-hidden="true">✳</span><div><span class="small-label" id="current-place">寝床のそば</span><p id="current-action">あたりを探索中</p></div></div>
             <ol class="diary" id="diary"></ol>
             <div class="world-details"><span>世界のたね</span><span id="world-seed"></span><span>時間の流れ</span><span id="fixed-speed"></span></div>
           </section>

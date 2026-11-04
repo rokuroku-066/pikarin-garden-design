@@ -1,10 +1,11 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
+import { TICKS_PER_DAY } from '../core/config.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
   dry: ['#a9b778', '#b0bc7a', '#b4bd7c', '#b6be7d', '#bdc383'],
   tuft: '#7e9f5e', tuftLight: '#b9ce87', soil: '#c7b586', soilLight: '#d8c49a',
-  water: '#79b6ba', deep: '#6ca9b0', waterLight: '#c2ded3', bank: '#b8bb8a',
+  water: '#79b6ba', deep: '#6ca9b0', waterLight: '#c2ded3', bank: '#b8bb8a', bankShade: '#8faaa0',
   trunk: '#786b45', trunkLight: '#a18a54', leavesDark: '#557d50',
   leaves: '#6c965b', leavesLight: '#87ad6b', leavesTop: '#a4c27a',
 });
@@ -63,8 +64,21 @@ function flower(ctx, x, y, tint) {
   rect(ctx, '#e2b86b', x, y);
 }
 
+// 小さな変位だけをゆっくり渡す。根元と個体の形は動かさない。
+function breeze(visualTime, offset, rainy = false) {
+  return Math.round(Math.sin(visualTime / (rainy ? 1600 : 2400) + offset) * 0.8);
+}
+
+function ripple(ctx, x, y, radius, color) {
+  rect(ctx, color, x - radius + 1, y - 1, Math.max(1, radius * 2 - 1), 1);
+  rect(ctx, color, x - radius + 1, y + 1, Math.max(1, radius * 2 - 1), 1);
+  rect(ctx, color, x - radius, y);
+  rect(ctx, color, x + radius, y);
+}
+
 function drawGround(ctx, world, tile, width, height, seed, visualTime) {
-  const landAt = (x, y) => world.tiles?.[y * width + x];
+  const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
+  const raining = world.weather === 'rain';
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const cell = landAt(x, y) ?? {};
@@ -73,20 +87,39 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime) {
       if (cell.terrain === 'water') {
         rect(ctx, PALETTE.water, px, py, tile, tile);
         // 規則的な全面の点描を避け、まとまった暗部と少数の反射だけを置く。
-        if (h % 5 === 0) rect(ctx, PALETTE.deep, px, py + tile - 3, tile, 3);
+        if (groundPatch(x + 9, y + 7, seed) < 2) rect(ctx, '#73b0b6', px, py, tile, tile);
+        if (h % 7 === 0) rect(ctx, PALETTE.deep, px + 2, py + tile - 3, tile - 4, 1);
         const shore = [[0, -1], [-1, 0], [1, 0], [0, 1]];
         for (const [dx, dy] of shore) {
           if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue;
           if (landAt(x + dx, y + dy)?.terrain === 'water') continue;
-          if (dy === -1) rect(ctx, PALETTE.bank, px, py, tile, 2);
-          if (dy === 1) rect(ctx, PALETTE.bank, px, py + tile - 2, tile, 2);
-          if (dx === -1) rect(ctx, PALETTE.bank, px, py, 2, tile);
-          if (dx === 1) rect(ctx, PALETTE.bank, px + tile - 2, py, 2, tile);
+          if (dy === -1) {
+            rect(ctx, PALETTE.bankShade, px, py, tile, 3);
+            rect(ctx, PALETTE.bank, px, py, tile, 1);
+          }
+          if (dy === 1) {
+            rect(ctx, PALETTE.bankShade, px, py + tile - 3, tile, 3);
+            rect(ctx, PALETTE.bank, px, py + tile - 1, tile, 1);
+          }
+          if (dx === -1) {
+            rect(ctx, PALETTE.bankShade, px, py, 3, tile);
+            rect(ctx, PALETTE.bank, px, py, 1, tile);
+          }
+          if (dx === 1) {
+            rect(ctx, PALETTE.bankShade, px + tile - 3, py, 3, tile);
+            rect(ctx, PALETTE.bank, px + tile - 1, py, 1, tile);
+          }
         }
-        const phase = Math.floor(visualTime / 850 + h % 4) % 4;
-        if (h % 6 === 0) {
-          rect(ctx, PALETTE.waterLight, px + 2, py + 3 + (phase === 2 ? 1 : 0), tile - 5, 1);
-          if (tile > 8) rect(ctx, '#a7cfc9', px + 4, py + 7, 3, 1);
+        const drift = breeze(visualTime, (h % 17) / 3);
+        if (!raining && h % 8 === 0) {
+          const reflection = world.weather === 'sunny' ? PALETTE.waterLight : '#a6ccca';
+          rect(ctx, reflection, px + 3 + drift, py + 4, tile - 6, 1);
+          if (tile > 8) rect(ctx, '#a7cfc9', px + 4 - drift, py + 7, 3, 1);
+        }
+        if (raining && h % 7 === 0) {
+          const phase = (visualTime + h % 1700) % 1700;
+          if (phase < 1150) ripple(ctx, px + Math.floor(tile / 2), py + Math.floor(tile / 2),
+            1 + Math.floor(phase / 390), phase < 780 ? '#b4d4cf' : '#94c1c2');
         }
         continue;
       }
@@ -119,11 +152,28 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime) {
         const tx = px + 2 + h % Math.max(2, tile - 4);
         const ty = py + 3 + (h >>> 6) % Math.max(2, tile - 5);
         const tall = grass > 0.72 ? 3 : 2;
-        rect(ctx, PALETTE.tuft, tx, ty, 1, tall);
+        const sway = breeze(visualTime, x * 0.35 + y * 0.18, raining);
+        rect(ctx, PALETTE.tuft, tx, ty + 1, 1, tall - 1);
+        rect(ctx, PALETTE.tuft, tx + sway, ty);
         rect(ctx, PALETTE.tuft, tx - 2, ty + 1, 1, tall - 1);
         rect(ctx, PALETTE.tuftLight, tx + 2, ty + 1, 1, tall - 1);
         if (grass > 0.65 && finite(cell.fertility, 0.5) > 0.55 && h % 31 === 0) {
           flower(ctx, px + tile / 2, py + tile / 2, h % 2 ? '#f5e9bf' : '#e9c6b0');
+        }
+      }
+      // 岸に接する草だけを小さな群落にする。水の外へ新しい地形は作らない。
+      if (h % 4 === 0 && wear < 0.3) {
+        const besideWater = [[0, 1], [1, 0], [-1, 0], [0, -1]]
+          .find(([dx, dy]) => landAt(x + dx, y + dy)?.terrain === 'water');
+        if (besideWater) {
+          const [dx, dy] = besideWater;
+          const rx = px + Math.round(tile / 2) + dx * Math.floor(tile / 3);
+          const ry = py + Math.round(tile / 2) + dy * Math.floor(tile / 3);
+          const sway = breeze(visualTime, x * 0.35 + y * 0.18, raining);
+          rect(ctx, '#769766', rx, ry - 3, 1, 5);
+          rect(ctx, '#769766', rx - 2, ry - 1, 1, 3);
+          rect(ctx, '#b7c58a', rx + 2, ry - 2, 1, 4);
+          rect(ctx, '#769766', rx + sway, ry - 4);
         }
       }
       if (h % 79 === 0 && wear < 0.2) {
@@ -150,6 +200,7 @@ function drawNest(ctx, nest, tile) {
 
 function treeGeometry(tree, tile) {
   const growth = clamp(finite(tree.growth, 1), 0, 1);
+  const vitality = clamp(finite(tree.vitality, 1), 0, 1);
   const unit = tile / 12;
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
   const height = Math.round((12 + growth * (27 + shape % 7)) * unit);
@@ -157,13 +208,22 @@ function treeGeometry(tree, tile) {
   return {
     x: Math.round((tree.x + 0.5) * tile),
     y: Math.round((tree.y + 0.7) * tile),
-    growth, height, width,
+    growth, vitality, height, width,
+    leafWidth: Math.max(3, Math.round(width * (0.66 + vitality * 0.34))),
   };
 }
 
-function drawTree(ctx, tree, tile, characterPoint) {
+function canopyOverlaps(tree, tile, point) {
+  if (!point) return false;
+  const { x, y, height, width, leafWidth } = treeGeometry(tree, tile);
+  const leafY = y - height + Math.round(width * 0.55);
+  return Math.abs(point.x - x) < leafWidth + PIKARIN_SIZE / 2
+    && point.y > leafY - leafWidth && point.y - PIKARIN_ANCHOR.y < leafY + leafWidth * 0.7 + 4;
+}
+
+function drawTree(ctx, tree, tile, visualTime, rainy, canopyAlpha = 1) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
-  const { x, y, growth, height, width } = treeGeometry(tree, tile);
+  const { x, y, growth, vitality, height, width, leafWidth } = treeGeometry(tree, tile);
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
   const trunkWidth = growth > 0.6 ? 3 : 2;
   rect(ctx, PALETTE.trunk, x - 1, y - height + 4, trunkWidth, height - 3);
@@ -171,35 +231,40 @@ function drawTree(ctx, tree, tile, characterPoint) {
   rect(ctx, PALETTE.trunk, x - 3, y, 7, 1);
   const leafY = y - height + Math.round(width * 0.55);
   const lean = ((shape >>> 12) % 5) - 2;
-  const occludes = characterPoint && characterPoint.y < y + 4 && characterPoint.y > y - height - 4
-    && Math.abs(characterPoint.x - x) < width + PIKARIN_SIZE / 2;
-  // 遮る樹冠のみ薄くする。保存状態や木の成長には関与しない。
-  if (occludes) ctx.globalAlpha = 0.42;
-  ellipse(ctx, PALETTE.leavesDark, x, leafY + 4, width, Math.round(width * 0.67));
-  ellipse(ctx, PALETTE.leaves, x - Math.round(width * 0.34), leafY, Math.round(width * 0.7), Math.round(width * 0.65));
-  ellipse(ctx, PALETTE.leavesLight, x + Math.round(width * 0.22) + lean, leafY - 3, Math.round(width * 0.72), Math.round(width * 0.65));
-  ellipse(ctx, PALETTE.leavesTop, x - Math.round(width * 0.25) + lean, leafY - Math.round(width * 0.42), Math.round(width * 0.55), Math.round(width * 0.34));
+  const sway = growth > 0.2 ? breeze(visualTime, (shape % 101) / 17, rainy) : 0;
+  const crownX = x + sway;
+  const fading = vitality < 0.42;
+  // 各樹冠は複数の塊を重ねる。多重の樹冠でも主役が読める濃さを上限にする。
+  ctx.save();
+  ctx.globalAlpha = canopyAlpha;
+  ellipse(ctx, fading ? '#7c8455' : PALETTE.leavesDark, crownX, leafY + 4, leafWidth, Math.round(leafWidth * 0.67));
+  ellipse(ctx, fading ? '#929b60' : PALETTE.leaves, crownX - Math.round(leafWidth * 0.34), leafY, Math.round(leafWidth * 0.7), Math.round(leafWidth * 0.65));
+  ellipse(ctx, fading ? '#abb373' : PALETTE.leavesLight, crownX + Math.round(leafWidth * 0.22) + lean, leafY - 3, Math.round(leafWidth * 0.72), Math.round(leafWidth * 0.65));
+  ellipse(ctx, fading ? '#bdc18a' : PALETTE.leavesTop, crownX - Math.round(leafWidth * 0.25) + lean, leafY - Math.round(leafWidth * 0.42), Math.round(leafWidth * 0.55), Math.round(leafWidth * 0.34));
   // 固定shapeから枝先・葉のまとまりを得る。成長しても配置を再抽選しない。
   for (let i = 0; i < 6; i += 1) {
     const h = hash(i, 7, shape);
-    const lx = x + Math.round(((h % 100) / 100 - 0.5) * width * 1.5);
-    const ly = leafY + Math.round((((h >>> 8) % 100) / 100 - 0.5) * width * 0.9);
-    rect(ctx, i % 2 ? '#98b974' : '#608951', lx, ly, growth > 0.55 ? 3 : 2, 1);
+    const lx = crownX + Math.round(((h % 100) / 100 - 0.5) * leafWidth * 1.5);
+    const ly = leafY + Math.round((((h >>> 8) % 100) / 100 - 0.5) * leafWidth * 0.9);
+    if (i < 3 + vitality * 3) rect(ctx, fading ? '#a4a66b' : i % 2 ? '#98b974' : '#608951', lx, ly, growth > 0.55 ? 3 : 2, 1);
     if (i < Math.min(6, Math.max(0, finite(tree.fruit)))) {
       rect(ctx, '#985c3e', lx + 1, ly + 2, 3, 3);
       rect(ctx, '#e3a46b', lx + 1, ly + 2, 2, 2);
       rect(ctx, '#f3c68c', lx + 1, ly + 2, 1, 1);
     }
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
-function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint) {
-  const phase = ((finite(world.tick) % 2400) / 2400 + 0.25) % 1;
-  const daylight = Math.sin((phase - 0.25) * Math.PI * 2);
-  const night = clamp(-daylight * 0.42, 0, 0.42);
-  if (night > 0) rect(ctx, `rgba(32,49,72,${night.toFixed(3)})`, 0, 0, width, height);
-  if (daylight > 0 && daylight < 0.25) rect(ctx, 'rgba(244,195,126,0.09)', 0, 0, width, height);
+function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, action) {
+  const hour = ((finite(world.tick) % TICKS_PER_DAY) / TICKS_PER_DAY * 24 + 6) % 24;
+  const darkness = hour < 6 ? clamp((6 - hour) / 2, 0, 1) : clamp((hour - 18) / 2, 0, 1);
+  const night = darkness * 0.42;
+  if (night > 0) rect(ctx, `rgba(28,46,76,${night.toFixed(3)})`, 0, 0, width, height);
+  const sunset = clamp(1 - Math.abs(hour - 18) / 2.5, 0, 1);
+  const sunrise = clamp(1 - Math.abs(hour - 6.5) / 1.5, 0, 1);
+  const warmth = (sunset * 0.16 + sunrise * 0.06) * (world.weather === 'sunny' ? 1 : 0.35);
+  if (warmth > 0) rect(ctx, `rgba(239,172,99,${warmth.toFixed(3)})`, 0, 0, width, height);
   if (world.weather === 'cloudy') rect(ctx, 'rgba(78,103,109,0.07)', 0, 0, width, height);
   if (world.weather === 'rain') {
     rect(ctx, 'rgba(66,103,112,0.12)', 0, 0, width, height);
@@ -211,13 +276,22 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
       rect(ctx, 'rgba(221,237,225,0.4)', x - 1, y + 3, 1, 2);
     }
   }
-  if (characterPoint && night > 0.12 && finite(world.character?.light) > 20) {
+  const sunbathing = action === 'sunbathe' && world.weather === 'sunny' && hour >= 6 && hour < 20;
+  if (characterPoint && ((night > 0.12 && finite(world.character?.light) > 20) || sunbathing)) {
     const { x, y } = characterPoint;
     // 点滅は装飾のみ。光の回復・消耗は世界側の状態を読む。
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       const h = hash(i, 11, seed);
-      if ((Math.floor(visualTime / 900) + i) % 4 === 0) continue;
-      rect(ctx, '#eee8a1', x - 19 + h % 39, y - 31 + (h >>> 8) % 29, 1, 1);
+      const phase = (visualTime + h % 4700) % 4700;
+      if (phase > 3600) continue;
+      const px = x + (i % 2 ? -1 : 1) * (22 + h % 6);
+      const py = y - 9 - (h >>> 8) % 19 - Math.floor(phase / 700);
+      const tint = sunbathing ? '#f6e9ae' : '#e7e4ab';
+      rect(ctx, tint, px, py);
+      if (sunbathing && phase > 1400 && phase < 2100) {
+        rect(ctx, tint, px - 1, py, 3, 1);
+        rect(ctx, tint, px, py - 1, 1, 3);
+      }
     }
   }
 }
@@ -234,7 +308,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
   ctx.imageSmoothingEnabled = false;
   if (canvas.style) canvas.style.imageRendering = 'pixelated';
 
-  function render(world, visualTime = 0) {
+  function render(world, visualTime = 0, pose = null) {
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
     rect(ctx, PALETTE.grass[0], 0, 0, pixelWidth, pixelHeight);
@@ -250,7 +324,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const tree of trees) {
       if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) continue;
       const geometry = treeGeometry(tree, tile);
-      shadow(ctx, geometry.x + 3, geometry.y + 1, geometry.width, Math.max(2, Math.round(geometry.width * 0.3)));
+      shadow(ctx, geometry.x + 3, geometry.y + 1, geometry.leafWidth, Math.max(2, Math.round(geometry.leafWidth * 0.3)));
     }
     drawNest(ctx, world.nest, tile);
     for (const seedling of Array.isArray(world.seeds) ? world.seeds : []) {
@@ -261,26 +335,32 @@ export function createRenderer(canvas, { compact = false } = {}) {
     }
 
     const character = world.character;
+    const position = pose ?? character;
+    const action = pose?.moving ? (character.carrying ? 'carry' : 'walk') : character?.action;
     const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
       ? {
-        x: clamp(Math.round((character.x + 0.5) * tile), PIKARIN_ANCHOR.x, pixelWidth - (PIKARIN_SIZE - PIKARIN_ANCHOR.x)),
-        y: clamp(Math.round((character.y + 0.8) * tile), PIKARIN_ANCHOR.y + 1, pixelHeight - (PIKARIN_SIZE - PIKARIN_ANCHOR.y)),
+        x: clamp(Math.round((position.x + 0.5) * tile), PIKARIN_ANCHOR.x, pixelWidth - (PIKARIN_SIZE - PIKARIN_ANCHOR.x)),
+        y: clamp(Math.round((position.y + 0.8) * tile), PIKARIN_ANCHOR.y + 1, pixelHeight - (PIKARIN_SIZE - PIKARIN_ANCHOR.y)),
       } : null;
     if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
 
     const objects = trees.map((tree, index) => ({ kind: 'tree', y: finite(tree.y) + 0.7, tree, index }));
-    if (characterPoint) objects.push({ kind: 'character', y: character.y + 0.8, index: -1 });
+    if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
+    const obscuring = new Set(objects.filter(object => object.kind === 'tree' && characterPoint
+      && object.y > position.y + 0.8 && canopyOverlaps(object.tree, tile, characterPoint)).map(object => object.tree));
+    const canopyAlpha = 1 - Math.pow(0.68, 1 / Math.max(1, obscuring.size * 4));
     for (const object of objects) {
-      if (object.kind === 'tree') drawTree(ctx, object.tree, tile, characterPoint);
+      if (object.kind === 'tree') drawTree(ctx, object.tree, tile, time, world.weather === 'rain', obscuring.has(object.tree) ? canopyAlpha : 1);
       else drawPikarin(ctx, characterPoint.x, characterPoint.y, {
         facing: character.facing,
-        action: character.action,
+        action,
+        moving: pose?.moving,
         carrying: character.carrying,
         visualTime: time,
       });
     }
-    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint);
+    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action);
     // 描画を画面端へずらした場合も、世界上の位置は一切変えない。
   }
 

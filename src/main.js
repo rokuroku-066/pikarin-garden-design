@@ -2,6 +2,7 @@ import { TICK_MS } from './core/config.js';
 import { FixedClock } from './core/clock.js';
 import { createWorld, stepWorld } from './simulation/world.js';
 import { createRenderer } from './rendering/renderer.js';
+import { createCharacterMotion } from './rendering/motion.js';
 import { loadPikarinSprites } from './rendering/pikarin.js';
 import { saveWorld, loadWorld } from './persistence/storage.js';
 import { createObservationUI } from './ui/observation.js';
@@ -22,12 +23,18 @@ try {
 const compact = container.clientWidth < 384;
 const renderer = createRenderer(canvas, { compact });
 const clock = new FixedClock(TICK_MS);
+const motion = createCharacterMotion();
 let started = false;
 let world;
 let storage;
 let lastSave = 0;
 let lastDisplayTick = -1;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+let reducedMotion = motionPreference.matches;
+motionPreference.addEventListener('change', event => {
+  reducedMotion = event.matches;
+  motion.reset();
+});
 
 function readConfig() {
   const data = new FormData(form);
@@ -35,7 +42,9 @@ function readConfig() {
 }
 
 function sizeCanvas() {
-  const scale = Math.max(1, Math.floor(container.clientWidth / canvas.width));
+  const available = started ? Math.min(container.clientWidth / canvas.width, container.clientHeight / canvas.height)
+    : container.clientWidth / canvas.width;
+  const scale = Math.max(1, Math.floor(available));
   canvas.style.width = `${canvas.width * scale}px`;
   canvas.style.height = `${canvas.height * scale}px`;
 }
@@ -59,7 +68,9 @@ function begin(nextWorld) {
   world = nextWorld;
   started = true;
   clock.reset();
+  motion.reset();
   ui.start(world);
+  sizeCanvas();
   persist();
 }
 
@@ -72,7 +83,10 @@ try {
 const loaded = storage ? loadWorld(storage) : { world: null, error: null };
 if (loaded.world) {
   begin(loaded.world);
-  if (loaded.error || loaded.source === 'backup') ui.notice(`前回の予備保存から再開しました。${loaded.error || ''}`);
+  const notices = [];
+  if (loaded.error || loaded.source === 'backup') notices.push(`前回の予備保存から再開しました。${loaded.error || ''}`);
+  if (loaded.migratedFrom) notices.push('前の箱庭を引き継ぎました。これからは、木々の衰えと芽吹きも循環します。');
+  if (notices.length) ui.notice(notices.join(' '));
 } else {
   preview();
   if (loaded.error) {
@@ -86,12 +100,16 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   if (started || loaded.error) return;
   begin(createWorld(readConfig()));
+  // 全画面APIが拒否されても、表示領域全体での観察は継続できる。
+  document.documentElement.requestFullscreen?.().catch(() => {});
 });
 
 new ResizeObserver(sizeCanvas).observe(container);
+document.addEventListener('fullscreenchange', sizeCanvas);
 sizeCanvas();
 document.addEventListener('visibilitychange', () => {
   clock.reset();
+  motion.reset();
   if (document.hidden) persist();
 });
 window.addEventListener('pagehide', persist);
@@ -107,7 +125,7 @@ function frame(now) {
       }
       if (now - lastSave >= 10000) persist();
     }
-    renderer.render(world, reducedMotion ? 0 : now);
+    renderer.render(world, reducedMotion ? 0 : now, motion.sample(world, now, reducedMotion));
   }
   requestAnimationFrame(frame);
 }
