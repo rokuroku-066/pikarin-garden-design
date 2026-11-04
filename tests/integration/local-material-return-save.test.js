@@ -51,7 +51,11 @@ function carrying(kind = 'leaf') {
   return world;
 }
 
-const asVersion12 = world => ({ ...structuredClone(world), simulationVersion: 12 });
+function asVersion12(world) {
+  const previous = structuredClone(world);
+  delete previous.deadwood;
+  return { ...previous, simulationVersion: 12 };
+}
 
 function resume(world) {
   const storage = memoryStorage();

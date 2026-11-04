@@ -28,6 +28,7 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     const expected = structuredClone(otherFields(legacy));
     expected.nest.dampExposure = 0;
     expected.abandonedNests = [];
+    expected.deadwood = [];
     expected.stats.nestMoves = 0;
     assert.deepEqual({ ...otherFields(current), simulationVersion: 6 }, expected);
     assert.equal('legacySize' in current.config, false);

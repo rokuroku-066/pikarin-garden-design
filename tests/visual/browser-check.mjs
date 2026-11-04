@@ -14,6 +14,7 @@ import { bushLitterCase } from './bush-litter.mjs';
 import { puddlePathsCase } from './puddle-paths.mjs';
 import { puddleReadabilityCase } from './puddle-readability.mjs';
 import { bushGrowthCase } from './bush-growth.mjs';
+import { deadwoodCase } from './deadwood.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1631,6 +1632,11 @@ try {
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));
   await check('全画面API拒否・保存失敗でも観察を継続', unavailableServicesCase);
+  await check('倒木の固定形・風化・岸と端・新芽と主役の重なり', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await deadwoodCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
 } catch (error) {
   results.push({ name: '検証環境', ok: false, error: error.stack || String(error) });

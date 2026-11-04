@@ -5,6 +5,7 @@ import { daylight, seasonInfo } from './time.js';
 import { distance, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
+import { leaveDeadwood, updateDeadwood } from './deadwood.js';
 
 export function updateShade(world) {
   const seasonalFoliage = seasonInfo(world).foliage;
@@ -68,6 +69,9 @@ export function updateEnvironment(world) {
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);
   }
 
+  // 新しい水分で既存の倒木だけを風化させる。この後の枯木は次回から減る。
+  updateDeadwood(world, season);
+
   // 同じ更新内の配列順に競合が左右されないよう、更新前の樹冠を参照する。
   const canopies = world.trees.map(tree => ({ ...tree }));
   const withered = [];
@@ -110,7 +114,7 @@ export function updateEnvironment(world) {
       const root = tileAt(world, tree.x, tree.y);
       root.fertility = clamp(root.fertility + 0.04);
       root.litter = clamp(root.litter + tree.growth * 0.3);
-      root.twigs = clamp(root.twigs + tree.growth * 0.45);
+      leaveDeadwood(world, tree);
       const dropped = dropRemainingFruit(world, tree);
       world.stats.withered += 1;
       recordEvent(world, 'wither', `木が枯れた（${tree.x + 1}, ${tree.y + 1}）。`

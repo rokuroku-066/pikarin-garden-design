@@ -26,7 +26,11 @@ function walking({ weather = 'rain', puddle = 0.68 } = {}) {
   return world;
 }
 
-const asVersion11 = world => ({ ...structuredClone(world), simulationVersion: 11 });
+function asVersion11(world) {
+  const previous = structuredClone(world);
+  delete previous.deadwood;
+  return { ...previous, simulationVersion: 11 };
+}
 
 function resume(world) {
   const storage = memoryStorage();

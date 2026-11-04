@@ -8,6 +8,7 @@ import { legacyArea } from './legacy-world.js';
 
 function oldFields(world, version = 6) {
   const result = legacyArea(world);
+  delete result.deadwood;
   delete result.nest.dampExposure;
   delete result.abandonedNests;
   delete result.stats.nestMoves;

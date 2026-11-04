@@ -1,6 +1,6 @@
 import {
   WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
-  MAX_TREES, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, SEASONS,
+  MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, SEASONS,
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
 import { expandWorld } from '../simulation/expansion.js';
@@ -125,6 +125,21 @@ function validateVersion(world, simulationVersion) {
       if (simulationVersion >= 2) {
         number(tree.vitality, 0, 1, '木の健全さ');
         number(tree.exhaustion, 0, 1, '木の累積消耗');
+      }
+    }
+    if (simulationVersion >= 14) {
+      array(world.deadwood, MAX_DEADWOOD, '倒木');
+      for (const wood of world.deadwood) {
+        point(wood, '倒木の位置');
+        integer(wood.id, '倒木の元木ID');
+        requireThat(wood.id < world.nextTreeId && !ids.has(wood.id), '生木と倒木IDの一意性');
+        ids.add(wood.id);
+        integer(wood.shape, '倒木の形', 0xffffffff);
+        for (const key of ['growth', 'remaining']) {
+          number(wood[key], 0, 1, `倒木.${key}`);
+          requireThat(wood[key] > 0, `倒木.${key}の正の量`);
+        }
+        // 同じ根元で後代の木が育ち、さらに枯れる場合もある。位置は重複してよい。
       }
     }
     array(world.seeds, MAX_SEEDS, '種');
@@ -282,7 +297,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -303,6 +318,8 @@ function decode(raw) {
         delete world.stats.nestMoves;
         initializeHomes(world);
       }
+      // 版13以前の枯死から残骸を推測しない。未知の同名項目も記録済みの倒木と扱わない。
+      world.deadwood = [];
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -319,7 +336,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

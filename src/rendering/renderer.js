@@ -515,6 +515,62 @@ function drawNest(ctx, nest, tile) {
   }
 }
 
+/** 元の根元を残す低い折れ幹。横材は固定方向の先端から短くなる。 */
+function drawDeadwood(ctx, wood, world, tile, groundColor) {
+  if (!Number.isInteger(wood.x) || !Number.isInteger(wood.y)) return;
+  const remaining = clamp(finite(wood.remaining), 0, 1);
+  const growth = clamp(finite(wood.growth), 0, 1);
+  if (remaining <= 0 || growth <= 0) return;
+  const shape = finite(wood.shape) >>> 0, unit = tile / 12;
+  const x = Math.round((wood.x + 0.5) * tile), y = Math.round((wood.y + 0.7) * tile);
+  const direction = (shape >>> 6) & 1 ? 1 : -1;
+  const fullLength = Math.round((6 + growth * (8 + shape % 4)) * unit);
+  const length = Math.round(fullLength * Math.sqrt(remaining));
+  const branchAt = Math.max(3, Math.round(fullLength * (0.48 + ((shape >>> 10) % 3) * 0.08)));
+  const thickness = Math.max(1, Math.round((1 + growth * 2) * unit * Math.sqrt(remaining)));
+  const stumpHeight = Math.max(1, Math.round((3 + growth * 4) * unit * Math.sqrt(remaining)));
+  const stumpWidth = Math.max(1, Math.round((1 + growth * 2) * unit * Math.sqrt(remaining)));
+  const bark = mixColor(PALETTE.trunk, groundColor, (1 - remaining) * 0.55);
+  const cut = mixColor(PALETTE.trunkLight, groundColor, (1 - remaining) * 0.65);
+  // 岸・地図端を越える部分だけ切る。乱数や世界状態、描画キャッシュは増やさない。
+  const paint = (color, px, py, width, height = 1) => {
+    const left = Math.max(0, px), right = Math.min(world.width * tile, px + width);
+    const top = Math.max(0, py), bottom = Math.min(world.height * tile, py + height);
+    if (right <= left || bottom <= top) return;
+    ctx.fillStyle = color;
+    for (let row = top; row < bottom; row++) {
+      for (let start = left; start < right;) {
+        const cellX = Math.floor(start / tile), end = Math.min(right, (cellX + 1) * tile);
+        const cell = world.tiles[Math.floor(row / tile) * world.width + cellX];
+        if (cell?.terrain === 'land') ctx.fillRect(start, row, end - start, 1);
+        start = end;
+      }
+    }
+  };
+  const stumpLeft = x - Math.floor(stumpWidth / 2);
+  if (remaining > 0.2) {
+    const end = x + direction * (length + 1);
+    paint('rgba(57,83,48,0.13)', Math.min(stumpLeft, end), y + 1,
+      Math.max(stumpLeft + stumpWidth, end + 1) - Math.min(stumpLeft, end));
+  }
+  for (let step = 1; step <= length; step++) {
+    // 低い二段の傾きと折れ端も、元のshapeと最大長に固定する。
+    const rise = Math.floor(step * 2 / (fullLength + 1));
+    const top = y - thickness - rise + 1;
+    paint(bark, x + direction * step, top, 1, thickness);
+    if (thickness > 1 && step < length && step !== branchAt) paint(cut, x + direction * step, top, 1);
+    if (step === branchAt && thickness > 1) {
+      paint(bark, x + direction * step, top - 1, 1, 2);
+      if (remaining > 0.55) paint(bark, x + direction * (step + 1), top - 2, 1, 2);
+    }
+  }
+  paint(bark, stumpLeft, y - stumpHeight + 1, stumpWidth, stumpHeight);
+  if (stumpHeight > 2 && stumpWidth > 1) {
+    paint(cut, stumpLeft, y - stumpHeight + 1, stumpWidth - 1);
+    paint(cut, stumpLeft + 1, y - stumpHeight + 2, 1, stumpHeight - 2);
+  }
+}
+
 function treeGeometry(tree, tile, foliage = 1) {
   const growth = clamp(finite(tree.growth, 1), 0, 1);
   const vitality = clamp(finite(tree.vitality, 1), 0, 1);
@@ -876,6 +932,13 @@ export function createRenderer(canvas, { compact = false } = {}) {
       const cell = world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)];
       const colors = cell?.moisture < 0.25 ? palette.dry : cell?.shade > 0.35 && cell?.moisture > 0.45 ? palette.shaded : palette.grass;
       drawAbandonedNest(ctx, nest, tile, colors[groundPatch(nest.x, nest.y, seed)]);
+    }
+    // 地表の低い跡として描き、同根の新芽・生木・主役はその上へ重ねる。
+    for (const wood of Array.isArray(world.deadwood) ? world.deadwood.filter(Boolean) : []) {
+      const cell = world.tiles[wood.y * width + wood.x];
+      if (cell?.terrain !== 'land') continue;
+      const colors = cell.moisture < 0.25 ? palette.dry : cell.shade > 0.35 && cell.moisture > 0.45 ? palette.shaded : palette.grass;
+      drawDeadwood(ctx, wood, world, tile, colors[groundPatch(wood.x, wood.y, seed)]);
     }
     for (const flower of Array.isArray(world.flowers) ? world.flowers : []) drawFlower(ctx, flower, tile, time, world.weather === 'rain');
     for (const seedling of Array.isArray(world.seeds) ? world.seeds : []) {

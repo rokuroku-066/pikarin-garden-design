@@ -78,7 +78,11 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
   observe(world);
   recordEvent(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。');
-  if (!legacySize) { expandWorld(world); initializeHomes(world); }
+  if (!legacySize) {
+    expandWorld(world);
+    initializeHomes(world);
+    world.deadwood = [];
+  }
   return world;
 }
 

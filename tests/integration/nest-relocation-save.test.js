@@ -9,6 +9,7 @@ import { memoryStorage } from './memory-storage.js';
 
 function version7(world) {
   const previous = structuredClone(world);
+  delete previous.deadwood;
   previous.simulationVersion = 7;
   delete previous.nest.dampExposure;
   delete previous.abandonedNests;

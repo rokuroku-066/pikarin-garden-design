@@ -28,7 +28,9 @@ function nursery(climate = 'mild') {
 }
 
 function version9(world) {
-  return { ...structuredClone(world), simulationVersion: 9 };
+  const previous = structuredClone(world);
+  delete previous.deadwood;
+  return { ...previous, simulationVersion: 9 };
 }
 
 function previousState(climate) {

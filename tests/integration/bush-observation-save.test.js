@@ -7,7 +7,9 @@ import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../..
 import { memoryStorage } from './memory-storage.js';
 
 function asVersion8(world) {
-  return { ...structuredClone(world), simulationVersion: 8 };
+  const previous = structuredClone(world);
+  delete previous.deadwood;
+  return { ...previous, simulationVersion: 8 };
 }
 
 function withHomeHistory(climate = 'mild') {
