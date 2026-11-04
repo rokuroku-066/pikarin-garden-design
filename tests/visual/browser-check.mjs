@@ -506,6 +506,191 @@ async function flowerRenewalCase() {
   } finally { await context.close(); }
 }
 
+async function rainShelterCase() {
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  let facts;
+  try {
+    facts = await page.evaluate(async () => {
+      const { createWorld } = await import('/src/simulation/world.js');
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const { drawPikarin, loadPikarinSprites } = await import('/src/rendering/pikarin.js');
+      const { shelterPose } = await import('/src/character/shelter-pose.js');
+      const { describeAction } = await import('/src/ui/narrative.js');
+      await loadPikarinSprites();
+      const failures = [], invalid = [], scenes = [], checks = [];
+      const require = (condition, message) => { if (!condition && failures.length < 30) failures.push(message); };
+      const same = (a, b, p) => a[p] === b[p] && a[p + 1] === b[p + 1] && a[p + 2] === b[p + 2] && a[p + 3] === b[p + 3];
+      const base = createWorld({ seed: '雨宿りの仕草', speed: 0.5 });
+      const tree = { ...base.trees[0], x: 15, y: 14, growth: 1, vitality: 1 };
+      const flower = { ...base.flowers[0], x: 18, y: 13, phase: 'bloom', vitality: 1 };
+      const bush = { ...base.bushes[0], x: 12, y: 13, phase: 'bloom', growth: 0.7, vitality: 1 };
+      base.trees = [tree]; base.seeds = []; base.flowers = [flower]; base.bushes = [bush];
+      base.tick = 600; base.weather = 'rain';
+      Object.assign(base.character, { x: 15, y: 13, previousX: 15, previousY: 13,
+        facing: 'front', action: 'shelter', intent: 'shelter', target: { x: 15, y: 13 },
+        path: [], moveCooldown: 0, actionTicks: 0, lastDecisionTick: 600, wetness: 0.8 });
+      for (const cell of base.tiles) Object.assign(cell, { terrain: 'land', shore: false,
+        grass: 0.5, moisture: 0.6, fertility: 0.6, wear: 0, visits: 0, shade: 0,
+        puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+      base.tiles[13 * base.width + 15].shade = 0.8;
+      const setSources = (world, subject = 'all') => {
+        world.flowers = subject === 'all' || subject === 'flower' ? [structuredClone(flower)] : [];
+        world.bushes = subject === 'all' || subject === 'bush' ? [structuredClone(bush)] : [];
+        Object.assign(world.tiles[10 * world.width + 15], {
+          terrain: subject === 'all' || subject === 'water' ? 'water' : 'land', grass: 0,
+        });
+        world.tiles[16 * world.width + 15].puddle = subject === 'all' || subject === 'puddle' ? 0.7 : 0;
+      };
+      const fixtures = [
+        ...[0, 20, 50, 66, 80, 100, 130, 146].map(elapsed => ({ name: `${elapsed} ticks`, elapsed })),
+        ...['flower', 'bush', 'water', 'puddle'].map(subject => ({ name: subject, elapsed: 20, subject })),
+        { name: 'look around', elapsed: 100, subject: 'none' },
+        { name: 'dry, no shake', elapsed: 66, wetness: 0.1 },
+        { name: 'reduced look', elapsed: 20, time: 0, subject: 'flower' },
+        { name: 'reduced shake', elapsed: 66, time: 0 },
+      ];
+      let recording = false;
+      const prototype = CanvasRenderingContext2D.prototype, originals = {}, contexts = new Set();
+      for (const name of ['fillRect', 'clearRect', 'drawImage', 'translate']) {
+        originals[name] = prototype[name];
+        prototype[name] = function (...args) {
+          if (recording) {
+            contexts.add(this);
+            const values = name === 'drawImage' ? args.slice(1) : args;
+            if (values.some(value => !Number.isInteger(value))
+              || name === 'fillRect' && (values[2] <= 0 || values[3] <= 0)) invalid.push({ name, values });
+          }
+          return originals[name].apply(this, args);
+        };
+      }
+      try {
+        for (const compact of [false, true]) {
+          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
+          const canvas = document.createElement('canvas');
+          const renderer = createRenderer(canvas, { compact });
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          const render = (world, time = 700, pose = null) => {
+            const before = JSON.stringify(world);
+            recording = true;
+            try { renderer.render(world, time, pose); } finally { recording = false; }
+            require(before === JSON.stringify(world), `${size}: 描画で世界・乱数を変更`);
+            for (const c of contexts) require(c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over'
+              && c.getTransform().isIdentity, `${size}: 合成状態の漏れ`);
+            return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          };
+          for (let pass = 0; pass < 5; pass++) render(base);
+          const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = 768;
+          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+          const moments = [];
+          for (const [index, fixture] of fixtures.entries()) {
+            const world = structuredClone(base);
+            setSources(world, fixture.subject);
+            world.tick = 600 + fixture.elapsed; world.character.actionTicks = fixture.elapsed;
+            world.character.wetness = fixture.wetness ?? 0.8;
+            const moment = shelterPose(world), text = describeAction(world), time = fixture.time ?? 700;
+            const pixels = render(world, time), repeated = render(world, time);
+            require(pixels.every((value, p) => value === repeated[p]), `${size}/${fixture.name}: 再描画不一致`);
+            const reference = structuredClone(world);
+            Object.assign(reference.character, { action: moment.kind === 'look' ? 'inspect' : moment.kind === 'shake' ? 'shake' : 'rest',
+              facing: moment.facing, inspectKind: moment.subject });
+            const expected = render(reference, time);
+            require(pixels.every((value, p) => value === expected[p]), `${size}/${fixture.name}: 姿勢が共有導出と違う`);
+            const restored = JSON.parse(JSON.stringify(world));
+            require(JSON.stringify(shelterPose(restored)) === JSON.stringify(moment)
+              && describeAction(restored) === text, `${size}/${fixture.name}: 保存再開で姿勢・文言が変化`);
+            render(world, time);
+            const x = index % 4 * 192, y = Math.floor(index / 4) * 192;
+            g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${moment.kind}/${moment.facing}`, x + 4, y + 16);
+            g.fillText(text, x + 4, y + 32, 184);
+            g.drawImage(canvas, Math.round(15.5 * tile) - 48, Math.round(13.8 * tile) - 58, 96, 76, x, y + 38, 192, 152);
+            moments.push({ name: fixture.name, moment, text });
+            // 遮蔽の基準にも、描画専用の向き・仕草を使う。実際の世界は変えない。
+            if (['look', 'shake'].includes(moment.kind)) {
+              const absent = structuredClone(world); absent.character = null;
+              render(absent, time); const backdrop = render(absent, time);
+              // 候補の茂みを除いても注視先を再選択させない、同じ姿勢の比較画像。
+              const plain = structuredClone(reference); plain.trees = []; plain.bushes = [];
+              const actorOnly = render(plain, time);
+              plain.character = null; const ground = render(plain, time);
+              const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
+              const m = maskCanvas.getContext('2d');
+              drawPikarin(m, Math.round(15.5 * tile), Math.round(13.8 * tile), { ...reference.character, visualTime: time });
+              const mask = m.getImageData(0, 0, canvas.width, canvas.height).data;
+              let outsideChanged = 0, retentionFailures = 0, outsideRounding = 0;
+              for (let p = 0; p < pixels.length; p += 4) {
+                if (mask[p + 3] === 0 && same(actorOnly, ground, p) && !same(pixels, backdrop, p)) {
+                  // 雨の半透明色を直接/別Canvasへ重ねる際のRGB丸めは1階調まで許す。
+                  const delta = Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - backdrop[p + c])));
+                  if (delta > 1) outsideChanged++;
+                  else outsideRounding++;
+                }
+                if (mask[p + 3] === 255) for (let c = 0; c < 3; c++) {
+                  if (pixels[p + c] < actorOnly[p + c] * 0.68 - 3
+                    || pixels[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
+                }
+              }
+              require(outsideChanged === 0 && retentionFailures === 0,
+                `${size}/${fixture.name}: 仕草中の遮蔽 外側${outsideChanged}/保持${retentionFailures}`);
+              moments.at(-1).occlusion = { outsideChanged, retentionFailures, outsideRounding };
+            }
+          }
+          const moving = structuredClone(base); moving.tick = 620; moving.character.actionTicks = 20;
+          const pose = { x: 15.25, y: 13, moving: true };
+          const motionPixels = render(moving, 700, pose);
+          const walking = structuredClone(moving); walking.character.action = 'walk';
+          const walkingPixels = render(walking, 700, pose);
+          require(motionPixels.every((value, p) => value === walkingPixels[p]), `${size}: 歩行補間中も仕草を表示`);
+          const reduced = structuredClone(base); setSources(reduced, 'flower');
+          reduced.character.actionTicks = 20;
+          const reducedLook = render(reduced, 0), fixedAgain = render(reduced, 0);
+          require(reducedLook.every((value, p) => value === fixedAgain[p]), `${size}: 動き低減で微動が変わる`);
+          reduced.character.actionTicks = 66;
+          require(render(reduced, 0).some((value, p) => value !== reducedLook[p]), `${size}: 動き低減で実tickの切替まで消える`);
+          scenes.push({ name: `rain-shelter-sequence-${size}`, data: gallery.toDataURL() });
+          checks.push({ size, moments });
+        }
+      } finally { for (const [name, method] of Object.entries(originals)) prototype[name] = method; }
+      const resumeWorld = structuredClone(base); setSources(resumeWorld, 'flower');
+      resumeWorld.tick = 620; resumeWorld.character.actionTicks = 20;
+      return { scenes, failures, invalid: invalid.slice(0, 10), checks, resumeWorld };
+    });
+    for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    assert.deepEqual(facts.invalid, [], '雨宿り仕草・遮蔽は整数ドット');
+    assert.deepEqual(facts.failures, [], '雨宿りの姿勢・文言・世界不変・動き低減・遮蔽');
+  } finally { await context.close(); }
+  const resumes = [];
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) {
+    const session = await isolatedPage(viewport, { world: facts.resumeWorld, reducedMotion: 'reduce' });
+    try {
+      const before = await session.page.evaluate(async key => {
+        const { shelterPose } = await import('/src/character/shelter-pose.js');
+        const { describeAction } = await import('/src/ui/narrative.js');
+        const world = JSON.parse(localStorage.getItem(key));
+        return { world, moment: shelterPose(world), expectedText: describeAction(world), text: document.getElementById('current-action').textContent };
+      }, SAVE_KEY);
+      assert.equal(before.text, before.expectedText, '実ブラウザの行動文が同じ姿勢から導かれる');
+      assert.deepEqual(before.world, facts.resumeWorld, '再開直後の保存を変更しない');
+      const initialHash = await pixelHash(session.page);
+      await session.page.reload({ waitUntil: 'load' });
+      await waitUntil(() => session.page.evaluate(() => document.body.classList.contains('observing')), '雨宿り再開待ち');
+      await session.page.clock.runFor(32);
+      assert.equal(await pixelHash(session.page), initialHash, '雨宿り再読込後の静止姿勢が一致');
+      assert.equal(await session.page.locator('#current-action').textContent(), before.expectedText, '再開後の行動文が一致');
+      await session.page.clock.runFor(200);
+      assert.equal(await pixelHash(session.page), initialHash, '実tickの間は動き低減で静止');
+      await screenshot(session.page, `rain-shelter-resumed-${viewport.width}`);
+      await session.page.clock.runFor(12500);
+      const restingText = await session.page.locator('#current-action').textContent();
+      assert.equal(restingText, '雨宿りしながらひと休みしています', '動き低減でも実tickに従って注視から休息へ戻る');
+      resumes.push({ viewport, moment: before.moment, text: before.text, restingText });
+    } finally { await session.context.close(); }
+  }
+  const report = { checks: facts.checks, resumes, images: facts.scenes.map(scene => scene.name), failures: facts.failures, invalid: facts.invalid };
+  await writeFile(resolve(output, 'rain-shelter-results.json'), JSON.stringify(report, null, 2));
+  return report;
+}
+
 async function bushesCase() {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
@@ -1205,6 +1390,7 @@ try {
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
   await check('大きな花の茂みの成長・段階・季節・木との多重遮蔽', bushesCase);
+  await check('雨宿りの時間列・文言・保存再開・遮蔽・動き低減', rainShelterCase);
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
   await check('樹冠の画素保持・多重遮蔽・四方向・四季・前後の描画', canopyVisibilityCase);
   await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));

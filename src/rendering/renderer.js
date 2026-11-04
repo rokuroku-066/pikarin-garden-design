@@ -1,6 +1,7 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
+import { shelterPose } from '../character/shelter-pose.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -727,6 +728,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const character = world.character;
     const position = pose ?? character;
     const action = pose?.moving ? (character.carrying ? 'carry' : 'walk') : character?.action;
+    const shelter = pose?.moving ? null : shelterPose(world);
     const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
       ? {
         x: clamp(Math.round((position.x + 0.5) * tile), PIKARIN_ANCHOR.x, pixelWidth - (PIKARIN_SIZE - PIKARIN_ANCHOR.x)),
@@ -743,8 +745,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
       object.item, tile, time, world.weather === 'rain', palette, foliage);
     const characterOptions = characterPoint ? {
-      facing: character.facing, action, moving: pose?.moving, carrying: character.carrying,
-      materialKind: character.materialKind, inspectKind: character.inspectKind,
+      facing: shelter?.facing ?? character.facing,
+      action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action,
+      moving: pose?.moving, carrying: character.carrying,
+      materialKind: character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time,
     } : null;
     if (obscuring.size) {

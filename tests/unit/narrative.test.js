@@ -8,7 +8,7 @@ test('移動表示は保存された目的を使い、雨宿りを必ず木の�
   const w = createWorld(); w.character.action = 'walk'; w.character.intent = 'forage';
   assert.equal(describeAction(w), '覚えている実の木へ');
   w.character.action = 'shelter';
-  assert.equal(describeAction(w), '雨がやむのを待っています');
+  assert.equal(describeAction(w), '雨宿りしながらひと休みしています');
 });
 
 test('通い先の表示は蓄えた経験を使い、未知の場所へ親しさを付け足さない', () => {

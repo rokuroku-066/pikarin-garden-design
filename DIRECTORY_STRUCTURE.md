@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-04 / 状態: v0.12の大きな花の茂みと保存版6、Git管理中
+更新日: 2026-11-04 / 状態: v0.13の雨宿りの仕草と保存版6、Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
@@ -37,6 +37,7 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候。季節を反映した条件、競合・健全さ・累積消耗、枯死と残存果実からの落下種、茂みとの空間競合と間隔を保った発芽 |
 | src/simulation/ecology.js | 花の段階・種の拡散・休眠、土地適性と根の蓄えreserve・枯死・空いた適地への再定着、枯死数flowersWitheredと事実の記録。雨の水たまりと足跡の減衰、落葉・小枝の供給と分解、寝床材料の風化と居心地。旧保存にも使う追加状態の決定的な初期化 |
 | src/simulation/bushes.js | 茂みの決定的な初期配置と形、成長・健全さ・蓄え・5段階の生育と散種、衰弱・枯死から落葉への還元。最大8株と次ID、開花/散種/枯死の集計、木・株間の空間競合と下草の被覆量を管理 |
+| src/character/shelter-pose.js | 到着済みの雨宿りから休息・近傍対象への注視・見回し・濡れた時の身震いを純粋に導出。描画と行動文で共有し、世界・乱数・記録を変更しない |
 | src/simulation/spatial.js | 座標、到達可能性、道を考慮した経路探索 |
 | src/simulation/time.js | 日・時刻・日照条件。seasonInfoによる開始季節・経過tickからの季節と年、季節内で連続的に変わる気温・日長・生育・雨・落葉の係数 |
 | src/simulation/events.js | 上限付きの事実の日記 |
@@ -54,6 +55,7 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | tests/unit/garden.test.js | 花の生育条件と休眠・種の上限、季節境界、雨の蓄積と乾燥、材料と寝床の風化 |
 | tests/unit/flower-renewal.test.js | 花の根の蓄え、冬と一時的悪条件からの回復、不適地の消耗・枯死・落葉還元、上限からの再定着と種類別の土地適性、追加状態の決定的補完 |
 | tests/unit/bushes.test.js | 茂みの決定的初期化・配置不足、条件別成長/開花・小株の成熟待ち、冬/短期踏圧からの回復と長期消耗、散種・上限での同更新内再定着、形固定・無条件補充禁止、落葉・被覆・木との空間競合 |
+| tests/unit/shelter-pose.test.js | 雨宿りの時間/濡れ境界、対象の実在と消失、候補なし、歩行や他行動での無効化、保存再開・行動文一致と世界不変 |
 | tests/unit/garden-behavior.test.js | 材料の採集・運搬・補修と生活優先、対象消失時の寄り道終了、仕草途中の保存再開、実通行の足跡、寝床の回復 |
 | tests/integration/ | 保存再開・固定tick再現性と検証用メモリ保存領域 |
 | tests/integration/garden-save.test.js | 版3保存の既存状態保持と決定的移行、追加状態の破損拒否、材料運搬・補修・寄り道・水滴払いの途中再開一致 |
@@ -62,7 +64,7 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | tests/integration/bush-environment.test.js | 茂みの被覆による下草の抑制、木の発芽との競合と茂み消失後の回復、木陰・地形・通行可能性の保持 |
 | tests/longrun/stability.test.js | 20シード×3気候×30日の状態範囲・木/種/花の上限・生活継続確認 |
 | tests/longrun/renewal.test.js | 3条件×240日の植物更新・食事継続と後半の発芽・開花・花の新株とその残存、期間全体の花の枯死を確認。茂みの存続・上限・開花・散種と子株の残存も確認。PIKARIN_LONG_DAYSで960日等へ延長可能 |
-| tests/visual/browser-check.mjs | PlaywrightとChromeによる隔離したブラウザ確認。余白なしの縦横画面/全画面解除/再開、主役の追従と文字のみの表示、昼夜雨/成長庭、雨の蓄積から乾燥までの形・反復模様の回帰、描画不変・整数座標・動き低減を調べる。flowerRenewalCaseは初期/24/120/240日の群落、groundMaterialsCaseは通常/compact×四季×材料種類と量の表示・採集地点・蓄積/消失・配置不変、canopyVisibilityCaseは本体外の樹冠保持・多重遮蔽・四方向・四季・仕草・前後/同値奥行き・描画用Canvas再利用、bushesCaseは茂みの成長・健全さ・段階・四季と木との多重遮蔽を確認し、PNGと結果を出力 |
+| tests/visual/browser-check.mjs | PlaywrightとChromeによる隔離したブラウザ確認。余白なしの縦横画面/全画面解除/再開、主役の追従と文字のみの表示、昼夜雨/成長庭、雨の蓄積から乾燥までの形・反復模様の回帰、描画不変・整数座標・動き低減を調べる。flowerRenewalCaseは初期/24/120/240日の群落、groundMaterialsCaseは通常/compact×四季×材料種類と量の表示・採集地点・蓄積/消失・配置不変、canopyVisibilityCaseは本体外の樹冠保持・多重遮蔽・四方向・四季・仕草・前後/同値奥行き・描画用Canvas再利用、bushesCaseは茂みの成長・健全さ・段階・四季と木との多重遮蔽、rainShelterCaseは雨宿りの時間列・共有姿勢と文言・再開・遮蔽・動き低減を確認し、PNGと結果を出力 |
 
 ローカル保存はリポジトリ内に書かず、ブラウザの同一オリジンのlocalStorageに置く。`test-results/browser/` の検証用依存、`test-results/visual/` のスクリーンショット・結果、その他の `test-results/`、ログ、キャッシュは .gitignore 対象。配布ビルド・公開・クラウド同期は未実装。検証コードの存在と検証の通過は区別し、実施結果は[仕様書の開発状況](SPECIFICATION.md#13-開発状況)を参照する。
 

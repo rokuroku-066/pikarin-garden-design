@@ -1,9 +1,10 @@
 import { distance, tileAt } from '../simulation/spatial.js';
 import { familiarity } from '../character/experience.js';
+import { shelterPose } from '../character/shelter-pose.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   carry: '実を運んで、お食事の場所へ', eat: '木の実をいただきます', sleep: 'すやすや眠っています',
-  sunbathe: 'ひかりを集めています', shelter: '雨がやむのを待っています', rest: 'ひと休みしています',
+  sunbathe: 'ひかりを集めています', shelter: '雨宿りしながらひと休みしています', rest: 'ひと休みしています',
   gather: '寝床の材料を集めています', build: '寝床に材料を重ねています', shake: '体の水滴を振り払っています' };
 const destinations = { explore: '草地をあちこち、てくてく', forage: '覚えている実の木へ',
   sleep: '寝床へ帰っています', sunbathe: '日当たりを探して歩いています', shelter: '雨をしのげる場所へ',
@@ -11,6 +12,12 @@ const destinations = { explore: '草地をあちこち、てくてく', forage: 
 
 export function describeAction(world) {
   const c = world.character;
+  const shelter = shelterPose(world);
+  if (shelter?.kind === 'shake') return '雨宿りしながら身震いしています';
+  if (shelter?.kind === 'look') {
+    const subject = { flower: '花', bush: '花の茂み', water: '水面', puddle: '水たまり' }[shelter.subject];
+    return subject ? `雨宿りしながら${subject}を眺めています` : '雨宿りしながらあたりを見まわしています';
+  }
   if (c.intent === 'inspect') {
     const subject = { flower: '花', water: '水面', nest: '寝床' }[c.inspectKind];
     if (subject) return c.action === 'walk' ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
