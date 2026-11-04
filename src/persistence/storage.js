@@ -198,7 +198,8 @@ function validateVersion(world, simulationVersion) {
     integer(character.lastDecisionTick, '判断時刻', world.tick);
     if (simulationVersion >= 4) {
       choice(character.materialKind, [null, 'leaf', 'twig'], '採集する材料');
-      choice(character.inspectKind, [null, 'flower', 'water', 'nest'], '観察する対象');
+      choice(character.inspectKind, [null, 'flower', 'water', 'nest',
+        ...(simulationVersion >= 9 ? ['bush'] : [])], '観察する対象');
       integer(character.lastLeisureTick, '寄り道時刻', world.tick);
       integer(character.lastBuildTick, '寝床作業時刻', world.tick);
       number(character.wetness, 0, 1, '体の濡れ');
@@ -281,7 +282,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -295,11 +296,13 @@ function decode(raw) {
       // 旧サイズの範囲で補完を終えてから広げ、追加領域への植物の補充を防ぐ。
       if (previousVersion < 6) initializeGarden(world);
       expandWorld(world);
-      // 旧版で意味を持たなかった同名フィールドを過去の移転履歴として受け入れない。
-      delete world.nest.dampExposure;
-      delete world.abandonedNests;
-      delete world.stats.nestMoves;
-      initializeHomes(world);
+      if (previousVersion < 8) {
+        // 版8で正式に記録された経験と旧居は保ち、それ以前の同名フィールドだけを初期化する。
+        delete world.nest.dampExposure;
+        delete world.abandonedNests;
+        delete world.stats.nestMoves;
+        initializeHomes(world);
+      }
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -316,7 +319,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

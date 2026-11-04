@@ -8,6 +8,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { SAVE_KEY } from '../../src/persistence/storage.js';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
+import { bushObservationCase } from './bush-observation.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1558,6 +1559,11 @@ try {
   await check('近くの寝床の可読性・前後関係・植物の画素保持', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await nestVisibilityCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('花の茂みへの実歩行・観察・保存再開・主役と株の可読性', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await bushObservationCase(page, output); }
     finally { await context.close(); }
   });
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);

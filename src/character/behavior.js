@@ -6,6 +6,7 @@ import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
   canRelocateTo, completeRelocation } from '../simulation/homes.js';
+import { bushCrowdsPoint } from '../simulation/bushes.js';
 
 const MATERIAL_BUNDLE = 0.16;
 const LEISURE_INTERVAL = 120;
@@ -124,9 +125,27 @@ function gatherMaterials(world) {
   return false;
 }
 
-function inspectionSubject(world, point, kind) {
+const observableBush = bush => bush.growth >= 0.45 && bush.vitality >= 0.2 && bush.reserve > 0
+  && (bush.phase === 'bud' || bush.phase === 'bloom');
+
+function bushViewingGround(world, point) {
+  return isWalkable(world, point.x, point.y) && !bushCrowdsPoint(world, point)
+    && !world.trees.some(tree => distance(point, tree) === 0)
+    && !world.flowers.some(flower => distance(point, flower) === 0);
+}
+
+function bushViewingPoints(bush) {
+  // 葉塊の外から眺める。背中で株を覆う南側を避け、画面サイズで行動を変えない。
+  return [{ x: bush.x - 3, y: bush.y }, { x: bush.x + 3, y: bush.y }, { x: bush.x, y: bush.y - 3 }];
+}
+
+function inspectionSubject(world, point, kind, observer = point) {
   if (kind === 'flower') return world.flowers.find(flower => distance(point, flower) <= 1
     && (flower.phase === 'bloom' || flower.phase === 'bud'));
+  if (kind === 'bush' && bushViewingGround(world, point)) return world.bushes
+    .filter(bush => observableBush(bush) && distance(observer, bush) <= 6
+      && bushViewingPoints(bush).some(view => distance(view, point) === 0))
+    .sort((a, b) => a.id - b.id)[0];
   if (kind === 'nest') return distance(point, world.nest) <= 1 ? world.nest : null;
   if (kind === 'water') {
     return [{ x: point.x, y: point.y - 1 }, { x: point.x + 1, y: point.y },
@@ -155,6 +174,16 @@ function leisure(world) {
         candidates.push({ ...point, kind, score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
       }
     }
+  }
+  for (const bush of world.bushes) {
+    if (!observableBush(bush) || distance(c, bush) > 6) continue;
+    const points = bushViewingPoints(bush).filter(point => distance(c, point) <= 4
+      && bushViewingGround(world, point) && inspectionSubject(world, point, 'bush', c)?.id === bush.id);
+    if (!points.length) continue;
+    // 候補地点の数で当選率を増やさず、株ごとに一度だけ揺らぎを与える。
+    const interest = nextRandom(world) * 2;
+    for (const point of points) candidates.push({ ...point, kind: 'bush',
+      score: interest - distance(c, point) * 0.25 - (point.y < bush.y ? 0.05 : 0) });
   }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {

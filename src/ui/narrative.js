@@ -20,7 +20,7 @@ export function describeAction(world) {
     return subject ? `雨宿りしながら${subject}を眺めています` : '雨宿りしながらあたりを見まわしています';
   }
   if (c.intent === 'inspect') {
-    const subject = { flower: '花', water: '水面', nest: '寝床' }[c.inspectKind];
+    const subject = { flower: '花', bush: '花の茂み', water: '水面', nest: '寝床' }[c.inspectKind];
     if (subject) return c.action === 'walk' ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
   }
   if (c.action === 'walk' && c.target && familiarity(world, c.intent, c.target) >= 0.6) {
