@@ -466,15 +466,19 @@ function treeGeometry(tree, tile, foliage = 1) {
   };
 }
 
-function canopyOverlaps(tree, tile, point, foliage) {
-  if (!point) return false;
+function treeOverlaps(tree, tile, point, foliage) {
+  if (!point || !Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return false;
   const { x, y, height, width, leafWidth } = treeGeometry(tree, tile, foliage);
   const leafY = y - height + Math.round(width * 0.55);
-  return Math.abs(point.x - x) < leafWidth + PIKARIN_SIZE / 2
-    && point.y > leafY - leafWidth && point.y - PIKARIN_ANCHOR.y < leafY + leafWidth * 0.7 + 4;
+  // 葉の傾き・揺れ、枝・幹と本体の仕草も含む大まかな判定。
+  // 実際に薄くする範囲は後段の本体画素だけなので、空白に穴は開かない。
+  const halfWidth = Math.max(leafWidth * 1.2 + 4, width * 0.7 + 1);
+  return Math.abs(point.x - x) < halfWidth + PIKARIN_SIZE / 2 + 5
+    && point.y + 5 > leafY - leafWidth * 1.1 - 4
+    && point.y - PIKARIN_ANCHOR.y - 4 < Math.max(y + 1, leafY + leafWidth * 0.7 + 4);
 }
 
-function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage, canopyAlpha = 1) {
+function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
   const { x, y, growth, vitality, height, width, leafWidth } = treeGeometry(tree, tile, foliage);
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
@@ -498,9 +502,7 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage, canopyAl
   const sway = growth > 0.2 ? breeze(visualTime, (shape % 101) / 17, rainy) : 0;
   const crownX = x + sway;
   const fading = vitality < 0.42;
-  // 各樹冠は複数の塊を重ねる。多重の樹冠でも主役が読める濃さを上限にする。
-  ctx.save();
-  ctx.globalAlpha = canopyAlpha;
+  // 葉層を先に不透明で描く。遮蔽時も木全体の健全さや枝の見え方を変えない。
   const leafColor = key => fading ? mixColor(palette[key], '#9c956c', 0.45) : palette[key];
   ellipse(ctx, leafColor('leavesDark'), crownX, leafY + 4, leafWidth, Math.round(leafWidth * 0.67));
   ellipse(ctx, leafColor('leaves'), crownX - Math.round(leafWidth * 0.34), leafY, Math.round(leafWidth * 0.7), Math.round(leafWidth * 0.65));
@@ -518,7 +520,6 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage, canopyAl
       rect(ctx, '#f3c68c', lx + 1, ly + 2, 1, 1);
     }
   }
-  ctx.restore();
 }
 
 function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, action, season) {
@@ -576,6 +577,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
   ctx.imageSmoothingEnabled = false;
   if (canvas.style) canvas.style.imageRendering = 'pixelated';
   let wetPattern = null, wetPatternKey = '';
+  let characterLayer, treeLayer;
+
+  function makeLayer() {
+    const layer = canvas.ownerDocument.createElement('canvas');
+    layer.width = pixelWidth;
+    layer.height = pixelHeight;
+    const context = layer.getContext('2d');
+    context.imageSmoothingEnabled = false;
+    return { canvas: layer, ctx: context };
+  }
 
   function render(world, visualTime = 0, pose = null) {
     ctx.globalAlpha = 1;
@@ -630,20 +641,35 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
     const obscuring = new Set(objects.filter(object => object.kind === 'tree' && characterPoint
-      && object.y > position.y + 0.8 && canopyOverlaps(object.tree, tile, characterPoint, foliage)).map(object => object.tree));
-    const canopyAlpha = 1 - Math.pow(0.68, 1 / Math.max(1, obscuring.size * 4));
+      && object.y >= position.y + 0.8 && treeOverlaps(object.tree, tile, characterPoint, foliage)).map(object => object.tree));
+    const characterOptions = characterPoint ? {
+      facing: character.facing, action, moving: pose?.moving, carrying: character.carrying,
+      materialKind: character.materialKind, inspectKind: character.inspectKind,
+      wetness: character.wetness, visualTime: time,
+    } : null;
+    if (obscuring.size) {
+      characterLayer ??= makeLayer();
+      treeLayer ??= makeLayer();
+      characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+      drawPikarin(characterLayer.ctx, characterPoint.x, characterPoint.y, characterOptions);
+    }
+    // n本を重ねても本体の寄与を最低68%残す。木の内部の葉層数には依存しない。
+    const eraseAlpha = Math.pow(0.68, 1 / Math.max(1, obscuring.size));
     for (const object of objects) {
-      if (object.kind === 'tree') drawTree(ctx, object.tree, tile, time, world.weather === 'rain', palette, foliage, obscuring.has(object.tree) ? canopyAlpha : 1);
-      else drawPikarin(ctx, characterPoint.x, characterPoint.y, {
-        facing: character.facing,
-        action,
-        moving: pose?.moving,
-        carrying: character.carrying,
-        materialKind: character.materialKind,
-        inspectKind: character.inspectKind,
-        wetness: character.wetness,
-        visualTime: time,
-      });
+      if (object.kind === 'tree') {
+        if (obscuring.has(object.tree)) {
+          const layer = treeLayer.ctx;
+          layer.clearRect(0, 0, pixelWidth, pixelHeight);
+          drawTree(layer, object.tree, tile, time, world.weather === 'rain', palette, foliage);
+          layer.save();
+          layer.globalCompositeOperation = 'destination-out';
+          layer.globalAlpha = eraseAlpha;
+          layer.drawImage(characterLayer.canvas, 0, 0);
+          layer.restore();
+          ctx.drawImage(treeLayer.canvas, 0, 0);
+        } else drawTree(ctx, object.tree, tile, time, world.weather === 'rain', palette, foliage);
+      } else if (obscuring.size) ctx.drawImage(characterLayer.canvas, 0, 0);
+      else drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
     }
     drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, action, season);
     // 描画を画面端へずらした場合も、世界上の位置は一切変えない。

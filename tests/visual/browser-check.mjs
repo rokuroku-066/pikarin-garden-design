@@ -506,6 +506,191 @@ async function flowerRenewalCase() {
   } finally { await context.close(); }
 }
 
+async function canopyVisibilityCase() {
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  try {
+    const facts = await page.evaluate(async () => {
+      const { createWorld } = await import('/src/simulation/world.js');
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const { drawPikarin, loadPikarinSprites } = await import('/src/rendering/pikarin.js');
+      await loadPikarinSprites();
+      const scenes = [], checks = [], failures = [], invalid = [], warmupChanges = [], contexts = new Set();
+      const require = (condition, message) => { if (!condition && failures.length < 20) failures.push(message); };
+      const samePixel = (a, b, offset) => a[offset] === b[offset] && a[offset + 1] === b[offset + 1]
+        && a[offset + 2] === b[offset + 2] && a[offset + 3] === b[offset + 3];
+      const cases = [
+        { name: 'front-spring', facing: 'front', season: 'spring' },
+        { name: 'right-summer-three', facing: 'right', season: 'summer', count: 3, carrying: 'twig', action: 'carry' },
+        { name: 'left-autumn-walk', facing: 'left', season: 'autumn', action: 'walk',
+          pose: { x: 15.3, y: 12.2, moving: true } },
+        { name: 'back-winter-sleep', facing: 'back', season: 'winter', action: 'sleep', time: 2700 },
+        { name: 'front-spring-sapling', facing: 'front', season: 'spring', growth: 0.15 },
+        { name: 'front-autumn-weak', facing: 'front', season: 'autumn', vitality: 0.18 },
+        { name: 'front-summer-behind', facing: 'front', season: 'summer', behind: true },
+        { name: 'left-spring-shake', facing: 'left', season: 'spring', action: 'shake', wetness: 0.8 },
+        { name: 'front-spring-equal-depth', facing: 'front', season: 'spring',
+          pose: { x: 15, y: (13 + 0.7) - 0.8, moving: true } },
+      ];
+      // 最終画面だけでなく、透過レイヤー内も整数ドットと状態復元を調べる。
+      let recording = false, layerCount = 0;
+      const prototype = CanvasRenderingContext2D.prototype, originals = {};
+      const originalCreate = document.createElement.bind(document);
+      document.createElement = (...args) => {
+        if (recording && args[0] === 'canvas') layerCount++;
+        return originalCreate(...args);
+      };
+      for (const name of ['fillRect', 'clearRect', 'drawImage', 'translate']) {
+        originals[name] = prototype[name];
+        prototype[name] = function (...args) {
+          if (recording) {
+            contexts.add(this);
+            const values = name === 'drawImage' ? args.slice(1) : args;
+            if (values.some(value => !Number.isInteger(value))
+              || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) invalid.push({ name, values });
+          }
+          return originals[name].apply(this, args);
+        };
+      }
+      const recorded = operation => {
+        recording = true;
+        try { return operation(); } finally { recording = false; }
+      };
+      try {
+        for (const compact of [false, true]) {
+          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+          layerCount = 0;
+          const renderer = recorded(() => createRenderer(canvas, { compact }));
+          const gallery = document.createElement('canvas'); gallery.width = 576; gallery.height = cases.length * 190;
+          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
+          g.font = '11px sans-serif';
+          for (const [index, fixture] of cases.entries()) {
+            const label = `${size}/${fixture.name}`;
+            const world = createWorld({ seed: '樹冠の画素保持', season: fixture.season });
+            world.tick = 600; world.weather = 'sunny'; world.flowers = []; world.seeds = []; world.nest = null;
+            for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, shade: 0,
+              grass: 0.5, moisture: 0.55, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+            Object.assign(world.character, { x: 15, y: 12, facing: fixture.facing,
+              action: fixture.action ?? 'explore', carrying: fixture.carrying ?? null,
+              wetness: fixture.wetness ?? 0, materialKind: null });
+            world.trees = Array.from({ length: fixture.count ?? 1 }, (_, i) => ({ id: i,
+              x: fixture.count ? 14 + i : 15, y: fixture.behind ? 11 : 13,
+              growth: fixture.growth ?? 1, vitality: fixture.vitality ?? 1, exhaustion: 0,
+              shape: 5417 + i * 881, fruit: 3 }));
+            const character = world.character, trees = world.trees, time = fixture.time ?? 520;
+            const position = fixture.pose ?? character;
+            const point = { x: Math.round((position.x + 0.5) * tile), y: Math.round((position.y + 0.8) * tile) };
+            const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
+            const maskCtx = maskCanvas.getContext('2d');
+            drawPikarin(maskCtx, point.x, point.y, { ...character, visualTime: time, moving: fixture.pose?.moving });
+            const mask = maskCtx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const render = (actor, forest) => {
+              world.character = actor; world.trees = forest;
+              const before = JSON.stringify(world), poseBefore = JSON.stringify(fixture.pose);
+              const result = recorded(() => renderer.render(world, time, actor ? fixture.pose ?? null : null));
+              require(before === JSON.stringify(world) && poseBefore === JSON.stringify(fixture.pose), `${label}: 世界・乱数・poseが変化`);
+              require(Boolean(result.characterBounds) === Boolean(actor), `${label}: 主役不在の境界情報`);
+              for (const context of contexts) require(context.globalAlpha === 1
+                && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
+              `${label}: Canvas合成状態が漏れる`);
+              return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            };
+            if (index === 0) {
+              // Chromeは最初の読取数回で影の丸めが切り替わることがある。
+              // マスク未使用の不在画面だけを反復し、比較用のCanvasを先に安定させる。
+              let previous = render(null, trees);
+              const changes = [];
+              for (let pass = 0; pass < 5; pass++) {
+                const next = render(null, trees);
+                let changed = 0;
+                for (let p = 0; p < next.length; p += 4) if (!samePixel(previous, next, p)) changed++;
+                changes.push(changed); previous = next;
+              }
+              require(changes.at(-1) === 0, `${label}: 主役不在の連続描画が安定しない`);
+              render(character, []);
+              const afterPlainActor = render(null, trees);
+              let afterActorChanges = 0, maximumChannelChange = 0;
+              for (let p = 0; p < previous.length; p += 4) if (!samePixel(previous, afterPlainActor, p)) {
+                afterActorChanges++;
+                for (let c = 0; c < 3; c++) maximumChannelChange = Math.max(maximumChannelChange,
+                  Math.abs(previous[p + c] - afterPlainActor[p + c]));
+              }
+              warmupChanges.push({ size, changes, afterActorChanges, maximumChannelChange });
+            }
+            const ground = render(null, []), absent = render(null, trees);
+            const crop = column => {
+              const x = column * 192, y = index * 190;
+              g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${['tree', 'actor', 'together'][column]}`, x + 3, y + 14);
+              g.drawImage(canvas, point.x - 48, point.y - 65, 96, 84, x, y + 20, 192, 168);
+            };
+            crop(0);
+            const actorOnly = render(character, []); crop(1);
+            const combined = render(character, trees); crop(2);
+            const repeated = render(character, trees);
+            require(combined.every((value, p) => value === repeated[p]), `${label}: 再描画不一致`);
+            const absentAfter = render(null, trees);
+            const sampleDifferences = [];
+            for (let p = 0; p < absent.length && sampleDifferences.length < 4; p += 4) {
+              if (!samePixel(absent, absentAfter, p)) sampleDifferences.push({
+                x: p / 4 % canvas.width, y: Math.floor(p / 4 / canvas.width),
+                before: [...absent.slice(p, p + 4)], after: [...absentAfter.slice(p, p + 4)],
+              });
+            }
+            require(sampleDifferences.length === 0, `${label}: 主役消失後の差分${JSON.stringify(sampleDifferences)}`);
+            let outsideTreePixels = 0, outsideChanged = 0, overlappingPixels = 0, bodyChanged = 0;
+            let retentionFailures = 0, darkFacePixels = 0;
+            for (let p = 0; p < canvas.width * canvas.height; p++) {
+              const offset = p * 4, y = Math.floor(p / canvas.width);
+              const onTree = !samePixel(absent, ground, offset);
+              if (mask[offset + 3] === 0) {
+                // 主役の地面影は変わるため、同背景の対照でその差分だけを除く。
+                if (samePixel(actorOnly, ground, offset)) {
+                  if (onTree && y < point.y - 5) outsideTreePixels++;
+                  if (!samePixel(combined, absent, offset)) outsideChanged++;
+                }
+                continue;
+              }
+              require(mask[offset + 3] === 255, `${label}: 主役マスクの中間alpha`);
+              if (onTree) overlappingPixels++;
+              if (!samePixel(combined, actorOnly, offset)) bodyChanged++;
+              if (fixture.behind) {
+                if (!samePixel(combined, actorOnly, offset)) retentionFailures++;
+              } else {
+                // 木の色に依存せず、本体の色が68%以上残る範囲。丸め誤差は3段階まで。
+                for (let c = 0; c < 3; c++) if (combined[offset + c] < actorOnly[offset + c] * 0.68 - 3
+                  || combined[offset + c] > actorOnly[offset + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
+              }
+              if (fixture.facing !== 'back' && y > point.y - 34 && y < point.y - 16
+                && mask[offset] < 130 && mask[offset + 1] < 100 && combined[offset + 1] < 155) darkFacePixels++;
+            }
+            require(outsideChanged === 0, `${label}: 本体外${outsideChanged}画素まで木が薄くなった`);
+            require(retentionFailures === 0, `${label}: 前後/68%保持違反${retentionFailures}画素`);
+            require(overlappingPixels >= 8, `${label}: 主役と木が重ならず検証が空振り`);
+            if (!fixture.behind) require(bodyChanged >= 8, `${label}: 主役の前の木が完全に消えた`);
+            if (['front-spring', 'right-summer-three', 'left-autumn-walk'].includes(fixture.name)) require(outsideTreePixels >= 8,
+              `${label}: 主役外の樹冠保持を検証できない`);
+            if (fixture.facing !== 'back') require(darkFacePixels >= 4, `${label}: 顔の暗い輪郭を読み取れない`);
+            checks.push({ size, fixture: fixture.name, outsideTreePixels, overlappingPixels, bodyChanged, darkFacePixels });
+          }
+          require(layerCount <= 2, `${size}: 再利用用Canvasが${layerCount}枚に増殖`);
+          scenes.push({ name: `canopy-visibility-${size}`, data: gallery.toDataURL() });
+        }
+      } finally {
+        for (const [name, method] of Object.entries(originals)) prototype[name] = method;
+        document.createElement = originalCreate;
+      }
+      return { scenes, checks, warmupChanges, failures, invalid: invalid.slice(0, 10) };
+    });
+    for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    await writeFile(resolve(output, 'canopy-results.json'), JSON.stringify({ ...facts, scenes: facts.scenes.map(scene => scene.name) }, null, 2));
+    assert.deepEqual(facts.invalid, [], '本画面・遮蔽レイヤーとも整数座標・正の矩形');
+    assert.deepEqual(facts.failures, [], '本体外の樹冠保持・多重遮蔽・前後・再描画の回帰');
+    return { checks: facts.checks, warmupChanges: facts.warmupChanges, images: facts.scenes.map(scene => scene.name) };
+  } finally { await context.close(); }
+}
+
 async function groundMaterialsCase() {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
@@ -848,6 +1033,7 @@ try {
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
   await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
+  await check('樹冠の画素保持・多重遮蔽・四方向・四季・前後の描画', canopyVisibilityCase);
   await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));
