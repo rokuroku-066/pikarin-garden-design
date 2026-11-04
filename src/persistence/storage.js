@@ -146,6 +146,7 @@ function validateVersion(world, simulationVersion) {
         choice(flower.kind, [0, 1, 2], '花の種類');
         choice(flower.phase, ['sprout', 'bud', 'bloom', 'seed', 'dormant'], '花の段階');
         for (const key of ['progress', 'vitality']) number(flower[key], 0, 1, `花.${key}`);
+        if (simulationVersion >= 5) number(flower.reserve, 0, 1, '花.reserve');
       }
     }
     point(world.character, 'ぴかりん');
@@ -221,6 +222,7 @@ function validateVersion(world, simulationVersion) {
     for (const key of STAT_KEYS) integer(world.stats[key], `統計.${key}`);
     if (simulationVersion >= 2) integer(world.stats.withered, '統計.withered');
     if (simulationVersion >= 4) for (const key of GARDEN_STATS) integer(world.stats[key], `統計.${key}`);
+    if (simulationVersion >= 5) integer(world.stats.flowersWithered, '統計.flowersWithered');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -231,7 +233,7 @@ function decode(raw) {
   try {
     let world = JSON.parse(raw);
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -259,7 +261,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

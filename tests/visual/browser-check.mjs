@@ -470,6 +470,42 @@ async function gardenFeaturesCase() {
   } finally { await context.close(); }
 }
 
+async function flowerRenewalCase() {
+  const world = createWorld({ seed: 'ぴかりんの庭' });
+  stepWorld(world, 600);
+  const samples = [{ day: 0, world: structuredClone(world) }];
+  for (const day of [24, 120, 240]) {
+    stepWorld(world, day * 2400 + 600 - world.tick);
+    samples.push({ day, world: structuredClone(world) });
+  }
+  const earlier = samples[2].world, later = samples[3].world;
+  assert.ok(later.stats.flowersSeeded > earlier.stats.flowersSeeded, '後半にも種が定着');
+  assert.ok(later.stats.flowersWithered > earlier.stats.flowersWithered, '後半にも土地が空く');
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+  try {
+    const facts = await page.evaluate(async samples => {
+      const { createRenderer } = await import('/src/rendering/renderer.js');
+      const images = [];
+      for (const compact of [false, true]) {
+        const canvas = document.createElement('canvas');
+        const renderer = createRenderer(canvas, { compact });
+        for (const { day, world } of samples) {
+          const before = JSON.stringify(world);
+          renderer.render(world, 520);
+          if (JSON.stringify(world) !== before) throw new Error('花の長期描画で世界が変化');
+          images.push({ name: `flower-renewal-${day}-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
+        }
+      }
+      return images;
+    }, samples);
+    for (const scene of facts) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
+    return { images: facts.map(scene => scene.name), samples: samples.map(({ day, world }) => ({
+      day, count: world.flowers.length, seeded: world.stats.flowersSeeded,
+      withered: world.stats.flowersWithered, blooming: world.flowers.filter(f => f.phase === 'bloom').length,
+    })) };
+  } finally { await context.close(); }
+}
+
 async function rainGroundCase(naturalWorld) {
   const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
@@ -711,6 +747,7 @@ try {
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
+  await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
   await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));

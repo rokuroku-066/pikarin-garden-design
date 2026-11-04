@@ -24,6 +24,8 @@ for (const config of scenarios) {
     let minTrees = world.trees.length;
     let maxTrees = world.trees.length;
     let bloomsBeforeLastYear = 0, buildsBeforeLastYear = 0;
+    let flowerSeedsAtHalf = 0, flowerDeathsAtHalf = 0;
+    let flowersAtHalf = new Set();
     for (let day = 1; day <= DAYS; day += 1) {
       stepWorld(world, TICKS_PER_DAY);
       const validation = validateWorld(world);
@@ -31,6 +33,12 @@ for (const config of scenarios) {
       minTrees = Math.min(minTrees, world.trees.length);
       maxTrees = Math.max(maxTrees, world.trees.length);
       assert.ok(world.trees.length > 0, `day ${day}: 全木の消失`);
+      assert.ok(world.flowers.length > 0, `day ${day}: 全花の消失`);
+      if (day === Math.floor(DAYS / 2)) {
+        flowerSeedsAtHalf = world.stats.flowersSeeded;
+        flowerDeathsAtHalf = world.stats.flowersWithered;
+        flowersAtHalf = new Set(world.flowers.map(flower => flower.id));
+      }
       if (day === DAYS - 60) {
         germinationsAtDaysMinus60 = world.stats.germinations;
         witheredAtDaysMinus60 = world.stats.withered;
@@ -52,6 +60,9 @@ for (const config of scenarios) {
     assert.ok(world.flowers.length > 0 && world.stats.flowersBloomed > bloomsBeforeLastYear,
       '最後の24日にも花の開花が続く');
     assert.ok(world.stats.nestBuilds > buildsBeforeLastYear, '最後の24日にも寝床の補修が続く');
+    assert.ok(world.stats.flowersSeeded > flowerSeedsAtHalf, '後半にも実在株から新しい花が定着する');
+    assert.ok(world.stats.flowersWithered > 0, '不適地の株が場所を空ける');
+    assert.ok(world.flowers.some(flower => !flowersAtHalf.has(flower.id)), '後半に生まれた株が残る');
     context.diagnostic(JSON.stringify({ climate: config.climate, days: DAYS, minTrees, maxTrees,
       meals: world.stats.meals, withered: world.stats.withered,
       germinations: world.stats.germinations,
@@ -60,5 +71,9 @@ for (const config of scenarios) {
       builds: world.stats.nestBuilds, inspections: world.stats.inspections,
       recentBlooms: world.stats.flowersBloomed - bloomsBeforeLastYear,
       recentBuilds: world.stats.nestBuilds - buildsBeforeLastYear }));
+    context.diagnostic(JSON.stringify({ climate: config.climate,
+      recentFlowerSeeds: world.stats.flowersSeeded - flowerSeedsAtHalf,
+      recentFlowerDeaths: world.stats.flowersWithered - flowerDeathsAtHalf,
+      survivingNewFlowers: world.flowers.filter(flower => !flowersAtHalf.has(flower.id)).length }));
   });
 }

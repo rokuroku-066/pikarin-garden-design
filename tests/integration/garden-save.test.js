@@ -6,6 +6,7 @@ import { memoryStorage } from './memory-storage.js';
 
 function toVersion3(world) {
   const legacy = structuredClone(world);
+  delete legacy.stats.flowersWithered;
   legacy.simulationVersion = 3;
   delete legacy.config.season;
   delete legacy.flowers;

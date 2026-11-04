@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-04 / 状態: v0.8の雨天の地面と水たまりの描画改善、Git管理中
+更新日: 2026-11-04 / 状態: v0.9の花の群落更新と保存移行を実装・検証、Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
@@ -35,7 +35,7 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | src/core/clock.js | 描画間隔から固定tickへの変換。中断時間は進めない |
 | src/simulation/world.js | 世界生成、追加の庭状態の初期化との接続、固定順序の更新、観察用集計 |
 | src/simulation/environment.js | 水分・草・道・種・木・実・木陰・天候。季節を反映した条件、競合・健全さ・累積消耗、枯死と残存果実からの落下種、間隔を保った発芽 |
-| src/simulation/ecology.js | 花の段階・種の拡散・休眠、雨の水たまりと足跡の減衰、落葉・小枝の供給と分解、寝床材料の風化と居心地。旧保存にも使う追加状態の決定的な初期化 |
+| src/simulation/ecology.js | 花の段階・種の拡散・休眠、土地適性と根の蓄えreserve・枯死・空いた適地への再定着、枯死数flowersWitheredと事実の記録。雨の水たまりと足跡の減衰、落葉・小枝の供給と分解、寝床材料の風化と居心地。旧保存にも使う追加状態の決定的な初期化 |
 | src/simulation/spatial.js | 座標、到達可能性、道を考慮した経路探索 |
 | src/simulation/time.js | 日・時刻・日照条件。seasonInfoによる開始季節・経過tickからの季節と年、季節内で連続的に変わる気温・日長・生育・雨・落葉の係数 |
 | src/simulation/events.js | 上限付きの事実の日記 |
@@ -48,15 +48,17 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | src/ui/observation.js | 観察画面への切り替え、季節・時刻と現在行動の文字、Canvasの読み上げ説明、保存失敗など異常時の通知。日記は画面に出さず世界側で記録を継続 |
 | src/ui/narrative.js | 行動・目的・現在地の事実から短い観察文を作る。寄り道の対象、材料運搬・補修・水滴払いも表示。DOMや生成AIに依存しない |
 | src/ui/styles.css | 初期設定と余白なしの観察画面、背景や枠のない薄い文字、画面幅・高さへの対応 |
-| src/persistence/storage.js | 保存形式v1・シミュレーション版4の検証。旧版1〜3の検証後に追加状態を補完し、既存tick・乱数・経路・経験を保持。花・雨の痕跡・寝床材料・仕草途中状態、主保存・予備、読込・失敗・対応外の版の保護 |
+| src/persistence/storage.js | 保存形式v1・シミュレーション版5の検証。旧版1〜4の検証後に根の蓄えreserveと花の枯死数flowersWitheredを補完し、既存tick・乱数・経路・経験・花を保持。版1〜3への従来補完も継続。花・雨の痕跡・寝床材料・仕草途中状態、主保存・予備、読込・失敗・対応外の版の保護 |
 | tests/unit/ | 固定時計、局所循環、植物更新、経験・忘却・日陰変化による通い先変更、保存の境界・移行・失敗テスト、位置補間と観察文 |
 | tests/unit/garden.test.js | 花の生育条件と休眠・種の上限、季節境界、雨の蓄積と乾燥、材料と寝床の風化 |
+| tests/unit/flower-renewal.test.js | 花の根の蓄え、冬と一時的悪条件からの回復、不適地の消耗・枯死・落葉還元、上限からの再定着と種類別の土地適性、追加状態の決定的補完 |
 | tests/unit/garden-behavior.test.js | 材料の採集・運搬・補修と生活優先、対象消失時の寄り道終了、仕草途中の保存再開、実通行の足跡、寝床の回復 |
 | tests/integration/ | 保存再開・固定tick再現性と検証用メモリ保存領域 |
 | tests/integration/garden-save.test.js | 版3保存の既存状態保持と決定的移行、追加状態の破損拒否、材料運搬・補修・寄り道・水滴払いの途中再開一致 |
+| tests/integration/flower-renewal-save.test.js | 版4の花・雨・材料・経路を保持した版5への移行と旧原文の予備保持、根の蓄え・枯死集計の破損/未来版保護、衰弱・枯死・再定着途中の保存再開一致 |
 | tests/longrun/stability.test.js | 20シード×3気候×30日の状態範囲・木/種/花の上限・生活継続確認 |
-| tests/longrun/renewal.test.js | 3条件×240日の植物更新・食事継続と後半の発芽・開花確認。PIKARIN_LONG_DAYSで960日等へ延長可能 |
-| tests/visual/browser-check.mjs | PlaywrightとChromeによる隔離したブラウザ確認。余白なしの縦横画面/全画面解除/再開、主役の追従と文字のみの表示、昼夜雨/成長庭、雨の蓄積から乾燥までの形・反復模様の回帰、描画不変・整数座標・動き低減を調べ、PNGと結果を出力 |
+| tests/longrun/renewal.test.js | 3条件×240日の植物更新・食事継続と後半の発芽・開花・花の新株とその残存、期間全体の花の枯死を確認。PIKARIN_LONG_DAYSで960日等へ延長可能 |
+| tests/visual/browser-check.mjs | PlaywrightとChromeによる隔離したブラウザ確認。余白なしの縦横画面/全画面解除/再開、主役の追従と文字のみの表示、昼夜雨/成長庭、雨の蓄積から乾燥までの形・反復模様の回帰、描画不変・整数座標・動き低減を調べる。flowerRenewalCaseは初期/24/120/240日の群落と通常/compactの描画不変を確認し、PNGと結果を出力 |
 
 ローカル保存はリポジトリ内に書かず、ブラウザの同一オリジンのlocalStorageに置く。`test-results/browser/` の検証用依存、`test-results/visual/` のスクリーンショット・結果、その他の `test-results/`、ログ、キャッシュは .gitignore 対象。配布ビルド・公開・クラウド同期は未実装。検証コードの存在と検証の通過は区別し、実施結果は[仕様書の開発状況](SPECIFICATION.md#13-開発状況)を参照する。
 

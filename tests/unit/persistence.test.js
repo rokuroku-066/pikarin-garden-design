@@ -161,6 +161,7 @@ function removeExperienceFields(world) {
 }
 
 function removeGardenFields(world) {
+  delete world.stats.flowersWithered;
   delete world.config.season;
   delete world.flowers;
   delete world.nextFlowerId;

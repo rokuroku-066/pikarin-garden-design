@@ -28,7 +28,7 @@ test('庭の初期化は新項目だけを補い、乱数・tick・旧履歴を�
   }
   for (const key of ['leaves', 'twigs', 'comfort', 'repairs']) delete original.nest[key];
   for (const key of ['materialKind', 'inspectKind', 'lastLeisureTick', 'lastBuildTick', 'wetness']) delete original.character[key];
-  for (const key of ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes']) delete original.stats[key];
+  for (const key of ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes']) delete original.stats[key];
   const before = structuredClone(original);
   const migrated = initializeGarden(structuredClone(original));
   assert.equal(migrated.rngState, before.rngState);
@@ -121,7 +121,7 @@ test('花の種は隣接陸地へ一度だけ増え、株の上限と一セル�
     const x = index % world.width;
     const y = Math.floor(index / world.width);
     if (tile.terrain !== 'land' || world.flowers.some(item => item.x === x && item.y === y)) continue;
-    world.flowers.push({ id: world.nextFlowerId++, x, y, kind: 0, phase: 'seed', progress: 0.9999, vitality: 1 });
+    world.flowers.push({ id: world.nextFlowerId++, x, y, kind: 0, phase: 'seed', progress: 0.9999, vitality: 1, reserve: 0.65 });
   }
   updateFlowers(world, 1);
   assert.equal(world.flowers.length, MAX_FLOWERS);

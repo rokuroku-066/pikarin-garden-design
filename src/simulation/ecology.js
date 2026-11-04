@@ -4,7 +4,7 @@ import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent } from './events.js';
 
-const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
+const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const FLOWER_PHASES = ['sprout', 'bud', 'bloom', 'seed'];
 
 function placeInitialFlowers(world) {
@@ -45,6 +45,7 @@ export function initializeGarden(world) {
     tile.twigs ??= proximity * 0.33;
   }
   world.flowers ??= placeInitialFlowers(world);
+  for (const flower of world.flowers) flower.reserve ??= 0.65;
   world.nextFlowerId ??= Math.max(-1, ...world.flowers.map(flower => flower.id)) + 1;
   world.nest.leaves ??= 0.16;
   world.nest.twigs ??= 0.12;
@@ -100,6 +101,14 @@ function updateGround(world, light, season) {
   updateNestComfort(world);
 }
 
+// 寒さや夜だけでは地下の蓄えを消耗しない。土地と株の適性を全段階で共有する。
+function flowerSiteQuality(tile, kind) {
+  const idealMoisture = [0.34, 0.52, 0.68][kind];
+  const water = clamp(1 - Math.abs(tile.moisture - idealMoisture) * 2.4) * clamp(tile.moisture / 0.18);
+  return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
+    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55);
+}
+
 function spreadFlower(world, flower, occupied, newborn) {
   if (world.flowers.length + newborn.length >= MAX_FLOWERS) return;
   for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -109,9 +118,9 @@ function spreadFlower(world, flower, occupied, newborn) {
     const key = y * world.width + x;
     if (tile?.terrain !== 'land' || occupied.has(key) || tile.wear >= 0.5
       || tile.fertility < 0.2 || tile.shade > 0.75 || tile.moisture < 0.18
-      || distance({ x, y }, world.nest) < 2) continue;
+      || distance({ x, y }, world.nest) < 2 || flowerSiteQuality(tile, flower.kind) <= 0.18) continue;
     newborn.push({ id: world.nextFlowerId++, x, y, kind: flower.kind,
-      phase: 'sprout', progress: 0, vitality: 0.5 });
+      phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4 });
     occupied.add(key);
     world.stats.flowersSeeded += 1;
     return;
@@ -119,20 +128,37 @@ function spreadFlower(world, flower, occupied, newborn) {
 }
 
 export function updateFlowers(world, light = daylight(world), season = seasonInfo(world)) {
+  const growing = [];
+  const withered = [];
+  for (const flower of world.flowers) {
+    const tile = tileAt(world, flower.x, flower.y);
+    const quality = flowerSiteQuality(tile, flower.kind);
+    const warmth = clamp((season.temperature - (5 + flower.kind * 2)) / 9);
+    const capacity = quality * (0.2 + warmth * 0.8);
+    flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
+    flower.reserve = clamp(flower.reserve + (quality - 0.18) * 0.002);
+    if (flower.reserve === 0) withered.push(flower);
+    else growing.push({ flower, quality, warmth });
+  }
+
+  // 全株の衰弱を先に確定し、配列の後方にある枯株の場所も同じ更新から使える。
+  if (withered.length) {
+    world.flowers = growing.map(({ flower }) => flower);
+    for (const flower of withered) {
+      const tile = tileAt(world, flower.x, flower.y);
+      tile.litter = clamp(tile.litter + 0.04);
+    }
+    world.stats.flowersWithered += withered.length;
+    const first = withered[0];
+    recordEvent(world, 'flower-wither', withered.length === 1
+      ? `花が枯れ、落ち葉が残った（${first.x + 1}, ${first.y + 1}）。`
+      : `${withered.length}株の花が枯れ、落ち葉が残った。`);
+  }
+
   const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));
   const newborn = [];
   const blossomed = [];
-  for (const flower of world.flowers) {
-    const tile = tileAt(world, flower.x, flower.y);
-    // 色ごとに乾きに強い株・中間の株・湿地向きの株として適水分を分ける。
-    const idealMoisture = [0.34, 0.52, 0.68][flower.kind];
-    const water = clamp(1 - Math.abs(tile.moisture - idealMoisture) * 2.4) * clamp(tile.moisture / 0.18);
-    const warmth = clamp((season.temperature - (5 + flower.kind * 2)) / 9);
-    const quality = water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
-      * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55);
-    const capacity = quality * (0.2 + warmth * 0.8);
-    flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
-
+  for (const { flower, quality, warmth } of growing) {
     if (flower.phase === 'dormant') {
       if (warmth > 0.35 && quality > 0.18 && flower.vitality > 0.14) {
         flower.progress = clamp(flower.progress + 0.018 * quality * season.growthFactor);
