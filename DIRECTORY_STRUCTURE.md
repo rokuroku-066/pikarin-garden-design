@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-04 / 状態: v0.20の茂みの実落葉・土と材料への循環を実装、保存版10、自然な利用頻度は継続評価、Git管理中
+更新日: 2026-11-04 / 状態: v0.21の茂み・小花の競合案を未採用として記録。製品構成はv0.20・保存版10を維持、Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
@@ -86,6 +86,8 @@ pikarin-garden-design/ をルートとする。元の仕様と画像5点を保�
 | tests/visual/browser-check.mjs | PlaywrightとChromeによる隔離したブラウザ確認。余白なしの縦横画面/全画面解除/再開、主役の追従と文字のみの表示、昼夜雨/成長庭、雨の蓄積から乾燥までの形・反復模様の回帰、描画不変・整数座標・動き低減を調べる。flowerRenewalCaseは初期/24/120/240日の群落、groundMaterialsCaseは通常/compact×四季×材料種類と量の表示・採集地点・蓄積/消失・配置不変、canopyVisibilityCaseは本体外の樹冠保持・多重遮蔽・四方向・四季・仕草・前後/同値奥行き・描画用Canvas再利用、bushesCaseは茂みの成長・健全さ・段階・四季と木との多重遮蔽、rainShelterCaseは雨宿りの時間列・共有姿勢と文言・再開・遮蔽・動き低減、widerMapCaseは拡張前後の倍率・表示範囲・旧領域画素・四隅と描画用Canvasの再利用を確認し、PNGと結果を出力 |
 
 ローカル保存はリポジトリ内に書かず、ブラウザの同一オリジンのlocalStorageに置く。`test-results/browser/` の検証用依存、`test-results/visual/` のスクリーンショット・結果、その他の `test-results/`、ログ、キャッシュは .gitignore 対象。配布ビルド・公開・クラウド同期は未実装。検証コードの存在と検証の通過は区別し、実施結果は[仕様書の開発状況](SPECIFICATION.md#13-開発状況)を参照する。
+
+v0.21の未採用の被覆試案は `test-results/bush-flower-audit/unadopted-candidate/` に計算・保存・テスト・途中文書を保管する。関連する自然比較・制御画像・検証根拠も同audit配下に置き、いずれもGit管理外・製品から未参照とする。上表の製品構成・保存版10は変更していない。
 
 ## 将来用のパス
 
