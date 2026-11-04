@@ -29,6 +29,7 @@
           <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2><span class="weather" id="weather">晴れ</span></div>
           <div class="canvas-wrap" id="canvas-wrap"><canvas id="garden" width="384" height="288" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas></div>
           <div class="garden-caption"><span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span><span id="world-mode">はじまる前の、小さな世界</span></div>
+          <section id="observation-panel" aria-label="ぴかりんの現在の行動" hidden><p id="current-action">あたりを探索中</p></section>
           <div class="landscape-note"><span class="leaf-icon" aria-hidden="true">⌁</span><p id="landscape-note">何度も歩いたところは道に。食べた実の種は、いつか新しい木に。</p></div>
         </section>
 
@@ -49,13 +50,6 @@
               <p class="setup-promise"><span aria-hidden="true">✧</span> はじめたあとは、そっと見守るだけ。<br><span class="promise-indent">この設定は、途中で変えられません。</span></p>
               <button class="start-button" type="submit" id="start-button">この箱庭をはじめる <span aria-hidden="true">↗</span></button>
             </form>
-          </section>
-
-          <section id="observation-panel" aria-labelledby="observation-title" hidden>
-            <p class="eyebrow">FIELD NOTES</p><h2 id="observation-title">暮らしのきろく</h2>
-            <div class="character-status"><span class="status-spark" aria-hidden="true">✳</span><div><span class="small-label" id="current-place">寝床のそば</span><p id="current-action">あたりを探索中</p></div></div>
-            <ol class="diary" id="diary"></ol>
-            <div class="world-details"><span>世界のたね</span><span id="world-seed"></span><span>時間の流れ</span><span id="fixed-speed"></span></div>
           </section>
         </aside>
       </div>

@@ -117,11 +117,38 @@ async function layoutFacts(page) {
     const canvas = document.getElementById('garden');
     const visible = element => element.getClientRects().length > 0
       && getComputedStyle(element).visibility !== 'hidden';
+    const decorations = selector => [...document.querySelectorAll(selector)].filter(visible).map(element => {
+      const style = getComputedStyle(element);
+      return { selector: element.id || element.className, background: style.backgroundColor,
+        borders: ['Top', 'Right', 'Bottom', 'Left'].map(side => Number.parseFloat(style[`border${side}Width`])),
+        shadow: style.boxShadow, backdrop: style.backdropFilter };
+    });
+    const textStyle = id => {
+      const element = document.getElementById(id), style = getComputedStyle(element);
+      let opacity = 1;
+      for (let node = element; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+      const values = style.color.match(/[\d.]+/g)?.map(Number) ?? [];
+      return { color: style.color, opacity: opacity * (values.length > 3 ? values[3] : 1),
+        weight: Number(style.fontWeight), text: element.textContent };
+    };
+    const visibleTexts = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode, element = node.parentElement;
+      if (!node.textContent.trim() || !visible(element)) continue;
+      const range = document.createRange(); range.selectNode(node);
+      if (![...range.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)) continue;
+      visibleTexts.push({ text: node.textContent.trim(), source: element.closest('#world-time, #current-action, #notice, #save-warning')?.id ?? null });
+    }
     return {
       viewport: { width: innerWidth, height: innerHeight },
       canvas: box(canvas), wrap: box(document.getElementById('canvas-wrap')),
       overlay: box(document.getElementById('observation-panel')),
-      diary: box(document.getElementById('diary')),
+      time: box(document.getElementById('world-time')),
+      action: box(document.getElementById('current-action')),
+      textStyles: [textStyle('world-time'), textStyle('current-action')],
+      decorations: decorations('.garden-caption, #observation-panel, .notice-stack, #notice, #save-warning'),
+      visibleTexts,
       internal: { width: canvas.width, height: canvas.height },
       pixelated: getComputedStyle(canvas).imageRendering,
       smoothing: canvas.getContext('2d').imageSmoothingEnabled,
@@ -130,20 +157,20 @@ async function layoutFacts(page) {
       enabledInputs: [...document.getElementById('setup-form').elements].filter(e => !e.disabled).length,
       visibleControls: [...document.querySelectorAll('button, input, select, textarea, [role="button"]')]
         .filter(visible).map(e => e.id || e.tagName),
-      diaryTexts: [...document.querySelectorAll('#diary li p')].map(e => e.textContent),
     };
   });
 }
 
-function assertObservationLayout(facts) {
-  const { viewport: v, canvas: c, wrap, overlay, diary, internal } = facts;
+function assertObservationLayout(facts, { allowNotices = false } = {}) {
+  const { viewport: v, canvas: c, wrap, overlay, time, action, internal } = facts;
   const inside = r => r.x >= -1 && r.y >= -1 && r.right <= v.width + 1 && r.bottom <= v.height + 1;
-  assert(inside(c), `庭全体が画面内: ${JSON.stringify(facts)}`);
+  assert(c.x <= 1 && c.y <= 1 && c.right >= v.width - 1 && c.bottom >= v.height - 1,
+    `庭が画面の四辺まで覆い余白がない: ${JSON.stringify(facts)}`);
   assert(Math.abs(wrap.x) <= 1 && Math.abs(wrap.y) <= 1
     && Math.abs(wrap.width - v.width) <= 1 && Math.abs(wrap.height - v.height) <= 1,
   `観察画面はviewport全面: ${JSON.stringify(wrap)}`);
-  assert(inside(overlay) && inside(diary), '日記オーバーレイが画面内');
-  assert(overlay.width > 0 && overlay.height > 0 && diary.width > 0 && diary.height > 0, '日記が表示される');
+  assert(inside(overlay) && inside(time) && inside(action), '時刻と行動文が画面内');
+  assert(time.width > 0 && time.height > 0 && action.width > 0 && action.height > 0, '時刻と行動文が表示される');
   assert(facts.scroll.width <= v.width + 1 && facts.scroll.height <= v.height + 1, '観察中にページスクロールがない');
   const scale = c.width / internal.width;
   assert(scale >= 1 && Math.abs(scale - Math.round(scale)) < 0.001, 'Canvasは整数倍表示');
@@ -152,7 +179,21 @@ function assertObservationLayout(facts) {
   assert.equal(facts.smoothing, false);
   assert.equal(facts.enabledInputs, 0, '開始後は初期入力を無効化');
   assert.deepEqual(facts.visibleControls, [], '観察開始後に介入操作がない');
-  assert(facts.diaryTexts.length <= 3, '日記は最大3件');
+  const allowed = ['world-time', 'current-action', ...(allowNotices ? ['notice', 'save-warning'] : [])];
+  assert(facts.visibleTexts.every(entry => allowed.includes(entry.source)),
+    `通常表示は時刻と行動のテキストだけ: ${JSON.stringify(facts.visibleTexts)}`);
+  assert(facts.visibleTexts.some(entry => entry.source === 'world-time')
+    && facts.visibleTexts.some(entry => entry.source === 'current-action'), '両方のテキストが見える');
+  for (const style of facts.textStyles) {
+    assert(style.opacity > 0 && style.opacity < 1, `文字を薄く重ねる: ${JSON.stringify(style)}`);
+    assert(style.weight <= 400, '文字を太字にしない');
+  }
+  for (const decoration of facts.decorations) {
+    assert.match(decoration.background, /^(transparent|rgba\([^)]*,\s*0\))$/, `背景パネルなし: ${JSON.stringify(decoration)}`);
+    assert(decoration.borders.every(width => width === 0), `テキストの枠線なし: ${JSON.stringify(decoration)}`);
+    assert.equal(decoration.shadow, 'none', 'パネルの影なし');
+    assert.equal(decoration.backdrop, 'none', '背景ぼかしなし');
+  }
 }
 
 async function pixelHash(page) {
@@ -163,6 +204,28 @@ async function pixelHash(page) {
     for (const byte of pixels) hash = Math.imul(hash ^ byte, 16777619);
     return hash >>> 0;
   });
+}
+
+async function assertActorVisible(page, world) {
+  const facts = await page.evaluate(async fixture => {
+    const { createRenderer } = await import('/src/rendering/renderer.js');
+    const liveCanvas = document.getElementById('garden');
+    const offscreen = document.createElement('canvas');
+    const before = JSON.stringify(fixture);
+    const { characterBounds: bounds } = createRenderer(offscreen, { compact: liveCanvas.width === 256 }).render(fixture, 0);
+    const canvas = liveCanvas.getBoundingClientRect(), scale = canvas.width / liveCanvas.width;
+    // 描画範囲には仕草用の透明余白があるため、実Canvas内の範囲を測る。
+    return { actor: { left: canvas.left + Math.max(0, bounds.left) * scale,
+      top: canvas.top + Math.max(0, bounds.top) * scale,
+      right: canvas.left + Math.min(liveCanvas.width, bounds.left + bounds.width) * scale,
+      bottom: canvas.top + Math.min(liveCanvas.height, bounds.top + bounds.height) * scale },
+    viewport: { width: innerWidth, height: innerHeight }, unchanged: before === JSON.stringify(fixture) };
+  }, world);
+  assert.equal(facts.unchanged, true, '主役の描画範囲取得は世界を変えない');
+  const { actor, viewport } = facts;
+  assert(actor.left >= -1 && actor.top >= -1 && actor.right <= viewport.width + 1 && actor.bottom <= viewport.height + 1,
+    `切り抜き後も主役の全身が画面内: ${JSON.stringify(facts)}`);
+  return facts.actor;
 }
 
 async function uiCase(viewport) {
@@ -182,6 +245,14 @@ async function uiCase(viewport) {
     // 数秒ぶんの実RAF/固定tick/保存経路を動かす。
     const initial = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
     assert.equal(initial.config.season, 'autumn', '開始前の季節選択が保存される');
+    await assertActorVisible(page, initial);
+    assert.equal(layout.fullscreen, true, '開始クリックで全画面APIを要求する');
+    await page.evaluate(() => document.exitFullscreen());
+    await page.clock.runFor(32);
+    const exited = await layoutFacts(page);
+    assert.equal(exited.fullscreen, false, 'ブラウザ全画面を解除できる');
+    assertObservationLayout(exited);
+    await assertActorVisible(page, initial);
     await page.clock.runFor(12000);
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
     assert(saved.tick > initial.tick, '実RAFで世界が進み自動保存される');
@@ -195,6 +266,7 @@ async function uiCase(viewport) {
     await page.clock.runFor(32);
     await screenshot(page, `resumed-${viewport.width}`);
     assertObservationLayout(await layoutFacts(page));
+    await assertActorVisible(page, JSON.parse(resumed));
     return { ...layout, savedTick: saved.tick, resumedTick: JSON.parse(resumed).tick };
   } finally { await context.close(); }
 }
@@ -205,60 +277,39 @@ async function sceneCase(name, world, viewport) {
     await screenshot(page, `${name}-${viewport.width}`);
     const facts = await layoutFacts(page);
     assertObservationLayout(facts);
-    assert.deepEqual(facts.diaryTexts, world.diary.slice(-3).reverse().map(entry => entry.text), '最新3件の日記事実を新しい順に表示');
-    return { tick: world.tick, trees: world.trees.length, stats: world.stats, layout: facts };
+    const actor = await assertActorVisible(page, world);
+    return { tick: world.tick, trees: world.trees.length, stats: world.stats, layout: facts, actor };
   } finally { await context.close(); }
 }
 
-async function diaryAvoidanceCase() {
-  const world = createWorld({ seed: 'こもれび' });
-  world.tick = 600;
-  world.weather = 'sunny';
-  Object.assign(world.character, { x: 29, y: 22, previousX: 29, previousY: 22,
-    facing: 'front', action: 'rest', target: null, path: [] });
-  assert.equal(world.tiles[22 * world.width + 29].terrain, 'land', '右下のfixtureは陸地');
-  const original = JSON.stringify(world);
-  const { context, page } = await isolatedPage({ width: 1440, height: 900 }, { world });
-  try {
-    assert.equal(await page.evaluate(() => document.body.classList.contains('diary-left')), true,
-      '保存からの起動後、主役を避けて日記が自動で左へ移る');
-    const facts = await page.evaluate(async fixture => {
-      const { createRenderer } = await import('/src/rendering/renderer.js');
-      const { createObservationUI } = await import('/src/ui/observation.js');
-      const original = JSON.stringify(fixture), rng = fixture.rngState;
-      // live mainのCanvasと日記を別世界で上書きせず、実rendererの描画範囲を使う。
-      const offscreen = document.createElement('canvas');
-      const { characterBounds: bounds } = createRenderer(offscreen).render(fixture, 0);
-      const canvas = document.getElementById('garden');
-      const garden = canvas.getBoundingClientRect(), scale = garden.width / canvas.width;
-      const panel = document.getElementById('observation-panel').parentElement.getBoundingClientRect();
-      const actor = { left: garden.left + bounds.left * scale, top: garden.top + bounds.top * scale,
-        right: garden.left + (bounds.left + bounds.width) * scale,
-        bottom: garden.top + (bounds.top + bounds.height) * scale };
-      const overlaps = left => actor.left < left + panel.width && actor.right > left
-        && actor.top < panel.bottom && actor.bottom > panel.top;
-      const rightPosition = document.documentElement.clientWidth - panel.left - panel.width;
-      const ui = createObservationUI(document);
-      ui.avoidCharacter(bounds);
-      ui.avoidCharacter({ left: 170, top: 100, width: 44, height: 46 });
-      return { actor, panel: { left: panel.left, top: panel.top, right: panel.right, bottom: panel.bottom },
-        overlapsPanel: overlaps(panel.left), wouldOverlapRight: overlaps(rightPosition),
-        remainsLeft: document.body.classList.contains('diary-left'),
-        worldUnchanged: original === JSON.stringify(fixture), rngUnchanged: rng === fixture.rngState };
-    }, world);
-    assert.equal(facts.wouldOverlapRight, true, '元の右下位置なら主役に重なるfixture');
-    assert.equal(facts.overlapsPanel, false, '移動した日記は主役の描画範囲と重ならない');
-    assert.equal(facts.remainsLeft, true, '主役が離れても日記は移動先を維持する');
-    assert.equal(facts.worldUnchanged, true, '描画範囲取得と日記回避は世界を変更しない');
-    assert.equal(facts.rngUnchanged, true, '描画範囲取得と日記回避は乱数を消費しない');
-    // 固定tickを進めず、製品の保存ハンドラからlive世界も比較する。
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
-    assert.equal(saved, original, '日記の移動前後でlive世界JSON・tick・乱数が完全一致');
-    assertObservationLayout(await layoutFacts(page));
-    await screenshot(page, 'diary-avoidance-1440');
-    return { ...facts, tick: JSON.parse(saved).tick };
-  } finally { await context.close(); }
+async function cameraResizeCase() {
+  const cases = [];
+  const sizes = [{ width: 1440, height: 900 }, { width: 375, height: 900 },
+    { width: 900, height: 375 }, { width: 2560, height: 720 }, { width: 320, height: 568 }];
+  for (const [x, y] of [[0, 0], [31, 0], [0, 23], [31, 23]]) {
+    const world = createWorld({ seed: 'こもれび' });
+    world.tick = 600; world.weather = 'sunny';
+    Object.assign(world.character, { x, y, previousX: x, previousY: y,
+      facing: 'front', action: 'rest', target: null, path: [] });
+    world.tiles[y * world.width + x].terrain = 'land';
+    const original = JSON.stringify(world);
+    const { context, page } = await isolatedPage(sizes[0], { world, reducedMotion: 'reduce' });
+    try {
+      for (const viewport of sizes) {
+        await page.setViewportSize(viewport);
+        await page.clock.runFor(32);
+        const layout = await layoutFacts(page);
+        assertObservationLayout(layout);
+        const actor = await assertActorVisible(page, world);
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+        const saved = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
+        assert.equal(saved, original, 'リサイズ・カメラ移動前後で世界JSON・tick・乱数が完全一致');
+        cases.push({ x, y, viewport, canvas: layout.canvas, actor });
+        if (x === 31 && y === 23) await screenshot(page, `camera-edge-${viewport.width}x${viewport.height}`);
+      }
+    } finally { await context.close(); }
+  }
+  return { checks: cases.length, cases };
 }
 
 async function rendererCase() {
@@ -456,7 +507,7 @@ async function unavailableServicesCase() {
     await page.locator('#start-button').click();
     await page.clock.runFor(64);
     const layout = await layoutFacts(page);
-    assertObservationLayout(layout);
+    assertObservationLayout(layout, { allowNotices: true });
     assert.equal(layout.fullscreen, false, '全画面API拒否時はviewport全面表示');
     assert.equal(await page.locator('#save-warning').isVisible(), true, '保存失敗を隠さない');
     assert.match(await page.locator('#save-warning').textContent(), /保存できませんでした/);
@@ -485,18 +536,19 @@ try {
   await mkdir(output, { recursive: true });
   browser = await loadBrowser();
   await startServer();
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 375, height: 900 }]) {
-    await check(`初期設定→全画面観察→保存再開 ${viewport.width}×${viewport.height}`, () => uiCase(viewport));
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
+    { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {
+    await check(`初期設定→余白なし観察→全画面解除→保存再開 ${viewport.width}×${viewport.height}`, () => uiCase(viewport));
   }
   const day = createWorld({ seed: 'こもれび' }); stepWorld(day, 5000); day.weather = 'sunny';
   const night = createWorld({ seed: 'こもれび' }); stepWorld(night, 1600); night.weather = 'sunny';
   const rain = createWorld({ seed: '水の庭', terrain: 'waterside', climate: 'wet' }); stepWorld(rain, 5000); rain.weather = 'rain';
   const grown = createWorld({ seed: 'こもれび' }); stepWorld(grown, 2400 * 60 + 400);
   for (const [name, world] of [['day', day], ['night', night], ['rain', rain], ['grown60', grown]]) {
-    await check(`${name}の実描画と日記3件`, () => sceneCase(name, world, { width: 1440, height: 900 }));
+    await check(`${name}の実描画と時刻・行動だけの薄い表示`, () => sceneCase(name, world, { width: 1440, height: 900 }));
   }
   await check('成長庭の狭幅表示', () => sceneCase('grown60', grown, { width: 375, height: 900 }));
-  await check('日記が主役を避けて移動し世界は不変', diaryAvoidanceCase);
+  await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));

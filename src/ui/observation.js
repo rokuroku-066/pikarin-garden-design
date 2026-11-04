@@ -1,13 +1,12 @@
 import { dayInfo } from '../simulation/world.js';
 import { seasonInfo } from '../simulation/time.js';
-import { describeAction, describePlace } from './narrative.js';
+import { describeAction } from './narrative.js';
 
 const weather = { sunny: '☀ 晴れ', cloudy: '☁ くもり', rain: '☂ 雨' };
 const pad = value => String(value).padStart(2, '0');
 
 export function createObservationUI(document) {
   const byId = id => document.getElementById(id);
-  let previousDiary = '';
 
   function update(world, started) {
     const time = dayInfo(world);
@@ -19,22 +18,6 @@ export function createObservationUI(document) {
     byId('garden').setAttribute('aria-label', `${season.label}、${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${describeAction(world)}。`);
     if (!started) return;
     byId('current-action').textContent = describeAction(world);
-    byId('current-place').textContent = describePlace(world);
-    const signature = JSON.stringify(world.diary.slice(-3));
-    if (signature !== previousDiary) {
-      previousDiary = signature;
-      const entries = world.diary.slice(-3).reverse().map(entry => {
-        const li = document.createElement('li');
-        const stamp = document.createElement('time');
-        const moment = dayInfo({ tick: entry.tick });
-        stamp.textContent = `${moment.day}日目 ${pad(moment.hour)}:${pad(moment.minute)}`;
-        const p = document.createElement('p');
-        p.textContent = entry.text;
-        li.append(stamp, p);
-        return li;
-      });
-      byId('diary').replaceChildren(...entries);
-    }
   }
 
   function start(world) {
@@ -43,11 +26,6 @@ export function createObservationUI(document) {
     // 非表示の設定も無効化し、開始後に入力が残らないようにする。
     for (const element of byId('setup-form').elements) element.disabled = true;
     byId('observation-panel').hidden = false;
-    byId('garden-heading').textContent = '今日も、箱庭のなかで';
-    byId('live-dot').classList.add('started');
-    byId('world-mode').textContent = 'そっと観察中';
-    byId('world-seed').textContent = world.config.seed;
-    byId('fixed-speed').textContent = `1日 ≈ ${10 / world.config.speed}分`;
     update(world, true);
   }
 
@@ -68,21 +46,5 @@ export function createObservationUI(document) {
       : warning;
   }
 
-  function avoidCharacter(bounds) {
-    if (!bounds) return;
-    const canvas = byId('garden'), garden = canvas.getBoundingClientRect();
-    const panel = byId('observation-panel').parentElement.getBoundingClientRect();
-    const scale = garden.width / canvas.width;
-    const actor = { left: garden.left + bounds.left * scale - 12,
-      top: garden.top + bounds.top * scale - 12,
-      right: garden.left + (bounds.left + bounds.width) * scale + 12,
-      bottom: garden.top + (bounds.top + bounds.height) * scale + 12 };
-    const overlaps = left => actor.left < left + panel.width && actor.right > left
-      && actor.top < panel.bottom && actor.bottom > panel.top;
-    const opposite = document.documentElement.clientWidth - panel.right;
-    // 移動した側を保ち、主役を避けられるときだけ切り替える。
-    if (overlaps(panel.left) && !overlaps(opposite)) document.body.classList.toggle('diary-left');
-  }
-
-  return { update, start, notice, saved, avoidCharacter };
+  return { update, start, notice, saved };
 }

@@ -3,6 +3,7 @@ import { FixedClock } from './core/clock.js';
 import { createWorld, stepWorld } from './simulation/world.js';
 import { createRenderer } from './rendering/renderer.js';
 import { createCharacterMotion } from './rendering/motion.js';
+import { gardenViewport } from './rendering/viewport.js';
 import { loadPikarinSprites } from './rendering/pikarin.js';
 import { saveWorld, loadWorld } from './persistence/storage.js';
 import { createObservationUI } from './ui/observation.js';
@@ -29,7 +30,9 @@ let world;
 let storage;
 let lastSave = 0;
 let lastDisplayTick = -1;
-let lastOverlayCheck = -Infinity;
+let characterBounds = null;
+let viewportWidth = 0;
+let viewportHeight = 0;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let reducedMotion = motionPreference.matches;
 motionPreference.addEventListener('change', event => {
@@ -43,11 +46,20 @@ function readConfig() {
 }
 
 function sizeCanvas() {
-  const available = started ? Math.min(container.clientWidth / canvas.width, container.clientHeight / canvas.height)
-    : container.clientWidth / canvas.width;
-  const scale = Math.max(1, Math.floor(available));
+  viewportWidth = container.clientWidth;
+  viewportHeight = container.clientHeight;
+  if (started) return positionCanvas();
+  const scale = Math.max(1, Math.floor(viewportWidth / canvas.width));
   canvas.style.width = `${canvas.width * scale}px`;
   canvas.style.height = `${canvas.height * scale}px`;
+}
+
+function positionCanvas() {
+  const placement = gardenViewport(canvas.width, canvas.height, viewportWidth, viewportHeight, characterBounds);
+  for (const [property, value] of Object.entries(placement)) {
+    const pixels = `${value}px`;
+    if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
+  }
 }
 
 function preview() {
@@ -71,6 +83,7 @@ function begin(nextWorld) {
   clock.reset();
   motion.reset();
   ui.start(world);
+  characterBounds = renderer.render(world, 0).characterBounds;
   sizeCanvas();
   persist();
 }
@@ -86,7 +99,6 @@ if (loaded.world) {
   begin(loaded.world);
   const notices = [];
   if (loaded.error || loaded.source === 'backup') notices.push(`前回の予備保存から再開しました。${loaded.error || ''}`);
-  if (loaded.migratedFrom) notices.push('前の箱庭を引き継ぎました。季節の移ろいと花、寝床づくりを見守れます。');
   if (notices.length) ui.notice(notices.join(' '));
 } else {
   preview();
@@ -127,9 +139,9 @@ function frame(now) {
       if (now - lastSave >= 10000) persist();
     }
     const scene = renderer.render(world, reducedMotion ? 0 : now, motion.sample(world, now, reducedMotion));
-    if (started && now - lastOverlayCheck >= 250) {
-      ui.avoidCharacter(scene.characterBounds);
-      lastOverlayCheck = now;
+    if (started) {
+      characterBounds = scene.characterBounds;
+      positionCanvas();
     }
   }
   requestAnimationFrame(frame);
