@@ -99,13 +99,18 @@ export async function bushLitterCase(page, output) {
         && Math.floor(p / canvas.width) < worldBounds.top + (drop.y + 1) * tile
         && p % canvas.width >= worldBounds.left + drop.x * tile
         && p % canvas.width < worldBounds.left + (drop.x + 1) * tile), `${size}: 落葉の画素が着地点から漏れる`);
-      const bundlePixels = {};
+      const holdingStatePixelChanges = {};
       for (const stage of ['gather', 'carry', 'build']) {
         const sample = snapshots.find(item => item.name === stage);
         if (!sample) continue;
         const noBundle = structuredClone(sample.world); noBundle.character.carrying = null; noBundle.character.materialKind = null;
-        bundlePixels[stage] = changed(pixels[stage], render(noBundle)).length;
-        require(bundlePixels[stage] > 0, `${size}/${stage}: 実材料の葉束が見えない`);
+        holdingStatePixelChanges[stage] = changed(pixels[stage], render(noBundle)).length;
+        // 採取前は手ぶら。組み込みは所持で姿勢も変わるため、この差を束の画素数とはしない。
+        // 束そのものの形・下降・実描画位置はnest-workの独立した本体検査で確認する。
+        require(stage === 'gather'
+          ? sample.world.character.carrying === null && holdingStatePixelChanges[stage] === 0
+          : sample.world.character.carrying === 'leaf' && holdingStatePixelChanges[stage] > 0,
+        `${size}/${stage}: 実所持と表示が一致しない`);
         const expected = stage === 'gather' ? '寝床の材料を集めています'
           : stage === 'carry' ? '材料を運んで、寝床へ' : '寝床に材料を重ねています';
         require(describeAction(sample.world) === expected, `${size}/${stage}: 実行動と文言が合わない`);
@@ -113,7 +118,7 @@ export async function bushLitterCase(page, output) {
       const noNestLeaves = structuredClone(world); noNestLeaves.nest.leaves = 0;
       const nestPixels = changed(pixels.completed, render(noNestLeaves)).length;
       require(nestPixels > 0, `${size}: 実際に運んだ葉が寝床へ反映されない`);
-      checks.push({ size, renders, gardenUpdates, elapsed, groundPixels: groundPixels.length, bundlePixels, nestPixels,
+      checks.push({ size, renders, gardenUpdates, elapsed, groundPixels: groundPixels.length, holdingStatePixelChanges, nestPixels,
         phases: snapshots.map(sample => ({ name: sample.name, tick: sample.world.tick, action: sample.world.character.action,
           carrying: sample.world.character.carrying, litter: sample.world.tiles[index].litter, nestLeaves: sample.world.nest.leaves })) });
       scenes.push({ name: `bush-litter-${size}`, data: gallery.toDataURL() });

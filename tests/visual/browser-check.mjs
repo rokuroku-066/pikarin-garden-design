@@ -22,6 +22,7 @@ import { flowerFocusCase } from './flower-focus.mjs';
 import { leafPilesCase } from './leaf-piles.mjs';
 import { nestEnrichmentCase } from './nest-enrichment.mjs';
 import { worldEdgeCase } from './world-edge.mjs';
+import { nestWorkCase } from './nest-work.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1697,6 +1698,11 @@ try {
   await check('地図端の実本体画素・足元・寝床・補間と外縁', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await worldEdgeCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('寝床用の実採取・組み込み姿勢・実所持と中断再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await nestWorkCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
