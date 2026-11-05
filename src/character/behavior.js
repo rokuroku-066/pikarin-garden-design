@@ -9,6 +9,7 @@ import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocat
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
+import { sunbathGain } from './sunlight.js';
 
 const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
@@ -320,13 +321,14 @@ function eatingPlace(world) {
   if (!start(world, 'carry', world.nest)) start(world, 'carry', character);
 }
 
-function findSun(world) {
+function findSun(world, requireGain = false) {
   const character = world.character;
   const candidates = [];
   for (let dy = -6; dy <= 6; dy += 1) {
     for (let dx = -6; dx <= 6; dx += 1) {
       const point = { x: character.x + dx, y: character.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 7 || !isWalkable(world, point.x, point.y)) continue;
+      if (requireGain && sunbathGain(world, point) <= 0) continue;
       const tile = tileAt(world, point.x, point.y);
       candidates.push({ ...point, score: (1 - tile.shade) * 6 - distance(character, point) * 0.2
         + tile.grass * 0.2 + familiarity(world, 'sunbathe', point) * 1.2 });
@@ -612,7 +614,14 @@ export function stepCharacter(world) {
       recordEvent(world, 'wake', '眠りから目を覚ました。');
       finish(character);
     } else if (character.intent === 'sunbathe') {
-      if (daylight(world) > 0 && character.light < 88 && character.hunger < 83) return;
+      if (daylight(world) > 0 && character.light < 88 && character.hunger < 83) {
+        // 受光できなくなった時だけ、実際に回復できる足場へ歩き直す。
+        // 行き先がなければ経過を保ち、同じ場所への再出発を繰り返さない。
+        if (world.simulationVersion >= 21 && character.actionTicks % 20 === 0 && sunbathGain(world) <= 0) {
+          findSun(world, true);
+        }
+        return;
+      }
       finish(character);
     } else if (character.intent === 'shelter') {
       // 休んで余裕がある時だけ、実在する近場の対象へ歩く。候補がなければ雨宿りを続ける。
