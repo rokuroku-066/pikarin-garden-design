@@ -1308,7 +1308,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       && character.facing === (cutTarget.x > character.x ? 'right' : 'left')
       && trees.some(tree => tree.id === cutTarget.id && tree.x === cutTarget.x && tree.y === cutTarget.y);
     const characterOptions = characterPoint ? {
-      facing: shelter?.facing ?? character.facing,
+      facing: pose?.moving ? pose.facing ?? character.facing : shelter?.facing ?? character.facing,
       action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying, actionTicks: character.actionTicks,
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,

@@ -10,22 +10,24 @@ const actions = { explore: 'あたりを見まわしています', forage: '木�
   rake: '落ち葉を拾い集めています', heap: '落ち葉を重ねて寄せています',
   shake: '体の水滴を振り払っています' };
 const destinations = { explore: '草地をあちこち、てくてく', forage: '覚えている実の木へ',
+  carry: actions.carry,
   sleep: '寝床へ帰っています', sunbathe: '日当たりを探して歩いています', shelter: '雨をしのげる場所へ',
   gather: '落ち葉や小枝を拾いに', chop: '寝床の枝を集めに、木のそばへ', build: '材料を運んで、寝床へ', relocate: '乾いた場所へ、寝床のお引っ越し',
   rake: '近くの落ち葉を拾いに', heap: '落ち葉を運んで、ひとところへ' };
 
-export function describeAction(world) {
+export function describeAction(world, pose) {
   const c = world.character;
+  const walking = pose?.moving || c.action === 'walk';
   if (c.intent === 'gather' && c.gatherSource === 'abandonedNest') {
-    return c.action === 'walk' ? '古い寝床の材料を拾いに' : '古い寝床から材料を取り出しています';
+    return walking ? '古い寝床の材料を拾いに' : '古い寝床から材料を取り出しています';
   }
-  if (c.action === 'sunbathe') {
+  if (!walking && c.action === 'sunbathe') {
     const sunlight = sunbathPose(world);
     if (!sunlight) return 'ひと休みしています';
     return { sunny: 'ひかりを集めています', cloudy: '薄明かりを少しずつ集めています',
       rain: '雨空のひかりを少しずつ集めています' }[sunlight.weather];
   }
-  const shelter = shelterPose(world);
+  const shelter = walking ? null : shelterPose(world);
   if (shelter?.kind === 'shake') return '雨宿りしながら身震いしています';
   if (shelter?.kind === 'look') {
     const subject = { flower: '花', bush: '花の茂み', water: '水面', puddle: '水たまり' }[shelter.subject];
@@ -33,13 +35,13 @@ export function describeAction(world) {
   }
   if (c.intent === 'inspect') {
     const subject = { flower: '花', bush: '花の茂み', water: '水面', nest: '寝床' }[c.inspectKind];
-    if (subject) return c.action === 'walk' ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
+    if (subject) return walking ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
   }
-  if (c.action === 'walk' && c.target && familiarity(world, c.intent, c.target) >= 0.6) {
+  if (walking && c.target && familiarity(world, c.intent, c.target) >= 0.6) {
     if (c.intent === 'forage') return '何度か実を採った場所へ';
     if (c.intent === 'sunbathe') return 'ひかりを蓄えた場所へ';
   }
-  return c.action === 'walk' ? destinations[c.intent] || 'てくてく歩いています'
+  return walking ? destinations[c.intent] || 'てくてく歩いています'
     : actions[c.action] || 'ひと休みしています';
 }
 

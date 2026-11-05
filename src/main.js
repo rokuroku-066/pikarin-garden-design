@@ -30,6 +30,7 @@ let world;
 let storage;
 let lastSave = 0;
 let lastDisplayTick = -1;
+let lastDisplayMoving = false;
 let characterBounds = null;
 let viewportWidth = 0;
 let viewportHeight = 0;
@@ -136,13 +137,16 @@ function frame(now) {
     if (started) {
       const count = clock.advance(now, world.config.speed);
       if (count) stepWorld(world, count);
-      if (world.tick !== lastDisplayTick) {
-        ui.update(world, true);
-        lastDisplayTick = world.tick;
-      }
       if (now - lastSave >= 10000) persist();
     }
-    const scene = renderer.render(world, reducedMotion ? 0 : now, motion.sample(world, now, reducedMotion));
+    const pose = motion.sample(world, now, reducedMotion);
+    // tickが止まったまま補間だけが終わる時も、描画と同時に到着後の文へ切り替える。
+    if (started && (world.tick !== lastDisplayTick || pose.moving !== lastDisplayMoving)) {
+      ui.update(world, true, pose);
+      lastDisplayTick = world.tick;
+      lastDisplayMoving = pose.moving;
+    }
+    const scene = renderer.render(world, reducedMotion ? 0 : now, pose);
     if (started) {
       characterBounds = scene.characterBounds;
       positionCanvas();

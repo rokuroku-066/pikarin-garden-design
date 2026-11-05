@@ -8,16 +8,17 @@ const pad = value => String(value).padStart(2, '0');
 export function createObservationUI(document) {
   const byId = id => document.getElementById(id);
 
-  function update(world, started) {
+  function update(world, started, pose) {
     const time = dayInfo(world);
     const season = seasonInfo(world);
     byId('world-time').textContent = `${season.label} · ${time.day}日目 ／ ${time.phase} ${pad(time.hour)}:${pad(time.minute)}`;
     byId('weather').textContent = weather[world.weather] || world.weather;
     document.body.dataset.phase = time.phase;
     document.body.dataset.weather = world.weather;
-    byId('garden').setAttribute('aria-label', `${season.label}、${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${describeAction(world)}。`);
+    const action = describeAction(world, pose);
+    byId('garden').setAttribute('aria-label', `${season.label}、${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${action}。`);
     if (!started) return;
-    byId('current-action').textContent = describeAction(world);
+    byId('current-action').textContent = action;
   }
 
   function start(world) {

@@ -10,7 +10,7 @@ export function createCharacterMotion() {
     const previous = state;
     if (!previous || previous.world !== world || world.tick < previous.tick || reducedMotion) {
       state = { world, tick: world.tick, from: position, to: position, at: now, duration: 0 };
-      return { ...position, moving: false };
+      return { ...position, moving: false, facing: c.facing };
     }
     if (c.x !== previous.to.x || c.y !== previous.to.y) {
       const adjacent = Math.abs(c.x - previous.to.x) + Math.abs(c.y - previous.to.y) === 1;
@@ -20,8 +20,12 @@ export function createCharacterMotion() {
     }
     state.tick = world.tick;
     const progress = state.duration ? Math.min(1, Math.max(0, (now - state.at) / state.duration)) : 1;
+    const moving = progress < 1;
+    // 世界が到着後の対象へ向いても、補間中は実際に歩く区間の方向を保つ。
+    const facing = moving ? state.to.x > state.from.x ? 'right' : state.to.x < state.from.x ? 'left'
+      : state.to.y > state.from.y ? 'front' : 'back' : c.facing;
     return { x: state.from.x + (state.to.x - state.from.x) * progress,
-      y: state.from.y + (state.to.y - state.from.y) * progress, moving: progress < 1 };
+      y: state.from.y + (state.to.y - state.from.y) * progress, moving, facing };
   }
   return { sample, reset };
 }

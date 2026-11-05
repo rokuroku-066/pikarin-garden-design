@@ -258,6 +258,33 @@ export async function woodcuttingCase(page, output) {
             frames.push({ pixels, label: `${sample.facing} ${sample.label}`, point: sample.world.character });
           }
         }
+        // 最終歩行と到着後の木向きが逆になる実選択。補間終了は同じtickでも反映する。
+        for (const facing of ['right', 'left']) {
+          const w = fixture(facing), c = w.character, fromX = facing === 'right' ? 11 : 29;
+          const walkingFacing = facing === 'right' ? 'left' : 'right';
+          Object.assign(c, { x: fromX, previousX: fromX, facing: walkingFacing });
+          const motion = createCharacterMotion(); motion.sample(w, 0);
+          stepWorld(w); motion.sample(w, 250); stepWorld(w);
+          check(c.action === 'chop' && c.facing === facing, `${size}/${facing}: 逆向きの最終歩行から実作業へ到着`);
+          const raw = JSON.stringify(w), poses = [0, .5, .999, 1].map(progress => motion.sample(w, 500 + 750 * progress));
+          for (const [index, pose] of poses.entries()) {
+            const moving = index < 3, expected = structuredClone(w);
+            expected.character.facing = moving ? walkingFacing : facing;
+            const referencePose = { x: pose.x, y: pose.y, moving: pose.moving };
+            const pixels = render(w, 0, pose), reference = render(expected, 0, referencePose);
+            check(pose.moving === moving && pose.facing === expected.character.facing && equal(pixels, reference),
+              `${size}/${facing}/${index}: 本体と遮蔽マスクは歩行方向、終了後だけ木向き`);
+            check(describeAction(w, pose) === (moving ? '寝床の枝を集めに、木のそばへ' : '寝床の材料にする木を伐っています'),
+              `${size}/${facing}/${index}: 同tickの補間終了で行動文も作業へ切替`);
+            if (moving) {
+              const walking = structuredClone(expected); walking.character.action = 'walk';
+              check(equal(pixels, render(walking, 0, referencePose)), `${size}/${facing}/${index}: 到着前に斧を出さない`);
+            } else check(equal(pixels, render(w)), `${size}/${facing}: 到着後の保存済み作業姿勢へ復帰`);
+          }
+          check(JSON.stringify(w) === raw, `${size}/${facing}: 最後の一歩の描画で世界/乱数不変`);
+          const loaded = restored(w), resumed = createCharacterMotion();
+          if (loaded) check(equal(render(w), render(loaded, 0, resumed.sample(loaded, 1000))), `${size}/${facing}: 到着保存の再開では歩行を作らない`);
+        }
         const hit = samples.find(s => s.facing === 'right' && s.label === 'chop-6');
         if (hit) {
           // 旧1セルや失効した対象は長い斧へ変えない。比較側は同じ描画状態を旧版扱いにする。
