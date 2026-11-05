@@ -1,5 +1,5 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
-import { TICKS_PER_DAY } from '../core/config.js';
+import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
@@ -526,24 +526,30 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
 
 function drawAbandonedNest(ctx, nest, tile, groundColor) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
-  const leaves = clamp(finite(nest.leaves), 0, 1), twigs = clamp(finite(nest.twigs), 0, 1);
+  const leaves = clamp(finite(nest.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(nest.twigs), 0, NEST_MATERIAL_CAPACITY);
   if (leaves === 0 && twigs === 0) return;
   const unit = tile / 12;
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-  const twigColor = mixColor(groundColor, '#827151', 0.25 + twigs * 0.45);
-  const leafColors = ['#b1a474', '#8f9561'].map(color => mixColor(groundColor, color, 0.25 + leaves * 0.45));
-  const leafLight = mixColor(groundColor, '#b5b77d', 0.2 + leaves * 0.35);
+  const extraTwigs = Math.max(0, twigs - 1) / (NEST_MATERIAL_CAPACITY - 1);
+  const extraLeaves = Math.max(0, leaves - 1) / (NEST_MATERIAL_CAPACITY - 1);
+  const twigColor = mixColor(groundColor, '#827151', 0.25 + Math.min(twigs, 1) * 0.45 + extraTwigs * 0.1);
+  const leafTint = 0.25 + Math.min(leaves, 1) * 0.45 + extraLeaves * 0.1;
+  const leafColors = ['#b1a474', '#8f9561'].map(color => mixColor(groundColor, color, leafTint));
+  const leafLight = mixColor(groundColor, '#b5b77d', 0.2 + Math.min(leaves, 1) * 0.35 + extraLeaves * 0.1);
   // 場所ごとの片の位置を保ち、材料が減ると片が順に消える低い跡にする。
   // 現役寝床の明るい敷面や厚みは残さず、根元の地色へ近づけて風化を示す。
   for (let i = 0; i < Math.ceil(twigs * 11); i += 1) {
     const h = hash(i, nest.y, nest.x);
-    const lx = x + ((h % 25) - 12) * unit;
+    // 1までの既存の片を保ち、追加された実材は外側へ残す。低い散材のまま風化する。
+    const span = i < 11 ? 25 : 45;
+    const lx = x + ((h % span) - Math.floor(span / 2)) * unit;
     const ly = y + (((h >>> 6) % 5) - 2) * unit;
     rect(ctx, twigColor, lx, ly, 4 * unit, 1);
   }
   for (let i = 0; i < Math.ceil(leaves * 17); i += 1) {
     const h = hash(i, nest.y + 17, nest.x);
-    const lx = x + ((h % 25) - 12) * unit;
+    const span = i < 17 ? 25 : 45;
+    const lx = x + ((h % span) - Math.floor(span / 2)) * unit;
     const ly = y + (((h >>> 6) % 6) - 3) * unit;
     rect(ctx, leafColors[i % 2], lx, ly, 3 * unit, 1);
     if (unit === 1) rect(ctx, leafLight, lx + 1, ly + 1, 2, 1);
@@ -552,32 +558,65 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
 
 function nestGeometry(nest, tile) {
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-  const leaves = clamp(finite(nest.leaves), 0, 1), twigs = clamp(finite(nest.twigs), 0, 1);
-  const thickness = Math.round(leaves * 3 + twigs * 2);
-  const radius = 10 + Math.round(leaves * 3 + twigs * 3);
-  return { x, y, leaves, twigs, thickness, radius };
+  const leaves = clamp(finite(nest.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(nest.twigs), 0, NEST_MATERIAL_CAPACITY);
+  const baseLeaves = Math.min(leaves, 1), baseTwigs = Math.min(twigs, 1);
+  const extraLeaves = Math.max(0, leaves - 1) / (NEST_MATERIAL_CAPACITY - 1);
+  const extraTwigs = Math.max(0, twigs - 1) / (NEST_MATERIAL_CAPACITY - 1);
+  // 本体44pxと同様に両モードで寸法を保つ。根元だけを世界のセルへ合わせる。
+  const thickness = Math.round(baseLeaves * 3 + baseTwigs * 2 + extraLeaves * 4);
+  const leafRadius = 7 + Math.round(baseLeaves * 6 + baseTwigs * 3 + extraLeaves * 5 + extraTwigs * 2);
+  const radius = 10 + Math.round(baseLeaves * 3 + baseTwigs * 3 + extraLeaves * 3 + extraTwigs * 5);
+  const depth = 3 + Math.floor(thickness / 2);
+  return { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth,
+    left: x - radius - 2, right: x + radius + 3,
+    top: y - thickness - Math.max(depth + 2, 7), bottom: y + depth + 2 };
 }
+
+// 外周の前後を交互に編む。日数や作業回数ではなく、1を越えて残る枝の実量で増える。
+const NEST_WEAVE_POINTS = [[-0.92, 0], [0.92, 0], [-0.72, 0.7], [0.72, 0.7],
+  [-0.38, 1], [0.38, 1], [-0.72, -0.7], [0.72, -0.7], [-0.38, -1], [0.38, -1], [0, 1], [0, -1]];
 
 function drawNest(ctx, nest, tile) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
-  const { x, y, leaves, twigs, thickness, radius } = nestGeometry(nest, tile);
-  ellipse(ctx, '#8c8e5e', x, y, radius, 3 + Math.floor(thickness / 2));
-  ellipse(ctx, '#a79a66', x, y - thickness, radius, 3 + Math.floor(thickness / 2));
-  ellipse(ctx, '#c1b77d', x, y - thickness - 1, Math.max(6, radius - 3), 3);
-  ellipse(ctx, '#d4c893', x, y - thickness - 1, Math.max(4, radius - 6), 2);
-  for (let i = 0; i < Math.round(twigs * 11); i += 1) {
+  const { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth } = nestGeometry(nest, tile);
+  if (leaves === 0 && twigs === 0) return;
+  if (leaves >= 0.04) {
+    // 葉がない枝組みへ敷面を補わない。少量は薄く狭く、実際の葉が重なると厚い面になる。
+    const spread = Math.min(1, leaves / 0.24), cushionRadius = Math.max(2, Math.round(leafRadius * spread));
+    const cushionDepth = Math.max(1, Math.round(depth * spread));
+    ellipse(ctx, '#8c8e5e', x, y, cushionRadius, cushionDepth);
+    ellipse(ctx, '#a79a66', x, y - thickness, cushionRadius, cushionDepth);
+    if (leaves >= 0.12) {
+      ellipse(ctx, '#c1b77d', x, y - thickness - 1, Math.max(2, cushionRadius - 3), Math.min(3, cushionDepth));
+      ellipse(ctx, '#d4c893', x, y - thickness - 1, Math.max(1, cushionRadius - 6), Math.min(2, cushionDepth));
+    }
+    // 厚みが増えた側面にも葉の重なりを残し、平たい敷物だけを拡大しない。
+    for (let row = 0; row < Math.floor(extraLeaves * 4); row++) {
+      const ly = y - thickness + 3 + row * 2;
+      rect(ctx, row % 2 ? '#8e985e' : '#a7a66a', x - leafRadius + 3 + row % 2, ly, leafRadius * 2 - 6, 1);
+    }
+  }
+  for (let i = 0; i < Math.round(leaves * 17); i += 1) {
+    const h = hash(i, nest.y, nest.x);
+    const lx = x - leafRadius + 2 + h % Math.max(1, leafRadius * 2 - 6);
+    const ly = y - thickness - 3 + (h >>> 6) % 7;
+    rect(ctx, i % 2 ? '#718c54' : '#a4ad68', lx, ly, 4, 2);
+    rect(ctx, '#b3bd76', lx + 1, ly, 2, 1);
+  }
+  // 葉量とは独立した枝の縁。枝だけ多ければ中の地面が見える低い枠として残る。
+  for (let i = 0; i < Math.round(Math.min(twigs, 1) * 11); i += 1) {
     const side = i % 2 ? -1 : 1;
     const lx = x + side * (radius - 2 - Math.floor(i / 5));
     const ly = y - thickness - 2 + i % 5;
     rect(ctx, '#84704c', lx - 2, ly, 5, 1);
     rect(ctx, '#b39860', lx, ly - 1, 3, 1);
   }
-  for (let i = 0; i < Math.round(leaves * 17); i += 1) {
-    const h = hash(i, nest.y, nest.x);
-    const lx = x - radius + 2 + h % Math.max(1, radius * 2 - 3);
-    const ly = y - thickness - 3 + (h >>> 6) % 7;
-    rect(ctx, i % 2 ? '#718c54' : '#a4ad68', lx, ly, 4, 2);
-    rect(ctx, '#b3bd76', lx + 1, ly, 2, 1);
+  for (let i = 0; i < Math.floor(extraTwigs * NEST_WEAVE_POINTS.length + 1e-9); i++) {
+    const [dx, dy] = NEST_WEAVE_POINTS[i];
+    const lx = x + Math.round(dx * radius), ly = y - thickness + Math.round(dy * 5);
+    rect(ctx, '#79633f', lx - 2, ly, 5, 1);
+    rect(ctx, '#a68b55', lx - 1, ly - 1, 3, 1);
+    rect(ctx, '#c0a56d', lx + (i % 2 ? 1 : -1), ly - 2, 1, 3);
   }
 }
 
@@ -780,9 +819,9 @@ function plantOverlapsNest(object, tile, nest, foliage) {
   const bounds = plantBounds(object, tile, foliage);
   if (!bounds) return false;
   const { left, right, top, bottom } = bounds, n = nestGeometry(nest, tile);
+  if (n.leaves === 0 && n.twigs === 0) return false;
   // 枝・葉片まで含む粗い範囲。実際の透過は寝床の画素だけに限定する。
-  return right > n.x - n.radius - 3 && left < n.x + n.radius + 4
-    && bottom > n.y - n.thickness - 5 && top < n.y + 6;
+  return right > n.left && left < n.right && bottom > n.top && top < n.bottom;
 }
 
 function plantOverlapsFlower(object, tile, flower, foliage) {

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { SAVE_KEY } from '../../src/persistence/storage.js';
+import { SAVE_KEY, validateWorld } from '../../src/persistence/storage.js';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -20,6 +20,7 @@ import { rainInspectionCase } from './rain-inspection.mjs';
 import { flowerViewCase } from './flower-view.mjs';
 import { flowerFocusCase } from './flower-focus.mjs';
 import { leafPilesCase } from './leaf-piles.mjs';
+import { nestEnrichmentCase } from './nest-enrichment.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -642,8 +643,13 @@ async function flowerRenewalCase() {
     samples.push({ day, world: structuredClone(world) });
   }
   const earlier = samples[2].world, later = samples[3].world;
-  assert.ok(later.stats.flowersSeeded > earlier.stats.flowersSeeded, '後半にも種が定着');
-  assert.ok(later.stats.flowersWithered > earlier.stats.flowersWithered, '後半にも土地が空く');
+  // 満席で同じ株が咲き続ける庭も描画対象。更新/満席安定の厳密な判定は
+  // tests/longrun/renewal.test.jsで後半の全環境更新を観測して行う。
+  for (const { day, world: sample } of samples) {
+    assert.equal(validateWorld(sample).ok, true, `${day}日の保存状態が有効`);
+    assert.ok(sample.flowers.length > 0, `${day}日に花の群落が残る`);
+  }
+  assert.ok(later.stats.flowersBloomed > earlier.stats.flowersBloomed, '後半にも開花が続く');
   const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
     const facts = await page.evaluate(async samples => {
@@ -1673,6 +1679,11 @@ try {
   await check('落ち葉の実採取・運搬・集積と量による小山の描画', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await leafPilesCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('寝床に蓄えた材料・厚みと編み込み・睡眠と保存再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await nestEnrichmentCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

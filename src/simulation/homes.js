@@ -1,7 +1,10 @@
-import { clamp, ENVIRONMENT_INTERVAL, MAX_ABANDONED_NESTS,
+import { clamp, ENVIRONMENT_INTERVAL, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY,
   FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
 import { distance, tileAt, isWalkable } from './spatial.js';
 import { recordEvent } from './events.js';
+
+// 旧保存の検査・初期化では、その版の材料上限を使う。
+export const nestMaterialCapacity = world => world.simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
 
 // 過去の濡れや移転は推測しない。新規生成と検証済み旧版の移行時だけ呼ぶ。
 export function initializeHomes(world) {
@@ -87,10 +90,12 @@ export function completeRelocation(world) {
 export function updateAbandonedNests(world) {
   if (!Array.isArray(world.abandonedNests)) return;
   const rain = world.weather === 'rain';
+  const capacity = nestMaterialCapacity(world);
   for (const nest of world.abandonedNests) {
     const leafLoss = Math.min(nest.leaves, rain ? 0.00055 : 0.00016);
     const twigLoss = Math.min(nest.twigs, rain ? 0.00015 : 0.00005);
-    nest.leaves = clamp(nest.leaves - leafLoss); nest.twigs = clamp(nest.twigs - twigLoss);
+    nest.leaves = clamp(nest.leaves - leafLoss, 0, capacity);
+    nest.twigs = clamp(nest.twigs - twigLoss, 0, capacity);
     const tile = tileAt(world, nest.x, nest.y);
     tile.fertility = clamp(tile.fertility + (leafLoss + twigLoss) * 0.06);
   }

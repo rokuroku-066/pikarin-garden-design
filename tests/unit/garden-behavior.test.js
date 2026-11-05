@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
@@ -99,7 +100,7 @@ test('実在する材料だけを一束採り、運搬途中の保存からも�
 
 test('満床では材料を減らさず、採集先の材料がなくなったら終了する', () => {
   const full = garden();
-  full.nest.leaves = 1; full.nest.twigs = 1;
+  full.nest.leaves = NEST_MATERIAL_CAPACITY; full.nest.twigs = NEST_MATERIAL_CAPACITY;
   tileAt(full, 11, 10).litter = 0.48;
   advance(full);
   assert.notEqual(full.character.intent, 'gather');
@@ -206,7 +207,7 @@ test('採取前の中断では材料を作らず、到達不能や満床の返�
       Object.assign(c, { x: 2, y: 2, previousX: 2, previousY: 2 });
       for (const [x, y] of [[9, 10], [11, 10], [10, 9], [10, 11]]) tileAt(world, x, y).terrain = 'water';
     } else {
-      world.nest.leaves = 1;
+      world.nest.leaves = NEST_MATERIAL_CAPACITY;
       Object.assign(c, { action: 'build', intent: 'build', target: { x: 10, y: 10 }, actionTicks: 23 });
     }
     const foot = tileAt(world, c.x, c.y); foot.litter = 0.9; foot.fertility = 0.3;

@@ -5,7 +5,7 @@ import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
-  canRelocateTo, completeRelocation } from '../simulation/homes.js';
+  canRelocateTo, completeRelocation, nestMaterialCapacity } from '../simulation/homes.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 
@@ -130,15 +130,23 @@ function rainInspectionPaths(world) {
   return paths;
 }
 
+function nestHasRoom(world, kind) {
+  const capacity = nestMaterialCapacity(world);
+  // 新容量の2.4−0.16で2.24が落ちないよう、機械精度分だけ丸めを吸収する。
+  const rounding = capacity > 1 ? Number.EPSILON * capacity : 0;
+  return world.nest[nestField(kind)] <= capacity - MATERIAL_BUNDLE + rounding;
+}
+
 function materialAvailable(world, point, kind) {
   return isMaterial(kind) && isWalkable(world, point.x, point.y)
     && tileAt(world, point.x, point.y)[materialField(kind)] >= MATERIAL_BUNDLE
-    && world.nest[nestField(kind)] <= 1 - MATERIAL_BUNDLE;
+    && nestHasRoom(world, kind);
 }
 
 function gatherMaterials(world) {
   const c = world.character;
   if (world.tick - c.lastBuildTick < BUILD_INTERVAL || distance(c, world.nest) > 12) return false;
+  const capacity = nestMaterialCapacity(world);
   const candidates = [];
   for (let dy = -6; dy <= 6; dy++) {
     for (let dx = -6; dx <= 6; dx++) {
@@ -146,7 +154,7 @@ function gatherMaterials(world) {
       if (Math.abs(dx) + Math.abs(dy) > 6) continue;
       for (const kind of ['leaf', 'twig']) {
         if (!materialAvailable(world, point, kind)) continue;
-        candidates.push({ ...point, kind, score: (1 - world.nest[nestField(kind)]) * 3
+        candidates.push({ ...point, kind, score: (capacity - world.nest[nestField(kind)]) / capacity * 3
           - distance(c, point) * 0.35 - distance(world.nest, point) * 0.08 });
       }
     }
@@ -535,10 +543,10 @@ export function stepCharacter(world) {
       if (character.actionTicks < 24) return;
       if (isMaterial(character.carrying) && distance(character, world.nest) === 0) {
         const kind = character.carrying, field = nestField(kind);
-        if (world.nest[field] > 1 - MATERIAL_BUNDLE) {
+        if (!nestHasRoom(world, kind)) {
           if (!returnMaterial(world)) return;
         } else {
-          world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE);
+          world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE, 0, nestMaterialCapacity(world));
           world.nest.repairs += 1;
           world.stats.nestBuilds += 1;
           character.lastBuildTick = world.tick;

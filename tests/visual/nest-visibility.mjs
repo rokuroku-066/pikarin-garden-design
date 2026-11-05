@@ -106,7 +106,7 @@ export async function nestVisibilityCase(page, output) {
           scenes.push({ name: `${name}-${size}`, data: sheet.toDataURL() });
         };
 
-        for (const amount of [0, 1]) {
+        for (const amount of [0.48, 2.4]) {
           const nest = { ...place, leaves: amount, twigs: amount };
           world.character = null; world.trees = []; world.bushes = []; world.nest = nest;
           const clear = render(), nestMask = maskOf(ground, clear);

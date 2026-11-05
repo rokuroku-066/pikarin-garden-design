@@ -70,22 +70,22 @@ export async function nestRelocationCase(page, output) {
         };
         for (let pass = 0; pass < 5; pass++) render();
         const base = render(), place = { x: 15, y: 14 };
-        const gallery = document.createElement('canvas'); gallery.width = 1008; gallery.height = 116;
+        const gallery = document.createElement('canvas'); gallery.width = 1344; gallery.height = 116;
         const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
         g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
         let column = 0;
         const sample = label => {
-          g.fillStyle = '#39442c'; g.fillText(label, column * 144 + 5, 16);
-          g.drawImage(canvas, Math.round((place.x + 0.5) * tile) - 24, Math.round((place.y + 0.7) * tile) - 18,
-            48, 28, column * 144, 26, 144, 84); column++;
+          g.fillStyle = '#39442c'; g.fillText(label, column * 168 + 5, 16);
+          g.drawImage(canvas, Math.round((place.x + 0.5) * tile) - 28, Math.round((place.y + 0.7) * tile) - 18,
+            56, 28, column * 168, 26, 168, 84); column++;
         };
         world.nest = { ...place, leaves: 0, twigs: 0 }; const emptyActive = delta(base, render(), canvas.width); sample('active / empty');
-        require(emptyActive.count > 0, `${size}: 現役の空寝床が消えた`);
-        world.nest = { ...place, leaves: 1, twigs: 1 }; const active = delta(base, render(), canvas.width); sample('active / full');
+        require(emptyActive.count === 0, `${size}: 材料0でも寝床の敷面が現れる`);
+        world.nest = { ...place, leaves: 2.4, twigs: 2.4 }; const active = delta(base, render(), canvas.width); sample('active / full');
         world.nest = null;
         let previous, strongest;
         const stages = [];
-        for (const amount of [1, 0.55, 0.16, 0.001, 0]) {
+        for (const amount of [2.4, 1, 0.55, 0.16, 0.001, 0]) {
           world.abandonedNests = [{ ...place, leaves: amount, twigs: amount }];
           const pixels = render(), change = delta(base, pixels, canvas.width); sample(`old / ${amount}`);
           require(same(pixels, render()), `${size}/${amount}: 再描画が不一致`);
@@ -96,7 +96,7 @@ export async function nestRelocationCase(page, output) {
           previous = change; stages.push({ amount, count: change.count, energy: change.energy, height: change.height });
         }
         require(strongest.height < active.height, `${size}: 旧居が現役寝床と同じ厚さ`);
-        world.abandonedNests = [{ ...place, leaves: 1, twigs: 1 }];
+        world.abandonedNests = [{ ...place, leaves: 2.4, twigs: 2.4 }];
         require(same(strongest.pixels, render()), `${size}: 材料量を戻すと元の位置へ戻らない`);
         scenes.push({ name: `nest-relocation-traces-${size}`, data: gallery.toDataURL() });
         // 実際の風化計算で材料と旧居がなくなった時にも、描画だけが残らない。

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
-import { MAX_ABANDONED_NESTS, SIMULATION_VERSION } from '../../src/core/config.js';
+import { MAX_ABANDONED_NESTS, SIMULATION_VERSION, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
@@ -158,7 +158,7 @@ test('旧寝床・経験・回数・移動と定着の不整合を拒否して�
     world => { const nest = world.abandonedNests[0]; tileAt(world, nest.x, nest.y).terrain = 'water'; },
     world => { delete world.abandonedNests[0].leaves; },
     world => { world.abandonedNests[0].leaves = -0.1; },
-    world => { world.abandonedNests[0].twigs = 1.1; },
+    world => { world.abandonedNests[0].twigs = NEST_MATERIAL_CAPACITY + 0.1; },
     world => { delete world.stats.nestMoves; },
     world => { world.stats.nestMoves = -1; },
     world => { world.stats.nestMoves = 0.5; },

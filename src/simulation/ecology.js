@@ -4,7 +4,7 @@ import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent } from './events.js';
 import { initializeBushes, updateBushes } from './bushes.js';
-import { updateNestComfort, updateAbandonedNests } from './homes.js';
+import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -100,8 +100,9 @@ function updateGround(world, light, season) {
       }
     }
   }
-  world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016));
-  world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005));
+  const capacity = nestMaterialCapacity(world);
+  world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016), 0, capacity);
+  world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005), 0, capacity);
   updateNestComfort(world);
   updateAbandonedNests(world);
 }

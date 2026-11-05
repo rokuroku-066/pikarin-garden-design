@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
@@ -64,7 +65,7 @@ test('花・雨・寝床・寄り道の壊れた保存を拒否し、正常デ�
     w => { w.tiles[0].puddle = -1; },
     w => { delete w.tiles[0].footprints; },
     w => { w.tiles[0].litter = NaN; },
-    w => { w.nest.leaves = 2; },
+    w => { w.nest.leaves = NEST_MATERIAL_CAPACITY + 0.1; },
     w => { w.nest.repairs = 0.5; },
     w => { w.character.materialKind = 'stone'; },
     w => { w.character.inspectKind = 'butterfly'; },

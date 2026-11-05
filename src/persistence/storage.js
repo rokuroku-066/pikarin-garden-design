@@ -1,6 +1,6 @@
 import {
   WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
-  MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, SEASONS,
+  MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, SEASONS,
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
 import { expandWorld } from '../simulation/expansion.js';
@@ -148,8 +148,11 @@ function validateVersion(world, simulationVersion) {
       integer(seed.age, '種の経過時間');
     }
     point(world.nest, '寝床');
+    // 旧保存の過量を、新しい容量で正常扱いしてから移行しない。
+    const nestCapacity = simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
     if (simulationVersion >= 4) {
-      for (const key of ['leaves', 'twigs', 'comfort']) number(world.nest[key], 0, 1, `寝床.${key}`);
+      for (const key of ['leaves', 'twigs']) number(world.nest[key], 0, nestCapacity, `寝床.${key}`);
+      number(world.nest.comfort, 0, 1, '寝床.comfort');
       integer(world.nest.repairs, '寝床の補修回数');
       integer(world.nextFlowerId, '次の花ID');
       array(world.flowers, MAX_FLOWERS, '花');
@@ -195,7 +198,7 @@ function validateVersion(world, simulationVersion) {
         const position = nest.y * width + nest.x;
         requireThat(!nestPositions.has(position), '寝床の重複位置');
         nestPositions.add(position);
-        for (const key of ['leaves', 'twigs']) number(nest[key], 0, 1, `旧寝床.${key}`);
+        for (const key of ['leaves', 'twigs']) number(nest[key], 0, nestCapacity, `旧寝床.${key}`);
       }
     }
     point(world.character, 'ぴかりん');
@@ -315,7 +318,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -363,7 +366,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }
