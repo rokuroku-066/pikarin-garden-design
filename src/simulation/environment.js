@@ -62,8 +62,9 @@ export function updateEnvironment(world) {
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
     tile.wear = clamp(tile.wear - 0.0008 * (0.4 + tile.moisture));
     const cover = bushCoverAt(world, index % world.width, Math.floor(index / world.width));
+    // 厚く積もった葉の下では草が戻りにくい。草の現在量は既存の速度で徐々に変える。
     const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear)
-      * (1 - cover * 0.35));
+      * (1 - cover * 0.35) * (1 - clamp((tile.litter - 0.16) / 0.84) * 0.55));
     tile.grass = clamp(tile.grass + (capacity * (0.65 + season.foliage * 0.35) - tile.grass)
       * 0.012 * tile.moisture * season.growthFactor);
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);

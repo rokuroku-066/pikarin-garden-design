@@ -315,7 +315,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -345,8 +345,8 @@ function decode(raw) {
           ? world.flowers.find(flower => Math.abs(character.target.x - flower.x) + Math.abs(character.target.y - flower.y) <= 1
             && (flower.phase === 'bud' || flower.phase === 'bloom'))?.id ?? null : null;
       }
-      // 過去の山作りを推測せず、旧版にある同名の未知値も実績として引き継がない。
-      world.stats.leafHeaps = 0;
+      // 版17で記録した山作りは保持し、それ以前の同名の未知値だけを初期化する。
+      if (previousVersion < 17) world.stats.leafHeaps = 0;
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -363,7 +363,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }
