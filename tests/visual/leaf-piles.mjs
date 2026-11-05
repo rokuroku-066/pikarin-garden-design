@@ -283,7 +283,7 @@ export async function leafPilesCase(page, output) {
       ground.character.action = 'rest'; ground.character.intent = 'rest'; ground.character.materialKind = null; ground.character.target = null;
       ground.tiles[si].litter = 0; ground.tiles[di].litter = 0;
       const empty = render(ground), groundFrames = [], areas = [];
-      const values = [0, 0.16, 0.299, 0.30, 0.32, 0.47, 0.48, 0.65, 0.66, 0.83, 0.84, 1];
+      const values = [0, 0.16, 0.20, 0.299, 0.30, 0.32, 0.36, 0.47, 0.48, 0.52, 0.65, 0.66, 0.68, 0.83, 0.84, 1];
       for (const amount of values) {
         ground.tiles[di].litter = amount;
         const pixels = render(ground), points = different(empty, pixels);
@@ -307,10 +307,10 @@ export async function leafPilesCase(page, output) {
         && areas.find(x => x.amount === 0.32).pixels > areas.find(x => x.amount === 0.16).pixels, `${size}: 葉量と重なりの大小が逆転`);
       // 描画実装の段階番号ではなく、材料0との実画素差から厚みと裾を調べる。
       const pileAreas = areas.filter(x => x.amount >= 0.30);
-      const pileStages = [0.30, 0.48, 0.66, 0.84].map(amount => areas.find(x => x.amount === amount));
-      for (let i = 1; i < pileStages.length; i++) {
-        require(pileStages[i].pixels > pileStages[i - 1].pixels,
-          `${size}/${pileStages[i].amount}: 4段階の実画素面積が増えない`);
+      const bundleAreas = [1, 0.84, 0.68, 0.52, 0.36, 0.20].map(amount => areas.find(x => x.amount === amount));
+      for (let i = 1; i < bundleAreas.length; i++) {
+        require(bundleAreas[i].pixels < bundleAreas[i - 1].pixels,
+          `${size}/${bundleAreas[i - 1].amount}→${bundleAreas[i].amount}: 一束の採取で実画素面積が減らない`);
       }
       for (let i = 1; i < pileAreas.length; i++) {
         const current = pileAreas[i], previous = pileAreas[i - 1];

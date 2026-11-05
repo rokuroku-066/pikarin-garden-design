@@ -536,13 +536,15 @@ const LEAF_MARKS = [
 const LEAF_PILE_SHAPES = [
   ['........', '........', '........', '..blb...', '.sbbss..'],
   ['........', '........', '...lb...', '..blbb..', '.sbbsss.'],
-  ['........', '...lb...', '..blbb..', '.blbbbl.', 'ssbbssss'],
+  ['........', '........', '..blb...', '.blbbb..', 'ssbbssss'],
+  ['........', '...l....', '.bblbbl.', '.lbblbb.', 'ssbbbsss'],
   ['...l....', '..blb...', '.bblbbl.', 'blbblbbb', 'ssbbbsss'],
 ];
 const COMPACT_LEAF_PILE_SHAPES = [
   ['......', '......', '..lb..', '.sbss.'],
+  ['......', '......', '.blb..', '.sbbss'],
   ['......', '..b...', '.blbb.', '.sbbss'],
-  ['......', '..lb..', 'blbblb', 'ssbbss'],
+  ['......', '..b...', 'blbblb', 'ssbbss'],
   ['..l...', '.blb..', 'blbblb', 'ssbbss'],
 ];
 // 固定形状の走査は読込時だけ。世界・葉量・位置の履歴は保持しない。
@@ -580,7 +582,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     rect(ctx, tint, centerX + 1, centerY + 1, vertical ? 1 : 2, vertical ? 2 : 1);
   }
   const litter = clamp(finite(cell.litter), 0, 1);
-  const pileStage = litter < 0.3 ? -1 : Math.min(3, Math.floor((litter - 0.3 + 1e-9) / 0.18));
+  const pileStage = litter < 0.3 ? -1 : Math.min(4, Math.floor((litter - 0.3 + 1e-9) / 0.16));
   for (let i = 0; i < (litter >= 0.3 ? 0 : 3); i += 1) {
     const leafHash = hash(i, 31, h);
     // 出現順は量と固定ハッシュだけで決め、採集可能な0.16なら最初の片を必ず残す。
@@ -594,7 +596,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     }
   }
   if (litter >= 0.3) {
-    // 自然の集積も寄せた葉も同量なら同形。4段階は同じ基点で広がり、セル外へ出ない。
+    // 自然の集積も寄せた葉も同量なら同形。5段階は同じ基点で広がり、セル外へ出ない。
     const pileHash = hash(0, 31, h), compact = tile < 12;
     const shape = (compact ? COMPACT_LEAF_PILE_RUNS : LEAF_PILE_RUNS)[pileStage];
     const half = shape.width / 2, maximumHeight = compact ? 4 : 5;
@@ -617,7 +619,9 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     const y = py + 2 + (twigHash >>> 8) % Math.max(1, tile - 4);
     const color = mixColor(groundColor, '#827151', 0.4 + twigs * 0.6);
     // 多い枝は同じ一本のそばへ重ねる。compactの厚い葉山では下の片を隠す。
-    if (tile >= 12 || pileStage < 2) {
+    // 葉山の新段階とは切り離し、旧0.66境界の丸めと小枝の表示を保つ。
+    const hidesExtraTwigs = litter >= 0.3 && Math.floor((litter - 0.3 + 1e-9) / 0.18) >= 2;
+    if (tile >= 12 || !hidesExtraTwigs) {
       const direction = twigHash & 1 ? 1 : -1;
       if (twigs >= 0.5 + 0.1 * (twigHash >>> 12 & 255) / 255) {
         rect(ctx, color, x, y + 2 * direction, 2, 1);
