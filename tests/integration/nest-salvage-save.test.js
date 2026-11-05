@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -30,6 +31,7 @@ function garden(kind = 'leaf') {
     experiences: [{ kind: 'sunbathe', x: 9, y: 10, strength: .4, successes: 2, lastUsed: 580, announced: false }],
     sunbathGain: 8.2, sunbathRecorded: true });
   updateNestComfort(world);
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }

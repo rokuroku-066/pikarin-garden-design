@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -31,7 +32,7 @@ export async function rainInspectionCase(page, output) {
       for (const t of world.tiles) Object.assign(t, { terrain: 'land', shore: false, grass: .5,
         moisture: .6, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .2, footprints: 0, litter: 0, twigs: 0 });
       world.trees = [{ x: 10, y: 10 }, { x: 12, y: 11 }, { x: 13, y: 9 }].map((p, id) => ({ ...p, id,
-        growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: id + 1 }));
+        growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: id + 1, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }));
       world.nextTreeId = 3; world.deadwood = []; world.bushes = []; world.seeds = [];
       // 迂回は従来の4歩を保ち、新しい西3セルの立ち位置が(12,10)になる花を置く。
       world.flowers = [{ id: 0, x: detour ? 15 : 13, y: 10, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];

@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -132,9 +133,9 @@ export async function woodcuttingCase(page, output) {
         shade: 0, wear: 0, visits: 0, footprints: 0, puddle: 0, litter: 0, twigs: 0 });
       const point = x => facing === 'right' ? x : 40 - x;
       w.trees = [
-        { id: 0, x: point(13), y: 10, growth: .6, fruit: 0, vitality: .5, exhaustion: .9, shape: 5417 },
-        { id: 1, x: point(12), y: 8, growth: 1, fruit: 4, vitality: 1, exhaustion: 0, shape: 8471 },
-        { id: 2, x: point(12), y: 12, growth: 1, fruit: 4, vitality: 1, exhaustion: 0, shape: 7841 },
+        { id: 0, x: point(13), y: 10, growth: .6, fruit: 0, vitality: .5, exhaustion: .9, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: .6 })) },
+        { id: 1, x: point(12), y: 8, growth: 1, fruit: 4, vitality: 1, exhaustion: 0, shape: 8471, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) },
+        { id: 2, x: point(12), y: 12, growth: 1, fruit: 4, vitality: 1, exhaustion: 0, shape: 7841, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) },
       ];
       w.nextTreeId = 3;
       Object.assign(w.nest, { x: point(9), y: 10, leaves: .8, twigs: 0, repairs: 0, dampExposure: 0 }); updateNestComfort(w);
@@ -326,7 +327,7 @@ export async function woodcuttingCase(page, output) {
           for (const facing of ['left', 'right']) {
             const w = structuredClone(samples.find(s => s.facing === facing && s.label === 'chop-6').world), c = w.character;
             const target = w.trees.find(t => t.id === c.cutTarget.id), direction = facing === 'right' ? 1 : -1;
-            const foreground = { ...target, id: 99, x: c.x + direction * 2, y: c.y + 1, growth: 1, vitality: 1, fruit: 0, shape: 5417 };
+            const foreground = { ...target, id: 99, x: c.x + direction * 2, y: c.y + 1, growth: 1, vitality: 1, fruit: 0, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
             w.trees = [target, foreground]; w.bushes = []; w.flowers = []; w.seeds = []; w.nest = null;
             const full = render(w), bare = structuredClone(w); bare.character = null;
             const plants = render(bare), noFront = structuredClone(w); noFront.trees = [target];

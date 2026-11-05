@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -33,6 +34,7 @@ function garden() {
     experiences: [{ kind: 'sunbathe', x: 9, y: 10, strength: .4, successes: 2, lastUsed: 580, announced: false }],
     sunbathGain: 8.2, sunbathRecorded: true });
   updateNestComfort(world);
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
@@ -267,6 +269,8 @@ test('旧23の1セル伐採・運搬・建設は主/予備の全状態と原文�
     const previous = old23Stage(stage), raw = JSON.stringify(previous, null, 1);
     const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
     const expected = structuredClone(previous); expected.simulationVersion = SIMULATION_VERSION;
+    // 旧23には分枝の履歴がない。fixtureで進めた現行の未知枝だけを中立な期待値へ戻す。
+    initializeFixtureBranches(expected);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, source, `${stage}/${source}`);
     assert.equal(loaded.migratedFrom, 23, loaded.error);

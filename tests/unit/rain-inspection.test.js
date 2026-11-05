@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -19,6 +20,7 @@ function sheltered() {
     lastLeisureTick: 0, lastDecisionTick: 521, moveCooldown: 0, hunger: 15, energy: 90, light: 90,
     wetness: 0.1, carrying: null, carryingFrom: null, materialKind: null, inspectKind: null,
     memory: [], experiences: [] });
+  initializeFixtureBranches(world);
   return world;
 }
 function advance(world, count = 1) {

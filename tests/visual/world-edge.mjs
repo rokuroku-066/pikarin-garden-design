@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -171,7 +172,7 @@ export async function worldEdgeCase(page, output) {
       }
       // 境界付近の多重遮蔽でも追加層は2枚だけで、消去/再描画後に再利用する。
       const covered = structuredClone(base); Object.assign(covered.character, { x: 0, y: 0 }); covered.nest = null;
-      covered.trees = [{ id: 0, x: 1, y: 1, shape: 5417, growth: 1, vitality: 1, exhaustion: 0, fruit: 2 }];
+      covered.trees = [{ id: 0, x: 1, y: 1, shape: 5417, growth: 1, vitality: 1, exhaustion: 0, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }];
       covered.bushes = [{ id: 0, x: 0, y: 1, shape: 8421, kind: 1, growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: .5 }];
       const first = render(covered, 1200).pixels, layerIdentities = [...layers];
       render(base); require(equal(first, render(covered, 1200).pixels), `${size}: 遮蔽の解除/復帰差`);

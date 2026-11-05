@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -33,6 +34,7 @@ function sheltered(climate = 'mild', elapsed = 79) {
     hunger: 15, energy: 90, light: 90, wetness: 0.1, carrying: null, carryingFrom: null,
     materialKind: null, inspectKind: null, memory: [], experiences: [] });
   updateShade(world);
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }

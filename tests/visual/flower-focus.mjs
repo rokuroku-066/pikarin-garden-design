@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -29,7 +30,7 @@ export async function flowerFocusCase(page, output) {
         carrying: null, carryingFrom: null, materialKind: null, hunger: 20, energy: 90, light: 90, wetness: 0, memory: [], experiences: [] });
       return w;
     }
-    const tree = (id, x, y) => ({ id, x, y, shape: 5417 + id, growth: 1, vitality: 1, exhaustion: 0.2, fruit: 2 });
+    const tree = (id, x, y) => ({ id, x, y, shape: 5417 + id, growth: 1, vitality: 1, exhaustion: 0.2, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) });
     const bush = (id, x, y) => ({ id, x, y, shape: 8421 + id, kind: 2, growth: 1,
       vitality: 1, reserve: 1, phase: 'dormant', progress: 0 });
     function cover(w, kind) {

@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
@@ -25,6 +26,7 @@ function garden() {
     lastDecisionTick: 0, lastLeisureTick: 0, lastBuildTick: world.tick, moveCooldown: 0,
     hunger: 15, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
     materialKind: null, inspectKind: null, inspectFlowerId: null, memory: [], experiences: [] });
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }

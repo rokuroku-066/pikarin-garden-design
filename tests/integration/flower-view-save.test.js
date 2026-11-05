@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -33,6 +34,7 @@ function observing(side = 'west', walking = true, id = 7) {
     lastLeisureTick: world.tick, lastBuildTick: world.tick, moveCooldown: 0,
     hunger: 15, energy: 90, light: 90, wetness: 0.1, carrying: null, carryingFrom: null,
     materialKind: null, memory: [], experiences: [] });
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
@@ -135,6 +137,7 @@ test('新しい横3セルへの実歩行・到着・20tick観察は晴天/雨と
     world.weather = weather;
     world.flowers = [world.flowers[0]];
     world.trees = [{ id: 0, x: 9, y: 11, shape: 1, growth: 1, vitality: 1, exhaustion: 0, fruit: 0 }];
+    initializeFixtureBranches(world);
     updateShade(world);
     Object.assign(world.character, { x: 9, y: 10, previousX: 9, previousY: 10,
       action: weather === 'rain' ? 'shelter' : 'explore', intent: weather === 'rain' ? 'shelter' : 'explore',

@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -141,7 +142,7 @@ export async function nestRelocationCase(page, output) {
         actor.intent = 'explore';
         require(same(walk, render(480, { x: 14.5, y: 14, moving: true })), `${size}: 移転中の歩行姿勢が異なる`);
         actor.intent = 'relocate'; actor.action = 'relocate';
-        world.trees = [{ id: 1, x: 15, y: 15, shape: 5417, growth: 1, vitality: 1, exhaustion: 0, fruit: 3 }];
+        world.trees = [{ id: 1, x: 15, y: 15, shape: 5417, growth: 1, vitality: 1, exhaustion: 0, fruit: 3, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }];
         world.bushes = [{ id: 1, x: 16, y: 15, shape: 8421, kind: 1, growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: 0.4 }];
         world.character = null; const absent = render(480);
         world.character = actor; const obscured = render(480);

@@ -1,3 +1,4 @@
+import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -38,8 +39,11 @@ function arrive(world) {
 }
 
 function plant(world, kind, point) {
-  if (kind === 'tree') world.trees.push({ id: world.nextTreeId++, ...point,
-    shape: 123, growth: 1, vitality: 1, exhaustion: 0, fruit: 0 });
+  if (kind === 'tree') {
+    world.trees.push({ id: world.nextTreeId++, ...point,
+      shape: 123, growth: 1, vitality: 1, exhaustion: 0, fruit: 0 });
+    initializeTreeStructure(world.trees.at(-1));
+  }
   if (kind === 'flower') world.flowers.push({ id: world.nextFlowerId++, ...point,
     kind: 0, phase: 'dormant', progress: 0, vitality: 1, reserve: 1 });
   if (kind === 'bush') world.bushes.push({ id: world.nextBushId++, ...point,

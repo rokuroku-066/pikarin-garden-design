@@ -6,21 +6,18 @@ import { distance, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
 import { leaveDeadwood, updateDeadwood } from './deadwood.js';
+import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
 
 export function updateShade(world) {
   const seasonalFoliage = seasonInfo(world).foliage;
   for (const tile of world.tiles) tile.shade = 0;
   for (const tree of world.trees) {
-    const foliage = tree.growth * Math.sqrt(tree.vitality) * seasonalFoliage;
-    const radius = foliage * 3.5;
-    const bounds = Math.ceil(radius);
+    const crown = prepareTreeCrown(tree, seasonalFoliage);
+    const bounds = crown.bounds;
     for (let dy = -bounds; dy <= bounds; dy += 1) {
       for (let dx = -bounds; dx <= bounds; dx += 1) {
         const tile = tileAt(world, tree.x + dx, tree.y + dy);
-        const range = Math.sqrt(dx * dx + dy * dy);
-        if (tile && range <= radius) {
-          tile.shade = clamp(tile.shade + (1 - range / (radius + 0.5)) * foliage * 0.78);
-        }
+        if (tile) tile.shade = clamp(tile.shade + treeShadeAt(tree, tree.x + dx, tree.y + dy, seasonalFoliage, crown));
       }
     }
   }
@@ -74,7 +71,9 @@ export function updateEnvironment(world) {
   updateDeadwood(world, season);
 
   // 同じ更新内の配列順に競合が左右されないよう、更新前の樹冠を参照する。
-  const canopies = world.trees.map(tree => ({ ...tree }));
+  const canopies = world.trees.map(tree => ({ ...tree,
+    ...(tree.branches ? { branches: tree.branches.map(branch => ({ ...branch })) } : {}) }));
+  const branchCanopies = canopies.map(tree => ({ tree, crown: prepareTreeCrown(tree, season.foliage) }));
   const withered = [];
   for (const tree of world.trees) {
     const tile = tileAt(world, tree.x, tree.y);
@@ -105,6 +104,7 @@ export function updateEnvironment(world) {
     // 消耗は成長・結実・代謝の積算。日付に達しただけでは枯れない。
     tree.exhaustion = clamp(tree.exhaustion + 0.00011 * tree.growth * (0.2 + assimilation)
       + (tree.growth - before) * 0.015);
+    if (world.simulationVersion >= 27) growTreeBranches(world, tree, { assimilation, season, canopies: branchCanopies });
     if (tree.vitality < 0.035) withered.push(tree);
   }
 
@@ -137,6 +137,7 @@ export function updateEnvironment(world) {
       && nextRandom(world) < 0.06 * season.growthFactor) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
         shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0 });
+      if (world.simulationVersion >= 27) initializeTreeStructure(world.trees.at(-1));
       world.stats.germinations += 1;
       tile.fertility = clamp(tile.fertility - 0.02);
       recordEvent(world, 'sprout', `種から芽が出た（${seed.x + 1}, ${seed.y + 1}）。`);

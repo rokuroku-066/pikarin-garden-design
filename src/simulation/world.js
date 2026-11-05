@@ -7,6 +7,7 @@ import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js'
 import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
 import { initializeHomes } from './homes.js';
+import { initializeTreeStructure } from './tree-structure.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -69,6 +70,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     const shape = Math.floor(nextRandom(world) * 4294967296) >>> 0;
     world.trees.push({ id: world.nextTreeId++, x, y, growth, fruit, shape,
       vitality: 1, exhaustion: 0.05 + shape / 4294967296 * 0.45 });
+    if (world.simulationVersion >= 27) initializeTreeStructure(world.trees.at(-1));
   };
   addTree(11, 13);
   for (let attempt = 0; attempt < 2000 && world.trees.length < count; attempt += 1) {

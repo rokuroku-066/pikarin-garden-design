@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -227,7 +228,7 @@ export async function nestWorkCase(page, output) {
           const w = fixture(edge ? 'twig' : 'leaf'), c = w.character;
           Object.assign(c, { x: edge ? 0 : 15, y: edge ? 0 : 12, action, intent: action, actionTicks: action === 'gather' ? 6 : 12,
             carrying: action === 'build' ? c.materialKind : null, facing: edge ? 'right' : 'front' }); w.nest = null;
-          const plants = { trees: [{ id: 0, x: c.x + 1, y: c.y + 1, growth: 1, vitality: 1, exhaustion: 0, shape: 5417, fruit: 2 }],
+          const plants = { trees: [{ id: 0, x: c.x + 1, y: c.y + 1, growth: 1, vitality: 1, exhaustion: 0, shape: 5417, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }],
             bushes: [{ id: 0, x: c.x, y: c.y + 1, shape: 8421, kind: 1, growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: .5 }] };
           Object.assign(w, plants); for (let i = 0; i < 5; i++) render(w);
           const combined = render(w), without = structuredClone(w); without.character = null;

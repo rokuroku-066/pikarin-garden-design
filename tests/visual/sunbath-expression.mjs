@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -21,7 +22,7 @@ export async function sunbathExpressionCase(page, output) {
     base.tick = 600; base.weather = 'cloudy'; base.flowers = []; base.seeds = []; base.abandonedNests = [];
     Object.assign(base.nest, { x: 4, y: 4 });
     base.trees = [14, 15, 16].map((x, id) => ({ id, x, y: 13, growth: 1,
-      vitality: 1, exhaustion: 0, shape: 5417 + id * 881, fruit: 3 }));
+      vitality: 1, exhaustion: 0, shape: 5417 + id * 881, fruit: 3, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }));
     base.bushes = [{ id: 0, x: 15, y: 14, shape: 4281, kind: 1, growth: 1,
       vitality: 0.9, reserve: 1, phase: 'bloom', progress: 0.4 }];
     base.nextBushId = 1;

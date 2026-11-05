@@ -1,3 +1,4 @@
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -34,6 +35,7 @@ function garden() {
     sunbathGain: 8.2, sunbathRecorded: true });
   updateShade(world);
   assert.equal(tileAt(world, 10, 10).shade, 1); assert.equal(sunbathPose(world), null);
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
@@ -127,15 +129,18 @@ test('明所に届かない保存は複数の判定後も経過を保ち、旧20
   updateShade(initial);
   const previous = as20(initial), loaded = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(previous) }));
   assert.equal(loaded.migratedFrom, 20); assert.deepEqual(as20(loaded.world), previous);
+  // 旧状態の保持は読み込み直後に比較。継続世界は現行の枝成長も含めて比較する。
+  const expected = initializeFixtureBranches({ ...structuredClone(previous), simulationVersion: SIMULATION_VERSION });
   const world = loaded.world, originalPlan = structuredClone(world.character.target);
   stepWorld(world, 21);
   assert.equal(world.character.actionTicks, 39); assert.deepEqual(world.character.target, originalPlan);
   const restored = resume(world);
-  stepWorld(world, 39); stepWorld(restored, 39); stepWorld(previous, 60);
+  stepWorld(world, 39); stepWorld(restored, 39); stepWorld(previous, 60); stepWorld(expected, 60);
   assert.equal(world.character.actionTicks, 78); assert.deepEqual(world.character.target, originalPlan);
   assert.equal(world.stats.steps, initial.stats.steps); assert.equal(sunbathPose(world), null);
   assert.equal(world.character.sunbathRecorded, true); assert.equal(world.character.sunbathGain, initial.character.sunbathGain);
-  assert.deepEqual(as20(world), previous); assert.deepEqual(restored, world);
+  assert.deepEqual(world.character, previous.character, '旧20でも移行後でも同じ休息を続ける');
+  assert.deepEqual(world, expected); assert.deepEqual(restored, world);
   assert.deepEqual(validateWorld(world), { ok: true });
 });
 

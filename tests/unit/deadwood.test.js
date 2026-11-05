@@ -1,3 +1,4 @@
+import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -22,9 +23,11 @@ function clearing() {
   return world;
 }
 
-const oldTree = (id = 100, x = 12, y = 10, growth = 1) => ({
-  id, x, y, growth, shape: 123456789 + id, vitality: 0.001, exhaustion: 1, fruit: 0,
-});
+const oldTree = (id = 100, x = 12, y = 10, growth = 1) => {
+  const tree = { id, x, y, growth, shape: 123456789 + id, vitality: 0.001, exhaustion: 1, fruit: 0 };
+  initializeTreeStructure(tree);
+  return tree;
+};
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-11,
   `${message}: ${actual} / ${expected}`);
 
@@ -33,7 +36,7 @@ test('倒木は元の形を複製し、生成時の小枝・乱数・履歴を�
   const before = structuredClone(world), originalTree = structuredClone(tree);
   leaveDeadwood(world, tree);
   assert.deepEqual(world.deadwood, [{ id: tree.id, x: tree.x, y: tree.y,
-    shape: tree.shape, growth: tree.growth, remaining: 1 }]);
+    shape: tree.shape, growth: tree.growth, remaining: 1, branches: tree.branches }]);
   assert.deepEqual({ ...world, deadwood: [] }, before);
   assert.deepEqual(tree, originalTree);
   const once = structuredClone(world);

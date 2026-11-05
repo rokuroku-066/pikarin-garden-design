@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { access, mkdir, writeFile } from 'node:fs/promises';
@@ -24,6 +25,7 @@ import { nestEnrichmentCase } from './nest-enrichment.mjs';
 import { worldEdgeCase } from './world-edge.mjs';
 import { nestWorkCase } from './nest-work.mjs';
 import { woodcuttingCase } from './woodcutting.mjs';
+import { treeBranchVisibilityCase } from './tree-branch-visibility.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -381,7 +383,7 @@ async function widerMapCase() {
         world.tick = 600; world.weather = 'sunny';
         Object.assign(world.character, { x: 15, y: 14, previousX: 15, previousY: 14,
           facing: 'front', action: 'rest', intent: 'rest', path: [], target: null });
-        Object.assign(world.trees[0], { x: 15, y: 15, growth: 1, vitality: 1 });
+        Object.assign(world.trees[0], { x: 15, y: 15, growth: 1, vitality: 1, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) });
         Object.assign(world.bushes[0], { x: 16, y: 15, growth: 1, vitality: 1, phase: 'bloom' });
       }
       const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
@@ -697,7 +699,7 @@ async function rainShelterCase() {
       const require = (condition, message) => { if (!condition && failures.length < 30) failures.push(message); };
       const same = (a, b, p) => a[p] === b[p] && a[p + 1] === b[p + 1] && a[p + 2] === b[p + 2] && a[p + 3] === b[p + 3];
       const base = createWorld({ seed: '雨宿りの仕草', speed: 0.5 });
-      const tree = { ...base.trees[0], x: 15, y: 14, growth: 1, vitality: 1 };
+      const tree = { ...base.trees[0], x: 15, y: 14, growth: 1, vitality: 1, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
       const flower = { ...base.flowers[0], x: 18, y: 13, phase: 'bloom', vitality: 1 };
       const bush = { ...base.bushes[0], x: 12, y: 13, phase: 'bloom', growth: 0.7, vitality: 1 };
       base.trees = [tree]; base.seeds = []; base.flowers = [flower]; base.bushes = [bush];
@@ -1001,7 +1003,7 @@ async function bushesCase() {
           scenes.push({ name: `bushes-stages-${size}`, data: gallery.toDataURL() });
           world.config.season = 'spring';
           const overlappingBushes = [bush, { ...bush, id: 1, x: 16, shape: 1187, kind: 0 }];
-          const tree = { id: 0, x: 14, y: 13, growth: 1, vitality: 1, shape: 5387, fruit: 2 };
+          const tree = { id: 0, x: 14, y: 13, growth: 1, vitality: 1, shape: 5387, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
           const overlapGallery = document.createElement('canvas'); overlapGallery.width = 640; overlapGallery.height = 180;
           const og = overlapGallery.getContext('2d'); og.imageSmoothingEnabled = false;
           og.fillStyle = '#eef0e4'; og.fillRect(0, 0, 640, 180); og.font = '12px sans-serif';
@@ -1146,7 +1148,7 @@ async function canopyVisibilityCase() {
             world.trees = Array.from({ length: fixture.count ?? 1 }, (_, i) => ({ id: i,
               x: fixture.count ? 14 + i : 15, y: fixture.behind ? 11 : 13,
               growth: fixture.growth ?? 1, vitality: fixture.vitality ?? 1, exhaustion: 0,
-              shape: 5417 + i * 881, fruit: 3 }));
+              shape: 5417 + i * 881, fruit: 3, branches: [4, 0].map(direction => ({ parent: -1, direction, length: fixture.growth ?? 1 })) }));
             const character = world.character, trees = world.trees, time = fixture.time ?? 520;
             const position = fixture.pose ?? character;
             const point = { x: 24 + Math.round((position.x + 0.5) * tile), y: 44 + Math.round((position.y + 0.8) * tile) };
@@ -1710,6 +1712,11 @@ try {
   await check('木の実伐採・斧の姿勢・実運搬と中断再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await woodcuttingCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('微小枝でも本体・寝床・観察花の多重透過が変わらない', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await treeBranchVisibilityCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

@@ -1,3 +1,4 @@
+import { initializeFixtureBranches, withoutTreeBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -8,7 +9,7 @@ import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../..
 import { memoryStorage } from './memory-storage.js';
 
 function version13(world) {
-  const previous = structuredClone(world);
+  const previous = withoutTreeBranches(world);
   delete previous.deadwood;
   previous.simulationVersion = 13;
   return previous;
@@ -27,6 +28,7 @@ function withDeadwood() {
   const world = createWorld({ seed: '倒木の保存境界' }), tree = world.trees[0];
   const id = world.nextTreeId++;
   world.deadwood.push({ id, x: tree.x, y: tree.y, shape: 0xffffffff, growth: 1, remaining: 0.4 });
+  initializeFixtureBranches(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
@@ -43,6 +45,7 @@ function dyingWorld() {
     target: { x: world.nest.x, y: world.nest.y }, path: [], actionTicks: 0,
     hunger: 0, energy: 0, light: 90, carrying: null, carryingFrom: null,
     materialKind: null, inspectKind: null, memory: [], experiences: [] });
+  initializeFixtureBranches(world);
   updateShade(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
@@ -96,6 +99,7 @@ test('同じ根元の生木と複数世代の倒木を保存でき、枯死順�
     world.deadwood.push({ ...first, id: world.nextTreeId++, shape: index,
       growth: index === 1 ? Number.MIN_VALUE : 0.6, remaining: index === 1 ? Number.MIN_VALUE : 1 });
   }
+  initializeFixtureBranches(world);
   // ID順を保存順に勝手に並べ替えない。配列順が枯死順を表す。
   world.deadwood.reverse();
   const original = structuredClone(world);

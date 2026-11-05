@@ -1,3 +1,4 @@
+import { withoutTreeBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -35,7 +36,7 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     expected.character.inspectFlowerId = null;
     expected.character.gatherSource = null;
     expected.character.cutTarget = null;
-    assert.deepEqual({ ...otherFields(current), simulationVersion: 6 }, expected);
+    assert.deepEqual({ ...otherFields(withoutTreeBranches(current)), simulationVersion: 6 }, expected);
     assert.equal('legacySize' in current.config, false);
     assert.equal('width' in current.config, false);
     assert.deepEqual(createWorld(config), current, '世界と拡張地形がシードから再現する');

@@ -165,7 +165,7 @@ test('版7は40×30の全セルを必要とし、壊れた拡張保存を正常�
 
 test('追加領域の端にある植物・経路・記憶を欠損なく保存し再開できる', () => {
   const world = createWorld({ seed: 'map-border-resume' });
-  world.trees.push({ ...world.trees[0], id: world.nextTreeId++, x: WIDTH - 1, y: HEIGHT - 3 });
+  world.trees.push({ ...structuredClone(world.trees[0]), id: world.nextTreeId++, x: WIDTH - 1, y: HEIGHT - 3 });
   world.flowers.push({ ...world.flowers[0], id: world.nextFlowerId++, x: WIDTH - 2, y: HEIGHT - 3 });
   world.bushes.push({ ...world.bushes[0], id: world.nextBushId++, x: WIDTH - 4, y: HEIGHT - 2 });
   world.seeds.push({ x: WIDTH - 2, y: HEIGHT - 2, age: 1 });

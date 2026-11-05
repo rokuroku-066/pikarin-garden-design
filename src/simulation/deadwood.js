@@ -1,6 +1,7 @@
 import { clamp, MAX_DEADWOOD } from '../core/config.js';
 import { tileAt } from './spatial.js';
 import { seasonInfo } from './time.js';
+import { initializeTreeStructure } from './tree-structure.js';
 
 // 枯死時にまとめて置いていた小枝だけを、残った幹の風化へ振り分ける。
 const TWIG_YIELD = 0.45;
@@ -30,6 +31,10 @@ export function leaveDeadwood(world, tree, harvestedAmount = 0) {
   }
   const { id, x, y, shape, growth } = tree;
   const wood = { id, x, y, shape, growth, remaining: 1 - harvestedAmount / (growth * TWIG_YIELD) };
+  if (world.simulationVersion >= 27) {
+    if (Array.isArray(tree.branches)) wood.branches = tree.branches.map(branch => ({ ...branch }));
+    else initializeTreeStructure(wood);
+  }
   if (wood.remaining > 0) world.deadwood.push(wood);
   return wood;
 }

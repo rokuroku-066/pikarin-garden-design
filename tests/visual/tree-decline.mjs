@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -32,7 +33,7 @@ export async function treeDeclineCase(page, output) {
       return world;
     }
     const tree = (vitality = 1, extra = {}) => ({ id: 0, ...place, shape: 2572115908, growth: 1, vitality,
-      exhaustion: 0.3, fruit: 0, ...extra });
+      exhaustion: 0.3, fruit: 0, branches: [4, 0].map(direction => ({ parent: -1, direction, length: extra.growth ?? 1 })), ...extra });
     const originalCreate = document.createElement.bind(document), originalFill = CanvasRenderingContext2D.prototype.fillRect;
     let recording = false, layers = 0, badRectangles = 0;
     document.createElement = (...args) => { if (recording && args[0] === 'canvas') layers++; return originalCreate(...args); };

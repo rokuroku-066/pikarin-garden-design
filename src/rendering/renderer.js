@@ -5,6 +5,7 @@ import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { isNestViewingPoint } from '../character/nest-view.js';
 import { bushFlowerStages } from './bush-flowers.js';
+import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -785,6 +786,26 @@ function drawDeadwood(ctx, wood, world, tile, groundColor) {
       }
     }
   };
+  // 枝は旧木部の下へ描く。微小な子の出生だけで主枝の投影線を出さない。
+  const structure = structureBlend(wood);
+  if (structure > 0 && remaining > 0.08) {
+    const segments = branchSegments(wood), baseZ = segments[0].from.z;
+    const project = point => ({
+      x: x + direction * fullLength * 0.45
+        + (direction * fullLength * (point.z - baseZ) * 0.65 + point.y * unit * 1.5) * structure,
+      y: y - thickness + point.x * unit * 2.2 * structure,
+    });
+    const lines = segments.map(segment => ({ parent: segment.parent,
+      from: project(segment.from), to: project(segment.to) }));
+    const extent = Math.max(0, ...lines.filter(line => line.parent >= 0)
+      .map(line => Math.max(Math.abs(line.to.x - line.from.x), Math.abs(line.to.y - line.from.y))));
+    if (extent >= 0.5) for (const { from, to } of lines) {
+      if (Math.round(from.x) === Math.round(to.x) && Math.round(from.y) === Math.round(to.y)) continue;
+      treeLine((px, py) => {
+        if (Math.abs(px - x) <= length) paint(bark, px, py, 1);
+      }, from, to);
+    }
+  }
   const stumpLeft = x - Math.floor(stumpWidth / 2);
   if (remaining > 0.2) {
     const end = x + direction * (length + 1);
@@ -826,8 +847,114 @@ function treeGeometry(tree, tile, foliage = 1) {
   };
 }
 
+function treeLine(paint, from, to) {
+  const x0 = Math.round(from.x), y0 = Math.round(from.y);
+  const dx = Math.round(to.x) - x0, dy = Math.round(to.y) - y0;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+  for (let step = 0; step <= steps; step++) paint(Math.round(x0 + dx * step / steps), Math.round(y0 + dy * step / steps));
+}
+
+function affineEllipse(ctx, color, cx, cy, rx, ry, matrix) {
+  const { a, b, c, d } = matrix;
+  const xx = a*a*rx*rx + b*b*ry*ry, xy = a*c*rx*rx + b*d*ry*ry, yy = c*c*rx*rx + d*d*ry*ry;
+  if (yy <= 0) return;
+  const height = Math.floor(Math.sqrt(yy)), horizontal = Math.max(0, xx - xy*xy/yy);
+  ctx.fillStyle = color;
+  cx = Math.round(cx); cy = Math.round(cy);
+  // 2×2共分散から横切片を求め、整数の水平線だけで描く。
+  for (let y = -height; y <= height; y++) {
+    const middle = xy/yy*y, half = Math.sqrt(horizontal * Math.max(0, 1 - y*y/yy));
+    const left = Math.ceil(cx + middle - half), right = Math.floor(cx + middle + half);
+    if (right >= left) ctx.fillRect(left, cy + y, right - left + 1, 1);
+  }
+}
+
+// 共通の子の相対座標をx=1倍/y=半分、z=高さとして投影。主枝のアンカーは旧木部を保持する。
+function structuredTreeGeometry(tree, tile, foliage = 1, visualTime = 0, rainy = false) {
+  const blend = structureBlend(tree);
+  if (blend === 0) return null;
+  const segments = branchSegments(tree), children = segments.filter(segment => segment.parent >= 0);
+  // まだ子の端点が半画素にも届かない間は、色だけでなく遮蔽の旧経路も保つ。
+  const extent = Math.max(0, ...children.map(segment => Math.max(Math.abs(segment.to.x - segment.from.x),
+    Math.abs((segment.to.y - segment.from.y)*.5 - (segment.to.z - segment.from.z))) * tile));
+  if (extent < .5) return null;
+  const base = treeGeometry(tree, tile, foliage), shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
+  const leafY = base.y - base.height + Math.round(base.width*.55);
+  const sway = breeze(visualTime, (shape % 101)/17, rainy), cx = base.x + sway, lean = ((shape >>> 12) % 5) - 2;
+  const sides = [0, 1].map(parent => {
+    const side = { dx: 0, dy: 0, up: 0 };
+    for (const child of children) if (child.parent === parent) {
+      const dx = child.to.x - child.from.x, dy = (child.to.y - child.from.y)*.5 - (child.to.z - child.from.z);
+      side.dx += dx*.5; side.dy += dy*.5; side.up += Math.max(0, -dy)*.5;
+    }
+    return side;
+  });
+  const angle = clamp((sides[1].dy - sides[0].dy)*.65, -.28, .28);
+  const stretch = Math.exp(clamp((sides[1].dx - sides[0].dx)*.16 - (sides[0].up + sides[1].up)*.18, -.16, .18));
+  const cosine = Math.cos(angle), sine = Math.sin(angle);
+  // 回転×相反する縦横倍率。det=1なので葉面積を増やさず方向を再配置する。
+  const matrix = { a: cosine*stretch, b: -sine/stretch, c: sine*stretch, d: cosine/stretch };
+  const pivot = { x: cx, y: leafY + 3 };
+  const shift = { x: (sides[0].dx + sides[1].dx)*tile*.45, y: (sides[0].dy + sides[1].dy)*tile*.35 };
+  const warp = point => {
+    const x = point.x - pivot.x, y = point.y - pivot.y;
+    return { x: Math.round(pivot.x + matrix.a*x + matrix.b*y + shift.x),
+      y: Math.round(pivot.y + matrix.c*x + matrix.d*y + shift.y) };
+  };
+  const oldLeaves = [
+    ['leavesDark', cx, leafY + 4, base.leafWidth, Math.round(base.leafWidth*.67)],
+    ['leaves', cx - Math.round(base.leafWidth*.34), leafY, Math.round(base.leafWidth*.7), Math.round(base.leafWidth*.65)],
+    ['leavesLight', cx + Math.round(base.leafWidth*.22) + lean, leafY - 3, Math.round(base.leafWidth*.72), Math.round(base.leafWidth*.65)],
+    ['leavesTop', cx - Math.round(base.leafWidth*.25) + lean, leafY - Math.round(base.leafWidth*.42), Math.round(base.leafWidth*.55), Math.round(base.leafWidth*.34)],
+  ];
+  const fullLeaves = oldLeaves.map(([key, x, y, rx, ry]) => {
+    const point = warp({ x, y });
+    return [key, point.x, point.y, rx, ry];
+  });
+  const fruits = Array.from({ length: 6 }, (_, i) => {
+    const h = hash(i, 7, shape);
+    return warp({ x: cx + Math.round(((h % 100)/100 - .5)*base.leafWidth*1.5),
+      y: leafY + Math.round((((h >>> 8) % 100)/100 - .5)*base.leafWidth*.9) });
+  });
+  const branchLength = Math.round(base.width*(.55 + ((shape >>> 7) % 3)*.07));
+  const anchors = [-1, 1].map(side => ({ x: base.x + side*branchLength, y: leafY + 5 - Math.floor(branchLength*.7) }));
+  const project = (point, parent) => ({ x: anchors[parent].x + (point.x - segments[parent].to.x)*tile,
+    y: anchors[parent].y + (point.y - segments[parent].to.y)*tile*.5 - (point.z - segments[parent].to.z)*tile });
+  const lines = children.map(segment => ({ ...segment,
+    from: project(segment.from, segment.parent), to: project(segment.to, segment.parent) }));
+  const leaves = fullLeaves.map(([key, x, y, rx, ry]) => ({ key, x, y,
+    rx: Math.round(rx*base.leafScale), ry: Math.round(ry*base.leafScale) }));
+  // 既存rough範囲を包含し、構造経路へ入っただけで候補数を減らさない。
+  const halfWidth = Math.max(base.leafWidth*1.2 + 4, base.width*.7 + 1);
+  const points = [{ x: base.x - halfWidth, y: leafY - base.leafWidth*1.1 - 4 },
+    { x: base.x + halfWidth, y: Math.max(base.y + 1, leafY + base.leafWidth*.7 + 4) },
+    ...lines.flatMap(line => [line.from, line.to]), ...fruits.flatMap(point => [point, { x: point.x + 4, y: point.y + 5 }])];
+  for (const leaf of leaves) if (leaf.rx > 0 && leaf.ry > 0) {
+    const ex = Math.sqrt((matrix.a*leaf.rx)**2 + (matrix.b*leaf.ry)**2) + 4;
+    const ey = Math.sqrt((matrix.c*leaf.rx)**2 + (matrix.d*leaf.ry)**2) + 4;
+    points.push({ x: leaf.x - ex, y: leaf.y - ey }, { x: leaf.x + ex, y: leaf.y + ey });
+  }
+  const bounds = { left: Math.min(...points.map(point => point.x)), right: Math.max(...points.map(point => point.x)),
+    top: Math.min(...points.map(point => point.y)), bottom: Math.max(...points.map(point => point.y)) };
+  const lobes = treeCrownLobes(tree, foliage);
+  const ground = lobes.reduce((point, lobe) => ({ x: point.x + lobe.x*lobe.weight, y: point.y + lobe.y*lobe.weight }), { x: 0, y: 0 });
+  return { ...base, tile, blend, leafY, fullLeaves, leaves, fruits, lines, bounds, sides, matrix, angle, stretch, shift, ground };
+}
+
+function drawStructuredTreeShadow(ctx, geometry) {
+  const { leafWidth, leafScale, stretch, ground, blend, tile } = geometry;
+  const width = Math.round(leafWidth*leafScale*stretch);
+  const height = Math.max(1, Math.round(Math.max(2, Math.round(leafWidth*.3))*leafScale/stretch));
+  if (width > 0) shadow(ctx, geometry.x + 3 + Math.round(ground.x*tile*blend),
+    geometry.y + 1 + Math.round(ground.y*tile*.5*blend), width, height);
+}
+
 function treeOverlaps(tree, tile, point, foliage) {
   if (!point || !Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return false;
+  const structure = structuredTreeGeometry(tree, tile, foliage);
+  if (structure) return point.x + PIKARIN_SIZE / 2 + 5 > structure.bounds.left
+    && point.x - PIKARIN_SIZE / 2 - 5 < structure.bounds.right
+    && point.y + 5 > structure.bounds.top && point.y - PIKARIN_ANCHOR.y - 4 < structure.bounds.bottom;
   const { x, y, height, width, leafWidth } = treeGeometry(tree, tile, foliage);
   const leafY = y - height + Math.round(width * 0.55);
   // 葉の傾き・揺れ、枝・幹と本体の仕草も含む大まかな判定。
@@ -840,8 +967,15 @@ function treeOverlaps(tree, tile, point, foliage) {
 
 function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
+  const structure = structuredTreeGeometry(tree, tile, foliage, visualTime, rainy);
+
   const { x, y, growth, vitality, height, width, leafWidth, leafScale } = treeGeometry(tree, tile, foliage);
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
+  // 端点が同じ整数画素の微小な枝は描かない。旧主幹/主枝は後描きで保持する。
+  if (structure) for (const line of structure.lines) {
+    if (Math.round(line.from.x) !== Math.round(line.to.x) || Math.round(line.from.y) !== Math.round(line.to.y))
+      treeLine((px,py)=>rect(ctx,PALETTE.trunk,px,py),line.from,line.to);
+  }
   const trunkWidth = growth > 0.6 ? 3 : 2;
   rect(ctx, PALETTE.trunk, x - 1, y - height + 4, trunkWidth, height - 3);
   rect(ctx, PALETTE.trunkLight, x, y - height + 5, 1, height - 7);
@@ -861,7 +995,7 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   const lean = ((shape >>> 12) % 5) - 2;
   const sway = growth > 0.2 ? breeze(visualTime, (shape % 101) / 17, rainy) : 0;
   const crownX = x + sway;
-  const fullLeaves = [
+  const fullLeaves = structure?.fullLeaves ?? [
     ['leavesDark', crownX, leafY + 4, leafWidth, Math.round(leafWidth * 0.67)],
     ['leaves', crownX - Math.round(leafWidth * 0.34), leafY, Math.round(leafWidth * 0.7), Math.round(leafWidth * 0.65)],
     ['leavesLight', crownX + Math.round(leafWidth * 0.22) + lean, leafY - 3, Math.round(leafWidth * 0.72), Math.round(leafWidth * 0.65)],
@@ -870,9 +1004,13 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
   const leaves = fullLeaves.map(([key, cx, cy, rx, ry]) => [key, cx, cy, Math.round(rx * leafScale), Math.round(ry * leafScale)]);
   const leavesReduced = leaves.some((leaf, i) => leaf[3] !== fullLeaves[i][3] || leaf[4] !== fullLeaves[i][4]);
   const leafColor = key => leafScale < 1 ? mixColor(palette[key], '#9c956c', (1 - leafScale) * 0.45) : palette[key];
-  const onLeaf = (px, py) => leaves.some(([, cx, cy, rx, ry]) => rx > 0 && ry > 0
-    && ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1);
-  const tips = Array.from({ length: 6 }, (_, i) => {
+  const onLeaf = (px, py) => leaves.some(([, cx, cy, rx, ry]) => {
+    if (rx <= 0 || ry <= 0) return false;
+    const x = px - cx, y = py - cy, matrix = structure?.matrix;
+    const dx = matrix ? matrix.d*x - matrix.b*y : x, dy = matrix ? -matrix.c*x + matrix.a*y : y;
+    return (dx/rx)**2 + (dy/ry)**2 <= 1;
+  });
+  const tips = structure?.fruits ?? Array.from({ length: 6 }, (_, i) => {
     const h = hash(i, 7, shape);
     return { x: crownX + Math.round(((h % 100) / 100 - 0.5) * leafWidth * 1.5),
       y: leafY + Math.round((((h >>> 8) % 100) / 100 - 0.5) * leafWidth * 0.9) };
@@ -890,7 +1028,10 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
     }
   }
   // 葉塊は不透明のまま小さくする。半径0はellipseの最小1pxへ丸めず省略する。
-  for (const [key, cx, cy, rx, ry] of leaves) if (rx > 0 && ry > 0) ellipse(ctx, leafColor(key), cx, cy, rx, ry);
+  for (const [key, cx, cy, rx, ry] of leaves) if (rx > 0 && ry > 0) {
+    if (structure) affineEllipse(ctx, leafColor(key), cx, cy, rx, ry, structure.matrix);
+    else ellipse(ctx, leafColor(key), cx, cy, rx, ry);
+  }
   // 固定shapeから枝先・葉のまとまりを得る。成長しても配置を再抽選しない。
   for (let i = 0; i < 6; i += 1) {
     const { x: lx, y: ly } = tips[i];
@@ -934,6 +1075,8 @@ function plantBounds(object, tile, foliage) {
   if (!Number.isFinite(plant.x) || !Number.isFinite(plant.y)) return null;
   let left, right, top, bottom;
   if (object.kind === 'tree') {
+    const structure = structuredTreeGeometry(plant, tile, foliage);
+    if (structure) return structure.bounds;
     const g = treeGeometry(plant, tile, foliage);
     const leafY = g.y - g.height + Math.round(g.width * 0.55);
     const halfWidth = Math.max(g.leafWidth * 1.2 + 4, g.width * 0.7 + 1);
@@ -1222,6 +1365,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
     for (const tree of trees) {
       if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) continue;
+      const structure = structuredTreeGeometry(tree, tile, foliage, time, world.weather === 'rain');
+      if (structure) { drawStructuredTreeShadow(ctx, structure); continue; }
       const geometry = treeGeometry(tree, tile, foliage);
       const shadowWidth = Math.round(geometry.leafWidth * geometry.leafScale);
       if (shadowWidth > 0) shadow(ctx, geometry.x + 3, geometry.y + 1, shadowWidth,

@@ -1,3 +1,4 @@
+// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -31,7 +32,7 @@ export async function deadwoodCase(page, output) {
         wetness: 0, hunger: 10, energy: 95, light: 90, memory: [], experiences: [] });
       return world;
     }
-    const remnant = (remaining = 1) => ({ id: 0, ...place, shape: 2572115908, growth: 1, remaining });
+    const remnant = (remaining = 1, growth = 1) => ({ id: 0, ...place, shape: 2572115908, growth, remaining, branches: [4, 0].map(direction => ({ parent: -1, direction, length: growth })) });
     const originalCreate = document.createElement.bind(document);
     let recording = false, layers = 0;
     document.createElement = (...args) => { if (recording && args[0] === 'canvas') layers++; return originalCreate(...args); };
@@ -105,7 +106,7 @@ export async function deadwoodCase(page, output) {
         gallery('deadwood-remaining', amountFrames);
         const world = fixture(), ground = render(world), formFrames = [];
         for (const growth of [0.06, 0.3, 0.6, 1]) {
-          world.deadwood = [{ ...remnant(), growth }];
+          world.deadwood = [remnant(1, growth)];
           const pixels = render(world), points = differences(pixels, ground);
           require(points.length > 0, `${size}/${growth}: 元の成長量の跡`);
           formFrames.push({ label: `fixed growth ${growth}`, pixels });
@@ -132,7 +133,7 @@ export async function deadwoodCase(page, output) {
           formFrames.push({ label: `shore/root ${position.x},${position.y}`, pixels, focus: position });
         }
         // 同根の後代は古い低い跡の上に描く。現在の幹を跡が塗り潰さない。
-        const successor = fixture(); successor.trees = [{ id: 1, ...place, shape: 1427, growth: 0.12, vitality: 0.9, exhaustion: 0, fruit: 0 }];
+        const successor = fixture(); successor.trees = [{ id: 1, ...place, shape: 1427, growth: 0.12, vitality: 0.9, exhaustion: 0, fruit: 0, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 0.12 })) }];
         successor.deadwood = [remnant()];
         formFrames.push({ label: 'same root: actual tree + remains', pixels: render(successor) });
         const without = structuredClone(successor); without.deadwood = [];
@@ -158,7 +159,7 @@ export async function deadwoodCase(page, output) {
           formFrames.push({ label: `actor ${facing} at same root`, pixels: actual });
         }
         const overlap = fixture(); Object.assign(overlap.character, { ...place, previousX: place.x, previousY: place.y });
-        overlap.trees = [0, 1].map((id, i) => ({ id, x: place.x + i, y: place.y + 1, shape: 731 + id, growth: 1, vitality: 1, exhaustion: 0, fruit: 1 }));
+        overlap.trees = [0, 1].map((id, i) => ({ id, x: place.x + i, y: place.y + 1, shape: 731 + id, growth: 1, vitality: 1, exhaustion: 0, fruit: 1, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }));
         overlap.nextTreeId = 3; overlap.deadwood = [{ ...remnant(), id: 2 }];
         render(overlap); const layerCount = layers;
         for (const remaining of [0.5, 0.05, 0, 1]) { overlap.deadwood[0].remaining = remaining; render(overlap); }

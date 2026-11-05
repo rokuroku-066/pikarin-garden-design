@@ -5,6 +5,7 @@ import {
 import { initializeGarden } from '../simulation/ecology.js';
 import { expandWorld } from '../simulation/expansion.js';
 import { initializeHomes } from '../simulation/homes.js';
+import { initializeTreeStructure } from '../simulation/tree-structure.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -42,6 +43,28 @@ function text(value, field, maximum = 500) {
 
 function array(value, maximum, field) {
   requireThat(Array.isArray(value) && value.length <= maximum, field);
+}
+
+function treeBranches(branches, growth, field) {
+  array(branches, 6, field);
+  requireThat(branches.length >= 2, `${field}の主枝2節`);
+  const children = [new Set(), new Set()];
+  for (const [index, branch] of branches.entries()) {
+    requireThat(isRecord(branch), `${field}.${index}`);
+    integer(branch.direction, `${field}.${index}.direction`, 7);
+    number(branch.length, 0, 1, `${field}.${index}.length`);
+    if (index < 2) {
+      requireThat(branch.parent === -1 && branch.direction === [4, 0][index], `${field}の主枝と順序`);
+      requireThat(branch.length === growth, `${field}の主枝と成長量`);
+    } else {
+      // 親は先頭の主枝だけ。先行参照に限定し、循環・深さ3以上を作らない。
+      integer(branch.parent, `${field}.${index}.parent`, 1);
+      requireThat(branches[branch.parent].length === 1, `${field}の分枝前の主枝伸長`);
+      const siblings = children[branch.parent];
+      requireThat(siblings.size < 2 && !siblings.has(branch.direction), `${field}の子枝数と方向の重複`);
+      siblings.add(branch.direction);
+    }
+  }
 }
 
 // JSON化で消える値や循環を先に拒否し、保存成功後の状態欠損を防ぐ。
@@ -126,6 +149,7 @@ function validateVersion(world, simulationVersion) {
         number(tree.vitality, 0, 1, '木の健全さ');
         number(tree.exhaustion, 0, 1, '木の累積消耗');
       }
+      if (simulationVersion >= 27) treeBranches(tree.branches, tree.growth, '木の枝');
     }
     if (simulationVersion >= 14) {
       array(world.deadwood, MAX_DEADWOOD, '倒木');
@@ -139,6 +163,7 @@ function validateVersion(world, simulationVersion) {
           number(wood[key], 0, 1, `倒木.${key}`);
           requireThat(wood[key] > 0, `倒木.${key}の正の量`);
         }
+        if (simulationVersion >= 27) treeBranches(wood.branches, wood.growth, '倒木の枝');
         // 同じ根元で後代の木が育ち、さらに枯れる場合もある。位置は重複してよい。
       }
     }
@@ -349,7 +374,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -388,6 +413,9 @@ function decode(raw) {
         world.character.cutTarget = null;
         world.stats.treesFelled = 0;
       }
+      // 旧版の同名状態を枝の履歴と解釈しない。日陰・乱数・既存配列順はそのまま保つ。
+      for (const tree of world.trees) initializeTreeStructure(tree, { overwrite: true });
+      for (const wood of world.deadwood) initializeTreeStructure(wood, { overwrite: true });
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -404,7 +432,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }
