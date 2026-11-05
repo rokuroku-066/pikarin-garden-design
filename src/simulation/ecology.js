@@ -115,7 +115,8 @@ function flowerSiteQuality(tile, kind) {
   const idealMoisture = [0.34, 0.52, 0.68][kind];
   const water = clamp(1 - Math.abs(tile.moisture - idealMoisture) * 2.4) * clamp(tile.moisture / 0.18);
   return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
-    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55);
+    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55)
+    * (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70));
 }
 
 function spreadFlower(world, flower, occupied, newborn) {
