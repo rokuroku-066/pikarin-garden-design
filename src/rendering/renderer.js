@@ -44,11 +44,18 @@ function mixColor(from, to, ratio) {
   return `#${component(1)}${component(3)}${component(5)}`;
 }
 
+const GRASS_SOIL_RGB = Object.freeze([parseInt(PALETTE.soil.slice(1), 16), 0xb8b18a]);
+
 // 草房のないセルでも、保存された下草の減少・回復を地色から読めるようにする。
 // 現在の日陰や葉量から草を減らす計算はせず、道の芯より薄い土色に留める。
 function grassGroundColor(color, grass, shaded) {
-  return mixColor(color, shaded ? '#b8b18a' : PALETTE.soil,
-    (1 - clamp(finite(grass, 0.7), 0, 1)) * 0.45);
+  const from = parseInt(color.slice(1), 16), to = GRASS_SOIL_RGB[shaded ? 1 : 0];
+  const ratio = (1 - clamp(finite(grass, 0.7), 0, 1)) * 0.45;
+  // 同じ8bit丸めを保ち、各成分で文字列を切り出し/組み立てる反復だけを省く。
+  const red = Math.round((from >>> 16) * (1 - ratio) + (to >>> 16) * ratio);
+  const green = Math.round(((from >>> 8) & 255) * (1 - ratio) + ((to >>> 8) & 255) * ratio);
+  const blue = Math.round((from & 255) * (1 - ratio) + (to & 255) * ratio);
+  return `#${((red << 16) | (green << 8) | blue).toString(16).padStart(6, '0')}`;
 }
 
 // 色は季節の境目でもつながり、木の形や地面の模様は保存されたまま変えない。
