@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-05 / 状態: v0.45の寝床観察位置と透過を実装。局所・保存・自然画像・長期2,520世界日を確認。世界40×30・保存外形v1、計算版20。検証結果と視覚的な限界は仕様書参照。Git管理中
+更新日: 2026-11-05 / 状態: v0.46の小花の進行描画を実装し、自然/制御画像・関連Chrome6項目を確認。世界40×30・保存外形v1、計算版20を維持。検証結果と視覚的な限界は仕様書参照。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.46は `src/rendering/renderer.js` の小花の頭部だけを既存のphase/progressへ対応させる。生育・散種・世界/保存20を変更せず、新モジュール・素材・Canvasを増やさない。庭全体の監査と小花の比較診断はGit対象外の `test-results/garden-pattern-audit/` に置く。
 
 v0.45は `src/character/nest-view.js` が北2/左右5の位置関係を共有し、behaviorが認知/足場/実経路から選択、rendererが到着中だけ既存の寝床透過を保つ。storageは旧19の全状態を保って20へ移行する。専用の単体・保存テストを加え、比較診断はGit対象外の `test-results/nest-view-audit/` に置く。
 

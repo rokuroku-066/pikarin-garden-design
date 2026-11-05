@@ -140,21 +140,46 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
   rect(ctx, stem, headX, headY + 1, 1, 2);
   rect(ctx, vitality < 0.35 ? '#a4a16b' : '#88a967', rootX - 2, rootY - 2, 2, 1);
   if (flower.phase === 'seed') {
+    if (progress < 0.5) {
+      rect(ctx, '#7f905b', headX - 1, headY - 1, 3, 3);
+      rect(ctx, '#b0ba7e', headX, headY - 1, 1, 2);
+      return;
+    }
     rect(ctx, '#977850', headX - 1, headY - 1, 3, 3);
     rect(ctx, '#d8c69a', headX - 2, headY, 1, 2);
     rect(ctx, '#d8c69a', headX + 2, headY - 1, 1, 2);
     rect(ctx, '#eadbb3', headX, headY - 2);
     return;
   }
-  const tint = ['#f7e9c3', '#eab7b1', '#bcc0e6'][clamp(Math.floor(finite(flower.kind)), 0, 2)];
+  const kind = clamp(Math.floor(finite(flower.kind)), 0, 2);
+  const tint = ['#f7e9c3', '#eab7b1', '#bcc0e6'][kind];
   if (flower.phase === 'bud') {
     rect(ctx, stem, headX - 1, headY, 3, 2);
     rect(ctx, tint, headX, headY - 2, 1, progress > 0.5 ? 3 : 2);
     return;
   }
-  rect(ctx, tint, headX - 1, headY - 2, 3, 1);
-  rect(ctx, tint, headX - 2, headY - 1, 5, 3);
-  rect(ctx, tint, headX - 1, headY + 2, 3, 1);
+  // 単花は同じ一輪の進み具合を使う。時刻や乱数で開花を増やさない。
+  if (flower.phase === 'bloom' && progress < 0.2) {
+    rect(ctx, tint, headX, headY - 2);
+    rect(ctx, tint, headX - 1, headY - 1, 3, 3);
+    rect(ctx, tint, headX, headY + 2);
+  } else if (flower.phase === 'bloom' && progress >= 0.75) {
+    const fading = ['#d6cb9f', '#c79c95', '#a4a3be'][kind];
+    if (progress >= 0.9) {
+      rect(ctx, fading, headX - 2, headY, 1, 2);
+      rect(ctx, fading, headX + 2, headY, 1, 2);
+      rect(ctx, '#7f905b', headX - 1, headY - 1, 3, 3);
+      rect(ctx, '#b0ba7e', headX, headY - 1, 1, 2);
+      return;
+    }
+    rect(ctx, fading, headX - 1, headY - 2, 3, 1);
+    rect(ctx, fading, headX - 2, headY - 1, 5, 2);
+    rect(ctx, fading, headX - 1, headY + 1, 3, 1);
+  } else {
+    rect(ctx, tint, headX - 1, headY - 2, 3, 1);
+    rect(ctx, tint, headX - 2, headY - 1, 5, 3);
+    rect(ctx, tint, headX - 1, headY + 2, 3, 1);
+  }
   rect(ctx, '#ba8b4d', headX, headY, 2, 1);
   rect(ctx, '#f3d87a', headX, headY - 1);
 }
