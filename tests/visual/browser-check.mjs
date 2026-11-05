@@ -1334,6 +1334,7 @@ async function groundMaterialsCase() {
               }
             }
             if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
+            if (kind === 'twigs' && totals.at(-1) <= totals[amounts.indexOf(0.4)]) throw new Error('積もった小枝の量が形に現れない');
             // 葉は0.30で片から山へ切り替わる。山同士と小枝では既存位置を保つ。
             const retainedMask = kind === 'twigs' ? lightMask : pileMask;
             if (retainedMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で山または小枝の位置が変化した');

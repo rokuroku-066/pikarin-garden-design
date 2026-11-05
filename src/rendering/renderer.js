@@ -559,6 +559,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     rect(ctx, tint, centerX + 1, centerY + 1, vertical ? 1 : 2, vertical ? 2 : 1);
   }
   const litter = clamp(finite(cell.litter), 0, 1);
+  const pileStage = litter < 0.3 ? -1 : Math.min(3, Math.floor((litter - 0.3 + 1e-9) / 0.18));
   for (let i = 0; i < (litter >= 0.3 ? 0 : 3); i += 1) {
     const leafHash = hash(i, 31, h);
     // 出現順は量と固定ハッシュだけで決め、採集可能な0.16なら最初の片を必ず残す。
@@ -574,8 +575,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
   if (litter >= 0.3) {
     // 自然の集積も寄せた葉も同量なら同形。4段階は同じ基点で広がり、セル外へ出ない。
     const pileHash = hash(0, 31, h), compact = tile < 12;
-    const stage = Math.min(3, Math.floor((litter - 0.3 + 1e-9) / 0.18));
-    const shape = (compact ? COMPACT_LEAF_PILE_RUNS : LEAF_PILE_RUNS)[stage];
+    const shape = (compact ? COMPACT_LEAF_PILE_RUNS : LEAF_PILE_RUNS)[pileStage];
     const half = shape.width / 2, maximumHeight = compact ? 4 : 5;
     const cx = px + clamp(1 + pileHash % Math.max(1, tile - 3), half, tile - half);
     const cy = py + clamp(1 + (pileHash >>> 8) % Math.max(1, tile - 3), maximumHeight - 2, tile - 2);
@@ -595,6 +595,18 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     const x = px + 1 + twigHash % Math.max(1, tile - 5);
     const y = py + 2 + (twigHash >>> 8) % Math.max(1, tile - 4);
     const color = mixColor(groundColor, '#827151', 0.4 + twigs * 0.6);
+    // 多い枝は同じ一本のそばへ重ねる。compactの厚い葉山では下の片を隠す。
+    if (tile >= 12 || pileStage < 2) {
+      const direction = twigHash & 1 ? 1 : -1;
+      if (twigs >= 0.5 + 0.1 * (twigHash >>> 12 & 255) / 255) {
+        rect(ctx, color, x, y + 2 * direction, 2, 1);
+        rect(ctx, color, x + 2, y + direction);
+      }
+      if (twigs >= 0.82 + 0.1 * (twigHash >>> 4 & 255) / 255) {
+        rect(ctx, color, x + 1, y - 2 * direction, 2, 1);
+        rect(ctx, color, x + 3, y - direction);
+      }
+    }
     // 同じT字を反復せず、短い枝の形と向きを位置に固定する。
     for (const [dx, dy] of TWIG_MARKS[(twigHash >>> 20) % TWIG_MARKS.length]) {
       rect(ctx, color, x + dx, y + dy);
