@@ -626,7 +626,25 @@ function nestGeometry(nest, tile) {
 const NEST_WEAVE_POINTS = [[-0.92, 0], [0.92, 0], [-0.72, 0.7], [0.72, 0.7],
   [-0.38, 1], [0.38, 1], [-0.72, -0.7], [0.72, -0.7], [-0.38, -1], [0.38, -1], [0, 1], [0, -1]];
 
-function drawNest(ctx, nest, tile) {
+const NEST_COLORS = Object.freeze({
+  base: '#8c8e5e', cushion: '#a79a66', top: '#c1b77d', topLight: '#d4c893',
+  layer: '#a7a66a', layerShade: '#8e985e', leaf: '#a4ad68', leafShade: '#718c54', leafLight: '#b3bd76',
+  twig: '#84704c', twigLight: '#b39860', weave: '#79633f', weaveLight: '#a68b55', weaveTip: '#c0a56d',
+});
+
+// 居心地にも使う根元の実水量を読む。雨や過去の経験だけで寝床を濡らさない。
+function nestColors(puddle) {
+  const wet = clamp(finite(puddle), 0, 1);
+  if (wet === 0) return NEST_COLORS;
+  return Object.fromEntries(Object.entries(NEST_COLORS).map(([part, color]) => {
+    // 濡れても葉の重なりの明暗は残す。光点を足さず既存の明るい部分だけを青灰へ寄せる。
+    const highlight = part === 'topLight' || part === 'leafLight' || part === 'weaveTip';
+    const damp = highlight ? '#879e91' : part.startsWith('twig') || part.startsWith('weave') ? '#5c5946' : '#4b6259';
+    return [part, mixColor(color, damp, wet * 0.55)];
+  }));
+}
+
+function drawNest(ctx, nest, tile, colors) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
   const { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth } = nestGeometry(nest, tile);
   if (leaves === 0 && twigs === 0) return;
@@ -634,39 +652,39 @@ function drawNest(ctx, nest, tile) {
     // 葉がない枝組みへ敷面を補わない。少量は薄く狭く、実際の葉が重なると厚い面になる。
     const spread = Math.min(1, leaves / 0.24), cushionRadius = Math.max(2, Math.round(leafRadius * spread));
     const cushionDepth = Math.max(1, Math.round(depth * spread));
-    ellipse(ctx, '#8c8e5e', x, y, cushionRadius, cushionDepth);
-    ellipse(ctx, '#a79a66', x, y - thickness, cushionRadius, cushionDepth);
+    ellipse(ctx, colors.base, x, y, cushionRadius, cushionDepth);
+    ellipse(ctx, colors.cushion, x, y - thickness, cushionRadius, cushionDepth);
     if (leaves >= 0.12) {
-      ellipse(ctx, '#c1b77d', x, y - thickness - 1, Math.max(2, cushionRadius - 3), Math.min(3, cushionDepth));
-      ellipse(ctx, '#d4c893', x, y - thickness - 1, Math.max(1, cushionRadius - 6), Math.min(2, cushionDepth));
+      ellipse(ctx, colors.top, x, y - thickness - 1, Math.max(2, cushionRadius - 3), Math.min(3, cushionDepth));
+      ellipse(ctx, colors.topLight, x, y - thickness - 1, Math.max(1, cushionRadius - 6), Math.min(2, cushionDepth));
     }
     // 厚みが増えた側面にも葉の重なりを残し、平たい敷物だけを拡大しない。
     for (let row = 0; row < Math.floor(extraLeaves * 4); row++) {
       const ly = y - thickness + 3 + row * 2;
-      rect(ctx, row % 2 ? '#8e985e' : '#a7a66a', x - leafRadius + 3 + row % 2, ly, leafRadius * 2 - 6, 1);
+      rect(ctx, row % 2 ? colors.layerShade : colors.layer, x - leafRadius + 3 + row % 2, ly, leafRadius * 2 - 6, 1);
     }
   }
   for (let i = 0; i < Math.round(leaves * 17); i += 1) {
     const h = hash(i, nest.y, nest.x);
     const lx = x - leafRadius + 2 + h % Math.max(1, leafRadius * 2 - 6);
     const ly = y - thickness - 3 + (h >>> 6) % 7;
-    rect(ctx, i % 2 ? '#718c54' : '#a4ad68', lx, ly, 4, 2);
-    rect(ctx, '#b3bd76', lx + 1, ly, 2, 1);
+    rect(ctx, i % 2 ? colors.leafShade : colors.leaf, lx, ly, 4, 2);
+    rect(ctx, colors.leafLight, lx + 1, ly, 2, 1);
   }
   // 葉量とは独立した枝の縁。枝だけ多ければ中の地面が見える低い枠として残る。
   for (let i = 0; i < Math.round(Math.min(twigs, 1) * 11); i += 1) {
     const side = i % 2 ? -1 : 1;
     const lx = x + side * (radius - 2 - Math.floor(i / 5));
     const ly = y - thickness - 2 + i % 5;
-    rect(ctx, '#84704c', lx - 2, ly, 5, 1);
-    rect(ctx, '#b39860', lx, ly - 1, 3, 1);
+    rect(ctx, colors.twig, lx - 2, ly, 5, 1);
+    rect(ctx, colors.twigLight, lx, ly - 1, 3, 1);
   }
   for (let i = 0; i < Math.floor(extraTwigs * NEST_WEAVE_POINTS.length + 1e-9); i++) {
     const [dx, dy] = NEST_WEAVE_POINTS[i];
     const lx = x + Math.round(dx * radius), ly = y - thickness + Math.round(dy * 5);
-    rect(ctx, '#79633f', lx - 2, ly, 5, 1);
-    rect(ctx, '#a68b55', lx - 1, ly - 1, 3, 1);
-    rect(ctx, '#c0a56d', lx + (i % 2 ? 1 : -1), ly - 2, 1, 3);
+    rect(ctx, colors.weave, lx - 2, ly, 5, 1);
+    rect(ctx, colors.weaveLight, lx - 1, ly - 1, 3, 1);
+    rect(ctx, colors.weaveTip, lx + (i % 2 ? 1 : -1), ly - 2, 1, 3);
   }
 }
 
@@ -1184,6 +1202,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
 
     const nest = world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
+    // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
+    const beddingColors = nestColors(nest ? world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)]?.puddle : 0);
     // 行動名が切り替わっても近くにいる間は保ち、離れる一歩で徐々に戻す。
     const nestVisibility = nest && characterPoint
       ? clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
@@ -1235,7 +1255,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       const mask = characterLayer.ctx;
       // 片を半透明で重ねず、寝床全体を一度描いてから均一な強度で合成する。
       objectLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
-      drawNest(objectLayer.ctx, nest, tile);
+      drawNest(objectLayer.ctx, nest, tile, beddingColors);
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
       mask.globalAlpha = nestVisibility * nestErase;
@@ -1255,7 +1275,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       for (const other of laterFlowers) drawFlower(ink, other, tile, time, world.weather === 'rain');
       for (const seedling of flowerSeedlings) drawSeedling(ink, seedling, tile);
       if (characterDrawn) drawCharacter(ink);
-      if (nestDrawn) drawNest(ink, nest, tile);
+      if (nestDrawn) drawNest(ink, nest, tile, beddingColors);
       ink.restore();
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
@@ -1275,7 +1295,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     // 木と茂みを合わせたn個でも本体と近くの寝床の寄与を最低68%残す。
     for (const object of objects) {
       if (object.kind === 'nest') {
-        drawNest(ctx, nest, tile);
+        drawNest(ctx, nest, tile, beddingColors);
         nestDrawn = true;
         if (flowerObscuring.size) {
           // 寝床の下にあった花マスクを除き、描画済みの対象だけで組み直す。
