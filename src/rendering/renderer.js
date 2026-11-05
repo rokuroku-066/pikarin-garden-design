@@ -949,9 +949,18 @@ function drawStructuredTreeShadow(ctx, geometry) {
     geometry.y + 1 + Math.round(ground.y*tile*.5*blend), width, height);
 }
 
-function treeOverlaps(tree, tile, point, foliage) {
+// render一回だけの形。nullも保持し、別世界や次のtickへ履歴を持ち越さない。
+function treeShapesForFrame(tile, foliage, time = 0, rainy = false) {
+  const shapes = new Map();
+  return tree => {
+    if (!shapes.has(tree)) shapes.set(tree, structuredTreeGeometry(tree, tile, foliage, time, rainy));
+    return shapes.get(tree);
+  };
+}
+
+function treeOverlaps(tree, tile, point, foliage, shapeForTree) {
   if (!point || !Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return false;
-  const structure = structuredTreeGeometry(tree, tile, foliage);
+  const structure = shapeForTree(tree);
   if (structure) return point.x + PIKARIN_SIZE / 2 + 5 > structure.bounds.left
     && point.x - PIKARIN_SIZE / 2 - 5 < structure.bounds.right
     && point.y + 5 > structure.bounds.top && point.y - PIKARIN_ANCHOR.y - 4 < structure.bounds.bottom;
@@ -965,11 +974,11 @@ function treeOverlaps(tree, tile, point, foliage) {
     && point.y - PIKARIN_ANCHOR.y - 4 < Math.max(y + 1, leafY + leafWidth * 0.7 + 4);
 }
 
-function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage) {
+function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage, shapeForTree) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
-  const structure = structuredTreeGeometry(tree, tile, foliage, visualTime, rainy);
+  const structure = shapeForTree(tree);
 
-  const { x, y, growth, vitality, height, width, leafWidth, leafScale } = treeGeometry(tree, tile, foliage);
+  const { x, y, growth, vitality, height, width, leafWidth, leafScale } = structure ?? treeGeometry(tree, tile, foliage);
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
   // 端点が同じ整数画素の微小な枝は描かない。旧主幹/主枝は後描きで保持する。
   if (structure) for (const line of structure.lines) {
@@ -1070,12 +1079,12 @@ function bushOverlaps(bush, tile, point, foliage) {
     && point.y + 5 > y - height - 3 && point.y - PIKARIN_ANCHOR.y - 4 < y + 3;
 }
 
-function plantBounds(object, tile, foliage) {
+function plantBounds(object, tile, foliage, shapeForTree) {
   const plant = object.item;
   if (!Number.isFinite(plant.x) || !Number.isFinite(plant.y)) return null;
   let left, right, top, bottom;
   if (object.kind === 'tree') {
-    const structure = structuredTreeGeometry(plant, tile, foliage);
+    const structure = shapeForTree(plant);
     if (structure) return structure.bounds;
     const g = treeGeometry(plant, tile, foliage);
     const leafY = g.y - g.height + Math.round(g.width * 0.55);
@@ -1091,8 +1100,8 @@ function plantBounds(object, tile, foliage) {
   return { left, right, top, bottom };
 }
 
-function plantOverlapsNest(object, tile, nest, foliage) {
-  const bounds = plantBounds(object, tile, foliage);
+function plantOverlapsNest(object, tile, nest, foliage, shapeForTree) {
+  const bounds = plantBounds(object, tile, foliage, shapeForTree);
   if (!bounds) return false;
   const { left, right, top, bottom } = bounds, n = nestGeometry(nest, tile);
   if (n.leaves === 0 && n.twigs === 0) return false;
@@ -1100,8 +1109,8 @@ function plantOverlapsNest(object, tile, nest, foliage) {
   return right > n.left && left < n.right && bottom > n.top && top < n.bottom;
 }
 
-function plantOverlapsFlower(object, tile, flower, foliage) {
-  const bounds = plantBounds(object, tile, foliage);
+function plantOverlapsFlower(object, tile, flower, foliage, shapeForTree) {
+  const bounds = plantBounds(object, tile, foliage, shapeForTree);
   if (!bounds) return false;
   const x = Math.round((flower.x + 0.5) * tile), y = Math.round((flower.y + 0.7) * tile);
   // 根元の固定ずれ・風・頭部・茎・葉を含む。切り抜きには同時刻の実花画素を使う。
@@ -1363,9 +1372,12 @@ export function createRenderer(canvas, { compact = false } = {}) {
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
     const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
+    const paintTreeShape = treeShapesForFrame(tile, foliage, time, world.weather === 'rain');
+    // 粗い遮蔽範囲は従来の時刻0/雨なしを保つ。揺れる葉の形と混ぜない。
+    const overlapTreeShape = treeShapesForFrame(tile, foliage);
     for (const tree of trees) {
       if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) continue;
-      const structure = structuredTreeGeometry(tree, tile, foliage, time, world.weather === 'rain');
+      const structure = paintTreeShape(tree);
       if (structure) { drawStructuredTreeShadow(ctx, structure); continue; }
       const geometry = treeGeometry(tree, tile, foliage);
       const shadowWidth = Math.round(geometry.leafWidth * geometry.leafScale);
@@ -1430,14 +1442,14 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
     const characterObscuring = new Set(plants.filter(object => characterPoint && object.y >= position.y + 0.8
-      && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage)));
+      && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage, overlapTreeShape)));
     const nestObscuring = new Set(plants.filter(object => nestVisibility > 0
-      && object.y >= nest.y + 0.7 && plantOverlapsNest(object, tile, nest, foliage)));
+      && object.y >= nest.y + 0.7 && plantOverlapsNest(object, tile, nest, foliage, overlapTreeShape)));
     const flower = characterPoint ? observedFlower(world, pose) : null;
     const nearFlower = item => item && Math.abs(item.x - flower.x) <= 1 && Math.abs(item.y - flower.y) <= 1;
     const laterFlowers = flower ? flowers.slice(flowers.indexOf(flower) + 1).filter(nearFlower) : [];
     const flowerSeedlings = flower ? seedlings.filter(nearFlower) : [];
-    const flowerObscuring = new Set(flower ? plants.filter(object => plantOverlapsFlower(object, tile, flower, foliage)) : []);
+    const flowerObscuring = new Set(flower ? plants.filter(object => plantOverlapsFlower(object, tile, flower, foliage, overlapTreeShape)) : []);
     const existingObscuring = new Set([...characterObscuring, ...nestObscuring]);
     const obscuring = new Set([...existingObscuring, ...flowerObscuring]);
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
@@ -1445,7 +1457,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const nestErase = Math.pow(0.68, 1 / Math.max(1, nestObscuring.size));
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerObscuring.size));
     const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
-      object.item, tile, time, world.weather === 'rain', palette, foliage);
+      object.item, tile, time, world.weather === 'rain', palette, foliage, paintTreeShape);
     // 実際に到着した水平3セルの伐採だけ、幹までの画面距離を道具へ渡す。
     // 旧保存の隣接作業・歩行補間・失効した対象は従来の斧を保つ。
     const cutTarget = character?.cutTarget;

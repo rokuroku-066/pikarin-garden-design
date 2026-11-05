@@ -11,7 +11,7 @@ export async function treeBranchVisibilityCase(page, output) {
     const { validateWorld, saveWorld, loadWorld } = await import('/src/persistence/storage.js');
     const { leaveDeadwood } = await import('/src/simulation/deadwood.js');
     await loadPikarinSprites();
-    const failures = [], checks = [], deadwoodChecks = [], scenes = [];
+    const failures = [], checks = [], frameChecks = [], deadwoodChecks = [], scenes = [];
     const require = (condition, label) => { if (!condition) failures.push(label); };
     const equal = (a, b) => a.length === b.length && a.every((value, i) => value === b[i]);
     const differences = (a, b) => {
@@ -52,10 +52,10 @@ export async function treeBranchVisibilityCase(page, output) {
       const size = compact ? 'compact' : 'normal', canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
       const renderer = createRenderer(canvas, { compact });
-      const render = (world, label) => {
+      const render = (world, label, time = 0) => {
         const raw = JSON.stringify(world); let previous, pixels;
         for (let pass = 0; pass < 6; pass++) {
-          renderer.render(world, 0); previous = pixels;
+          renderer.render(world, time); previous = pixels;
           pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
           require(JSON.stringify(world) === raw, `${label}: 描画で世界/RNGが変化`);
         }
@@ -77,6 +77,37 @@ export async function treeBranchVisibilityCase(page, output) {
         const subjectPixels = differences(before, render(absent, label));
         require(subjectPixels > 0, `${label}: 検査対象が表示されていない`);
         checks.push({ size, kind, changedPixels, subjectPixels, stableTail: true, worldUnchanged: true });
+      }
+      // 同tick・同じ木でも枝や天候は変わる。前フレームの形を持ち越さない。
+      const changing = fixture('character', size, 1), tree = changing.trees[0], original = structuredClone(tree);
+      const branches = tree.branches;
+      const frames = [
+        ['initial', () => {}, 0],
+        ['branch', () => { branches[2].length = .2; }, 0],
+        ['vitality', () => { tree.vitality = .2; }, 0],
+        ['rain', () => { changing.weather = 'rain'; }, 520],
+        ['shape', () => { tree.shape = (original.shape ^ 0x4000) >>> 0; }, 520],
+        ['position', () => { tree.x -= 1; }, 520],
+        ['season', () => { changing.config.season = 'winter'; }, 520],
+        ['restored', () => {
+          tree.x = original.x; tree.shape = original.shape; tree.vitality = original.vitality;
+          branches[2].length = original.branches[2].length;
+          changing.weather = 'sunny'; changing.config.season = 'summer';
+        }, 0],
+        ['visual-time', () => {}, 3600],
+      ];
+      for (const [phase, change, time] of frames) {
+        change(); const label = `${size}/same-world/${phase}`;
+        require(validateWorld(changing).ok, `${label}: 保存形式`);
+        const reused = render(changing, label, time), freshCanvas = document.createElement('canvas');
+        const freshContext = freshCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        const fresh = createRenderer(freshCanvas, { compact });
+        for (let pass = 0; pass < 6; pass++) fresh.render(changing, time);
+        const expected = freshContext.getImageData(0, 0, freshCanvas.width, freshCanvas.height).data;
+        const changedPixels = differences(reused, expected);
+        require(changedPixels === 0, `${label}: 前の描画から形が残る (${changedPixels}px)`);
+        require(tree === changing.trees[0] && tree.branches === branches, `${label}: 検査で対象を作り直した`);
+        frameChecks.push({ size, phase, changedPixels });
       }
       const tile = compact ? 8 : 12;
       const sheet = document.createElement('canvas'); sheet.width = 4*180; sheet.height = 3*110;
@@ -121,7 +152,7 @@ export async function treeBranchVisibilityCase(page, output) {
       require(full.some(check => check.directionDifference > 0), `${size}: 倒木の方向差が見えない`);
       scenes.push({ size, url: sheet.toDataURL('image/png') });
     }
-    return { checks, deadwoodChecks, scenes, failures };
+    return { checks, frameChecks, deadwoodChecks, scenes, failures };
   });
   for (const scene of facts.scenes) await writeFile(resolve(output, `tree-branches-deadwood-${scene.size}.png`),
     Buffer.from(scene.url.split(',')[1], 'base64'));
@@ -129,6 +160,7 @@ export async function treeBranchVisibilityCase(page, output) {
   await writeFile(resolve(output, 'tree-branch-visibility-results.json'), `${JSON.stringify(facts, null, 2)}\n`);
   assert.deepEqual(facts.failures, [], facts.failures.join('\n'));
   assert.equal(facts.checks.length, 6);
+  assert.equal(facts.frameChecks.length, 18);
   assert.equal(facts.deadwoodChecks.length, 18);
   return facts;
 }
