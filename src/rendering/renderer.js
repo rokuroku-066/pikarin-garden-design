@@ -128,6 +128,27 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     rect(ctx, '#b4a17a', rootX, rootY - 1);
     return;
   }
+  // 同じ株の低い葉を残す。株元と左右は固定し、風や隣接株から葉量を作らない。
+  const leafGrowth = flower.phase === 'sprout' ? 0.15 + progress * 0.25
+    : flower.phase === 'bud' ? 0.4 + progress * 0.6
+    : flower.phase === 'seed' ? 0.8 - progress * 0.65
+    : 1 - Math.max(0, progress - 0.75) * 0.8;
+  const leafAmount = leafGrowth * (0.25 + vitality * 0.75);
+  const compact = tile <= 8;
+  const leafRadius = Math.max(1, Math.round((compact ? 3 : 5) * leafAmount));
+  const leafColor = vitality < 0.35 ? '#a4a16b' : '#88a967';
+  const leaf = (color, x, y, width = 1, height = 1) => rect(ctx, color,
+    rootX + (h & 1 ? -x - width + 1 : x), rootY + y, width, height);
+  // 奥の短い葉から描き、既存の茎・芽の左右葉・花頭はこの後でそのまま重ねる。
+  if (leafAmount >= 0.45) leaf(stem, -2, compact ? -2 : -3, 1, 2);
+  if (leafAmount >= 0.7) {
+    leaf(stem, 1, compact ? -2 : -3, 2, 2);
+    leaf(leafColor, 1, compact ? -2 : -3);
+  }
+  leaf(stem, -leafRadius, -1, leafRadius, 1);
+  if (leafRadius > 1) leaf(leafColor, -leafRadius + 1, -2, leafRadius - 1, 1);
+  leaf(stem, 1, 0, leafRadius, 1);
+  leaf(leafColor, 1, -1, leafRadius, 1);
   if (flower.phase === 'sprout') {
     rect(ctx, stem, rootX, rootY - 2, 1, 3);
     rect(ctx, '#97b675', rootX - 2, rootY - 2, 2, 1);
@@ -937,7 +958,8 @@ function plantOverlapsFlower(object, tile, flower, foliage) {
   if (!bounds) return false;
   const x = Math.round((flower.x + 0.5) * tile), y = Math.round((flower.y + 0.7) * tile);
   // 根元の固定ずれ・風・頭部・茎・葉を含む。切り抜きには同時刻の実花画素を使う。
-  return bounds.right > x - 5 && bounds.left < x + 6
+  const reach = tile > 8 ? 7 : 5;
+  return bounds.right > x - reach && bounds.left < x + reach + 1
     && bounds.bottom > y - (tile > 8 ? 8 : 7) && bounds.top < y + 1;
 }
 
