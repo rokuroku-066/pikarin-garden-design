@@ -433,8 +433,36 @@ const LEAF_MARKS = [
   [[0, 0], [1, 0], [0, 1]],
   [[0, 0], [0, -1], [-1, -1]],
 ];
-const LEAF_PILE_MARKS = [[-2, 1, 4], [0, 0, 3], [-2, -1, 4], [1, -1, 3]];
-const COMPACT_LEAF_PILE_MARKS = [[-2, 1, 3], [0, 1, 2], [-1, 0, 3], [1, 0, 2]];
+// 同じ裾から少しずつ厚くなる低い輪郭。sは暗い裾、b/lは重なる葉。
+const LEAF_PILE_SHAPES = [
+  ['........', '........', '........', '..blb...', '.sbbss..'],
+  ['........', '........', '...lb...', '..blbb..', '.sbbsss.'],
+  ['........', '...lb...', '..blbb..', '.blbbbl.', 'ssbbssss'],
+  ['...l....', '..blb...', '.bblbbl.', 'blbblbbb', 'ssbbbsss'],
+];
+const COMPACT_LEAF_PILE_SHAPES = [
+  ['......', '......', '..lb..', '.sbss.'],
+  ['......', '..b...', '.blbb.', '.sbbss'],
+  ['......', '..lb..', 'blbblb', 'ssbbss'],
+  ['..l...', '.blb..', 'blbblb', 'ssbbss'],
+];
+// 固定形状の走査は読込時だけ。世界・葉量・位置の履歴は保持しない。
+function compileLeafPile(rows) {
+  const runs = [];
+  for (let row = 0; row < rows.length; row += 1) {
+    for (let column = 0; column < rows[row].length;) {
+      const mark = rows[row][column];
+      let end = column + 1;
+      while (end < rows[row].length && rows[row][end] === mark) end += 1;
+      if (mark !== '.') runs.push({ mark, x: column, mirrorX: rows[row].length - end,
+        y: row, width: end - column });
+      column = end;
+    }
+  }
+  return { width: rows[0].length, runs };
+}
+const LEAF_PILE_RUNS = LEAF_PILE_SHAPES.map(compileLeafPile);
+const COMPACT_LEAF_PILE_RUNS = COMPACT_LEAF_PILE_SHAPES.map(compileLeafPile);
 const TWIG_MARKS = [
   [[0, 0], [1, 0], [2, -1], [3, -1]],
   [[0, 1], [1, 0], [2, 0], [3, -1]],
@@ -453,7 +481,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     rect(ctx, tint, centerX + 1, centerY + 1, vertical ? 1 : 2, vertical ? 2 : 1);
   }
   const litter = clamp(finite(cell.litter), 0, 1);
-  for (let i = 0; i < (litter >= 0.3 ? 1 : 3); i += 1) {
+  for (let i = 0; i < (litter >= 0.3 ? 0 : 3); i += 1) {
     const leafHash = hash(i, 31, h);
     // 出現順は量と固定ハッシュだけで決め、採集可能な0.16なら最初の片を必ず残す。
     const threshold = [0.03, 0.38, 0.72][i] + [0.1, 0.16, 0.14][i] * (leafHash >>> 24) / 255;
@@ -466,19 +494,21 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     }
   }
   if (litter >= 0.3) {
-    // 自然の集積も寄せた葉も同量なら同じ低い山にする。位置・重なる順は量で動かさない。
+    // 自然の集積も寄せた葉も同量なら同形。4段階は同じ基点で広がり、セル外へ出ない。
     const pileHash = hash(0, 31, h), compact = tile < 12;
-    const cx = px + clamp(1 + pileHash % Math.max(1, tile - 3), 3, tile - 4);
-    const cy = py + clamp(1 + (pileHash >>> 8) % Math.max(1, tile - 3), 2, tile - 2);
-    const marks = compact ? COMPACT_LEAF_PILE_MARKS : LEAF_PILE_MARKS;
-    const count = Math.min(4, 1 + Math.floor((litter - 0.3 + 1e-9) / 0.18));
-    const shade = mixColor(groundColor, '#8d784e', 0.5 + litter * 0.3);
-    const light = mixColor(groundColor, '#c2a56b', 0.45 + litter * 0.35);
-    for (let i = 0; i < count; i += 1) {
-      const [dx, dy, width] = marks[i];
-      const x = cx + (pileHash & 1 ? -dx - width + 1 : dx), y = cy + dy;
-      rect(ctx, shade, x, y, width, 1);
-      rect(ctx, light, x + 1, y - 1, width - 1, 1);
+    const stage = Math.min(3, Math.floor((litter - 0.3 + 1e-9) / 0.18));
+    const shape = (compact ? COMPACT_LEAF_PILE_RUNS : LEAF_PILE_RUNS)[stage];
+    const half = shape.width / 2, maximumHeight = compact ? 4 : 5;
+    const cx = px + clamp(1 + pileHash % Math.max(1, tile - 3), half, tile - half);
+    const cy = py + clamp(1 + (pileHash >>> 8) % Math.max(1, tile - 3), maximumHeight - 2, tile - 2);
+    const colors = {
+      s: mixColor(groundColor, '#796640', 0.40 + litter * 0.22),
+      b: mixColor(groundColor, '#b39b5f', 0.55 + litter * 0.3),
+      l: mixColor(groundColor, '#d5bd80', 0.55 + litter * 0.3),
+    };
+    for (const run of shape.runs) {
+      const dx = pileHash & 1 ? run.mirrorX : run.x;
+      rect(ctx, colors[run.mark], cx - half + dx, cy + 2 - maximumHeight + run.y, run.width, 1);
     }
   }
   const twigs = clamp(finite(cell.twigs), 0, 1);

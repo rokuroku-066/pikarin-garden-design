@@ -1287,7 +1287,7 @@ async function groundMaterialsCase() {
           for (const kind of ['litter', 'twigs', 'both']) {
             for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
             const baseline = render();
-            let fullMask, lightMask;
+            let fullMask, lightMask, pileMask, lightPixels;
             const totals = [], frames = [];
             for (const amount of amounts) {
               for (const cell of world.tiles) {
@@ -1310,7 +1310,8 @@ async function groundMaterialsCase() {
               if (amount >= 0.16 && perCell.some(count => count === 0)) throw new Error('採集できる材料が地面に表示されない');
               if (Math.max(...perCell) > tile * tile / 3) throw new Error('落材がセルの三分の一以上を覆う');
               totals.push(total);
-              if (amount === 0.16) lightMask = mask;
+              if (amount === 0.16) { lightMask = mask; lightPixels = pixels; }
+              if (amount === 0.4) pileMask = mask;
               if (amount === 1) fullMask = mask;
               if (season === 'spring') {
                 const frame = document.createElement('canvas'); frame.width = canvas.width; frame.height = canvas.height;
@@ -1318,7 +1319,14 @@ async function groundMaterialsCase() {
               }
             }
             if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
-            if (lightMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で材料位置が再抽選された');
+            // 葉は0.30で片から山へ切り替わる。山同士と小枝では既存位置を保つ。
+            const retainedMask = kind === 'twigs' ? lightMask : pileMask;
+            if (retainedMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で山または小枝の位置が変化した');
+            for (const cell of world.tiles) {
+              cell.litter = kind === 'twigs' ? 0 : 0.16;
+              cell.twigs = kind === 'litter' ? 0 : 0.16;
+            }
+            if (render().some((value, index) => value !== lightPixels[index])) throw new Error('量を戻しても同じ材料配置に戻らない');
             for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
             if (render().some((value, index) => value !== baseline[index])) throw new Error('材料消失後の地面が復元しない');
             checks.push({ size, season, kind, totals });

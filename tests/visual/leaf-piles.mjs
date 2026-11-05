@@ -139,15 +139,41 @@ export async function leafPilesCase(page, output) {
         const pixels = render(ground), points = different(empty, pixels);
         require(points.every(p => Math.floor(p / canvas.width) >= destination.y * tile && Math.floor(p / canvas.width) < (destination.y + 1) * tile
           && p % canvas.width >= destination.x * tile && p % canvas.width < (destination.x + 1) * tile), `${size}/${amount}: 葉が隣セルへ漏れる`);
-        areas.push({ amount, pixels: points.length });
+        const xs = points.map(p => p % canvas.width - destination.x * tile);
+        const ys = points.map(p => Math.floor(p / canvas.width) - destination.y * tile);
+        const bounds = points.length ? { left: Math.min(...xs), right: Math.max(...xs),
+          top: Math.min(...ys), bottom: Math.max(...ys) } : null;
+        if (bounds) {
+          bounds.width = bounds.right - bounds.left + 1;
+          bounds.height = bounds.bottom - bounds.top + 1;
+        }
+        areas.push({ amount, pixels: points.length, bounds });
         if (amount >= 0.16) require(points.length > 0, `${size}/${amount}: 採取可能な葉が見えない`);
+        if (amount >= 0.30) require(bounds && bounds.width <= (compact ? 6 : 8)
+          && bounds.height <= (compact ? 4 : 5), `${size}/${amount}: 山の実画素が寸法上限を超える`);
         groundFrames.push({ pixels, label: `直接設定 litter ${amount}`, detail: `葉の画素 ${points.length}` });
       }
       require(areas[0].pixels === 0, `${size}: 材料0で残像`);
       require(areas.find(x => x.amount === 1).pixels > areas.find(x => x.amount === 0.32).pixels
         && areas.find(x => x.amount === 0.32).pixels > areas.find(x => x.amount === 0.16).pixels, `${size}: 葉量と重なりの大小が逆転`);
-      ground.tiles[di].litter = 0.32;
-      require(equal(render(ground), groundFrames[4].pixels), `${size}: 量の往復で配置が変化`);
+      // 描画実装の段階番号ではなく、材料0との実画素差から厚みと裾を調べる。
+      const pileAreas = areas.filter(x => x.amount >= 0.30);
+      const pileStages = [0.30, 0.48, 0.66, 0.84].map(amount => areas.find(x => x.amount === amount));
+      for (let i = 1; i < pileStages.length; i++) {
+        require(pileStages[i].pixels > pileStages[i - 1].pixels,
+          `${size}/${pileStages[i].amount}: 4段階の実画素面積が増えない`);
+      }
+      for (let i = 1; i < pileAreas.length; i++) {
+        const current = pileAreas[i], previous = pileAreas[i - 1];
+        require(current.bounds && previous.bounds && current.bounds.top <= previous.bounds.top,
+          `${size}/${current.amount}: 葉が増えると山の上端が下がる`);
+        require(current.bounds && pileAreas[0].bounds && current.bounds.bottom === pileAreas[0].bounds.bottom,
+          `${size}/${current.amount}: 葉量で山の裾の位置が変化`);
+      }
+      for (const amount of [0.66, 0.30, 0.84, 0.48, 0.32]) {
+        ground.tiles[di].litter = amount;
+        require(equal(render(ground), groundFrames[values.indexOf(amount)].pixels), `${size}/${amount}: 量の往復で配置が変化`);
+      }
       ground.tiles[di].litter = 0;
       require(equal(empty, render(ground)), `${size}: 分解して0になっても跡が残る`);
       for (const point of [{ x: 0, y: 0 }, { x: 39, y: 0 }, { x: 0, y: 29 }, { x: 39, y: 29 }]) {
