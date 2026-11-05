@@ -44,6 +44,13 @@ function mixColor(from, to, ratio) {
   return `#${component(1)}${component(3)}${component(5)}`;
 }
 
+// 草房のないセルでも、保存された下草の減少・回復を地色から読めるようにする。
+// 現在の日陰や葉量から草を減らす計算はせず、道の芯より薄い土色に留める。
+function grassGroundColor(color, grass, shaded) {
+  return mixColor(color, shaded ? '#b8b18a' : PALETTE.soil,
+    (1 - clamp(finite(grass, 0.7), 0, 1)) * 0.45);
+}
+
 // 色は季節の境目でもつながり、木の形や地面の模様は保存されたまま変えない。
 function seasonalPalette(season) {
   const index = Math.max(0, SEASON_ORDER.indexOf(season.key));
@@ -327,7 +334,7 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
     const dry = finite(cell.moisture, 0.5) < 0.25;
     const shaded = finite(cell.moisture, 0.5) > 0.45 && finite(cell.shade) > 0.35;
     const colors = dry ? palette.dry : shaded ? palette.shaded : palette.grass;
-    rect(ctx, colors[groundPatch(x, y, seed)], px, py, tile, tile);
+    rect(ctx, grassGroundColor(colors[groundPatch(x, y, seed)], cell.grass, shaded), px, py, tile, tile);
     const grass = clamp(finite(cell.grass, 0.7), 0, 0.35);
     if (grass > 0.18 && h % 7 === 0) {
       const tx = px + 3 + h % Math.max(1, tile - 6), rootY = py + 3 + (h >>> 6) % Math.max(1, tile - 4);
@@ -392,8 +399,9 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const shaded = moisture > 0.45 && finite(cell.shade) > 0.35;
       const palette = dry ? seasonPalette.dry : shaded ? seasonPalette.shaded : seasonPalette.grass;
       const patch = groundPatch(x, y, seed);
-      rect(ctx, palette[patch], px, py, tile, tile);
       const grass = clamp(finite(cell.grass, 0.7), 0, 1);
+      const groundColor = grassGroundColor(palette[patch], grass, shaded);
+      rect(ctx, groundColor, px, py, tile, tile);
       const wear = clamp(finite(cell.wear), 0, 1);
       const fertility = clamp(finite(cell.fertility, 0.5), 0, 1);
       const soil = shaded ? '#b8b18a' : PALETTE.soil;
@@ -457,7 +465,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         ellipse(ctx, '#9aab83', px + 4, py + tile - 3, 3, 2);
         rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
       }
-      drawGroundTraces(ctx, cell, px, py, tile, h, palette[patch]);
+      drawGroundTraces(ctx, cell, px, py, tile, h, groundColor);
     }
   }
 }
@@ -1140,14 +1148,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const nest of Array.isArray(world.abandonedNests) ? world.abandonedNests.filter(Boolean) : []) {
       const cell = world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)];
       const colors = cell?.moisture < 0.25 ? palette.dry : cell?.shade > 0.35 && cell?.moisture > 0.45 ? palette.shaded : palette.grass;
-      drawAbandonedNest(ctx, nest, tile, colors[groundPatch(nest.x, nest.y, seed)]);
+      drawAbandonedNest(ctx, nest, tile, grassGroundColor(colors[groundPatch(nest.x, nest.y, seed)],
+        cell?.grass, cell?.shade > 0.35 && cell?.moisture > 0.45));
     }
     // 地表の低い跡として描き、同根の新芽・生木・主役はその上へ重ねる。
     for (const wood of Array.isArray(world.deadwood) ? world.deadwood.filter(Boolean) : []) {
       const cell = world.tiles[wood.y * width + wood.x];
       if (cell?.terrain !== 'land') continue;
       const colors = cell.moisture < 0.25 ? palette.dry : cell.shade > 0.35 && cell.moisture > 0.45 ? palette.shaded : palette.grass;
-      drawDeadwood(ctx, wood, world, tile, colors[groundPatch(wood.x, wood.y, seed)]);
+      drawDeadwood(ctx, wood, world, tile, grassGroundColor(colors[groundPatch(wood.x, wood.y, seed)],
+        cell.grass, cell.shade > 0.35 && cell.moisture > 0.45));
     }
     const flowers = Array.isArray(world.flowers) ? world.flowers : [];
     const seedlings = Array.isArray(world.seeds) ? world.seeds : [];
