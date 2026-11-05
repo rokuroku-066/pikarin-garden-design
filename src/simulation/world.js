@@ -29,6 +29,8 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
       sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0, withered: 0 },
   };
 
+  if (world.simulationVersion >= 22) world.character.gatherSource = null;
+
   const pond = { x: 23 + randomInt(world, 4), y: 6 + randomInt(world, 4) };
   const radiusX = config.terrain === 'waterside' ? 7 : config.terrain === 'grove' ? 3 : 4;
   const radiusY = config.terrain === 'waterside' ? 8 : 4;

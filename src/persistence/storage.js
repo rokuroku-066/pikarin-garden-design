@@ -243,6 +243,15 @@ function validateVersion(world, simulationVersion) {
       if (character.intent === 'gather') requireThat(character.materialKind !== null, '採集材料の種類');
       if (character.intent === 'inspect') requireThat(character.inspectKind !== null, '観察対象の種類');
     }
+    if (simulationVersion >= 22) {
+      choice(character.gatherSource, [null, 'abandonedNest'], '材料の採取元');
+      if (character.gatherSource === 'abandonedNest') {
+        requireThat(character.intent === 'gather', '旧居材を採る目的');
+        requireThat(character.carrying === null && character.carryingFrom === null, '旧居材を採る前の手ぶら状態');
+        requireThat(character.action === (character.path.length ? 'walk' : 'gather'), '旧居材採集の移動と作業');
+        // 旧居の風化・消失直後も保存できる。在庫と実在は次の行動更新で再確認する。
+      }
+    }
     if (simulationVersion >= 8 && (character.intent === 'relocate' || character.action === 'relocate')) {
       requireThat(character.intent === 'relocate', '移転の目的');
       requireThat(character.carrying === null, '移転中の持ち物');
@@ -318,7 +327,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -350,6 +359,8 @@ function decode(raw) {
       }
       // 版17で記録した山作りは保持し、それ以前の同名の未知値だけを初期化する。
       if (previousVersion < 17) world.stats.leafHeaps = 0;
+      // 旧gatherは地上材の計画。同名の未知値から旧居回収を推定しない。
+      if (previousVersion < 22) world.character.gatherSource = null;
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -366,7 +377,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

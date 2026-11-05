@@ -50,6 +50,7 @@ function finish(character) {
   character.target = null;
   character.path = [];
   character.actionTicks = 0;
+  if ('gatherSource' in character) character.gatherSource = null;
   character.inspectKind = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
@@ -66,6 +67,7 @@ function start(world, intent, target, plannedPath) {
   character.lastDecisionTick = world.tick;
   character.sunbathGain = 0;
   character.sunbathRecorded = false;
+  if ('gatherSource' in character) character.gatherSource = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
@@ -139,10 +141,26 @@ function nestHasRoom(world, kind) {
   return world.nest[nestField(kind)] <= capacity - MATERIAL_BUNDLE + rounding;
 }
 
-function materialAvailable(world, point, kind) {
-  return isMaterial(kind) && isWalkable(world, point.x, point.y)
-    && tileAt(world, point.x, point.y)[materialField(kind)] >= MATERIAL_BUNDLE
-    && nestHasRoom(world, kind);
+function materialStock(world, point, kind, source = null) {
+  if (!isMaterial(kind) || !point || !isWalkable(world, point.x, point.y)) return null;
+  if (source === 'abandonedNest') {
+    if (world.simulationVersion < 22) return null;
+    const store = world.abandonedNests.find(nest => distance(nest, point) === 0);
+    return store ? { store, field: nestField(kind) } : null;
+  }
+  return source === null ? { store: tileAt(world, point.x, point.y), field: materialField(kind) } : null;
+}
+
+function materialAvailable(world, point, kind, source = null) {
+  const stock = materialStock(world, point, kind, source);
+  return stock !== null && stock.store[stock.field] >= MATERIAL_BUNDLE && nestHasRoom(world, kind);
+}
+
+function gatheringAvailable(world) {
+  const c = world.character, source = c.gatherSource ?? null;
+  // 迂回で見えなくなった旧居の在庫を先読みしない。近づいてから再確認する。
+  if (source === 'abandonedNest' && distance(c, c.target) > 6) return nestHasRoom(world, c.materialKind);
+  return materialAvailable(world, c.target, c.materialKind, source);
 }
 
 function gatherMaterials(world) {
@@ -150,21 +168,39 @@ function gatherMaterials(world) {
   if (world.tick - c.lastBuildTick < BUILD_INTERVAL || distance(c, world.nest) > 12) return false;
   const capacity = nestMaterialCapacity(world);
   const candidates = [];
+  const consider = (point, kind, source = null) => {
+    if (!materialAvailable(world, point, kind, source)) return;
+    candidates.push({ x: point.x, y: point.y, kind, source,
+      score: (capacity - world.nest[nestField(kind)]) / capacity * 3
+        - distance(c, point) * 0.35 - distance(world.nest, point) * 0.08 });
+  };
   for (let dy = -6; dy <= 6; dy++) {
     for (let dx = -6; dx <= 6; dx++) {
       const point = { x: c.x + dx, y: c.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 6) continue;
-      for (const kind of ['leaf', 'twig']) {
-        if (!materialAvailable(world, point, kind)) continue;
-        candidates.push({ ...point, kind, score: (capacity - world.nest[nestField(kind)]) / capacity * 3
-          - distance(c, point) * 0.35 - distance(world.nest, point) * 0.08 });
-      }
+      for (const kind of ['leaf', 'twig']) consider(point, kind);
     }
+  }
+  // 同点では従来の地上材が先。旧居の量は座標ごとの別在庫として扱う。
+  if (world.simulationVersion >= 22) for (const nest of world.abandonedNests) {
+    if (distance(c, nest) > 6) continue;
+    for (const kind of ['leaf', 'twig']) consider(nest, kind, 'abandonedNest');
   }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
-    if (!start(world, 'gather', point)) continue;
+    let plannedPath;
+    if (point.source === 'abandonedNest') {
+      plannedPath = findPath(world, c, point);
+      const homePath = findPath(world, point, world.nest);
+      if (plannedPath === null || homePath === null) continue;
+      // 今わかる往復と作業の間に空腹で中断すると見込める回収は始めない。
+      // 帰路は採取後に選び直すため、途中の環境変化までは予測しない。
+      const workTicks = (plannedPath.length + homePath.length) * 3 + 12 + 24 + c.moveCooldown;
+      if (c.hunger + workTicks * 0.035 >= 48) continue;
+    }
+    if (!start(world, 'gather', point, plannedPath)) continue;
     c.materialKind = point.kind;
+    if ('gatherSource' in c) c.gatherSource = point.source;
     c.lastBuildTick = world.tick;
     return true;
   }
@@ -508,7 +544,7 @@ export function stepCharacter(world) {
     return;
   }
   if (character.target && ((character.intent === 'gather'
-    && !materialAvailable(world, character.target, character.materialKind))
+    && !gatheringAvailable(world))
     || (character.intent === 'inspect' && !inspectionSubject(world, character.target, character.inspectKind))
     || (character.intent === 'relocate' && distance(character, character.target) <= homeObservationRadius(world)
       && !canRelocateTo(world, character.target)))) {
@@ -549,12 +585,16 @@ export function stepCharacter(world) {
       finish(character);
     } else if (character.intent === 'gather') {
       if (character.actionTicks < 12) return;
-      const tile = tileAt(world, character.x, character.y);
-      const field = materialField(character.materialKind);
-      tile[field] = clamp(tile[field] - MATERIAL_BUNDLE);
+      const source = character.gatherSource ?? null;
+      const stock = materialStock(world, character, character.materialKind, source);
+      stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
       character.carrying = character.materialKind;
       character.carryingFrom = { x: character.x, y: character.y };
       world.stats.materialsGathered += 1;
+      if (source === 'abandonedNest') {
+        world.abandonedNests = world.abandonedNests.filter(nest => nest.leaves > 0 || nest.twigs > 0);
+        recordEvent(world, 'nest-reuse', `古い寝床（${character.x + 1}, ${character.y + 1}）から${character.materialKind === 'leaf' ? '落ち葉' : '小枝'}を一束取り出した。`);
+      }
       finish(character);
     } else if (character.intent === 'build') {
       if (character.actionTicks < 24) return;

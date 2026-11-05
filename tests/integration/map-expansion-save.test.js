@@ -10,6 +10,7 @@ function oldFields(world, version = 6) {
   const result = legacyArea(world);
   delete result.stats.leafHeaps;
   delete result.character.inspectFlowerId;
+  delete result.character.gatherSource;
   delete result.deadwood;
   delete result.nest.dampExposure;
   delete result.abandonedNests;

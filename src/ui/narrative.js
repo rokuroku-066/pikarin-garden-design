@@ -16,6 +16,9 @@ const destinations = { explore: '草地をあちこち、てくてく', forage: 
 
 export function describeAction(world) {
   const c = world.character;
+  if (c.intent === 'gather' && c.gatherSource === 'abandonedNest') {
+    return c.action === 'walk' ? '古い寝床の材料を拾いに' : '古い寝床から材料を取り出しています';
+  }
   if (c.action === 'sunbathe') {
     const sunlight = sunbathPose(world);
     if (!sunlight) return 'ひと休みしています';
