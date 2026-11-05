@@ -8,6 +8,7 @@ import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocat
   canRelocateTo, completeRelocation, nestMaterialCapacity } from '../simulation/homes.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
+import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 
 const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
@@ -205,7 +206,11 @@ function inspectionSubject(world, point, kind, observer = point) {
     .filter(bush => observableBush(bush) && distance(observer, bush) <= 6
       && bushViewingPoints(bush).some(view => distance(view, point) === 0))
     .sort((a, b) => a.id - b.id)[0];
-  if (kind === 'nest') return distance(point, world.nest) <= 1 ? world.nest : null;
+  if (kind === 'nest') {
+    // 移行した根元/隣接計画を保つ。新規選択は下の離れた足場だけを使う。
+    return distance(point, world.nest) <= 1 || (world.simulationVersion >= 20
+      && isNestViewingPoint(world.nest, point) && isWalkable(world, point.x, point.y)) ? world.nest : null;
+  }
   if (kind === 'water') {
     return [{ x: point.x, y: point.y - 1 }, { x: point.x + 1, y: point.y },
       { x: point.x, y: point.y + 1 }, { x: point.x - 1, y: point.y }]
@@ -229,6 +234,7 @@ function leisure(world, rain = false) {
       const point = { x: c.x + dx, y: c.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 4 || !isWalkable(world, point.x, point.y)) continue;
       for (const kind of world.simulationVersion < 16 ? ['flower', 'water', 'nest'] : ['water', 'nest']) {
+        if (world.simulationVersion >= 20 && kind === 'nest') continue;
         if (rain && kind === 'nest') continue;
         if (!inspectionSubject(world, point, kind)) continue;
         // 自分の足で花を隠さないよう、隣から眺める。
@@ -236,6 +242,15 @@ function leisure(world, rain = false) {
         if (rain && !rainPath(point)?.length) continue;
         candidates.push({ ...point, kind, score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
       }
+    }
+  }
+  if (world.simulationVersion >= 20 && !rain && distance(c, world.nest) <= 5) {
+    const points = nestViewingPoints(world.nest).filter(point => distance(c, point) <= 4
+      && isWalkable(world, point.x, point.y));
+    if (points.length) {
+      const interest = nextRandom(world) * 2;
+      for (const point of points) candidates.push({ ...point, kind: 'nest',
+        score: interest - distance(c, point) * 0.25 });
     }
   }
   if (world.simulationVersion >= 16) for (const flower of world.flowers) {

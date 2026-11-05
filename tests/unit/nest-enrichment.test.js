@@ -5,7 +5,7 @@ import { stepCharacter } from '../../src/character/behavior.js';
 import { updateGarden } from '../../src/simulation/ecology.js';
 import { completeRelocation, nestMaterialCapacity, updateNestComfort, updateAbandonedNests } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
+import { MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, SIMULATION_VERSION } from '../../src/core/config.js';
 
 const HOME = { x: 10, y: 10 }, SOURCE = { x: 11, y: 10 }, DESTINATION = { x: 14, y: 10 };
 const close = (actual, expected, label = '') => assert.ok(Math.abs(actual - expected) < 1e-10, `${label}: ${actual} / ${expected}`);
@@ -51,13 +51,14 @@ function relocating(world) {
     action: 'relocate', intent: 'relocate', target: { ...DESTINATION }, path: [], actionTicks: 32 });
 }
 
-test('初期の敷物を増やさず、版19だけ葉と枝の容量を拡張する', () => {
+test('初期の敷物を増やさず、版19以降だけ葉と枝の容量を拡張する', () => {
   const world = createWorld();
-  assert.equal(world.simulationVersion, 19);
+  assert.equal(world.simulationVersion, SIMULATION_VERSION);
   assert.equal(NEST_MATERIAL_CAPACITY, 2.4);
   assert.equal(world.nest.leaves, 0.16); assert.equal(world.nest.twigs, 0.12);
   const before = structuredClone(world);
   assert.equal(nestMaterialCapacity(world), 2.4);
+  assert.equal(nestMaterialCapacity({ simulationVersion: 19 }), 2.4);
   for (const version of [1, 6, 17, 18]) assert.equal(nestMaterialCapacity({ simulationVersion: version }), 1);
   assert.deepEqual(world, before, '容量参照は材料・履歴・乱数を作り直さない');
 });

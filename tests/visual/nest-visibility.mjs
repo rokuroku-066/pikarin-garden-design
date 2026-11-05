@@ -8,6 +8,7 @@ export async function nestVisibilityCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { createWorld } = await import('/src/simulation/world.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
+    const storage = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [], invalid = [], contexts = new Set();
     const require = (condition, label) => { if (!condition && failures.length < 50) failures.push(label); };
@@ -58,15 +59,15 @@ export async function nestVisibilityCase(page, output) {
         layers = 0; let renders = 0, worldBounds;
         const canvasX = cellX => worldBounds.left + Math.round(cellX * tile);
         const canvasY = cellY => worldBounds.top + Math.round(cellY * tile);
-        const render = (pose = null) => {
-          const before = JSON.stringify(world), beforePose = JSON.stringify(pose);
+        const render = (pose = null, actualWorld = world) => {
+          const before = JSON.stringify(actualWorld), beforePose = JSON.stringify(pose);
           recording = true;
-          try { worldBounds = renderer.render(world, 0, pose).worldBounds; } finally { recording = false; }
+          try { worldBounds = renderer.render(actualWorld, 0, pose).worldBounds; } finally { recording = false; }
           require(worldBounds?.left === 24 && worldBounds?.top === 44
-            && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile
+            && worldBounds.width === actualWorld.width * tile && worldBounds.height === actualWorld.height * tile
             && canvas.width === worldBounds.width + 48 && canvas.height === worldBounds.height + 50,
           `${size}: 世界原点/余白/実描画寸法`);
-          require(before === JSON.stringify(world) && beforePose === JSON.stringify(pose), `${size}: 世界/乱数/poseの変更`);
+          require(before === JSON.stringify(actualWorld) && beforePose === JSON.stringify(pose), `${size}: 世界/乱数/poseの変更`);
           for (const context of contexts) require(!context.imageSmoothingEnabled && context.globalAlpha === 1
             && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
           `${size}: Canvas状態の未復元`);
@@ -303,9 +304,70 @@ export async function nestVisibilityCase(page, output) {
         world.width = 40; world.height = 30;
         world.tiles = Array.from({ length: 1200 }, (_, i) => world.tiles[i] ?? { ...world.tiles[0] }); render(nearPose);
         require(layers === allocated && layers <= 2, `${size}: Canvasの再利用/サイズ変更 (${layers})`);
+
+        // 新しい立ち位置の到着中だけ、既存の寝床の実画素補助を保つ。
+        // targetだけを無効にした同姿勢を対照にし、立ち位置や本体の違いを透過効果へ混ぜない。
+        const viewing = [];
+        for (const [name, dx, dy, facing] of [['north', 0, -2, 'front'], ['west', -5, 0, 'right'], ['east', 5, 0, 'left']]) {
+          const observed = createWorld({ seed: '少し離れた自宅を眺める', climate: 'mild', season: 'spring' });
+          observed.tick = 600; observed.weather = 'sunny'; observed.flowers = []; observed.seeds = [];
+          observed.deadwood = []; observed.abandonedNests = [];
+          for (const cell of observed.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.5,
+            grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+          Object.assign(observed.nest, { ...place, leaves: 2.4, twigs: 2.4, comfort: 1, dampExposure: 0 });
+          const person = observed.character, x = place.x + dx, y = place.y + dy;
+          Object.assign(person, { x, y, previousX: x, previousY: y, facing, action: 'inspect', intent: 'inspect',
+            inspectKind: 'nest', inspectFlowerId: null, actionTicks: 7, target: { x, y }, path: [],
+            carrying: null, carryingFrom: null, materialKind: null, wetness: 0 });
+          observed.trees = [tree(0, place.x + 1, place.y + 1), tree(1, x + 1, y + 2)];
+          observed.bushes = [bush(0, place.x + 1, place.y + 1)]; observed.nextTreeId = 2; observed.nextBushId = 1;
+          const isolated = structuredClone(observed); isolated.character = null; isolated.trees = []; isolated.bushes = [];
+          const bedding = render(null, isolated); isolated.nest = null;
+          const nestInk = maskOf(bedding, render(null, isolated));
+          const disabled = structuredClone(observed); disabled.character.target = null;
+          const inactive = render(null, disabled), focused = render(null, observed);
+          let changed = 0, outside = 0, bodyChanged = 0, bodyPixels = 0;
+          maskCtx.clearRect(0, 0, canvas.width, canvas.height);
+          drawPikarin(maskCtx, canvasX(x + 0.5), canvasY(y + 0.8),
+            { facing, action: 'inspect', inspectKind: 'nest', actionTicks: 7, carrying: null, wetness: 0, visualTime: 0 });
+          const body = maskCtx.getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let p = 0; p < focused.length; p += 4) {
+            const different = !pixelEqual(inactive, focused, p);
+            changed += Number(different); outside += Number(different && !nestInk[p / 4]);
+            if (body[p + 3] === 255) { bodyPixels++; bodyChanged += Number(different); }
+          }
+          require(name === 'north' ? changed === 0 : changed > 8, `${size}/${name}: 新地点到着の透過差 (${changed})`);
+          require(outside === 0 && bodyPixels > 1000 && bodyChanged === 0,
+            `${size}/${name}: 本体/実寝床画素外へ透過が波及 (${outside}/${bodyChanged})`);
+          require(equal(focused, render(null, observed)), `${size}/${name}: 到着中の再描画`);
+          const data = new Map(), memory = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+          const saved = storage.saveWorld(observed, memory), loaded = storage.loadWorld(memory);
+          require(saved.ok && loaded.world && loaded.source === 'primary', `${size}/${name}: 到着中の保存/読込`);
+          if (loaded.world) require(JSON.stringify(loaded.world) === JSON.stringify(observed)
+            && equal(focused, render(null, loaded.world)), `${size}/${name}: 再開後の世界/画像`);
+          // 本体姿勢を両対照で揃え、経路/目的/補間による解除を全Canvasで確かめる。
+          const releases = [];
+          if (name === 'east') {
+            for (const [label, alter, pose] of [
+              ['walking', w => { w.character.action = 'walk'; }, null],
+              ['completed', w => { w.character.action = 'rest'; w.character.inspectKind = null; }, null],
+              ['interrupted', w => { w.character.intent = 'sleep'; }, null],
+              ['path', w => { w.character.path = [{ x, y }]; }, null],
+              ['interpolating', () => {}, { x: x - 0.25, y, moving: true }],
+            ]) {
+              const released = structuredClone(observed); alter(released);
+              const noTarget = structuredClone(released); noTarget.character.target = null;
+              require(equal(render(pose, released), render(pose, noTarget)), `${size}/${label}: 観察以外へ透過が残る`);
+              releases.push(label);
+            }
+            require(equal(focused, render(null, observed)), `${size}: 解除後の再到着が元画素へ戻る`);
+          }
+          viewing.push({ name, changed, outside, bodyPixels, bodyChanged, saved: saved.ok && Boolean(loaded.world), releases });
+        }
+        require(layers === allocated && layers <= 2, `${size}: 到着補助も既存Canvas2枚を再利用 (${layers})`);
         checks.push({ size, renders, materials: materials.map(({ amount, samples, depthFacts, equalSamples }) =>
           ({ amount, samples, depthFacts, equalSamples })), multiSamples: retained,
-        minimumPixelContribution: minimum, aggregateContributions: weights, multiOutside, oldOutside, boundaryDifference, materialBody, layers });
+        minimumPixelContribution: minimum, aggregateContributions: weights, multiOutside, oldOutside, boundaryDifference, materialBody, viewing, layers });
       }
     } finally {
       document.createElement = originalCreate;

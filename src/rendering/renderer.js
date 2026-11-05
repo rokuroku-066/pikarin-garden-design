@@ -3,6 +3,7 @@ import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
+import { isNestViewingPoint } from '../character/nest-view.js';
 import { bushFlowerStages } from './bush-flowers.js';
 
 const PALETTE = Object.freeze({
@@ -1204,9 +1205,14 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const nest = world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
     // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
     const beddingColors = nestColors(nest ? world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)]?.puddle : 0);
+    const watchingNest = nest && !pose?.moving && character?.action === 'inspect'
+      && character.intent === 'inspect' && character.inspectKind === 'nest'
+      && Array.isArray(character.path) && character.path.length === 0
+      && character.target?.x === character.x && character.target?.y === character.y
+      && isNestViewingPoint(nest, character);
     // 行動名が切り替わっても近くにいる間は保ち、離れる一歩で徐々に戻す。
     const nestVisibility = nest && characterPoint
-      ? clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
+      ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
     const plants = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
     plants.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
     const objects = [...plants];
