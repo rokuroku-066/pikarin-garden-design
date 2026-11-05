@@ -266,14 +266,25 @@ export function drawPikarin(ctx, x, y, options = {}) {
     const fy = oy + (action === 'heap' ? HEAP_BUNDLE_Y[workStage]
       : building ? BUILD_BUNDLE_Y[workStage] : action === 'gather' || action === 'rake' ? 31 : 28);
     if (material === 'leaf') {
-      ctx.fillStyle = '#66834d'; ctx.fillRect(fx, fy + 1, 6, 3);
-      ctx.fillStyle = '#a8b76b'; ctx.fillRect(fx + 1, fy, 5, 2);
-      ctx.fillStyle = '#d0ca87'; ctx.fillRect(fx + 2, fy + 1, 3, 1);
+      // 重なった葉の面を分け、軸の下端は従来のfy+4にそろえる。
+      ctx.fillStyle = '#66834d';
+      ctx.fillRect(fx - 1, fy + 1, 8, 2); ctx.fillRect(fx, fy + 3, 6, 1);
+      ctx.fillRect(fx + 4, fy, 2, 1);
+      ctx.fillStyle = '#a8b76b';
+      ctx.fillRect(fx + 1, fy - 1, 3, 1); ctx.fillRect(fx, fy, 4, 2);
+      ctx.fillRect(fx + 4, fy + 1, 2, 2); ctx.fillRect(fx + 3, fy + 2, 2, 2);
+      ctx.fillStyle = '#d0ca87';
+      ctx.fillRect(fx + 1, fy, 2, 1); ctx.fillRect(fx + 4, fy + 2, 1, 1);
       ctx.fillStyle = '#776a43'; ctx.fillRect(fx + 1, fy + 3, 1, 2);
     } else {
-      ctx.fillStyle = '#785b3f'; ctx.fillRect(fx - 1, fy + 1, 8, 2);
-      ctx.fillRect(fx + 3, fy - 1, 1, 3);
-      ctx.fillStyle = '#b89762'; ctx.fillRect(fx, fy + 1, 6, 1);
+      // 高さの違う短い軸を束ねる。下端は従来のfy+2を越えない。
+      ctx.fillStyle = '#785b3f';
+      ctx.fillRect(fx - 2, fy + 1, 10, 1); ctx.fillRect(fx - 1, fy + 2, 8, 1);
+      ctx.fillRect(fx, fy - 1, 6, 1); ctx.fillRect(fx + 4, fy, 3, 1);
+      ctx.fillRect(fx + 2, fy - 2, 1, 2); ctx.fillRect(fx + 6, fy - 2, 1, 2);
+      ctx.fillStyle = '#b89762';
+      ctx.fillRect(fx - 1, fy + 1, 6, 1); ctx.fillRect(fx + 1, fy - 1, 3, 1);
+      ctx.fillRect(fx + 5, fy, 2, 1);
     }
   }
 
