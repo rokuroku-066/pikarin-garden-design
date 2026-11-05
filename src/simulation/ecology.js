@@ -76,8 +76,11 @@ function updateGround(world, light, season) {
     const retention = 0.35 + ((Math.imul(fixedIndex + 1, 1103515245) >>> 0) % 1000) / 1540;
     // 通行や寝床で踏まれた場所には雨水が溜まりやすい。排水速度は場所固有のまま保つ。
     const rainRetention = retention + 0.20 * tile.wear * (1 - retention);
-    const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) : 0;
-    const drainage = 0.0025 * (1.25 - retention) + light * 0.004 * (0.5 + season.temperature / 28);
+    // 樹冠が雨と日射を遮る。地面固有の排水は保ち、木陰でも無雨なら乾く。
+    const shade = clamp(tile.shade);
+    const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) * (1 - 0.65 * shade) : 0;
+    const drainage = 0.0025 * (1.25 - retention)
+      + light * 0.004 * (0.5 + season.temperature / 28) * (1 - 0.7 * shade);
     tile.puddle = clamp(tile.puddle + added - drainage);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
     const decomposed = Math.min(tile.litter, 0.00012 + tile.moisture * 0.00018);

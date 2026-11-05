@@ -11,8 +11,9 @@ function ground({ season = 'spring', weather = 'rain', tick = 600, wear = 0, pud
   world.tick = tick; world.weather = weather;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.abandonedNests = [];
   world.character.memory = [];
+  // 木を除いた制御地面なので、初期樹冠から計算済みの日陰も残さない。
   for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
-    wear, moisture: 0.5, puddle, litter: 0, twigs: 0 });
+    wear, moisture: 0.5, shade: 0, puddle, litter: 0, twigs: 0 });
   return world;
 }
 
