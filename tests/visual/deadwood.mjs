@@ -41,7 +41,11 @@ export async function deadwoodCase(page, output) {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });
-        let draws = 0, badRectangles = 0; layers = 0;
+        let draws = 0, badRectangles = 0, worldBounds; layers = 0;
+        const pointInCanvas = (point, yOffset = 0.7) => ({
+          x: worldBounds.left + Math.round((point.x + 0.5) * tile),
+          y: worldBounds.top + Math.round((point.y + yOffset) * tile),
+        });
         const originalFill = ctx.fillRect.bind(ctx);
         ctx.fillRect = (x, y, width, height) => {
           if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) badRectangles++;
@@ -49,7 +53,7 @@ export async function deadwoodCase(page, output) {
         };
         const render = world => {
           const raw = JSON.stringify(world); recording = true;
-          try { renderer.render(world, 0); } finally { recording = false; }
+          try { ({ worldBounds } = renderer.render(world, 0)); } finally { recording = false; }
           draws++;
           require(raw === JSON.stringify(world), `${size}: 世界/RNG変更`);
           require(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && !ctx.imageSmoothingEnabled
@@ -67,8 +71,8 @@ export async function deadwoodCase(page, output) {
             const x = index % 4 * 240, y = 34 + Math.floor(index / 4) * 150;
             g.fillText(frame.label, x + 5, y + 15);
             sourceContext.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-            const focus = frame.focus ?? place, sx = Math.max(0, Math.min(canvas.width - 80, Math.round((focus.x + 0.5) * tile) - 40));
-            const sy = Math.max(0, Math.min(canvas.height - 42, Math.round((focus.y + 0.7) * tile) - 28));
+            const focus = pointInCanvas(frame.focus ?? place), sx = Math.max(0, Math.min(canvas.width - 80, focus.x - 40));
+            const sy = Math.max(0, Math.min(canvas.height - 42, focus.y - 28));
             g.drawImage(source, sx, sy, 80, 42, x, y + 22, 240, 126);
           }
           scenes.push({ name: `${name}-${size}`, data: image.toDataURL() });
@@ -117,7 +121,12 @@ export async function deadwoodCase(page, output) {
           const empty = render(shore); shore.deadwood = [{ ...remnant(), ...position }];
           const pixels = render(shore), points = differences(pixels, empty);
           require(points.length > 0, `${size}/${position.x},${position.y}: 岸の根元消失`);
-          require(points.every(p => shore.tiles[Math.floor(Math.floor(p / canvas.width) / tile) * 40 + Math.floor((p % canvas.width) / tile)].terrain === 'land'),
+          require(points.every(p => {
+            const x = Math.floor((p % canvas.width - worldBounds.left) / tile);
+            const y = Math.floor((Math.floor(p / canvas.width) - worldBounds.top) / tile);
+            return x >= 0 && x < shore.width && y >= 0 && y < shore.height
+              && shore.tiles[y * shore.width + x].terrain === 'land';
+          }),
             `${size}/${position.x},${position.y}: 水面へ伸びる倒木`);
           boundaryCounts.push({ ...position, pixels: points.length });
           formFrames.push({ label: `shore/root ${position.x},${position.y}`, pixels, focus: position });
@@ -128,7 +137,7 @@ export async function deadwoodCase(page, output) {
         formFrames.push({ label: 'same root: actual tree + remains', pixels: render(successor) });
         const without = structuredClone(successor); without.deadwood = [];
         const treePixels = render(without), withBoth = render(successor);
-        const rootX = Math.round((place.x + 0.5) * tile), rootY = Math.round((place.y + 0.7) * tile);
+        const { x: rootX, y: rootY } = pointInCanvas(place);
         for (let y = rootY - 8; y <= rootY; y++) {
           const p = (y * canvas.width + rootX) * 4;
           require([0, 1, 2, 3].every(c => treePixels[p + c] === withBoth[p + c]), `${size}: 同根の幹を倒木が覆う`);
@@ -139,7 +148,8 @@ export async function deadwoodCase(page, output) {
           const plain = render(actor); actor.deadwood = [remnant()]; const actual = render(actor);
           const body = document.createElement('canvas'); body.width = canvas.width; body.height = canvas.height;
           const bodyCtx = body.getContext('2d');
-          drawPikarin(bodyCtx, Math.round((place.x + 0.5) * tile), Math.round((place.y + 0.8) * tile),
+          const foot = pointInCanvas(place, 0.8);
+          drawPikarin(bodyCtx, foot.x, foot.y,
             { facing, action: 'explore', moving: false, carrying: null, visualTime: 0, wetness: 0 });
           const mask = bodyCtx.getImageData(0, 0, body.width, body.height).data;
           for (let p = 0; p < mask.length; p += 4) if (mask[p + 3] === 255) {

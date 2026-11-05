@@ -54,9 +54,12 @@ export async function sunbathExpressionCase(page, output) {
         const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         layerCount = 0;
         const renderer = recorded(() => createRenderer(canvas, { compact }));
+        let worldBounds;
         const render = (world, time = 0, pose = null) => {
           const before = JSON.stringify(world), beforePose = JSON.stringify(pose);
-          recorded(() => renderer.render(world, time, pose)); renderCount++;
+          worldBounds = recorded(() => renderer.render(world, time, pose)).worldBounds; renderCount++;
+          require(worldBounds?.left === 24 && worldBounds?.top === 44
+            && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile, `${size}: 世界の描画原点/寸法`);
           require(before === JSON.stringify(world) && beforePose === JSON.stringify(pose), `${size}: 世界/RNG/poseの変更`);
           for (const c of contexts) require(c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over'
             && c.getTransform().isIdentity, `${size}: Canvas合成状態の漏れ`);
@@ -64,7 +67,7 @@ export async function sunbathExpressionCase(page, output) {
           return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         };
         for (let i = 0; i < 5; i++) render(base);
-        const point = { x: Math.round(15.5 * tile), y: Math.round(12.8 * tile) };
+        const point = { x: worldBounds.left + Math.round(15.5 * tile), y: worldBounds.top + Math.round(12.8 * tile) };
         const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
         const m = maskCanvas.getContext('2d', { willReadFrequently: true });
         const sprite = (world, time, sunbath = sunbathPose(world), y = point.y, action = world.character.action) => {

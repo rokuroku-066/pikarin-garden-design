@@ -35,4 +35,26 @@ for (const tile of [12, 8]) {
       }
     }
   });
+
+  test(`描画外縁を加えても倍率を保ち、実セルに置いた全身が四隅に収まる: tile${tile}`, () => {
+    const mapWidth = 40 * tile, mapHeight = 30 * tile;
+    const widthWithMargin = mapWidth + 48, heightWithMargin = mapHeight + 50;
+    const reference = { width: 32 * tile, height: 24 * tile };
+    for (const [width, height] of screens) {
+      const originalScale = gardenViewport(mapWidth, mapHeight, width, height, null, reference).width / mapWidth;
+      for (const x of [0, 39]) for (const y of [0, 29]) {
+        const bounds = { left: 24 + Math.round((x + 0.5) * tile) - 22,
+          top: 44 + Math.round((y + 0.8) * tile) - 43, width: 44, height: 46 };
+        const result = gardenViewport(widthWithMargin, heightWithMargin, width, height, bounds, reference);
+        const scale = result.width / widthWithMargin;
+        assert.equal(scale, originalScale, '外縁を倍率の基準にしない');
+        assert.ok(Object.values(result).every(Number.isInteger));
+        assert.ok(result.left <= 0 && result.top <= 0);
+        assert.ok(result.left + result.width >= width && result.top + result.height >= height);
+        assert.ok(result.left + bounds.left * scale >= 0 && result.top + bounds.top * scale >= 0);
+        assert.ok(result.left + (bounds.left + bounds.width) * scale <= width);
+        assert.ok(result.top + (bounds.top + bounds.height) * scale <= height);
+      }
+    }
+  });
 }

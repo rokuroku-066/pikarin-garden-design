@@ -24,9 +24,15 @@ export async function nestEnrichmentCase(page, output) {
         action: 'rest', intent: 'explore', target: null, path: [], carrying: null, materialKind: null });
       const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, { compact });
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      let draws = 0;
+      let draws = 0, worldBounds;
+      const canvasX = cellX => worldBounds.left + Math.round(cellX * tile);
+      const canvasY = cellY => worldBounds.top + Math.round(cellY * tile);
       const render = (value = world) => {
-        const before = JSON.stringify(value); renderer.render(value, 0); draws++;
+        const before = JSON.stringify(value); worldBounds = renderer.render(value, 0).worldBounds; draws++;
+        check(worldBounds?.left === 24 && worldBounds?.top === 44
+          && worldBounds.width === value.width * tile && worldBounds.height === value.height * tile
+          && canvas.width === worldBounds.width + 48 && canvas.height === worldBounds.height + 50,
+        `${size}: 世界原点/余白/実描画寸法`);
         check(JSON.stringify(value) === before, `${size}: 描画が世界/乱数を変更`);
         check(ctx.getTransform().isIdentity && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
           && !ctx.imageSmoothingEnabled, `${size}: Canvas状態が復帰しない`);
@@ -82,7 +88,7 @@ export async function nestEnrichmentCase(page, output) {
         const x = i % 6 * 192, y = Math.floor(i / 6) * 158;
         sx.putImageData(new ImageData(frames[i].pixels, canvas.width, canvas.height), 0, 0);
         g.fillStyle = '#39442c'; g.font = '12px sans-serif'; g.fillText(`${size} / ${frames[i].label}`, x + 4, y + 17);
-        g.drawImage(scratch, Math.round(15.5 * tile) - 32, Math.round(14.7 * tile) - 43, 64, 46, x, y + 20, 192, 138);
+        g.drawImage(scratch, canvasX(15.5) - 32, canvasY(14.7) - 43, 64, 46, x, y + 20, 192, 138);
       }
       scenes.push({ name: `nest-enrichment-${size}`, data: sheet.toDataURL() });
       checks.push({ size, draws, stages });

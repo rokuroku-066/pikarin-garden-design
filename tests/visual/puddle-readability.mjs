@@ -27,6 +27,13 @@ export async function puddleReadabilityCase(page, output) {
       const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
       const renderer = createRenderer(canvas, { compact });
       let calls = [], renders = 0;
+      // fillRectの引数は世界内座標。実行時の平行移動を加え、読取画素と同じ座標系にする。
+      const rectangleCall = (context, args) => {
+        const matrix = context.getTransform();
+        require(matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1
+          && Number.isInteger(matrix.e) && Number.isInteger(matrix.f), `${size}: 水面の座標変換が整数の平行移動ではない`);
+        return { color: context.fillStyle, args: [args[0] + matrix.e, args[1] + matrix.f, args[2], args[3]] };
+      };
       for (const name of ['fillRect', 'drawImage', 'translate']) {
         const original = ctx[name].bind(ctx);
         ctx[name] = (...args) => {
@@ -35,17 +42,19 @@ export async function puddleReadabilityCase(page, output) {
             || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) {
             if (invalid.length < 10) invalid.push({ size, name, values });
           }
-          if (name === 'fillRect') calls.push({ color: ctx.fillStyle, args });
+          if (name === 'fillRect') calls.push(rectangleCall(ctx, args));
           return original(...args);
         };
       }
       const render = (world, time = 0) => {
         const before = JSON.stringify(world), random = world.rngState;
-        calls = []; renderer.render(world, time); renders++;
+        calls = []; const { worldBounds } = renderer.render(world, time); renders++;
         require(before === JSON.stringify(world) && random === world.rngState, `${size}: 描画による世界/乱数の変更`);
         require(!ctx.imageSmoothingEnabled && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
           && ctx.getTransform().isIdentity, `${size}: Canvas状態の未復元`);
-        return { calls, width: canvas.width, height: canvas.height,
+        require(worldBounds.width === world.width * tile && worldBounds.height === world.height * tile,
+          `${size}: 地図領域とセル寸法が一致しない`);
+        return { calls, worldBounds, width: canvas.width, height: canvas.height,
           pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
       };
       const probe = fixture(); probe.weather = 'rain';
@@ -67,6 +76,9 @@ export async function puddleReadabilityCase(page, output) {
           const [x, y, width, height] = call.args;
           require(x >= 0 && y >= 0 && x + width <= frame.width && y + height <= frame.height,
             `${size}: 水面/反射が画面外へ描き越す`);
+          const bounds = frame.worldBounds;
+          require(x >= bounds.left && y >= bounds.top && x + width <= bounds.left + bounds.width
+            && y + height <= bounds.top + bounds.height, `${size}: 水面/反射が実地図の外へ描き越す`);
           for (let yy = y; yy < y + height; yy++) for (let xx = x; xx < x + width; xx++) {
             if (xx >= 0 && xx < frame.width && yy >= 0 && yy < frame.height) mask[yy * frame.width + xx] = 1;
           }
@@ -77,7 +89,7 @@ export async function puddleReadabilityCase(page, output) {
       const countCell = (mask, frame, x, y) => {
         let total = 0;
         for (let dy = 0; dy < tile; dy++) for (let dx = 0; dx < tile; dx++) {
-          total += mask[(y * tile + dy) * frame.width + x * tile + dx];
+          total += mask[(frame.worldBounds.top + y * tile + dy) * frame.width + frame.worldBounds.left + x * tile + dx];
         }
         return total;
       };
@@ -107,9 +119,10 @@ export async function puddleReadabilityCase(page, output) {
         preceding = support.water;
         let outside = 0;
         for (let index = 0; index < support.water.length; index++) if (support.water[index]) {
-          const x = Math.floor(index % frame.width / tile), y = Math.floor(Math.floor(index / frame.width) / tile);
-          const cell = world.tiles[y * world.width + x];
-          if (cell.terrain !== 'land' || cell.puddle === 0) outside++;
+          const x = Math.floor((index % frame.width - frame.worldBounds.left) / tile);
+          const y = Math.floor((Math.floor(index / frame.width) - frame.worldBounds.top) / tile);
+          const cell = x >= 0 && x < world.width && y >= 0 && y < world.height ? world.tiles[y * world.width + x] : null;
+          if (cell?.terrain !== 'land' || cell.puddle === 0) outside++;
         }
         require(outside === 0, `${size}/${amount}: 水岸や乾燥した隣接セルへ水面が漏れる`);
         const byCell = targets.map(point => ({ ...point, pixels: countCell(support.water, frame, point.x, point.y) }));
@@ -151,7 +164,10 @@ export async function puddleReadabilityCase(page, output) {
       smaller.tiles = Array.from({ length: smaller.width * smaller.height }, (_, index) =>
         world.tiles[Math.floor(index / smaller.width) * world.width + index % smaller.width]);
       const smallFrame = render(smaller);
-      require(smallFrame.width === 32 * tile && smallFrame.height === 24 * tile, `${size}: 地図寸法切替のCanvasサイズ不一致`);
+      require(smallFrame.worldBounds.left === 24 && smallFrame.worldBounds.top === 44
+        && smallFrame.worldBounds.width === 32 * tile && smallFrame.worldBounds.height === 24 * tile
+        && smallFrame.width === 32 * tile + 48 && smallFrame.height === 24 * tile + 50,
+      `${size}: 地図寸法切替の領域/余白込みCanvasサイズ不一致`);
       require(equal(original.pixels, render(world).pixels), `${size}: 寸法切替から戻した水面が復元しない`);
       require(equal(original.pixels, render(JSON.parse(JSON.stringify(world))).pixels), `${size}: JSON復元で水面の形が変わる`);
 
@@ -163,10 +179,10 @@ export async function puddleReadabilityCase(page, output) {
         const coldCtx = coldCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const coldRenderer = createRenderer(coldCanvas, { compact });
         const before = JSON.stringify(state), coldCalls = [], fill = coldCtx.fillRect.bind(coldCtx);
-        coldCtx.fillRect = (...args) => { coldCalls.push({ color: coldCtx.fillStyle, args }); return fill(...args); };
-        coldRenderer.render(state, time); coldRenders++;
+        coldCtx.fillRect = (...args) => { coldCalls.push(rectangleCall(coldCtx, args)); return fill(...args); };
+        const { worldBounds } = coldRenderer.render(state, time); coldRenders++;
         require(before === JSON.stringify(state), `${size}: 初回対照描画による世界/乱数の変更`);
-        return { calls: coldCalls, width: coldCanvas.width, height: coldCanvas.height,
+        return { calls: coldCalls, worldBounds, width: coldCanvas.width, height: coldCanvas.height,
           pixels: coldCtx.getImageData(0, 0, coldCanvas.width, coldCanvas.height).data };
       };
       const checkCold = (state, label, time = 0) => {

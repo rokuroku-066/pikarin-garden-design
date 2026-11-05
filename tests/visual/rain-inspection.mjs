@@ -105,9 +105,12 @@ export async function rainInspectionCase(page, output) {
     for (const compact of [false, true]) {
       const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }); let draws = 0, latestBounds;
+      const renderer = createRenderer(canvas, { compact }); let draws = 0, latestBounds, worldBounds;
       const render = world => {
-        const before = JSON.stringify(world); latestBounds = renderer.render(world, 0).characterBounds; draws++;
+        const before = JSON.stringify(world), scene = renderer.render(world, 0);
+        latestBounds = scene.characterBounds; worldBounds = scene.worldBounds; draws++;
+        require(worldBounds?.left === 24 && worldBounds?.top === 44
+          && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile, `${size}: 世界の描画原点/寸法`);
         require(before === JSON.stringify(world), `${size}: 描画が世界/乱数を変更`);
         require(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity && !ctx.imageSmoothingEnabled, `${size}: Canvas状態の復元`);
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -125,12 +128,13 @@ export async function rainInspectionCase(page, output) {
           const world = sample.world, first = render(world), bounds = { ...latestBounds };
           require(equal(first, render(world)), `${size}/${episode.kind}/${label}: 同じ時刻の再描画差`);
           require(Object.values(bounds).every(Number.isInteger) && bounds.width === 44, `${size}: 本体の寸法/整数位置`);
-          require(bounds.left + 22 === Math.round((world.character.x + .5) * tile)
-            && bounds.top + 43 === Math.round((world.character.y + .8) * tile), `${size}/${label}: 実位置と本体アンカーが違う`);
+          require(bounds.left + 22 === worldBounds.left + Math.round((world.character.x + .5) * tile)
+            && bounds.top + 43 === worldBounds.top + Math.round((world.character.y + .8) * tile), `${size}/${label}: 実位置と本体アンカーが違う`);
           const x = (column % 4) * 288, y = 30 + Math.floor(column / 4) * 330;
           g.fillStyle = '#34452c'; g.fillText(`${label} (${world.character.x},${world.character.y}) tick${world.tick}`, x + 4, y + 14);
           g.fillText(describeAction(world), x + 4, y + 29);
-          g.drawImage(canvas, 6 * tile, 4 * tile, 12 * tile, 12 * tile, x, y + 36, 288, 288);
+          g.drawImage(canvas, worldBounds.left + 6 * tile, worldBounds.top + 4 * tile,
+            12 * tile, 12 * tile, x, y + 36, 288, 288);
           if (label === 'selected' || label === 'observing') {
             const loaded = resume(world);
             if (loaded) require(equal(first, render(loaded)) && describeAction(loaded) === describeAction(world), `${size}/${label}: 保存再開の画素/文言差`);
@@ -196,7 +200,7 @@ export async function rainInspectionCase(page, output) {
           const { createRenderer } = await import('/src/rendering/renderer.js');
           const { describeAction } = await import('/src/ui/narrative.js');
           const saved = JSON.parse(localStorage.getItem('pikarin-garden.v1.world'));
-          const live = document.getElementById('garden'), compact = live.width === 320;
+          const live = document.getElementById('garden'), compact = document.getElementById('canvas-wrap').clientWidth < 384;
           const livePixels = live.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, live.width, live.height).data;
           const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
           const renderer = createRenderer(canvas, { compact });
@@ -209,10 +213,12 @@ export async function rainInspectionCase(page, output) {
             if (changed) differing++;
           }
           return { stateEqual: JSON.stringify(saved) === JSON.stringify(expected), text: document.getElementById('current-action').textContent,
-            expectedText: describeAction(expected), compact, maxDelta, differing };
+            expectedText: describeAction(expected), compact, maxDelta, differing,
+            sameDimensions: live.width === canvas.width && live.height === canvas.height };
         }, sample.world);
         const first = await inspect();
         assert(first.stateEqual, '実UIの再開直後に保存状態が変化');
+        assert(first.sameDimensions, '実UIと直接描画の全Canvas寸法が一致');
         assert.equal(first.text, sample.text, '実UIの行動文');
         // Chromeのreadback初期化を済ませてから、同じ製品画面の再読込を厳密比較する。
         await resumed.clock.runFor(32);
@@ -223,6 +229,7 @@ export async function rainInspectionCase(page, output) {
         assert.equal(before, after, '動き低減の実UIを再開しても姿勢・位置が一致');
         const again = await inspect();
         assert(again.stateEqual && again.text === sample.text, '実UI再開後の保存状態/文言');
+        assert(again.sameDimensions, '実UI再開後も全Canvas寸法が一致');
         assert.equal(again.compact, viewport.width === 375, '実UIの通常/compact');
         assert.equal(first.differing, 0, '実UIと同状態・同poseの直接描画が一致');
         assert.equal(again.differing, 0, '実UI再開後も同状態・同poseの直接描画が一致');

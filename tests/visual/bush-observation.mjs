@@ -45,10 +45,12 @@ export async function bushObservationCase(page, output) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
       const renderer = createRenderer(canvas, { compact });
-      let renders = 0;
+      let renders = 0, worldBounds;
       const render = (world, time = 0, pose = null) => {
         const before = JSON.stringify(world), beforePose = JSON.stringify(pose);
-        renderer.render(world, time, pose); renders++;
+        worldBounds = renderer.render(world, time, pose).worldBounds; renders++;
+        require(worldBounds?.left === 24 && worldBounds?.top === 44
+          && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile, `${size}: 世界の描画原点/寸法`);
         require(before === JSON.stringify(world) && beforePose === JSON.stringify(pose), `${size}: 描画で世界/乱数/poseが変化`);
         require(!ctx.imageSmoothingEnabled && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
           && ctx.getTransform().isIdentity, `${size}: Canvas状態が復元されない`);
@@ -65,7 +67,7 @@ export async function bushObservationCase(page, output) {
         let column = 0;
         const sample = text => {
           g.fillStyle = '#39442c'; g.fillText(text, column * 240 + 5, 32);
-          const x = Math.round(18.5 * tile), y = Math.round(16.7 * tile);
+          const x = worldBounds.left + Math.round(18.5 * tile), y = worldBounds.top + Math.round(16.7 * tile);
           g.drawImage(canvas, x - 60, y - 96, 120, 120, column * 240, 44, 240, 240); column++;
         };
         const initialInspections = world.stats.inspections;

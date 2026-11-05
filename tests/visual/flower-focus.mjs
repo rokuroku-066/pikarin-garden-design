@@ -54,11 +54,14 @@ export async function flowerFocusCase(page, output) {
       for (const compact of [false, true]) {
         const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
         const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-        const renderer = createRenderer(canvas, { compact }); layers = []; invalid = []; let renders = 0;
+        const renderer = createRenderer(canvas, { compact }); layers = []; invalid = []; let renders = 0, worldBounds;
         const render = (w, time = 0, pose = null) => {
           const raw = JSON.stringify(w), rawPose = JSON.stringify(pose); recording = true; let result;
           try { result = renderer.render(w, time, pose); } finally { recording = false; }
           renders++;
+          worldBounds = result.worldBounds;
+          require(worldBounds?.left === 24 && worldBounds?.top === 44
+            && worldBounds.width === w.width * tile && worldBounds.height === w.height * tile, `${size}: 世界の描画原点/寸法`);
           require(JSON.stringify(w) === raw && JSON.stringify(pose) === rawPose, `${size}: 世界/RNG/pose変更`);
           require(!ctx.imageSmoothingEnabled && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity, `${size}: Canvas状態`);
           if (result.characterBounds) require(result.characterBounds.width === 44 && Object.values(result.characterBounds).every(Number.isInteger), `${size}: 本体寸法/整数位置`);
@@ -77,7 +80,8 @@ export async function flowerFocusCase(page, output) {
           for (const [i, frame] of frames.entries()) {
             const x = i % 4 * 288, y = Math.floor(i / 4) * 218; g.fillStyle = '#34452c'; g.fillText(frame.label, x + 4, y + 16);
             s.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-            g.drawImage(source, Math.round((place.x + 0.5) * tile) - 48, Math.round((place.y + 0.7) * tile) - 48, 96, 64, x, y + 24, 288, 192);
+            g.drawImage(source, worldBounds.left + Math.round((place.x + 0.5) * tile) - 48,
+              worldBounds.top + Math.round((place.y + 0.7) * tile) - 48, 96, 64, x, y + 24, 288, 192);
           }
           scenes.push({ name: `${name}-${size}`, data: image.toDataURL() });
         };
@@ -136,7 +140,8 @@ export async function flowerFocusCase(page, output) {
           if (name === 'equal-depth') w.trees[0].y = place.y;
           const mask = support(w, 1200), reference = render(withoutFocus(w), 1200), focused = render(w, 1200);
           const ink = document.createElement('canvas'); ink.width = canvas.width; ink.height = canvas.height; const k = ink.getContext('2d');
-          drawPikarin(k, Math.round((w.character.x + .5) * tile), Math.round((w.character.y + .8) * tile),
+          drawPikarin(k, worldBounds.left + Math.round((w.character.x + .5) * tile),
+            worldBounds.top + Math.round((w.character.y + .8) * tile),
             { facing: w.character.facing, action: 'inspect', inspectKind: 'flower', visualTime: 1200, wetness: 0 });
           const actorInk = k.getImageData(0, 0, ink.width, ink.height).data;
           const bare = clone(w); bare.character = null; bare.trees = []; bare.bushes = []; bare.flowers = [];

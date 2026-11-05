@@ -77,9 +77,12 @@ export async function flowerViewCase(page, output) {
     for (const compact of [false, true]) {
       const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }); let draws = 0, bounds;
+      const renderer = createRenderer(canvas, { compact }); let draws = 0, bounds, worldBounds;
       const render = (world, time = 0) => {
-        const before = JSON.stringify(world); bounds = renderer.render(world, time).characterBounds; draws++;
+        const before = JSON.stringify(world), scene = renderer.render(world, time);
+        bounds = scene.characterBounds; worldBounds = scene.worldBounds; draws++;
+        require(worldBounds?.left === 24 && worldBounds?.top === 44
+          && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile, `${size}: 世界の描画原点/寸法`);
         require(before === JSON.stringify(world), `${size}: 描画で世界/RNG変更`);
         require(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity && !ctx.imageSmoothingEnabled, `${size}: 描画状態復元`);
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -97,14 +100,15 @@ export async function flowerViewCase(page, output) {
             const pixels = render(stage.world), box = { ...bounds };
             require(equal(pixels, render(stage.world)), `${size}/${phase}/${episode.direction.name}/${stage.label}: 再描画差`);
             require(box.width === 44 && Object.values(box).every(Number.isInteger), `${size}: 本体44px/整数座標`);
-            require(box.left + 22 === Math.round((stage.world.character.x + .5) * tile)
-              && box.top + 43 === Math.round((stage.world.character.y + .8) * tile), `${size}: 実歩行位置とアンカー不一致`);
-            require(box.left >= cropX * tile && box.left + box.width <= (cropX + 13) * tile
-              && box.top >= 9 * tile && box.top + box.height <= 21 * tile, `${size}: 比較画像で本体が切れる`);
+            require(box.left + 22 === worldBounds.left + Math.round((stage.world.character.x + .5) * tile)
+              && box.top + 43 === worldBounds.top + Math.round((stage.world.character.y + .8) * tile), `${size}: 実歩行位置とアンカー不一致`);
+            require(box.left >= worldBounds.left + cropX * tile && box.left + box.width <= worldBounds.left + (cropX + 13) * tile
+              && box.top >= worldBounds.top + 9 * tile && box.top + box.height <= worldBounds.top + 21 * tile, `${size}: 比較画像で本体が切れる`);
             const x = column * 312, y = 30 + row * 334;
             g.fillStyle = '#34452c'; g.fillText(`${episode.direction.name}/${stage.label} tick${stage.world.tick}`, x + 5, y + 16);
             g.fillText(`${describeAction(stage.world)} / ${stage.world.character.facing}`, x + 5, y + 31);
-            g.drawImage(canvas, cropX * tile, 9 * tile, 13 * tile, 12 * tile, x, y + 40, 312, 288);
+            g.drawImage(canvas, worldBounds.left + cropX * tile, worldBounds.top + 9 * tile,
+              13 * tile, 12 * tile, x, y + 40, 312, 288);
             if (stage.label !== 'observing') continue;
             const loaded = resume(stage.world);
             if (loaded) require(equal(pixels, render(loaded)), `${size}/${phase}/${episode.direction.name}: 保存再開の画素差`);
@@ -150,7 +154,7 @@ export async function flowerViewCase(page, output) {
       const inspect = () => resumed.evaluate(async expected => {
         const { createRenderer } = await import('/src/rendering/renderer.js');
         const saved = JSON.parse(localStorage.getItem('pikarin-garden.v1.world'));
-        const live = document.getElementById('garden'), compact = live.width === 320;
+        const live = document.getElementById('garden'), compact = document.getElementById('canvas-wrap').clientWidth < 384;
         const first = live.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, live.width, live.height).data;
         const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact }), pose = { x: expected.character.x, y: expected.character.y, moving: false };
@@ -159,10 +163,12 @@ export async function flowerViewCase(page, output) {
         let differing = 0;
         for (let p = 0; p < first.length; p += 4) if ([0, 1, 2, 3].some(c => first[p + c] !== reference[p + c])) differing++;
         return { stateEqual: JSON.stringify(saved) === JSON.stringify(expected), text: document.getElementById('current-action').textContent,
-          compact, differing, targetId: saved.character.inspectFlowerId, facing: saved.character.facing };
+          compact, differing, sameDimensions: live.width === canvas.width && live.height === canvas.height,
+          targetId: saved.character.inspectFlowerId, facing: saved.character.facing };
       }, sample.world);
       const first = await inspect();
       assert(first.stateEqual && first.targetId === 0, '実UI再開で世界/対象IDが変化');
+      assert(first.sameDimensions, '実UIと直接描画の全Canvas寸法が一致');
       assert.equal(first.text, '花を眺めています'); assert.equal(first.differing, 0, '実UIと同状態/同poseの画素一致');
       await resumed.clock.runFor(32);
       const before = await resumed.locator('#garden').evaluate(c => c.toDataURL());
@@ -170,6 +176,7 @@ export async function flowerViewCase(page, output) {
       assert.equal(await resumed.locator('#garden').evaluate(c => c.toDataURL()), before, '実UI再読込後の姿勢/位置一致');
       const again = await inspect();
       assert(again.stateEqual && again.text === first.text && again.facing === first.facing && again.targetId === 0, '実UI再開後の対象/向き/行動文');
+      assert(again.sameDimensions, '再開後も全Canvas寸法が一致');
       assert.equal(again.differing, 0, '再開後も同じ実描画'); assert.equal(again.compact, viewport.width === 375);
       await resumed.screenshot({ path: resolve(output, `flower-view-ui-${sample.label}-${viewport.width}.png`) });
       uiChecks.push({ viewport, direction: sample.label, first, again, reloadPixelsEqual: true });

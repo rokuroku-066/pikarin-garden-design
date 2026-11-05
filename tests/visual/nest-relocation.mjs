@@ -55,12 +55,19 @@ export async function nestRelocationCase(page, output) {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });
-        layers = 0; let renders = 0;
+        layers = 0; let renders = 0, worldBounds;
+        const canvasX = cellX => worldBounds.left + Math.round(cellX * tile);
+        const canvasY = cellY => worldBounds.top + Math.round(cellY * tile);
         const render = (time = 0, pose = null) => {
           const before = JSON.stringify(world), poseBefore = JSON.stringify(pose);
           recording = true;
           let result;
           try { result = renderer.render(world, time, pose); } finally { recording = false; }
+          worldBounds = result.worldBounds;
+          require(worldBounds?.left === 24 && worldBounds?.top === 44
+            && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile
+            && canvas.width === worldBounds.width + 48 && canvas.height === worldBounds.height + 50,
+          `${size}: 世界原点/余白/実描画寸法`);
           require(before === JSON.stringify(world) && poseBefore === JSON.stringify(pose), `${size}: 世界/乱数/poseが変化`);
           require(Boolean(result.characterBounds) === Boolean(world.character), `${size}: 主役の境界情報`);
           for (const context of contexts) require(!context.imageSmoothingEnabled && context.globalAlpha === 1
@@ -76,7 +83,7 @@ export async function nestRelocationCase(page, output) {
         let column = 0;
         const sample = label => {
           g.fillStyle = '#39442c'; g.fillText(label, column * 168 + 5, 16);
-          g.drawImage(canvas, Math.round((place.x + 0.5) * tile) - 28, Math.round((place.y + 0.7) * tile) - 18,
+          g.drawImage(canvas, canvasX(place.x + 0.5) - 28, canvasY(place.y + 0.7) - 18,
             56, 28, column * 168, 26, 168, 84); column++;
         };
         world.nest = { ...place, leaves: 0, twigs: 0 }; const emptyActive = delta(base, render(), canvas.width); sample('active / empty');
@@ -144,7 +151,7 @@ export async function nestRelocationCase(page, output) {
         scenes.push({ name: `nest-relocation-canopy-${size}`, data: canvas.toDataURL() });
         const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
         const maskCtx = maskCanvas.getContext('2d');
-        drawPikarin(maskCtx, Math.round((actor.x + 0.5) * tile), Math.round((actor.y + 0.8) * tile),
+        drawPikarin(maskCtx, canvasX(actor.x + 0.5), canvasY(actor.y + 0.8),
           { facing: actor.facing, action: 'build', visualTime: 480 });
         const mask = maskCtx.getImageData(0, 0, canvas.width, canvas.height).data;
         let opaque = 0, visible = 0;

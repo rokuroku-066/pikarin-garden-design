@@ -55,11 +55,17 @@ export async function nestVisibilityCase(page, output) {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });
-        layers = 0; let renders = 0;
+        layers = 0; let renders = 0, worldBounds;
+        const canvasX = cellX => worldBounds.left + Math.round(cellX * tile);
+        const canvasY = cellY => worldBounds.top + Math.round(cellY * tile);
         const render = (pose = null) => {
           const before = JSON.stringify(world), beforePose = JSON.stringify(pose);
           recording = true;
-          try { renderer.render(world, 0, pose); } finally { recording = false; }
+          try { worldBounds = renderer.render(world, 0, pose).worldBounds; } finally { recording = false; }
+          require(worldBounds?.left === 24 && worldBounds?.top === 44
+            && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile
+            && canvas.width === worldBounds.width + 48 && canvas.height === worldBounds.height + 50,
+          `${size}: 世界原点/余白/実描画寸法`);
           require(before === JSON.stringify(world) && beforePose === JSON.stringify(pose), `${size}: 世界/乱数/poseの変更`);
           for (const context of contexts) require(!context.imageSmoothingEnabled && context.globalAlpha === 1
             && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
@@ -77,7 +83,7 @@ export async function nestVisibilityCase(page, output) {
         const actorMask = pose => {
           maskCtx.clearRect(0, 0, canvas.width, canvas.height);
           const position = pose ?? actor;
-          drawPikarin(maskCtx, Math.round((position.x + 0.5) * tile), Math.round((position.y + 0.8) * tile),
+          drawPikarin(maskCtx, canvasX(position.x + 0.5), canvasY(position.y + 0.8),
             { facing: actor.facing, action: pose?.moving ? 'walk' : actor.action, moving: pose?.moving,
               carrying: null, wetness: 0, visualTime: 0 });
           const pixels = maskCtx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -100,7 +106,7 @@ export async function nestVisibilityCase(page, output) {
             g.fillStyle = '#39442c'; g.fillText(frame.label, x + 5, y + 15);
             const source = document.createElement('canvas'); source.width = canvas.width; source.height = canvas.height;
             source.getContext('2d').putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-            g.drawImage(source, Math.round((place.x + 0.5) * tile) - 62, Math.round((place.y + 0.7) * tile) - 51,
+            g.drawImage(source, canvasX(place.x + 0.5) - 62, canvasY(place.y + 0.7) - 51,
               96, 65, x, y + 23, 192, 130);
           }
           scenes.push({ name: `${name}-${size}`, data: sheet.toDataURL() });
@@ -273,8 +279,8 @@ export async function nestVisibilityCase(page, output) {
         // 主役の影・画素から十分離れた旧居右側だけを比較し、影色を透過と誤認しない。
         for (let p = 0; p < candidate.length; p += 4) {
           const x = p / 4 % canvas.width, y = Math.floor(p / 4 / canvas.width);
-          if (x <= Math.round((place.x + 0.5) * tile) + 5 || x > Math.round((place.x + 0.5) * tile) + 18
-            || Math.abs(y - Math.round((place.y + 0.7) * tile)) > 10 || bodyMask[p / 4]) continue;
+          if (x <= canvasX(place.x + 0.5) + 5 || x > canvasX(place.x + 0.5) + 18
+            || Math.abs(y - canvasY(place.y + 0.7)) > 10 || bodyMask[p / 4]) continue;
           if (!pixelEqual(candidate, abandoned, p)) oldOutside++;
         }
         require(oldOutside === 0, `${size}: 旧居/未定着候補へ強調が波及 (${oldOutside})`);

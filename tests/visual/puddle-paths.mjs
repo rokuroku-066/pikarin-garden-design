@@ -81,9 +81,9 @@ export async function puddlePathsCase(page, output) {
     for (const compact of [false, true]) {
       const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }); let renders = 0;
+      const renderer = createRenderer(canvas, { compact }); let renders = 0, worldBounds;
       const render = state => {
-        const before = JSON.stringify(state); renderer.render(state, 0); renders++;
+        const before = JSON.stringify(state); ({ worldBounds } = renderer.render(state, 0)); renders++;
         require(before === JSON.stringify(state), `${size}: 描画で世界/生態/乱数が変化`);
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       };
@@ -98,7 +98,7 @@ export async function puddlePathsCase(page, output) {
         require(pixelsEqual(first, render(sample.world)), `${size}/${sample.kind}/${sample.name}: 再描画不一致`);
         const x = i % 3 * 312, y = 28 + Math.floor(i / 3) * 352;
         g.fillStyle = '#34452c'; g.fillText(`${sample.kind} / ${sample.name} / tick ${sample.world.tick}`, x + 5, y + 16);
-        g.drawImage(canvas, 7 * tile, 4 * tile, 13 * tile, 13 * tile, x, y + 28, 312, 312);
+        g.drawImage(canvas, worldBounds.left + 7 * tile, worldBounds.top + 4 * tile, 13 * tile, 13 * tile, x, y + 28, 312, 312);
         if (sample.name === 'arrived') {
           // 寝床・主役による遮蔽を分ける診断。足跡や地面全体はそのままに、実踏圧の寄与だけを比較。
           const ground = structuredClone(sample.world); ground.character = null;

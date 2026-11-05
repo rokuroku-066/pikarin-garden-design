@@ -68,9 +68,9 @@ export async function bushLitterCase(page, output) {
       const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
       const renderer = createRenderer(canvas, { compact });
-      let renders = 0;
+      let renders = 0, worldBounds;
       const render = state => {
-        const before = JSON.stringify(state); renderer.render(state, 0); renders++;
+        const before = JSON.stringify(state); ({ worldBounds } = renderer.render(state, 0)); renders++;
         require(before === JSON.stringify(state), `${size}: 描画で世界/乱数が変化`);
         require(!ctx.imageSmoothingEnabled && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
           && ctx.getTransform().isIdentity, `${size}: 描画状態が復元されない`);
@@ -89,15 +89,16 @@ export async function bushLitterCase(page, output) {
         g.fillStyle = '#39442c'; g.font = '12px sans-serif';
         g.fillText(`${sample.label} / tick${sample.world.tick}`, x + 4, y + 14);
         g.fillText(`地面葉${sample.world.tiles[index].litter.toFixed(3)} 寝床葉${sample.world.nest.leaves.toFixed(3)}`, x + 4, y + 29);
-        g.drawImage(canvas, 3 * tile, 4 * tile, 12 * tile, 12 * tile, x, y + 36, 288, 288);
+        g.drawImage(canvas, worldBounds.left + 3 * tile, worldBounds.top + 4 * tile, 12 * tile, 12 * tile, x, y + 36, 288, 288);
       }
       const fallen = snapshots.find(sample => sample.name === 'fallen').world;
       const emptyGround = structuredClone(fallen); emptyGround.tiles[index].litter = 0;
       const groundPixels = changed(pixels.fallen, render(emptyGround));
       require(groundPixels.length >= 2, `${size}: 実際に落ちた葉が地面に見えない`);
-      require(groundPixels.every(p => Math.floor(p / canvas.width) >= drop.y * tile
-        && Math.floor(p / canvas.width) < (drop.y + 1) * tile
-        && p % canvas.width >= drop.x * tile && p % canvas.width < (drop.x + 1) * tile), `${size}: 落葉の画素が着地点から漏れる`);
+      require(groundPixels.every(p => Math.floor(p / canvas.width) >= worldBounds.top + drop.y * tile
+        && Math.floor(p / canvas.width) < worldBounds.top + (drop.y + 1) * tile
+        && p % canvas.width >= worldBounds.left + drop.x * tile
+        && p % canvas.width < worldBounds.left + (drop.x + 1) * tile), `${size}: 落葉の画素が着地点から漏れる`);
       const bundlePixels = {};
       for (const stage of ['gather', 'carry', 'build']) {
         const sample = snapshots.find(item => item.name === stage);

@@ -45,11 +45,17 @@ export async function treeDeclineCase(page, output) {
         const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
         const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });
-        let draws = 0; layers = 0; badRectangles = 0;
+        let draws = 0, worldBounds; layers = 0; badRectangles = 0;
+        const canvasX = cellX => worldBounds.left + Math.round(cellX * tile);
+        const canvasY = cellY => worldBounds.top + Math.round(cellY * tile);
         const render = (world, time = 0) => {
           const before = JSON.stringify(world); recording = true;
-          try { renderer.render(world, time); } finally { recording = false; }
+          try { worldBounds = renderer.render(world, time).worldBounds; } finally { recording = false; }
           draws++;
+          require(worldBounds?.left === 24 && worldBounds?.top === 44
+            && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile
+            && canvas.width === worldBounds.width + 48 && canvas.height === worldBounds.height + 50,
+          `${size}: 世界原点/余白/実描画寸法`);
           require(before === JSON.stringify(world), `${size}: 世界/RNG変更`);
           require(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity
             && !ctx.imageSmoothingEnabled, `${size}: Canvas状態`);
@@ -65,8 +71,8 @@ export async function treeDeclineCase(page, output) {
             const x = index % columns * 144, y = 34 + Math.floor(index / columns) * 152;
             g.fillText(frame.label, x + 4, y + 14);
             s.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-            const focus = frame.focus ?? place, sx = Math.max(0, Math.min(canvas.width - 72, Math.round((focus.x + 0.5) * tile) - 36));
-            const sy = Math.max(0, Math.min(canvas.height - 64, Math.round((focus.y + 0.7) * tile) - 57));
+            const focus = frame.focus ?? place, sx = Math.max(0, Math.min(canvas.width - 72, canvasX(focus.x + 0.5) - 36));
+            const sy = Math.max(0, Math.min(canvas.height - 64, canvasY(focus.y + 0.7) - 57));
             g.drawImage(source, sx, sy, 72, 64, x, y + 20, 144, 128);
           }
           scenes.push({ name: `${name}-${size}`, data: image.toDataURL() });
@@ -78,7 +84,7 @@ export async function treeDeclineCase(page, output) {
           for (const vitality of [1, 0.55, 0.25, 0.12, 0.05, 0.035]) {
             world.trees = [tree(vitality)]; const pixels = render(world);
             require(equal(pixels, render(world)), `${size}/${season}/${vitality}: 再描画差`);
-            const rootY = Math.round((place.y + 0.7) * tile);
+            const rootY = canvasY(place.y + 0.7);
             const aboveGround = changed(pixels, ground).filter(p => Math.floor(p / canvas.width) < rootY - 2).length;
             samples.push({ vitality, aboveGround });
             vitalityFrames.push({ label: `${season} / v ${vitality}`, pixels });
@@ -122,7 +128,7 @@ export async function treeDeclineCase(page, output) {
               world.trees[0].fruit = 0; const bare = render(world, time);
               world.trees[0].fruit = 6; const fruited = render(world, time), fruitPixels = changed(bare, fruited);
               require(fruitPixels.length > 0 && fruitPixels.length <= 54, `${size}/${shape}/${vitality}: 実以外へ差が波及`);
-              const solid = new Set(changed(ground, fruited)), root = Math.round((place.y + 0.7) * tile) * canvas.width + Math.round((place.x + 0.5) * tile);
+              const solid = new Set(changed(ground, fruited)), root = canvasY(place.y + 0.7) * canvas.width + canvasX(place.x + 0.5);
               const visited = new Set([root]), queue = [root];
               for (let i = 0; i < queue.length; i++) {
                 const p = queue[i], x = p % canvas.width, y = Math.floor(p / canvas.width);

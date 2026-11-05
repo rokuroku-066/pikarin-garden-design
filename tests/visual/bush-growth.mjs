@@ -53,12 +53,18 @@ export async function bushGrowthCase(page, output) {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });
-        layers = 0; let renders = 0;
+        layers = 0; let renders = 0, worldBounds;
+        const canvasX = cellX => worldBounds.left + Math.round(cellX * tile);
+        const canvasY = cellY => worldBounds.top + Math.round(cellY * tile);
         const render = (world, pose = null, time = 0) => {
           const before = JSON.stringify(world), beforePose = JSON.stringify(pose);
           recording = true;
-          try { renderer.render(world, time, pose); } finally { recording = false; }
+          try { worldBounds = renderer.render(world, time, pose).worldBounds; } finally { recording = false; }
           renders++;
+          require(worldBounds?.left === 24 && worldBounds?.top === 44
+            && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile
+            && canvas.width === worldBounds.width + 48 && canvas.height === worldBounds.height + 50,
+          `${size}: 世界原点/余白/実描画寸法`);
           require(before === JSON.stringify(world) && beforePose === JSON.stringify(pose), `${size}: 世界/乱数/poseの変更`);
           require(!ctx.imageSmoothingEnabled && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
             && ctx.getTransform().isIdentity, `${size}: Canvas状態の未復元`);
@@ -80,8 +86,8 @@ export async function bushGrowthCase(page, output) {
             const x = i % 4 * 240, y = Math.floor(i / 4) * 174;
             g.fillStyle = '#39442c'; g.fillText(frame.label, x + 5, y + 15);
             sourceCtx.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-            g.drawImage(source, Math.round((place.x + 0.5) * tile) - 40,
-              Math.round((place.y + 0.7) * tile) - 40, 80, 50, x, y + 24, 240, 150);
+            g.drawImage(source, canvasX(place.x + 0.5) - 40,
+              canvasY(place.y + 0.7) - 40, 80, 50, x, y + 24, 240, 150);
           }
           scenes.push({ name: `${name}-${size}`, data: sheet.toDataURL() });
         };
@@ -99,8 +105,8 @@ export async function bushGrowthCase(page, output) {
               require(validateWorld(world).ok, `${label}: fixtureの保存形式`);
               const pixels = render(world), area = measure(pixels, ground);
               require(equal(pixels, render(world)), `${label}: 同状態の再描画差`);
-              require(area.pixels > 0 && area.minX >= (place.x - 3) * tile && area.maxX <= (place.x + 4) * tile
-                && area.minY >= (place.y - 4) * tile && area.maxY <= (place.y + 2) * tile,
+              require(area.pixels > 0 && area.minX >= canvasX(place.x - 3) && area.maxX <= canvasX(place.x + 4)
+                && area.minY >= canvasY(place.y - 4) && area.maxY <= canvasY(place.y + 2),
               `${label}: 株の画素が消失/位置からはみ出す`);
               if (growth <= 0.02) require(area.pixels <= 24 && area.width <= tile && area.height <= tile,
                 `${label}: 地上部のない株に大きな葉塊/影が残る (${area.pixels}px)`);
@@ -189,7 +195,7 @@ export async function bushGrowthCase(page, output) {
         const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
         const actorMask = pose => {
           maskCtx.clearRect(0, 0, canvas.width, canvas.height);
-          drawPikarin(maskCtx, Math.round((pose.x + 0.5) * tile), Math.round((pose.y + 0.8) * tile),
+          drawPikarin(maskCtx, canvasX(pose.x + 0.5), canvasY(pose.y + 0.8),
             { facing: 'front', action: 'explore', carrying: null, wetness: 0, visualTime: 0 });
           return maskCtx.getImageData(0, 0, canvas.width, canvas.height).data;
         };

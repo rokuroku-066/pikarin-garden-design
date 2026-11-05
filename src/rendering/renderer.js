@@ -18,6 +18,8 @@ const PALETTE = Object.freeze({
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
+
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_PALETTES = Object.freeze({
   spring: { grass: PALETTE.grass, dry: PALETTE.dry, shaded: PALETTE.shaded,
@@ -67,7 +69,9 @@ function seedNumber(seed) {
 
 function groundPatch(x, y, seed) {
   const gx = Math.floor(x / 6), gy = Math.floor(y / 5);
-  const sx = (x % 6) / 6, sy = (y % 5) / 5;
+  // 外縁の負座標も同じ補間区間へつなぐ。世界内の非負座標は従来の演算順を保つ。
+  const sx = (x < 0 ? x - gx * 6 : x % 6) / 6;
+  const sy = (y < 0 ? y - gy * 5 : y % 5) / 5;
   const tx = sx * sx * (3 - 2 * sx), ty = sy * sy * (3 - 2 * sy);
   const value = (px, py) => (hash(px, py, seed) % 1000) / 1000;
   const top = value(gx, gy) * (1 - tx) + value(gx + 1, gy) * tx;
@@ -298,6 +302,37 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, r
     }
     for (const dx of [-radius, radius]) if (onWater(cx + dx, cy)) {
       rect(ctx, reflection, px + cx + dx, py + cy);
+    }
+  }
+}
+
+// 外側は描画だけの背景。隣接セルの状態を読み、地色の模様は外側の座標へ続ける。資源や通行跡は複製しない。
+function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, palette) {
+  const firstX = -Math.ceil(WORLD_MARGIN.left / tile), lastX = width + Math.ceil(WORLD_MARGIN.right / tile);
+  const firstY = -Math.ceil(WORLD_MARGIN.top / tile), lastY = height + Math.ceil(WORLD_MARGIN.bottom / tile);
+  for (let y = firstY; y < lastY; y += 1) for (let x = firstX; x < lastX; x += 1) {
+    if (x >= 0 && x < width && y >= 0 && y < height) continue;
+    const sx = clamp(x, 0, width - 1), sy = clamp(y, 0, height - 1);
+    const cell = world.tiles[sy * width + sx] ?? {};
+    const px = x * tile, py = y * tile, h = hash(x, y, seed);
+    if (cell.terrain === 'water') {
+      rect(ctx, groundPatch(x + 9, y + 7, seed) < 2 ? '#73b0b6' : PALETTE.water, px, py, tile, tile);
+      if (h % 7 === 0) rect(ctx, PALETTE.deep, px + 2, py + tile - 3, tile - 4, 1);
+      if (h % 8 === 0) {
+        const drift = breeze(visualTime, h % 17 / 3);
+        rect(ctx, world.weather === 'sunny' ? PALETTE.waterLight : '#a6ccca', px + 3 + drift, py + 4, tile - 6, 1);
+      }
+      continue;
+    }
+    const dry = finite(cell.moisture, 0.5) < 0.25;
+    const shaded = finite(cell.moisture, 0.5) > 0.45 && finite(cell.shade) > 0.35;
+    const colors = dry ? palette.dry : shaded ? palette.shaded : palette.grass;
+    rect(ctx, colors[groundPatch(x, y, seed)], px, py, tile, tile);
+    const grass = clamp(finite(cell.grass, 0.7), 0, 0.35);
+    if (grass > 0.18 && h % 7 === 0) {
+      const tx = px + 3 + h % Math.max(1, tile - 6), rootY = py + 3 + (h >>> 6) % Math.max(1, tile - 4);
+      grassClump(ctx, tx, rootY, grass, finite(cell.fertility, 0.5), tile,
+        breeze(visualTime, x * 0.35 + y * 0.18, world.weather === 'rain'), dry, shaded, palette);
     }
   }
 }
@@ -953,26 +988,42 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
 }
 
 function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, season, rainCount) {
+  const margin = WORLD_MARGIN;
+  const atmosphereWidth = width + margin.left + margin.right, atmosphereHeight = height + margin.top + margin.bottom;
+  const wash = color => rect(ctx, color, -margin.left, -margin.top, atmosphereWidth, atmosphereHeight);
   const hour = ((finite(world.tick) % TICKS_PER_DAY) / TICKS_PER_DAY * 24 + 6) % 24;
   const dayLength = clamp(finite(season.dayLength, 14), 1, 24);
   const sunriseHour = 13 - dayLength / 2, sunsetHour = 13 + dayLength / 2;
   const darkness = hour < sunriseHour ? clamp((sunriseHour - hour) / 2, 0, 1)
     : clamp((hour - (sunsetHour - 2)) / 2, 0, 1);
   const night = darkness * 0.42;
-  if (night > 0) rect(ctx, `rgba(28,46,76,${night.toFixed(3)})`, 0, 0, width, height);
+  if (night > 0) wash(`rgba(28,46,76,${night.toFixed(3)})`);
   const sunset = clamp(1 - Math.abs(hour - (sunsetHour - 2)) / 2.5, 0, 1);
   const sunrise = clamp(1 - Math.abs(hour - (sunriseHour + 0.5)) / 1.5, 0, 1);
   const warmth = (sunset * 0.16 + sunrise * 0.06) * (world.weather === 'sunny' ? 1 : 0.35);
-  if (warmth > 0) rect(ctx, `rgba(239,172,99,${warmth.toFixed(3)})`, 0, 0, width, height);
-  if (world.weather === 'cloudy') rect(ctx, 'rgba(78,103,109,0.07)', 0, 0, width, height);
+  if (warmth > 0) wash(`rgba(239,172,99,${warmth.toFixed(3)})`);
+  if (world.weather === 'cloudy') wash('rgba(78,103,109,0.07)');
   if (world.weather === 'rain') {
-    rect(ctx, 'rgba(66,103,112,0.12)', 0, 0, width, height);
+    wash('rgba(66,103,112,0.12)');
     for (let i = 0; i < rainCount; i += 1) {
       const h = hash(i, 17, seed);
       const x = (h % width + Math.floor(visualTime / 100)) % width;
       const y = ((h >>> 8) % height + Math.floor(visualTime / 35)) % height;
       rect(ctx, 'rgba(221,237,225,0.6)', x, y, 1, 3);
       rect(ctx, 'rgba(221,237,225,0.4)', x - 1, y + 3, 1, 2);
+    }
+    // 既存の雨は世界の幅/高さで巡回する。外縁の雨だけ別hashで足し、世界内は触らない。
+    const edgeRainCount = Math.round(rainCount * (atmosphereWidth * atmosphereHeight / (width * height) - 1));
+    for (let i = 0; i < edgeRainCount; i += 1) {
+      const h = hash(i, 83, seed);
+      const x = (h % atmosphereWidth + Math.floor(visualTime / 100)) % atmosphereWidth - margin.left;
+      const y = ((h >>> 8) % atmosphereHeight + Math.floor(visualTime / 35)) % atmosphereHeight - margin.top;
+      for (let dy = 0; dy < 5; dy += 1) {
+        const dx = dy < 3 ? x : x - 1, py = y + dy;
+        if (dx < 0 || dx >= width || py < 0 || py >= height) {
+          rect(ctx, dy < 3 ? 'rgba(221,237,225,0.6)' : 'rgba(221,237,225,0.4)', dx, py);
+        }
+      }
     }
   }
   const sunbathing = sunlight?.weather === 'sunny';
@@ -1004,7 +1055,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
   const viewWidth = compact ? 256 : 384;
   const viewHeight = compact ? 192 : 288;
   const tile = compact ? 8 : 12;
-  let pixelWidth = viewWidth, pixelHeight = viewHeight;
+  let pixelWidth = viewWidth + WORLD_MARGIN.left + WORLD_MARGIN.right, pixelHeight = viewHeight + WORLD_MARGIN.top + WORLD_MARGIN.bottom;
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   ctx.imageSmoothingEnabled = false;
@@ -1024,8 +1075,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
   function render(world, visualTime = 0, pose = null) {
     const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
     const height = clamp(Math.floor(finite(world?.height, 24)), 1, 256);
-    if (world && Array.isArray(world.tiles) && (pixelWidth !== width * tile || pixelHeight !== height * tile)) {
-      pixelWidth = width * tile; pixelHeight = height * tile;
+    const worldWidth = width * tile, worldHeight = height * tile;
+    const offsetX = WORLD_MARGIN.left, offsetY = WORLD_MARGIN.top;
+    const paddedWidth = worldWidth + offsetX + WORLD_MARGIN.right, paddedHeight = worldHeight + offsetY + WORLD_MARGIN.bottom;
+    if (world && Array.isArray(world.tiles) && (pixelWidth !== paddedWidth || pixelHeight !== paddedHeight)) {
+      pixelWidth = paddedWidth; pixelHeight = paddedHeight;
       canvas.width = pixelWidth; canvas.height = pixelHeight;
       // Canvasは増やさず、再開や世界切替でも本体と遮蔽の座標系をそろえる。
       for (const layer of [characterLayer, objectLayer]) if (layer) {
@@ -1033,7 +1087,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
         layer.ctx.imageSmoothingEnabled = false;
       }
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     ctx.imageSmoothingEnabled = false;
     rect(ctx, PALETTE.grass[0], 0, 0, pixelWidth, pixelHeight);
     if (!world || !Array.isArray(world.tiles)) return;
@@ -1057,6 +1113,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
       wetPattern.wetness[index] = puddle;
     }
     if (waterChanged) wetPattern.dirty.fill(1);
+    // 全地物は世界座標のまま共通offsetで描き、独立した本体の押し戻しはしない。
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+    drawOuterGround(ctx, world, tile, width, height, seed, time, palette);
     drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern);
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
@@ -1101,8 +1161,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const sunlight = pose?.moving ? null : sunbathPose(world);
     const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
       ? {
-        x: clamp(Math.round((position.x + 0.5) * tile), PIKARIN_ANCHOR.x, pixelWidth - (PIKARIN_SIZE - PIKARIN_ANCHOR.x)),
-        y: clamp(Math.round((position.y + 0.8) * tile), PIKARIN_ANCHOR.y + 1, pixelHeight - (PIKARIN_SIZE - PIKARIN_ANCHOR.y)),
+        x: Math.round((position.x + 0.5) * tile),
+        y: Math.round((position.y + 0.8) * tile),
       } : null;
     if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
 
@@ -1140,28 +1200,36 @@ export function createRenderer(canvas, { compact = false } = {}) {
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time, sunbath: sunlight,
     } : null;
+    // 呼吸や水滴も実Canvasの端を参照できるよう、本体だけは同じoffsetを座標へ足す。
+    const drawCharacter = context => {
+      context.save();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      drawPikarin(context, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions);
+      context.restore();
+    };
     if (obscuring.size) {
       characterLayer ??= makeLayer();
       objectLayer ??= makeLayer();
-      characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+      for (const layer of [characterLayer, objectLayer]) layer.ctx.setTransform(1, 0, 0, 1, offsetX, offsetY);
+      characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
     }
     const addNestMask = () => {
       if (!obscuring.size || nestVisibility === 0) return;
       const mask = characterLayer.ctx;
       // 片を半透明で重ねず、寝床全体を一度描いてから均一な強度で合成する。
-      objectLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+      objectLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
       drawNest(objectLayer.ctx, nest, tile);
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
       mask.globalAlpha = nestVisibility * nestErase;
-      mask.drawImage(objectLayer.canvas, 0, 0);
+      mask.drawImage(objectLayer.canvas, -offsetX, -offsetY);
       mask.restore();
     };
     let nestDrawn = false, characterDrawn = false;
     const addFlowerMask = () => {
       if (!flowerObscuring.size) return;
       const mask = characterLayer.ctx, ink = objectLayer.ctx;
-      ink.clearRect(0, 0, pixelWidth, pixelHeight);
+      ink.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
       drawFlower(ink, flower, tile, time, world.weather === 'rain');
       // すでに手前へ描いた主役・寝床の透過率を花マスクで強めない。
       ink.save();
@@ -1169,13 +1237,13 @@ export function createRenderer(canvas, { compact = false } = {}) {
       // 花の後に描かれた別株や種の画素を、観察対象として透かさない。
       for (const other of laterFlowers) drawFlower(ink, other, tile, time, world.weather === 'rain');
       for (const seedling of flowerSeedlings) drawSeedling(ink, seedling, tile);
-      if (characterDrawn) drawPikarin(ink, characterPoint.x, characterPoint.y, characterOptions);
+      if (characterDrawn) drawCharacter(ink);
       if (nestDrawn) drawNest(ink, nest, tile);
       ink.restore();
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
       mask.globalAlpha = flowerErase;
-      mask.drawImage(objectLayer.canvas, 0, 0);
+      mask.drawImage(objectLayer.canvas, -offsetX, -offsetY);
       mask.restore();
     };
     const attenuateCharacterMask = () => {
@@ -1183,7 +1251,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       mask.save();
       mask.globalCompositeOperation = 'destination-in';
       mask.globalAlpha = characterErase;
-      rect(mask, '#000000', 0, 0, pixelWidth, pixelHeight);
+      rect(mask, '#000000', -offsetX, -offsetY, pixelWidth, pixelHeight);
       mask.restore();
     };
     addFlowerMask();
@@ -1194,9 +1262,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
         nestDrawn = true;
         if (flowerObscuring.size) {
           // 寝床の下にあった花マスクを除き、描画済みの対象だけで組み直す。
-          characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+          characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
           if (characterDrawn) {
-            drawPikarin(characterLayer.ctx, characterPoint.x, characterPoint.y, characterOptions);
+            drawCharacter(characterLayer.ctx);
             attenuateCharacterMask();
           }
         }
@@ -1205,41 +1273,44 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } else if (object.kind !== 'character') {
         if (obscuring.has(object)) {
           const layer = objectLayer.ctx;
-          layer.clearRect(0, 0, pixelWidth, pixelHeight);
+          layer.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
           drawObject(layer, object);
           layer.save();
           layer.globalCompositeOperation = 'destination-out';
-          layer.drawImage(characterLayer.canvas, 0, 0);
+          layer.drawImage(characterLayer.canvas, -offsetX, -offsetY);
           layer.restore();
-          ctx.drawImage(objectLayer.canvas, 0, 0);
+          ctx.drawImage(objectLayer.canvas, -offsetX, -offsetY);
         } else drawObject(ctx, object);
       } else if (existingObscuring.size) {
         // この層はマスクも兼ねる。寝床を主役の深度で二重描画しない。
-        characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-        drawPikarin(characterLayer.ctx, characterPoint.x, characterPoint.y, characterOptions);
-        ctx.drawImage(characterLayer.canvas, 0, 0);
+        characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+        drawCharacter(characterLayer.ctx);
+        ctx.drawImage(characterLayer.canvas, -offsetX, -offsetY);
         attenuateCharacterMask();
         characterDrawn = true;
         if (nestDrawn) addNestMask();
         addFlowerMask();
       } else {
-        drawPikarin(ctx, characterPoint.x, characterPoint.y, characterOptions);
+        drawCharacter(ctx);
         characterDrawn = true;
         if (flowerObscuring.size) {
-          characterLayer.ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+          characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
           if (nestDrawn) addNestMask();
           addFlowerMask();
         }
       }
     }
-    drawAtmosphere(ctx, world, pixelWidth, pixelHeight, seed, time, characterPoint, sunlight, season,
+    drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, season,
       Math.round(36 * width * height / (32 * 24)));
-    // 描画を画面端へずらした場合も、世界上の位置は一切変えない。
-    return { characterBounds: characterPoint ? {
-      left: characterPoint.x - PIKARIN_ANCHOR.x,
-      top: characterPoint.y - PIKARIN_ANCHOR.y - 1,
-      width: PIKARIN_SIZE, height: PIKARIN_SIZE + 2,
-    } : null };
+    ctx.restore();
+    for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return { worldBounds: { left: offsetX, top: offsetY, width: worldWidth, height: worldHeight },
+      characterBounds: characterPoint ? {
+        left: characterPoint.x + offsetX - PIKARIN_ANCHOR.x,
+        top: characterPoint.y + offsetY - PIKARIN_ANCHOR.y - 1,
+        width: PIKARIN_SIZE, height: PIKARIN_SIZE + 2,
+      } : null };
+
   }
 
   return Object.freeze({ render, viewWidth, viewHeight,

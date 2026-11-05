@@ -211,14 +211,23 @@ export async function leafPilesCase(page, output) {
       const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12, scale = compact ? 3 : 2;
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
       const renderer = createRenderer(canvas, { compact });
-      let draws = 0, badRectangles = 0;
+      let draws = 0, badRectangles = 0, worldBounds;
+      const cellLocal = (pixel, point) => ({
+        x: pixel % canvas.width - worldBounds.left - point.x * tile,
+        y: Math.floor(pixel / canvas.width) - worldBounds.top - point.y * tile,
+      });
+      const insideCell = (pixel, point) => {
+        const { x, y } = cellLocal(pixel, point);
+        return x >= 0 && x < tile && y >= 0 && y < tile;
+      };
       const fill = ctx.fillRect.bind(ctx);
       ctx.fillRect = (x, y, width, height) => {
         if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) badRectangles++;
         return fill(x, y, width, height);
       };
       const render = (world, time = 0, pose = null) => {
-        const before = JSON.stringify(world), beforePose = JSON.stringify(pose); renderer.render(world, time, pose); draws++;
+        const before = JSON.stringify(world), beforePose = JSON.stringify(pose);
+        ({ worldBounds } = renderer.render(world, time, pose)); draws++;
         require(JSON.stringify(world) === before, `${size}: 世界・乱数が描画で変化`);
         require(JSON.stringify(pose) === beforePose, `${size}: 移動補間位置が描画で変化`);
         require(ctx.getTransform().isIdentity && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
@@ -238,7 +247,7 @@ export async function leafPilesCase(page, output) {
           const sample = frames[i], x = i % columns * width, y = 30 + Math.floor(i / columns) * height;
           g.fillText(sample.label, x + 4, y + 13); g.fillText(sample.detail || '', x + 4, y + 28);
           f.putImageData(new ImageData(sample.pixels, canvas.width, canvas.height), 0, 0);
-          g.drawImage(frame, crop.x * tile, crop.y * tile, sw, sh, x, y + 34, width, sh * scale);
+          g.drawImage(frame, worldBounds.left + crop.x * tile, worldBounds.top + crop.y * tile, sw, sh, x, y + 34, width, sh * scale);
         }
         scenes.push({ name: `${name}-${size}`, data: image.toDataURL() });
       };
@@ -278,10 +287,9 @@ export async function leafPilesCase(page, output) {
       for (const amount of values) {
         ground.tiles[di].litter = amount;
         const pixels = render(ground), points = different(empty, pixels);
-        require(points.every(p => Math.floor(p / canvas.width) >= destination.y * tile && Math.floor(p / canvas.width) < (destination.y + 1) * tile
-          && p % canvas.width >= destination.x * tile && p % canvas.width < (destination.x + 1) * tile), `${size}/${amount}: 葉が隣セルへ漏れる`);
-        const xs = points.map(p => p % canvas.width - destination.x * tile);
-        const ys = points.map(p => Math.floor(p / canvas.width) - destination.y * tile);
+        require(points.every(p => insideCell(p, destination)), `${size}/${amount}: 葉が隣セルへ漏れる`);
+        const xs = points.map(p => cellLocal(p, destination).x);
+        const ys = points.map(p => cellLocal(p, destination).y);
         const bounds = points.length ? { left: Math.min(...xs), right: Math.max(...xs),
           top: Math.min(...ys), bottom: Math.max(...ys) } : null;
         if (bounds) {
@@ -320,9 +328,7 @@ export async function leafPilesCase(page, output) {
       for (const point of [{ x: 0, y: 0 }, { x: 39, y: 0 }, { x: 0, y: 29 }, { x: 39, y: 29 }]) {
         const index = point.y * ground.width + point.x; ground.tiles[index].litter = 1;
         const points = different(empty, render(ground));
-        require(points.length > 0 && points.every(p => Math.floor(p / canvas.width) >= point.y * tile
-          && Math.floor(p / canvas.width) < (point.y + 1) * tile && p % canvas.width >= point.x * tile
-          && p % canvas.width < (point.x + 1) * tile), `${size}: 端の葉が隣/範囲外へ漏れる`);
+        require(points.length > 0 && points.every(p => insideCell(p, point)), `${size}: 端の葉が隣/範囲外へ漏れる`);
         ground.tiles[index].litter = 0;
       }
       gallery('leaf-piles-amounts', groundFrames, 4, { x: 11, y: 7, width: 7, height: 5 }, 'CONTROLLED 葉量の直接設定 / 自然経過とは別');
