@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-05 / 状態: v0.48の日光浴再選択と旧20移行を実装し、自然/制御画像・保存・長期生活を確認。世界40×30・保存外形v1、計算版21。検証結果と視覚的な限界は仕様書参照。Git管理中
+更新日: 2026-11-05 / 状態: v0.49の曇雨の受光粒を実装し、自然画像と実UIを比較。世界40×30・保存外形v1、計算版21を維持。検証結果と視覚的な限界は仕様書参照。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.49は `src/rendering/pikarin.js` の曇雨の2粒だけを暖色のひし形・水平移動・終端縮小へ変更する。既存sunbath-expressionの画素契約を更新し、自然/位相/実UIの旧新比較はGit対象外の `test-results/sunlight-particles-audit/` に置く。新しいモジュール・素材・Canvas・世界状態は加えない。
 
 v0.48は `src/character/sunlight.js` で現在条件の正味回復を計算し、behaviorの無回復時の再選択とsunbath-poseの表示判定で共有する。身体更新・描画の形は保ち、storageは旧20を全状態保持で21へ移行する。局所/保存テストを追加し、自然18日・旧新比較と制御画像はGit対象外の `test-results/observation-rhythm-audit/` に置く。
 
@@ -153,7 +155,7 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | tests/visual/bush-observation.mjs | 通常/compactの茂みへの実歩行・向き・20tick完了・保存再開・消失と行動文、株と主役の実画素保持・描画前後の世界不変を確認 |
 | tests/visual/bush-growth.mjs | 通常/compact×四季の根元・小葉・枝・葉塊と衰弱、成長境界、保存再開・世界/乱数不変、主役との前後・局所透過とCanvas再利用を実画素で確認。browser-checkから呼ぶ |
 | tests/visual/bush-litter.mjs | 木と既存材料を除いた制御条件で、実際の葉量減少から地面の落葉・採集・運搬・補修まで進め、通常/compactの6段階・材料の画素と行動文・世界不変を確認 |
-| tests/visual/sunbath-expression.mjs | 通常/compact×晴曇雨×四方向の受光姿勢と本体保持、光粒・文言・実回復条件・補間歩行・植物遮蔽・整数・世界不変・Canvas再利用、実UIの動き低減と保存再開を確認 |
+| tests/visual/sunbath-expression.mjs | 通常/compact×晴曇雨×四方向の受光姿勢と本体保持、光粒の暖色・水平収束・終端縮小、文言・実回復条件・補間歩行・植物遮蔽・整数・世界不変・Canvas再利用、実UIの動き低減と保存再開を確認。粒自体の前景重複はnormalで確認し、compactはこの配置の重複なしと実粒表示/本体保持を確認 |
 | tests/visual/nest-visibility.mjs | 現役寝床の前後/同値深度、材料0.48/2.4、近接と離脱、北2/左右5の到着中だけの透過と解除・保存再開、主役不在・旧居/候補の非強調、実画素外と本体の保持、多重遮蔽・世界/pose不変・Canvas2枚再利用を画像で確認 |
 | tests/visual/puddle-paths.mjs | 水量に応じた経路と実通行を通常/compactで画像確認。実歩行・踏圧、晴れ固定の庭更新による乾燥と新計画、旧計画保持、途中保存再開、世界/乱数不変・再描画一致を調べる。puddlePathsCaseとしてbrowser-checkから呼ぶ |
 | tests/visual/puddle-readability.mjs | 水量を直接設定した裸地の水面を実描画から識別し、通常/compactの孤立・縦横列・岸・端角、乾燥時の縮小と消失、波紋の内包、seed/寸法/JSON復元、世界不変を確認する。自然画像と混同せず、puddleReadabilityCaseとしてbrowser-checkから呼ぶ |

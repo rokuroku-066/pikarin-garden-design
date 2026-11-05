@@ -14,7 +14,7 @@ export async function sunbathExpressionCase(page, output) {
     await loadPikarinSprites();
     const failures = [], invalid = [], checks = [], scenes = [], contexts = new Set();
     const require = (condition, message) => { if (!condition && failures.length < 40) failures.push(message); };
-    const equal = (a, b) => a.length === b.length && a.every((value, i) => value === b[i]);
+    const equal = (a, b) => Boolean(a && b && a.length === b.length && a.every((value, i) => value === b[i]));
     const same = (a, b, p) => [0, 1, 2, 3].every(channel => a[p + channel] === b[p + channel]);
     const weatherText = { sunny: 'ひかりを集めています', cloudy: '薄明かりを少しずつ集めています', rain: '雨空のひかりを少しずつ集めています' };
     const base = createWorld({ seed: '曇雨の受光姿勢', season: 'spring' });
@@ -79,27 +79,68 @@ export async function sunbathExpressionCase(page, output) {
           const mask = sprite(world, time), receiving = Math.floor(time / 1100) % 6 < 2;
           // 新素材を作らず、既存の閉眼を1px持ち上げる。粒の全位相でも本体を上書きしない。
           const expected = receiving ? sprite(world, 0, null, point.y - 1, 'shake') : sprite(world, time, null);
-          let bodyMismatch = 0, extraPoints = 0, outsideBounds = 0, cores = 0, tails = 0;
-          const core = sunbathPose(world).strength < 0.25 ? [235, 232, 200] : [244, 237, 204];
+          let bodyMismatch = 0, extraPoints = 0, outsideBounds = 0;
+          const particles = [[], []];
           for (let p = 0; p < mask.length; p += 4) {
             if (expected[p + 3] && !same(mask, expected, p)) bodyMismatch++;
             if (!expected[p + 3] && mask[p + 3]) {
               extraPoints++;
-              if (core.every((value, c) => mask[p + c] === value)) cores++;
-              if ([155, 166, 136].every((value, c) => mask[p + c] === value)) tails++;
               const x = p / 4 % canvas.width, y = Math.floor(p / 4 / canvas.width);
+              particles[x < point.x ? 0 : 1].push({ p, x, y, rgb: [...mask.slice(p, p + 3)], alpha: mask[p + 3] });
               if (x < point.x - 22 || x >= point.x + 22 || y < point.y - 43 || y >= point.y + 2) outsideBounds++;
             }
           }
-          require(bodyMismatch === 0 && extraPoints === (world.weather === 'sunny' ? 0 : 10)
-            && outsideBounds === 0 && (world.weather === 'sunny' || cores === 8 && tails === 2),
-          `${label}: 既存本体/1px/2粒/44px範囲 ${bodyMismatch}/${extraPoints}/${outsideBounds}/${cores}/${tails}`);
-          return { mask, bodyMismatch, extraPoints };
+          require(bodyMismatch === 0 && outsideBounds === 0
+            && (world.weather === 'sunny' ? extraPoints === 0 : extraPoints === 6 || extraPoints === 10),
+          `${label}: 既存本体/1px/2粒/44px範囲 ${bodyMismatch}/${extraPoints}/${outsideBounds}`);
+          const details = world.weather === 'sunny' ? [] : particles.map((pixels, side) => {
+            require(pixels.length === 1 || pixels.length === 5, `${label}/${side}: 芯1画素または小さい5画素の粒`);
+            if (!pixels.length) return null;
+            const minX = Math.min(...pixels.map(p => p.x)), maxX = Math.max(...pixels.map(p => p.x));
+            const minY = Math.min(...pixels.map(p => p.y)), maxY = Math.max(...pixels.map(p => p.y));
+            const x = (minX + maxX) / 2, y = (minY + maxY) / 2;
+            const core = pixels.find(p => p.x === x && p.y === y), edge = pixels.filter(p => p !== core);
+            require(core && pixels.every(p => p.alpha === 255), `${label}/${side}: 不透明な中心がある`);
+            if (!core) return null;
+            require(core.rgb[0] >= core.rgb[1] && core.rgb[1] > core.rgb[2], `${label}/${side}: 芯が暖色`);
+            if (pixels.length === 5) {
+              require(maxX - minX === 2 && maxY - minY === 2
+                && edge.every(p => Math.abs(p.x - x) + Math.abs(p.y - y) === 1), `${label}/${side}: 3px幅の小さいひし形`);
+              require(edge.every(p => equal(p.rgb, edge[0].rgb))
+                && edge[0].rgb[0] > edge[0].rgb[1] && edge[0].rgb[1] > edge[0].rgb[2]
+                && core.rgb.every((value, channel) => value > edge[0].rgb[channel]), `${label}/${side}: 淡い芯と暗い暖色の周囲`);
+            }
+            return { x, y: y - point.y + (receiving ? 1 : 0), area: pixels.length,
+              core: core.rgb, edge: edge[0]?.rgb ?? null };
+          });
+          return { mask, bodyMismatch, extraPoints, particles, details };
         };
+        const palettes = {};
         for (const weather of ['cloudy', 'rain']) for (const facing of ['front', 'right', 'back', 'left']) {
           const world = structuredClone(base); world.weather = weather; world.character.facing = facing;
-          for (const time of [700, 1400, 2100, 2200]) checkSprite(world, time, `${size}/${weather}/${facing}/${time}`);
+          const frames = new Map([0, 700, 1400, 2100, 2200, 2800, 3500].map(time => [time,
+            checkSprite(world, time, `${size}/${weather}/${facing}/${time}`)]));
+          const cycles = [[0, 700, 1400, 2100], [1400, 2100, 2800, 3500]].map((times, side) => {
+            const cycle = times.map(time => frames.get(time).details[side]);
+            require(cycle.every(Boolean), `${size}/${weather}/${facing}/${side}: 全位相に粒がある`);
+            if (cycle.some(p => !p)) return [];
+            require(equal(cycle.map(p => p.area), [5, 5, 5, 1]), `${size}/${weather}/${facing}/${side}: 最後だけ芯へ縮む`);
+            require(cycle.every(p => p.y === cycle[0].y), `${size}/${weather}/${facing}/${side}: 本体の上下を除いて水平`);
+            require(cycle.slice(1).every((p, i) => Math.abs(p.x - point.x) < Math.abs(cycle[i].x - point.x)),
+              `${size}/${weather}/${facing}/${side}: 体へ向かって近づく`);
+            require(cycle.every(p => equal(p.core, cycle[0].core))
+              && cycle.slice(0, 3).every(p => equal(p.edge, cycle[0].edge)), `${size}/${weather}/${facing}/${side}: 移動中に配色を再抽選しない`);
+            return cycle;
+          });
+          require(equal(frames.get(0).details.map(p => p?.area), [5, 5])
+            && equal(frames.get(700).details.map(p => p?.area), [5, 1])
+            && equal(frames.get(1400).details.map(p => p?.area), [5, 5])
+            && equal(frames.get(2100).details.map(p => p?.area), [1, 5]), `${size}/${weather}/${facing}: 2粒が同時に縮まず位相がずれる`);
+          if (facing === 'front') palettes[weather] = frames.get(0).details[0];
+          checks.push({ size, weather, facing, particleCycles: cycles });
         }
+        require(palettes.cloudy?.edge && palettes.rain?.edge && palettes.cloudy.core.every((value, c) => value > palettes.rain.core[c])
+          && palettes.cloudy.edge.every((value, c) => value > palettes.rain.edge[c]), `${size}: 実回復が弱い雨と強い曇りの両配色`);
         const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = 1140;
         const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
         let row = 0;
@@ -139,6 +180,29 @@ export async function sunbathExpressionCase(page, output) {
               checks.push({ size, weather, facing, time, gain: moment.gain, bodyMismatch, extraPoints, overlap, outsideChanged, retentionFailures });
             }
             row++;
+          }
+          if (weather !== 'sunny') for (const time of [700, 2100]) {
+            const world = structuredClone(base); world.weather = weather;
+            const { particles } = checkSprite(world, time, `${size}/${weather}/粒の遮蔽/${time}`);
+            const plain = structuredClone(world); plain.trees = []; plain.bushes = [];
+            const bare = structuredClone(plain); bare.character = null;
+            const absent = structuredClone(world); absent.character = null;
+            const ground = render(bare, time), actorOnly = render(plain, time);
+            const backdrop = render(absent, time), combined = render(world, time);
+            let particleOverlap = 0, retentionFailures = 0;
+            const visible = particles.map(pixels => pixels.filter(({ p }) => !same(actorOnly, ground, p)).length);
+            for (const { p } of particles.flat()) {
+              if (!same(backdrop, ground, p)) particleOverlap++;
+              for (let c = 0; c < 3; c++) if (combined[p + c] < actorOnly[p + c] * 0.68 - 3
+                || combined[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
+            }
+            // compactは44px本体に対して前方の木が低く、この頭脇の粒までは届かない。
+            // 実粒の前景遮蔽はnormalで必須とし、compactで架空の重なりを作らない。
+            require(visible.every(count => count > 0) && (compact ? particleOverlap === 0 : particleOverlap > 0)
+              && retentionFailures === 0,
+              `${size}/${weather}/${time}: 実粒の表示・前景関係・保持 ${visible}/${particleOverlap}/${retentionFailures}`);
+            checks.push({ size, weather, time, particleVisible: visible, particleOverlap,
+              particleOcclusionExpected: !compact, retentionFailures });
           }
           const world = structuredClone(base); world.weather = weather;
           const pose = { x: 15.25, y: 12.25, moving: true };

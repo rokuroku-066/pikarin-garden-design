@@ -166,15 +166,19 @@ export function drawPikarin(ctx, x, y, options = {}) {
   } else ctx.drawImage(frame, ox, oy);
   ctx.restore();
 
-  // 曇雨の弱い光は頭の脇から内側へ。小さな芯と暗い外側で、雨粒や地面から区別する。
+  // 曇雨の光は水平に寄せ、最後は芯だけにする。雨の落下と暖色の縁で見分ける。
   if (sunlight && sunlight.weather !== 'sunny') {
+    const weak = sunlight.strength < 0.25;
     for (let i = 0; i < 2; i++) {
       const phase = Math.floor((time + i * 1400) / 700) % 4;
-      const px = ox + (i ? 41 - phase : 2 + phase), py = oy + 5 + i * 2 + phase;
-      ctx.fillStyle = '#9ba688';
-      ctx.fillRect(px + (i ? 2 : -1), py + 1, 1, 1);
-      ctx.fillStyle = sunlight.strength < 0.25 ? '#ebe8c8' : '#f4edcc';
-      ctx.fillRect(px, py, 2, 2);
+      const px = ox + (i ? 41 - phase : 2 + phase), py = oy + 5 + i * 2;
+      if (phase < 3) {
+        ctx.fillStyle = weak ? '#ae8748' : '#c89c50';
+        ctx.fillRect(px - 1, py, 3, 1);
+        ctx.fillRect(px, py - 1, 1, 3);
+      }
+      ctx.fillStyle = weak ? '#f2df92' : '#fff0b0';
+      ctx.fillRect(px, py, 1, 1);
     }
   }
 
