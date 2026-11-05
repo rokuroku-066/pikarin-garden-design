@@ -7,7 +7,7 @@ export async function leafPilesCase(page, output) {
   const facts = await page.evaluate(async () => {
     const { createWorld, stepWorld } = await import('/src/simulation/world.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
-    const { loadPikarinSprites, PIKARIN_SIZE, PIKARIN_ANCHOR } = await import('/src/rendering/pikarin.js');
+    const { loadPikarinSprites, drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } = await import('/src/rendering/pikarin.js');
     const { describeAction } = await import('/src/ui/narrative.js');
     const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
@@ -82,6 +82,131 @@ export async function leafPilesCase(page, output) {
       require(describeAction(sample.world) === expectedText[sample.name], `${sample.name}: 行動文`);
     }
 
+    // 背景の風を除き、本体単独の実画素と実所持の葉束から姿勢の変化を調べる。
+    // 段階配列を期待値へ複写せず、往復/下降・原形の整数移動・束の形の保持を確認する。
+    const actorWidth = 96, actorHeight = 88, actorX = 48, actorY = 64;
+    const actorCanvas = document.createElement('canvas'); actorCanvas.width = actorWidth; actorCanvas.height = actorHeight;
+    const actorContext = actorCanvas.getContext('2d', { willReadFrequently: true }); actorContext.imageSmoothingEnabled = false;
+    const referenceCanvas = document.createElement('canvas'); referenceCanvas.width = actorWidth; referenceCanvas.height = actorHeight;
+    const referenceContext = referenceCanvas.getContext('2d', { willReadFrequently: true });
+    let actorDraws = 0, badActorCoordinates = 0;
+    const materialCalls = [];
+    for (const name of ['fillRect', 'drawImage', 'translate', 'scale']) {
+      const original = actorContext[name].bind(actorContext);
+      actorContext[name] = (...args) => {
+        const numbers = name === 'drawImage' ? args.slice(1) : args;
+        if (!numbers.every(Number.isInteger) || (name === 'fillRect' && (args[2] <= 0 || args[3] <= 0))) badActorCoordinates++;
+        if (name === 'fillRect') materialCalls.push({ x: args[0], y: args[1], width: args[2], height: args[3], color: actorContext.fillStyle });
+        return original(...args);
+      };
+    }
+    const actorPixels = () => actorContext.getImageData(0, 0, actorWidth, actorHeight).data;
+    const actor = (options, x = actorX, y = actorY) => {
+      actorContext.clearRect(0, 0, actorWidth, actorHeight); materialCalls.length = 0;
+      const before = JSON.stringify(options); Object.freeze(options);
+      drawPikarin(actorContext, x, y, options); actorDraws++;
+      require(JSON.stringify(options) === before, '本体単独: 描画入力が変化');
+      require(actorContext.getTransform().isIdentity && actorContext.globalAlpha === 1
+        && actorContext.globalCompositeOperation === 'source-over' && !actorContext.imageSmoothingEnabled, '本体単独: Canvas状態が復帰しない');
+      return { pixels: actorPixels(), calls: materialCalls.map(call => ({ ...call })) };
+    };
+    const inkBounds = pixels => {
+      let left = actorWidth, top = actorHeight, right = -1, bottom = -1;
+      for (let p = 3; p < pixels.length; p += 4) if (pixels[p]) {
+        const x = (p - 3) / 4 % actorWidth, y = Math.floor((p - 3) / 4 / actorWidth);
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      return right < 0 ? null : { left, top, right, bottom };
+    };
+    const shifted = (pixels, x, y) => {
+      referenceContext.clearRect(0, 0, actorWidth, actorHeight);
+      referenceContext.putImageData(new ImageData(pixels, actorWidth, actorHeight), x, y);
+      return referenceContext.getImageData(0, 0, actorWidth, actorHeight).data;
+    };
+    const bundleShape = calls => {
+      if (!calls.length) return null;
+      const x = Math.min(...calls.map(call => call.x)), y = Math.min(...calls.map(call => call.y));
+      return calls.map(call => ({ ...call, x: call.x - x, y: call.y - y }));
+    };
+    const poseChecks = [], actorFrames = [];
+    for (const facing of ['front', 'right', 'back', 'left']) {
+      const rest = actor({ action: 'rest', facing, moving: false, visualTime: 0 }), restBounds = inkBounds(rest.pixels);
+      const carriedLeaf = actor({ action: 'carry', facing, moving: false, carrying: 'leaf', visualTime: 0 });
+      require(carriedLeaf.calls.length > 0 && restBounds !== null, `${facing}: 本体/葉束の比較元がない`);
+      const shape = JSON.stringify(bundleShape(carriedLeaf.calls));
+      for (const action of ['rake', 'heap']) {
+        const duration = action === 'rake' ? 12 : 20, progress = [], fullFrames = [];
+        for (let actionTicks = 0; actionTicks < duration; actionTicks++) {
+          const options = { action, facing, actionTicks, moving: false, visualTime: 0,
+            carrying: action === 'heap' ? 'leaf' : null, materialKind: 'leaf' };
+          const full = actor(options), body = actor({ ...options, carrying: null, materialKind: null });
+          const bounds = inkBounds(body.pixels), dx = bounds.left - restBounds.left, dy = bounds.top - restBounds.top;
+          require(Number.isInteger(dx) && Number.isInteger(dy) && Math.abs(dx) <= 2 && dy >= 0 && dy <= 2,
+            `${action}/${facing}/${actionTicks}: 原形を超える姿勢移動`);
+          require(equal(body.pixels, shifted(rest.pixels, dx, dy)), `${action}/${facing}/${actionTicks}: 本体の形/色/大きさが変化`);
+          require((facing === 'front' || facing === 'back') ? dx === 0 : facing === 'left' ? dx <= 0 : dx >= 0,
+            `${action}/${facing}/${actionTicks}: 向きと異なる横寄り`);
+          require(equal(full.pixels, actor({ ...options }).pixels), `${action}/${facing}/${actionTicks}: 同時刻の再描画差`);
+          require(equal(full.pixels, actor(JSON.parse(JSON.stringify(options))).pixels), `${action}/${facing}/${actionTicks}: JSON復元差`);
+          // 同じ表情の装飾時刻で比較し、動き低減のtime=0でも実tickの姿勢を検査する。
+          require(equal(full.pixels, actor({ ...options, visualTime: 1200 }).pixels), `${action}/${facing}/${actionTicks}: 装飾時刻で作業が進む`);
+          if (action === 'rake') require(full.calls.length === 0 && equal(full.pixels, body.pixels),
+            `${facing}/${actionTicks}: 所持前の完成葉束を描いている`);
+          else require(full.calls.length > 0 && JSON.stringify(bundleShape(full.calls)) === shape
+            && different(full.pixels, body.pixels).length > 0, `${facing}/${actionTicks}: 運搬時と束の形が異なる/束が消えた`);
+          progress.push({ actionTicks, dx, dy, leafTop: full.calls.length ? Math.min(...full.calls.map(call => call.y)) : null });
+          fullFrames.push(full.pixels);
+          if (actionTicks % (action === 'rake' ? 2 : 5) === 0) actorFrames.push({ facing, action, actionTicks, pixels: full.pixels });
+        }
+        if (action === 'rake') {
+          require(equal(fullFrames[0], rest.pixels) && equal(fullFrames[0], fullFrames.at(-1)), `${facing}: 採取でかがんだ後に元の姿勢へ戻らない`);
+          require(progress.some(p => p.dy > 0), `${facing}: 採取のかがむ動きがない`);
+          const peak = progress.findIndex(p => p.dy === Math.max(...progress.map(p => p.dy)));
+          require(progress.every((p, i) => !i || (i <= peak ? p.dy >= progress[i - 1].dy : p.dy <= progress[i - 1].dy)),
+            `${facing}: 採取の往復が途中で反転を繰り返す`);
+        } else {
+          require(progress.every((p, i) => !i || p.leafTop >= progress[i - 1].leafTop)
+            && progress.at(-1).leafTop > progress[0].leafTop && new Set(progress.map(p => p.leafTop)).size === 4,
+          `${facing}: 所持した葉を4段階で足元へ下ろしていない`);
+        }
+        const zero = { action, facing, actionTicks: 0, moving: false, visualTime: 0,
+          carrying: action === 'heap' ? 'leaf' : null, materialKind: 'leaf' };
+        for (const actionTicks of [undefined, null, -1, 0.5, NaN, Infinity, '5']) {
+          require(equal(fullFrames[0], actor({ ...zero, actionTicks }).pixels), `${action}/${facing}: 不正なtickを0として描かない (${String(actionTicks)})`);
+        }
+        require(equal(fullFrames.at(-1), actor({ ...zero, actionTicks: duration + 100 }).pixels), `${action}/${facing}: 作業終端を越えると姿勢が循環`);
+        const moving = { ...zero, moving: true, actionTicks: duration - 1, visualTime: 480 };
+        require(equal(actor(moving).pixels, actor({ ...moving, action: moving.carrying ? 'carry' : 'walk' }).pixels),
+          `${action}/${facing}: 移動中も作業姿勢/素材の推測が残る`);
+        const edgeOptions = { ...zero, actionTicks: action === 'rake' ? 4 : 15 }, center = actor(edgeOptions).pixels;
+        for (const [x, y] of [[0, 0], [0, actorHeight - 1], [actorWidth - 1, 0], [actorWidth - 1, actorHeight - 1]]) {
+          require(equal(actor({ ...edgeOptions }, x, y).pixels, shifted(center, x - actorX, y - actorY)),
+            `${action}/${facing}/${x},${y}: 端で本体/束の形が変わる`);
+        }
+        poseChecks.push({ action, facing, progress });
+      }
+      const realLeaf = actor({ action: 'rake', facing, actionTicks: 4, carrying: 'leaf', materialKind: 'leaf', visualTime: 0 });
+      require(JSON.stringify(bundleShape(realLeaf.calls)) === shape, `${facing}: 実所持の葉まで非表示`);
+      const completed = samples.find(sample => sample.name === 'completed').world.character;
+      const completedOptions = { ...completed, facing, visualTime: 0 };
+      require(actor(completedOptions).calls.length === 0, `${facing}: 実際の所持終了後も葉束が残る`);
+      const held = actor({ ...completedOptions, carrying: 'leaf' });
+      require(held.calls.length > 0 && different(held.pixels, actor({ ...completedOptions }).pixels).length > 0,
+        `${facing}: 所持終了の比較が実葉を検出していない`);
+    }
+    require(badActorCoordinates === 0, '本体/葉束に非整数の矩形・変換');
+    const poseGallery = document.createElement('canvas'); poseGallery.width = 960; poseGallery.height = 510;
+    const pg = poseGallery.getContext('2d'); pg.imageSmoothingEnabled = false;
+    pg.fillStyle = '#eef0e4'; pg.fillRect(0, 0, poseGallery.width, poseGallery.height);
+    pg.fillStyle = '#39442c'; pg.font = '11px sans-serif'; pg.fillText('CONTROLLED 本体単独 / 保存tickからの採取往復・葉束下降（背景の風なし）', 5, 16);
+    for (let i = 0; i < actorFrames.length; i++) {
+      const frame = actorFrames[i], x = i % 10 * 96, y = 30 + Math.floor(i / 10) * 120;
+      actorContext.putImageData(new ImageData(frame.pixels, actorWidth, actorHeight), 0, 0);
+      pg.fillText(`${frame.facing} ${frame.action} ${frame.actionTicks}`, x + 3, y + 12);
+      pg.drawImage(actorCanvas, actorX - 24, actorY - 46, 48, 50, x, y + 18, 96, 100);
+    }
+    scenes.push({ name: 'leaf-piles-body-progress', data: poseGallery.toDataURL() });
+
     for (const compact of [false, true]) {
       const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12, scale = compact ? 3 : 2;
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -92,9 +217,10 @@ export async function leafPilesCase(page, output) {
         if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) badRectangles++;
         return fill(x, y, width, height);
       };
-      const render = (world, time = 0) => {
-        const before = JSON.stringify(world); renderer.render(world, time); draws++;
+      const render = (world, time = 0, pose = null) => {
+        const before = JSON.stringify(world), beforePose = JSON.stringify(pose); renderer.render(world, time, pose); draws++;
         require(JSON.stringify(world) === before, `${size}: 世界・乱数が描画で変化`);
+        require(JSON.stringify(pose) === beforePose, `${size}: 移動補間位置が描画で変化`);
         require(ctx.getTransform().isIdentity && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over'
           && !ctx.imageSmoothingEnabled, `${size}: Canvas状態が復帰しない`);
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -116,7 +242,16 @@ export async function leafPilesCase(page, output) {
         }
         scenes.push({ name: `${name}-${size}`, data: image.toDataURL() });
       };
-      const frames = [], bundlePixels = {};
+      const frames = [], bundlePixels = {}, progressPixels = {};
+      // 同じ背景・装飾時刻で進捗だけを変え、rendererから本体への接続も検査する。
+      for (const [action, actionTicks] of [['rake', 4], ['heap', 15]]) {
+        const work = structuredClone(samples.find(sample => sample.name === action).world);
+        work.character.actionTicks = 0;
+        const start = render(work);
+        work.character.actionTicks = actionTicks;
+        progressPixels[action] = different(start, render(work)).length;
+        require(progressPixels[action] > 0, `${size}/${action}: 世界描画に作業進捗が届いていない`);
+      }
       for (const sample of samples) {
         const pixels = render(sample.world);
         require(equal(pixels, render(sample.world)), `${size}/${sample.name}: 再描画差`);
@@ -124,8 +259,14 @@ export async function leafPilesCase(page, output) {
         if (expectedText[sample.name]) {
           const without = structuredClone(sample.world); without.character.carrying = null; without.character.materialKind = null;
           bundlePixels[sample.name] = different(pixels, render(without)).length;
-          require(bundlePixels[sample.name] > 0, `${size}/${sample.name}: 手元の葉が読めない`);
-          if (sample.name !== 'carry') require(different(pixels, render(sample.world, 480)).length > 0, `${size}/${sample.name}: 作業の微動なし`);
+          require(sample.name === 'rake' ? bundlePixels[sample.name] === 0 : bundlePixels[sample.name] > 0,
+            `${size}/${sample.name}: 実所持と葉束表示が一致しない`);
+          if (sample.name !== 'carry') {
+            const moving = structuredClone(sample.world), pose = { x: moving.character.x - 0.5, y: moving.character.y, moving: true };
+            const interpolated = render(moving, 480, pose);
+            moving.character.action = moving.character.carrying ? 'carry' : 'walk';
+            require(equal(interpolated, render(moving, 480, pose)), `${size}/${sample.name}: rendererの補間中に作業姿勢が混ざる`);
+          }
         }
       }
       gallery('leaf-piles-actions', frames, 3, { x: 8, y: 5, width: 10, height: 10 }, 'CONTROLLED 初期配置→実stepWorldの採取・運搬・集積');
@@ -186,9 +327,9 @@ export async function leafPilesCase(page, output) {
       }
       gallery('leaf-piles-amounts', groundFrames, 4, { x: 11, y: 7, width: 7, height: 5 }, 'CONTROLLED 葉量の直接設定 / 自然経過とは別');
       require(badRectangles === 0, `${size}: 非整数矩形`);
-      checks.push({ size, draws, bundlePixels, areas, badRectangles });
+      checks.push({ size, draws, bundlePixels, progressPixels, areas, badRectangles });
     }
-    return { failures, checks, scenes, steps, awaySteps, phases: samples.map(s => ({ name: s.name, tick: s.world.tick,
+    return { failures, checks, scenes, steps, awaySteps, actorDraws, badActorCoordinates, poseChecks, phases: samples.map(s => ({ name: s.name, tick: s.world.tick,
       action: s.world.character.action, x: s.world.character.x, y: s.world.character.y, carrying: s.world.character.carrying, source: s.world.tiles[si].litter,
       destination: s.world.tiles[di].litter })) };
   });

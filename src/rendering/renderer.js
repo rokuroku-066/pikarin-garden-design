@@ -1097,7 +1097,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const characterOptions = characterPoint ? {
       facing: shelter?.facing ?? character.facing,
       action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
-      moving: pose?.moving, carrying: character.carrying,
+      moving: pose?.moving, carrying: character.carrying, actionTicks: character.actionTicks,
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time, sunbath: sunlight,
     } : null;

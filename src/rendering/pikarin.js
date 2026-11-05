@@ -10,6 +10,10 @@ export const PIKARIN_VIEWS = Object.freeze({
 
 const BODY_HEIGHT = 40;
 const OUTLINE = '#592503';
+const RAKE_BOB = Object.freeze([0, 1, 2, 2, 1, 0]);
+const HEAP_BOB = Object.freeze([0, 1, 2, 1]);
+const HEAP_LEAN = Object.freeze([0, 1, 1, 0]);
+const HEAP_BUNDLE_Y = Object.freeze([28, 31, 34, 37]);
 const sprites = new Map();
 let loading;
 
@@ -113,10 +117,12 @@ export function loadPikarinSprites() {
 export function drawPikarin(ctx, x, y, options = {}) {
   if (!ctx) return;
   const facing = ['front', 'back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
-  const action = String(options.action ?? 'idle');
+  const requestedAction = String(options.action ?? 'idle');
+  const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
+  const action = moving && ['rake', 'heap'].includes(requestedAction)
+    ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
-  const moving = options.moving ?? ['walk', 'carry'].includes(action);
   const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
   const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
   const expression = sleeping ? 'sleep' : receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
@@ -124,14 +130,21 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
   if (!frame) return;
   const piling = action === 'rake' || action === 'heap';
+  // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
+  const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
+  const workStage = action === 'rake' ? Math.min(5, Math.floor(actionTicks / 2))
+    : Math.min(3, Math.floor(actionTicks / 5));
+  const workBob = action === 'rake' ? RAKE_BOB[workStage] : HEAP_BOB[workStage];
+  const workLean = action === 'rake' ? workBob : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
     : sleeping && time % 3600 > 2200 ? 1
+    : piling ? workBob
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
     : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : receiving ? -1 : 0;
   const lean = action === 'shake' ? Math.round(Math.sin(time / 65))
-    : piling && !moving ? (facing === 'left' ? -1 : 1) * (Math.floor(time / 480) % 2)
+    : piling ? (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * workLean
     : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
   const ox = Math.round(x) - PIKARIN_ANCHOR.x + lean;
   const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
@@ -177,11 +190,11 @@ export function drawPikarin(ctx, x, y, options = {}) {
 
   // 手足は本体のまま。採集・組み込みは全身の小さな上下動と実際の材料で表す。
   const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying
-    : working ? options.materialKind : null;
+    : working && action !== 'rake' ? options.materialKind : null;
   if (material === 'leaf' || material === 'twig') {
     const fx = ox + (facing === 'left' ? 4 : facing === 'right' || facing === 'back' ? 34 : 20);
-    const fy = oy + (action === 'build' || action === 'heap' ? 32
-      : action === 'gather' || action === 'rake' ? 31 : 28);
+    const fy = oy + (action === 'heap' ? HEAP_BUNDLE_Y[workStage]
+      : action === 'build' ? 32 : action === 'gather' || action === 'rake' ? 31 : 28);
     if (material === 'leaf') {
       ctx.fillStyle = '#66834d'; ctx.fillRect(fx, fy + 1, 6, 3);
       ctx.fillStyle = '#a8b76b'; ctx.fillRect(fx + 1, fy, 5, 2);
