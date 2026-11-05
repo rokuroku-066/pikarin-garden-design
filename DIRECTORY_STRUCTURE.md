@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-05 / 状態: v0.46の小花の進行描画を実装し、自然/制御画像・関連Chrome6項目を確認。世界40×30・保存外形v1、計算版20を維持。検証結果と視覚的な限界は仕様書参照。Git管理中
+更新日: 2026-11-05 / 状態: v0.47の通い道の色を実装し、自然/制御画像・関連Chrome6項目を確認。世界40×30・保存外形v1、計算版20を維持。検証結果と視覚的な限界は仕様書参照。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.47は `src/rendering/renderer.js` の道内部だけで踏圧に応じた土色を計算する。道の形と草地/素材の色・世界/保存20を保ち、新モジュール・素材・Canvas・持続キャッシュを増やさない。比較診断はGit対象外の `test-results/path-appearance-audit/` に置く。
 
 v0.46は `src/rendering/renderer.js` の小花の頭部だけを既存のphase/progressへ対応させる。生育・散種・世界/保存20を変更せず、新モジュール・素材・Canvasを増やさない。庭全体の監査と小花の比較診断はGit対象外の `test-results/garden-pattern-audit/` に置く。
 

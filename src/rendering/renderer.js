@@ -437,10 +437,12 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       rect(ctx, groundColor, px, py, tile, tile);
       const wear = clamp(finite(cell.wear), 0, 1);
       const fertility = clamp(finite(cell.fertility, 0.5), 0, 1);
-      const soil = shaded ? '#b8b18a' : PALETTE.soil;
       const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
       const hasPath = wear > 0.14;
       if (hasPath) {
+        // 繰り返し通った道だけ土色を締める。草地や材料の基準色は保つ。
+        const soil = mixColor(shaded ? '#b8b18a' : PALETTE.soil,
+          shaded ? '#92916c' : '#a38b62', clamp((wear - 0.14) / 0.66, 0, 1) * 0.65);
         const core = pathWidth(wear, tile), radius = Math.floor(core / 2);
         if (core < 3) rect(ctx, soil, centerX, centerY);
         else ellipse(ctx, soil, centerX, centerY, radius, radius);
