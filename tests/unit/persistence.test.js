@@ -162,6 +162,7 @@ function removeExperienceFields(world) {
 }
 
 function removeGardenFields(world) {
+  delete world.stats.leafHeaps;
   delete world.character.inspectFlowerId;
   delete world.deadwood;
   delete world.nest.dampExposure;

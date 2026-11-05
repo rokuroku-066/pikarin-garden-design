@@ -8,8 +8,9 @@ import { validateWorld } from '../../src/persistence/storage.js';
 function garden(x = 12, y = 12) {
   const world = createWorld({ seed: '花を見つめる距離', season: 'spring' });
   world.tick = 600; world.weather = 'sunny';
+  // 花の認知と対象継続を単独で確認し、初期落葉による別の寄り道候補を混ぜない。
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    shade: 0, puddle: 0, grass: .5, visits: 0, wear: 0, footprints: 0 });
+    shade: 0, puddle: 0, grass: .5, visits: 0, wear: 0, footprints: 0, litter: 0 });
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   world.flowers = [{ id: 0, x: 16, y: 12, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
   world.nextFlowerId = 1;

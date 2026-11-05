@@ -433,6 +433,8 @@ const LEAF_MARKS = [
   [[0, 0], [1, 0], [0, 1]],
   [[0, 0], [0, -1], [-1, -1]],
 ];
+const LEAF_PILE_MARKS = [[-2, 1, 4], [0, 0, 3], [-2, -1, 4], [1, -1, 3]];
+const COMPACT_LEAF_PILE_MARKS = [[-2, 1, 3], [0, 1, 2], [-1, 0, 3], [1, 0, 2]];
 const TWIG_MARKS = [
   [[0, 0], [1, 0], [2, -1], [3, -1]],
   [[0, 1], [1, 0], [2, 0], [3, -1]],
@@ -451,7 +453,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     rect(ctx, tint, centerX + 1, centerY + 1, vertical ? 1 : 2, vertical ? 2 : 1);
   }
   const litter = clamp(finite(cell.litter), 0, 1);
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < (litter >= 0.3 ? 1 : 3); i += 1) {
     const leafHash = hash(i, 31, h);
     // 出現順は量と固定ハッシュだけで決め、採集可能な0.16なら最初の片を必ず残す。
     const threshold = [0.03, 0.38, 0.72][i] + [0.1, 0.16, 0.14][i] * (leafHash >>> 24) / 255;
@@ -461,6 +463,22 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     const color = mixColor(groundColor, ['#bfa36c', '#b48c5d', '#cfb77b'][leafHash % 3], 0.35 + litter * 0.65);
     for (const [dx, dy] of LEAF_MARKS[(leafHash >>> 20) % LEAF_MARKS.length]) {
       rect(ctx, color, x + dx, y + dy);
+    }
+  }
+  if (litter >= 0.3) {
+    // 自然の集積も寄せた葉も同量なら同じ低い山にする。位置・重なる順は量で動かさない。
+    const pileHash = hash(0, 31, h), compact = tile < 12;
+    const cx = px + clamp(1 + pileHash % Math.max(1, tile - 3), 3, tile - 4);
+    const cy = py + clamp(1 + (pileHash >>> 8) % Math.max(1, tile - 3), 2, tile - 2);
+    const marks = compact ? COMPACT_LEAF_PILE_MARKS : LEAF_PILE_MARKS;
+    const count = Math.min(4, 1 + Math.floor((litter - 0.3 + 1e-9) / 0.18));
+    const shade = mixColor(groundColor, '#8d784e', 0.5 + litter * 0.3);
+    const light = mixColor(groundColor, '#c2a56b', 0.45 + litter * 0.35);
+    for (let i = 0; i < count; i += 1) {
+      const [dx, dy, width] = marks[i];
+      const x = cx + (pileHash & 1 ? -dx - width + 1 : dx), y = cy + dy;
+      rect(ctx, shade, x, y, width, 1);
+      rect(ctx, light, x + 1, y - 1, width - 1, 1);
     }
   }
   const twigs = clamp(finite(cell.twigs), 0, 1);

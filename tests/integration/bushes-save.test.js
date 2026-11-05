@@ -12,6 +12,7 @@ const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 
 function version5(world) {
   const legacy = legacyArea(world);
+  delete legacy.stats.leafHeaps;
   delete legacy.character.inspectFlowerId;
   delete legacy.deadwood;
   delete legacy.nest.dampExposure;

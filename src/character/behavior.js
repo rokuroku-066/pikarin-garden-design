@@ -7,8 +7,9 @@ import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from '
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
   canRelocateTo, completeRelocation } from '../simulation/homes.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
+import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 
-const MATERIAL_BUNDLE = 0.16;
+const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
 const BUILD_INTERVAL = 120;
 const materialField = kind => kind === 'leaf' ? 'litter' : 'twigs';
@@ -251,8 +252,16 @@ function leisure(world, rain = false) {
     for (const point of points) candidates.push({ ...point, kind: 'bush',
       score: interest - distance(c, point) * 0.25 - (point.y < bush.y ? 0.05 : 0) });
   }
+  const leaves = rain ? null : leafGatheringCandidate(world);
+  if (leaves) candidates.push({ ...leaves, kind: 'rake', score: nextRandom(world) * 2 - distance(c, leaves) * 0.25 });
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
+    if (point.kind === 'rake') {
+      if (!start(world, 'rake', point, point.path)) continue;
+      c.materialKind = 'leaf';
+      c.lastLeisureTick = world.tick;
+      return true;
+    }
     if (!start(world, 'inspect', point, rain ? rainPath(point) : undefined)) continue;
     c.inspectKind = point.kind;
     if (world.simulationVersion >= 16) c.inspectFlowerId = point.kind === 'flower' ? point.flowerId : null;
@@ -458,8 +467,17 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
-  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate'].includes(character.intent);
+  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap'].includes(character.intent);
   if (optional && needsCare(world) && !canContinueRainInspection(world) && returnMaterial(world)) {
+    finish(character);
+    decide(world);
+    return;
+  }
+  const leafDestination = character.intent === 'rake' && character.target
+    ? leafPileDestination(world, character.target) : null;
+  if (character.target && ((character.intent === 'rake' && !leafDestination)
+    || (character.intent === 'heap' && !canHeapAt(world, character.target)))) {
+    returnMaterial(world);
     finish(character);
     decide(world);
     return;
@@ -478,7 +496,29 @@ export function stepCharacter(world) {
     return;
   }
   if (character.target) {
-    if (character.intent === 'relocate') {
+    if (character.intent === 'rake') {
+      if (character.actionTicks < 12) return;
+      const source = { x: character.x, y: character.y };
+      // 運び先と実経路を確保してから、足元の一束だけを一度採る。
+      if (leafDestination && start(world, 'heap', leafDestination, leafDestination.path)) {
+        tileAt(world, source.x, source.y).litter -= LEAF_BUNDLE;
+        character.carrying = 'leaf';
+        character.carryingFrom = source;
+        character.materialKind = 'leaf';
+        world.stats.materialsGathered += 1;
+        return;
+      }
+      finish(character);
+    } else if (character.intent === 'heap') {
+      if (character.actionTicks < 20) return;
+      if (character.carrying === 'leaf' && canHeapAt(world, character)) {
+        returnMaterial(world);
+        world.stats.leafHeaps += 1;
+        recordEvent(world, 'leaf-heap', '近くの落ち葉を運び、小さな山に寄せた。');
+        character.lastLeisureTick = world.tick;
+      }
+      finish(character);
+    } else if (character.intent === 'relocate') {
       if (character.actionTicks < 32) return;
       completeRelocation(world);
       finish(character);

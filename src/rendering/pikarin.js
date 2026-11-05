@@ -123,13 +123,15 @@ export function drawPikarin(ctx, x, y, options = {}) {
     : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
   const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
   if (!frame) return;
-  const working = action === 'gather' || action === 'build';
+  const piling = action === 'rake' || action === 'heap';
+  const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
     : sleeping && time % 3600 > 2200 ? 1
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
     : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : receiving ? -1 : 0;
   const lean = action === 'shake' ? Math.round(Math.sin(time / 65))
+    : piling && !moving ? (facing === 'left' ? -1 : 1) * (Math.floor(time / 480) % 2)
     : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
   const ox = Math.round(x) - PIKARIN_ANCHOR.x + lean;
   const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
@@ -178,7 +180,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
     : working ? options.materialKind : null;
   if (material === 'leaf' || material === 'twig') {
     const fx = ox + (facing === 'left' ? 4 : facing === 'right' || facing === 'back' ? 34 : 20);
-    const fy = oy + (action === 'build' ? 32 : action === 'gather' ? 31 : 28);
+    const fy = oy + (action === 'build' || action === 'heap' ? 32
+      : action === 'gather' || action === 'rake' ? 31 : 28);
     if (material === 'leaf') {
       ctx.fillStyle = '#66834d'; ctx.fillRect(fx, fy + 1, 6, 3);
       ctx.fillStyle = '#a8b76b'; ctx.fillRect(fx + 1, fy, 5, 2);

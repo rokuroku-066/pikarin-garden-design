@@ -203,7 +203,7 @@ function validateVersion(world, simulationVersion) {
     point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
     const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
-      ...(simulationVersion >= 8 ? ['relocate'] : [])];
+      ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 ? ['rake', 'heap'] : [])];
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
@@ -244,6 +244,17 @@ function validateVersion(world, simulationVersion) {
       requireThat(character.intent === 'relocate', '移転の目的');
       requireThat(character.carrying === null, '移転中の持ち物');
       requireThat(character.action === (character.path.length ? 'walk' : 'relocate'), '移転の移動と定着');
+    }
+    if (simulationVersion >= 17 && [character.intent, character.action].some(value => ['rake', 'heap'].includes(value))) {
+      choice(character.intent, ['rake', 'heap'], '落ち葉寄せの目的');
+      requireThat(character.action === (character.path.length ? 'walk' : character.intent), '落ち葉寄せの移動と作業');
+      requireThat(character.materialKind === 'leaf', '落ち葉寄せの材料');
+      requireThat(character.inspectKind === null && character.inspectFlowerId === null, '落ち葉寄せと観察の分離');
+      if (character.intent === 'rake') {
+        requireThat(character.carrying === null && character.carryingFrom === null, '落ち葉を拾う前の手ぶら状態');
+      } else {
+        requireThat(character.carrying === 'leaf' && character.carryingFrom !== null, '寄せる葉と採取元');
+      }
     }
     array(character.memory, MAX_MEMORY, '記憶');
     for (const memory of character.memory) {
@@ -288,6 +299,7 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 5) integer(world.stats.flowersWithered, '統計.flowersWithered');
     if (simulationVersion >= 6) for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) integer(world.stats[key], `統計.${key}`);
     if (simulationVersion >= 8) integer(world.stats.nestMoves, '統計.nestMoves');
+    if (simulationVersion >= 17) integer(world.stats.leafHeaps, '統計.leafHeaps');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -303,7 +315,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -326,11 +338,15 @@ function decode(raw) {
       }
       // 版14で記録された倒木と枯死順は保持し、それ以前の未知の同名項目だけを初期化する。
       if (previousVersion < 14) world.deadwood = [];
-      // 旧版の次の更新が確かめる対象を、保存済みの立ち位置から結び直す。同名の未知値は使わない。
-      const character = world.character;
-      character.inspectFlowerId = character.intent === 'inspect' && character.inspectKind === 'flower' && character.target
-        ? world.flowers.find(flower => Math.abs(character.target.x - flower.x) + Math.abs(character.target.y - flower.y) <= 1
-          && (flower.phase === 'bud' || flower.phase === 'bloom'))?.id ?? null : null;
+      // 版16の正規IDは保ち、それ以前だけ旧計画の隣接対象を補う。同名の未知値は使わない。
+      if (previousVersion < 16) {
+        const character = world.character;
+        character.inspectFlowerId = character.intent === 'inspect' && character.inspectKind === 'flower' && character.target
+          ? world.flowers.find(flower => Math.abs(character.target.x - flower.x) + Math.abs(character.target.y - flower.y) <= 1
+            && (flower.phase === 'bud' || flower.phase === 'bloom'))?.id ?? null : null;
+      }
+      // 過去の山作りを推測せず、旧版にある同名の未知値も実績として引き継がない。
+      world.stats.leafHeaps = 0;
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -347,7 +363,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

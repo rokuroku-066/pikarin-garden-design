@@ -19,6 +19,7 @@ import { treeDeclineCase } from './tree-decline.mjs';
 import { rainInspectionCase } from './rain-inspection.mjs';
 import { flowerViewCase } from './flower-view.mjs';
 import { flowerFocusCase } from './flower-focus.mjs';
+import { leafPilesCase } from './leaf-piles.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1659,6 +1660,11 @@ try {
   await check('観察中の小花の局所透過・他株と主役と寝床の保持', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await flowerFocusCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('落ち葉の実採取・運搬・集積と量による小山の描画', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await leafPilesCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

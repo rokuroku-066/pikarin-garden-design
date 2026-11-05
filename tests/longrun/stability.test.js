@@ -11,7 +11,7 @@ const SEEDS = 20;
 for (const climate of ['mild', 'dry', 'wet']) {
   test(`30日×20シードの範囲・上限・生活継続: ${climate}（CHECK-09の初期確認）`, context => {
     const summary = { worlds: 0, meals: 0, sprouts: 0, minVisited: Infinity, maxTrees: 0, maxSeeds: 0,
-      blooms: 0, flowerSeeds: 0, builds: 0, inspections: 0, shakes: 0, maxFlowers: 0,
+      blooms: 0, flowerSeeds: 0, builds: 0, inspections: 0, shakes: 0, leafHeaps: 0, maxFlowers: 0,
       nestMoves: 0, maxAbandonedNests: 0 };
     for (let seed = 0; seed < SEEDS; seed++) {
       const world = createWorld({
@@ -47,6 +47,7 @@ for (const climate of ['mild', 'dry', 'wet']) {
       summary.nestMoves += world.stats.nestMoves;
       summary.inspections += world.stats.inspections;
       summary.shakes += world.stats.shakes;
+      summary.leafHeaps += world.stats.leafHeaps;
       summary.minVisited = Math.min(summary.minVisited, summarizeWorld(world).visitedTiles);
     }
     assert.ok(summary.blooms > 0 && summary.flowerSeeds > 0, '花の開花と種の循環がある');
