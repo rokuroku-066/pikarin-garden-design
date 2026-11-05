@@ -14,9 +14,11 @@ function releaseWood(world, wood, fraction) {
 }
 
 /** 元の木の形と位置を残す。葉・肥沃度・残果の処理は呼び出し元が担当する。 */
-export function leaveDeadwood(world, tree) {
+export function leaveDeadwood(world, tree, harvestedAmount = 0) {
+  if (!Number.isFinite(harvestedAmount) || harvestedAmount < 0 || harvestedAmount > tree.growth * TWIG_YIELD) return null;
   // legacySizeによる旧保存の検証用生成では、従来の即時還元と保存形状を保つ。
   if (!Array.isArray(world.deadwood)) {
+    if (harvestedAmount > 0) return null;
     const tile = tileAt(world, tree.x, tree.y);
     tile.twigs = clamp(tile.twigs + tree.growth * TWIG_YIELD);
     return;
@@ -27,7 +29,9 @@ export function leaveDeadwood(world, tree) {
     releaseWood(world, oldest, oldest.remaining);
   }
   const { id, x, y, shape, growth } = tree;
-  world.deadwood.push({ id, x, y, shape, growth, remaining: 1 });
+  const wood = { id, x, y, shape, growth, remaining: 1 - harvestedAmount / (growth * TWIG_YIELD) };
+  if (wood.remaining > 0) world.deadwood.push(wood);
+  return wood;
 }
 
 /** 湿りと暖かさで風化し、実際に失った残量だけを元の根元へ戻す。 */

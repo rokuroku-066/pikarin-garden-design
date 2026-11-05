@@ -23,6 +23,7 @@ import { leafPilesCase } from './leaf-piles.mjs';
 import { nestEnrichmentCase } from './nest-enrichment.mjs';
 import { worldEdgeCase } from './world-edge.mjs';
 import { nestWorkCase } from './nest-work.mjs';
+import { woodcuttingCase } from './woodcutting.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1704,6 +1705,11 @@ try {
   await check('寝床用の実採取・組み込み姿勢・実所持と中断再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await nestWorkCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('木の実伐採・斧の姿勢・実運搬と中断再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await woodcuttingCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

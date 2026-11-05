@@ -206,7 +206,8 @@ function validateVersion(world, simulationVersion) {
     point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
     const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
-      ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 ? ['rake', 'heap'] : [])];
+      ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 ? ['rake', 'heap'] : []),
+      ...(simulationVersion >= 23 ? ['chop'] : [])];
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
@@ -250,6 +251,25 @@ function validateVersion(world, simulationVersion) {
         requireThat(character.carrying === null && character.carryingFrom === null, '旧居材を採る前の手ぶら状態');
         requireThat(character.action === (character.path.length ? 'walk' : 'gather'), '旧居材採集の移動と作業');
         // 旧居の風化・消失直後も保存できる。在庫と実在は次の行動更新で再確認する。
+      }
+    }
+    if (simulationVersion >= 23) {
+      if (character.cutTarget !== null) {
+        point(character.cutTarget, '伐採する木の位置');
+        integer(character.cutTarget.id, '伐採する木ID');
+        requireThat(character.cutTarget.id < world.nextTreeId, '伐採する木IDの範囲');
+        requireThat(character.intent === 'chop', '伐採対象と作業の目的');
+        requireThat(character.materialKind === 'twig', '伐採する材料');
+        requireThat(character.carrying === null && character.carryingFrom === null, '伐採前の手ぶら状態');
+        requireThat(character.gatherSource === null, '伐採と旧居材の分離');
+        requireThat(character.inspectKind === null && character.inspectFlowerId === null, '伐採と観察の分離');
+        requireThat(character.target !== null && character.target.y === character.cutTarget.y
+          && Math.abs(character.target.x - character.cutTarget.x) === 1, '伐採対象と左右の足場');
+        requireThat(character.action === (character.path.length ? 'walk' : 'chop'), '伐採の移動と作業');
+        // 対象が消えた直後も再開できる。実在・資源条件は次の行動更新で再確認する。
+      }
+      if (character.intent === 'chop' || character.action === 'chop') {
+        requireThat(character.cutTarget !== null && character.intent === 'chop', '伐採の対象と目的');
       }
     }
     if (simulationVersion >= 8 && (character.intent === 'relocate' || character.action === 'relocate')) {
@@ -312,6 +332,7 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 6) for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) integer(world.stats[key], `統計.${key}`);
     if (simulationVersion >= 8) integer(world.stats.nestMoves, '統計.nestMoves');
     if (simulationVersion >= 17) integer(world.stats.leafHeaps, '統計.leafHeaps');
+    if (simulationVersion >= 23) integer(world.stats.treesFelled, '統計.treesFelled');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -327,7 +348,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -361,6 +382,9 @@ function decode(raw) {
       if (previousVersion < 17) world.stats.leafHeaps = 0;
       // 旧gatherは地上材の計画。同名の未知値から旧居回収を推定しない。
       if (previousVersion < 22) world.character.gatherSource = null;
+      // 過去の伐採は推測せず、旧版の同名の未知値も使わない。
+      world.character.cutTarget = null;
+      world.stats.treesFelled = 0;
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -377,7 +401,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

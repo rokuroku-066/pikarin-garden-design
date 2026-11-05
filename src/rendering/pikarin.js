@@ -17,6 +17,8 @@ const HEAP_BUNDLE_Y = Object.freeze([28, 31, 34, 37]);
 const BUILD_BOB = Object.freeze([0, 1, 2, 2, 1, 0]);
 const BUILD_LEAN = Object.freeze([0, 1, 2, 2, 1, 0]);
 const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
+const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
+const CHOP_HEAD = Object.freeze([[25, 23], [25, 20], [33, 25], [40, 31], [38, 31], [29, 26]]);
 const sprites = new Map();
 let loading;
 
@@ -116,13 +118,33 @@ export function loadPikarinSprites() {
   return loading;
 }
 
+// 斧は作業中だけの道具。本体に含まれる手足は分離せず、整数ドットで手元へ重ねる。
+function drawAxe(ctx, ox, oy, facing, stage) {
+  const [headX, headY] = CHOP_HEAD[stage];
+  const pixel = (x, y, width = 1, height = 1) => ctx.fillRect(
+    ox + (facing === 'left' ? PIKARIN_SIZE - x - width : x), oy + y, width, height);
+  const gripX = 18, gripY = 31;
+  const length = Math.max(Math.abs(headX - gripX), Math.abs(headY - gripY));
+  ctx.fillStyle = '#74543b';
+  for (let i = 0; i <= length; i++) {
+    pixel(Math.round(gripX + (headX - gripX) * i / length), Math.round(gripY + (headY - gripY) * i / length), 2, 2);
+  }
+  ctx.fillStyle = '#c49b62';
+  for (let i = 0; i < length; i++) {
+    pixel(Math.round(gripX + (headX - gripX) * i / length), Math.round(gripY + (headY - gripY) * i / length));
+  }
+  ctx.fillStyle = '#4f5951'; pixel(headX - 1, headY - 2, 4, 5);
+  ctx.fillStyle = '#a9b9ae'; pixel(headX, headY - 1, 3, 3);
+  ctx.fillStyle = '#e4e8d8'; pixel(headX + 2, headY - 1, 1, 3);
+}
+
 /** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
 export function drawPikarin(ctx, x, y, options = {}) {
   if (!ctx) return;
   const facing = ['front', 'back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const requestedAction = String(options.action ?? 'idle');
   const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
-  const action = moving && ['rake', 'heap', 'gather', 'build'].includes(requestedAction)
+  const action = moving && ['rake', 'heap', 'gather', 'build', 'chop'].includes(requestedAction)
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
@@ -137,14 +159,15 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const collecting = action === 'rake' || action === 'gather';
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
   const building = action === 'build' && material !== null;
-  const progressing = collecting || action === 'heap' || building;
+  const chopping = action === 'chop' && ['left', 'right'].includes(facing);
+  const progressing = collecting || action === 'heap' || building || chopping;
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
-  const workStage = collecting ? Math.min(5, Math.floor(actionTicks / 2))
+  const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting ? Math.min(5, Math.floor(actionTicks / 2))
     : building ? Math.min(5, Math.floor(actionTicks / 4))
     : Math.min(3, Math.floor(actionTicks / 5));
-  const workBob = collecting ? RAKE_BOB[workStage] : building ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
-  const workLean = collecting ? workBob : building ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
+  const workBob = chopping ? CHOP_BOB[workStage] : collecting ? RAKE_BOB[workStage] : building ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
+  const workLean = chopping || collecting ? workBob : building ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
@@ -165,6 +188,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
     ctx.drawImage(frame, 0, 0);
   } else ctx.drawImage(frame, ox, oy);
   ctx.restore();
+
+  if (chopping) drawAxe(ctx, ox, oy, facing, workStage);
 
   // 曇雨の光は水平に寄せ、最後は芯だけにする。雨の落下と暖色の縁で見分ける。
   if (sunlight && sunlight.weather !== 'sunny') {

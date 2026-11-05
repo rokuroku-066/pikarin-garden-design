@@ -30,6 +30,10 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   };
 
   if (world.simulationVersion >= 22) world.character.gatherSource = null;
+  if (world.simulationVersion >= 23) {
+    world.character.cutTarget = null;
+    world.stats.treesFelled = 0;
+  }
 
   const pond = { x: 23 + randomInt(world, 4), y: 6 + randomInt(world, 4) };
   const radiusX = config.terrain === 'waterside' ? 7 : config.terrain === 'grove' ? 3 : 4;

@@ -10,6 +10,7 @@ import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { sunbathGain } from './sunlight.js';
+import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 
 const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
@@ -51,6 +52,7 @@ function finish(character) {
   character.path = [];
   character.actionTicks = 0;
   if ('gatherSource' in character) character.gatherSource = null;
+  if ('cutTarget' in character) character.cutTarget = null;
   character.inspectKind = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
@@ -68,6 +70,7 @@ function start(world, intent, target, plannedPath) {
   character.sunbathGain = 0;
   character.sunbathRecorded = false;
   if ('gatherSource' in character) character.gatherSource = null;
+  if ('cutTarget' in character) character.cutTarget = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
@@ -205,6 +208,19 @@ function gatherMaterials(world) {
     return true;
   }
   return false;
+}
+
+function faceCutTarget(character) {
+  if (character.cutTarget) character.facing = character.cutTarget.x > character.x ? 'right' : 'left';
+}
+
+function beginWoodcutting(world) {
+  const plan = woodcuttingPlan(world);
+  if (!plan || !start(world, 'chop', plan.target, plan.path)) return false;
+  const c = world.character;
+  c.cutTarget = plan.tree; c.materialKind = 'twig'; c.lastBuildTick = world.tick;
+  if (!c.path.length) faceCutTarget(c);
+  return true;
 }
 
 const observableBush = bush => bush.growth >= 0.45 && bush.vitality >= 0.2 && bush.reserve > 0
@@ -439,7 +455,7 @@ function decide(world) {
   if (!needsCare(world)) {
     for (const candidate of relocationCandidates(world)) if (start(world, 'relocate', candidate)) return;
   }
-  if (leisure(world) || gatherMaterials(world)) return;
+  if (leisure(world) || beginWoodcutting(world) || gatherMaterials(world)) return;
   explore(world);
 }
 
@@ -472,6 +488,7 @@ function move(world) {
   if (!character.path.length) {
     character.action = character.intent === 'carry' ? 'eat' : character.intent;
     character.actionTicks = 0;
+    if (character.intent === 'chop') faceCutTarget(character);
   }
 }
 
@@ -528,7 +545,7 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
-  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap'].includes(character.intent);
+  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap', 'chop'].includes(character.intent);
   if (optional && needsCare(world) && !canContinueRainInspection(world) && returnMaterial(world)) {
     finish(character);
     decide(world);
@@ -545,6 +562,7 @@ export function stepCharacter(world) {
   }
   if (character.target && ((character.intent === 'gather'
     && !gatheringAvailable(world))
+    || (character.intent === 'chop' && !cuttingAvailable(world))
     || (character.intent === 'inspect' && !inspectionSubject(world, character.target, character.inspectKind))
     || (character.intent === 'relocate' && distance(character, character.target) <= homeObservationRadius(world)
       && !canRelocateTo(world, character.target)))) {
@@ -578,6 +596,11 @@ export function stepCharacter(world) {
         recordEvent(world, 'leaf-heap', '近くの落ち葉を運び、小さな山に寄せた。');
         character.lastLeisureTick = world.tick;
       }
+      finish(character);
+    } else if (character.intent === 'chop') {
+      faceCutTarget(character);
+      if (character.actionTicks < CUT_TICKS) return;
+      completeWoodcutting(world);
       finish(character);
     } else if (character.intent === 'relocate') {
       if (character.actionTicks < 32) return;

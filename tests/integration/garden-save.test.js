@@ -11,6 +11,8 @@ function toVersion3(world) {
   delete legacy.stats.leafHeaps;
   delete legacy.character.inspectFlowerId;
   delete legacy.character.gatherSource;
+  delete legacy.character.cutTarget;
+  delete legacy.stats.treesFelled;
   delete legacy.deadwood;
   delete legacy.nest.dampExposure;
   delete legacy.abandonedNests;

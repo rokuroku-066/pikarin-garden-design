@@ -11,6 +11,8 @@ function oldFields(world, version = 6) {
   delete result.stats.leafHeaps;
   delete result.character.inspectFlowerId;
   delete result.character.gatherSource;
+  delete result.character.cutTarget;
+  delete result.stats.treesFelled;
   delete result.deadwood;
   delete result.nest.dampExposure;
   delete result.abandonedNests;

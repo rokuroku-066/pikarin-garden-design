@@ -31,8 +31,10 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     expected.deadwood = [];
     expected.stats.nestMoves = 0;
     expected.stats.leafHeaps = 0;
+    expected.stats.treesFelled = 0;
     expected.character.inspectFlowerId = null;
     expected.character.gatherSource = null;
+    expected.character.cutTarget = null;
     assert.deepEqual({ ...otherFields(current), simulationVersion: 6 }, expected);
     assert.equal('legacySize' in current.config, false);
     assert.equal('width' in current.config, false);
