@@ -119,7 +119,7 @@ export function loadPikarinSprites() {
 }
 
 // 斧は作業中だけの道具。本体に含まれる手足は分離せず、整数ドットで手元へ重ねる。
-function drawAxe(ctx, ox, oy, facing, stage) {
+function drawLegacyAxe(ctx, ox, oy, facing, stage) {
   const [headX, headY] = CHOP_HEAD[stage];
   const pixel = (x, y, width = 1, height = 1) => ctx.fillRect(
     ox + (facing === 'left' ? PIKARIN_SIZE - x - width : x), oy + y, width, height);
@@ -136,6 +136,40 @@ function drawAxe(ctx, ox, oy, facing, stage) {
   ctx.fillStyle = '#4f5951'; pixel(headX - 1, headY - 2, 4, 5);
   ctx.fillStyle = '#a9b9ae'; pixel(headX, headY - 1, 3, 3);
   ctx.fillStyle = '#e4e8d8'; pixel(headX + 2, headY - 1, 1, 3);
+}
+
+// 原稿の短い手の手元を支点に、同じ長さの柄を回す。表示用距離は世界へ保存しない。
+function drawAxe(ctx, ox, oy, facing, stage, targetReach) {
+  if (!Number.isFinite(targetReach) || targetReach < 20) {
+    drawLegacyAxe(ctx, ox, oy, facing, stage);
+    return;
+  }
+  const reach = Math.round(targetReach);
+  const impactAngle = Math.atan2(6, reach);
+  const angle = [-65 * Math.PI / 180, -88 * Math.PI / 180, -16 * Math.PI / 180,
+    impactAngle, impactAngle + 2 * Math.PI / 180, -8 * Math.PI / 180][stage];
+  const ux = Math.cos(angle), uy = Math.sin(angle);
+  const gripX = 18, gripY = 31;
+  const handleLength = Math.hypot(reach, 6);
+  const headX = gripX + Math.round(ux * handleLength), headY = gripY + Math.round(uy * handleLength);
+  const pixel = (x, y, width = 1, height = 1) => ctx.fillRect(
+    ox + (facing === 'left' ? PIKARIN_SIZE - x - width : x), oy + y, width, height);
+  const steps = Math.max(Math.abs(headX - gripX), Math.abs(headY - gripY));
+  ctx.fillStyle = '#74543b';
+  for (let i = 0; i <= steps; i++) {
+    pixel(Math.round(gripX + (headX - gripX) * i / steps), Math.round(gripY + (headY - gripY) * i / steps), 2, 2);
+  }
+  ctx.fillStyle = '#c49b62';
+  for (let i = 0; i < steps; i++) {
+    pixel(Math.round(gripX + (headX - gripX) * i / steps), Math.round(gripY + (headY - gripY) * i / steps));
+  }
+  // 柄とともに刃も回す。逆変換した小さな格子を塗り、Canvasの回転・補間を使わない。
+  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+    const u = x * ux + y * uy, v = -x * uy + y * ux;
+    if (u < -1.5 || u > 2.5 || Math.abs(v) > (u > 0.5 ? 2.5 : 1.5)) continue;
+    ctx.fillStyle = u > 1.5 ? '#e4e8d8' : u > -0.5 && Math.abs(v) < 1.5 ? '#a9b9ae' : '#4f5951';
+    pixel(headX + x, headY + y);
+  }
 }
 
 /** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
@@ -189,7 +223,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   } else ctx.drawImage(frame, ox, oy);
   ctx.restore();
 
-  if (chopping) drawAxe(ctx, ox, oy, facing, workStage);
+  if (chopping) drawAxe(ctx, ox, oy, facing, workStage, options.cutReach);
 
   // 曇雨の光は水平に寄せ、最後は芯だけにする。雨の落下と暖色の縁で見分ける。
   if (sunlight && sunlight.weather !== 'sunny') {

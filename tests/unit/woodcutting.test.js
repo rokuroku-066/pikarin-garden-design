@@ -5,7 +5,7 @@ import { stepCharacter } from '../../src/character/behavior.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { distance, findPath, tileAt } from '../../src/simulation/spatial.js';
-import { MAX_DEADWOOD } from '../../src/core/config.js';
+import { MAX_DEADWOOD, SIMULATION_VERSION } from '../../src/core/config.js';
 
 const HOME = { x: 10, y: 10 }, CUT_ID = 100, BUNDLE = 0.16;
 const close = (actual, expected, message = '') => assert.ok(Math.abs(actual - expected) < 1e-10,
@@ -18,7 +18,7 @@ function clearing(side = 1) {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
     fertility: 0.4, moisture: 0.5, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
   world.trees = [
-    { id: CUT_ID, x: HOME.x + side * 3, y: HOME.y, growth: 0.6, fruit: 0, shape: 127, vitality: 0.7, exhaustion: 0.6 },
+    { id: CUT_ID, x: HOME.x + side * 5, y: HOME.y, growth: 0.6, fruit: 0, shape: 127, vitality: 0.7, exhaustion: 0.6 },
     { id: 101, x: HOME.x + side * 2, y: HOME.y - 2, growth: 1, fruit: 2, shape: 23, vitality: 1, exhaustion: 0.1 },
     { id: 102, x: HOME.x + side * 2, y: HOME.y + 2, growth: 1, fruit: 2, shape: 49, vitality: 1, exhaustion: 0.1 },
   ];
@@ -202,7 +202,7 @@ test('認知6セル・寝床12セル・作業間隔・足場と帰路を確認�
     ['寝床まで13セル', w => { w.nest.x = 23; }, false],
     ['120tickの間隔', w => { w.character.lastBuildTick = w.tick + 1 - 120; }, true],
     ['119tickの間隔', w => { w.character.lastBuildTick = w.tick + 1 - 119; }, false],
-    ['左右に足場なし', w => { tileAt(w, 12, 10).terrain = 'water'; tileAt(w, 14, 10).terrain = 'water'; }, false],
+    ['左右に足場なし', w => { tileAt(w, 12, 10).terrain = 'water'; tileAt(w, 18, 10).terrain = 'water'; }, false],
     ['寝床への帰路なし', w => { Object.assign(w.nest, { x: 5, y: 10 }); isolate(w, w.nest); }, false],
   ]) {
     const world = clearing(); change(world); advance(world);
@@ -220,13 +220,13 @@ test('開始時の空腹だけでなく、往復・伐採・組み込みと移�
   advance(waiting); assert.notEqual(waiting.character.intent, 'chop', '残っている移動待ちも含める');
 });
 
-test('左右の隣へ実際に歩き、木へ向いて48tick完了するまでは伐らない', () => {
+test('新規の左右3セルへ実際に歩き、木へ向いて48tick完了するまでは伐らない', () => {
   for (const side of [1, -1]) {
     const world = clearing(side), original = structuredClone(tree(world));
     beginWork(world);
     assert.equal(world.stats.steps, 2);
     assert.equal(world.character.y, original.y);
-    assert.equal(Math.abs(world.character.x - original.x), 1);
+    assert.equal(Math.abs(world.character.x - original.x), 3);
     assert.equal(world.character.facing, side > 0 ? 'right' : 'left');
     assert.equal(world.character.actionTicks, 0);
     advance(world, 47);
@@ -235,6 +235,80 @@ test('左右の隣へ実際に歩き、木へ向いて48tick完了するまで�
     advance(world);
     assert.equal(tree(world), undefined); assert.equal(world.stats.treesFelled, 1);
     assert.equal(world.character.carrying, 'twig'); assert.equal(world.character.cutTarget, null);
+  }
+});
+
+test('左右どちらも食料と往復を満たしていても、間の1/2セルが水ならその側からは伐らない', () => {
+  for (const leftGap of [1, 2]) for (const rightGap of [1, 2]) {
+    const world = clearing();
+    // 両足場から同じ食料が6セル以内にあり、陸地なら両側の実経路が成立する。
+    world.trees[1].x = 14; world.trees[2].x = 14;
+    const original = structuredClone(tree(world));
+    for (const blockedSide of [-1, 1]) {
+      const oneSide = structuredClone(world);
+      const gap = blockedSide < 0 ? leftGap : rightGap;
+      tileAt(oneSide, original.x + blockedSide * gap, original.y).terrain = 'water';
+      advance(oneSide);
+      assert.equal(oneSide.character.intent, 'chop');
+      assert.deepEqual(oneSide.character.target, { x: original.x - blockedSide * 3, y: original.y },
+        '水を挟む側を使わず、陸地の続く反対側へ歩く');
+    }
+    tileAt(world, original.x - leftGap, original.y).terrain = 'water';
+    tileAt(world, original.x + rightGap, original.y).terrain = 'water';
+    for (const side of [-1, 1]) {
+      const foot = { x: original.x + side * 3, y: original.y };
+      assert.ok(findPath(world, world.character, foot), '足場への経路自体は水面を迂回して成立する');
+      assert.ok(findPath(world, foot, world.nest), '寝床への帰路も成立する');
+    }
+    advance(world);
+    assert.notEqual(world.character.intent, 'chop');
+    assert.equal(world.character.cutTarget, null);
+    assert.deepEqual(tree(world), original); assert.equal(world.stats.treesFelled, 0);
+  }
+});
+
+test('歩行中/47tick作業中に間の1/2セルが水へ変わると、木と材料を減らさず切り上げる', () => {
+  for (const side of [-1, 1]) for (const phase of ['walking', 'chopping']) for (const gap of [1, 2]) {
+    const world = clearing(side);
+    if (phase === 'walking') advance(world);
+    else { beginWork(world); advance(world, 47); }
+    const original = structuredClone(tree(world)), mass = woodMass(world);
+    assert.equal(world.character.intent, 'chop');
+    assert.equal(world.character.path.length > 0, phase === 'walking');
+    tileAt(world, original.x - side * gap, original.y).terrain = 'water';
+    advance(world);
+    assert.notEqual(world.character.intent, 'chop');
+    assert.equal(world.character.cutTarget, null); assert.equal(world.character.carrying, null);
+    assert.deepEqual(tree(world), original); assert.equal(world.stats.treesFelled, 0);
+    assert.equal(world.stats.materialsGathered, 0); close(woodMass(world), mass);
+  }
+});
+
+test('保存済みの新3セル/旧1セルの移動と作業は、現行版でも対象と足場を替えず続けられる', () => {
+  for (const span of [1, 3]) for (const side of [-1, 1]) for (const phase of ['walking', 'chopping']) {
+    const previous = clearing(side);
+    if (span === 1) previous.simulationVersion = 23;
+    if (phase === 'walking') advance(previous);
+    else { beginWork(previous); advance(previous, 17); }
+    assert.equal(previous.character.intent, 'chop');
+    assert.equal(distance(previous.character.target, previous.character.cutTarget), span);
+    // 保存形式の移行検証は専用統合試験で行い、ここでは版以外を保持した計画の実行を確認する。
+    const world = JSON.parse(JSON.stringify(previous)); world.simulationVersion = SIMULATION_VERSION;
+    const plan = structuredClone(world.character), original = structuredClone(tree(world));
+    advance(world);
+    assert.deepEqual(world.character.target, plan.target);
+    assert.deepEqual(world.character.cutTarget, plan.cutTarget);
+    assert.equal(world.character.lastBuildTick, plan.lastBuildTick, '作業開始時刻を再設定しない');
+    if (phase === 'walking') assert.deepEqual(world.character.path, plan.path.slice(1), '保存した経路を一歩進める');
+    else assert.equal(world.character.actionTicks, 18, '保存した作業時間の次tickから続ける');
+    until(world, () => world.character.action === 'chop' && world.character.path.length === 0);
+    assert.deepEqual({ x: world.character.x, y: world.character.y }, plan.target);
+    assert.equal(world.character.facing, side > 0 ? 'right' : 'left');
+    advance(world, 47 - world.character.actionTicks);
+    assert.deepEqual(tree(world), original); assert.equal(world.stats.treesFelled, 0);
+    advance(world);
+    assert.equal(tree(world), undefined); assert.equal(world.stats.treesFelled, 1);
+    assert.equal(world.character.carrying, 'twig'); close(woodMass(world), 0.45 * original.growth);
   }
 });
 
@@ -303,7 +377,7 @@ test('迂回中は視界外の木の消失を先読みせず、6セルへ戻っ�
   advance(world);
   assert.equal(world.character.x, 5); assert.equal(world.character.intent, 'chop');
   assert.equal(world.character.cutTarget.id, CUT_ID, '見えない段階では覚えた対象を保つ');
-  until(world, () => world.character.x === 7);
+  until(world, () => world.character.x === 9);
   assert.equal(world.character.intent, 'chop', '移動で認知境界へ戻ったところ');
   advance(world);
   assert.notEqual(world.character.intent, 'chop'); assert.equal(world.character.cutTarget, null);

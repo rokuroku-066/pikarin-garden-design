@@ -1275,12 +1275,23 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerObscuring.size));
     const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
       object.item, tile, time, world.weather === 'rain', palette, foliage);
+    // 実際に到着した水平3セルの伐採だけ、幹までの画面距離を道具へ渡す。
+    // 旧保存の隣接作業・歩行補間・失効した対象は従来の斧を保つ。
+    const cutTarget = character?.cutTarget;
+    const cutting = world.simulationVersion >= 24 && !pose?.moving && action === 'chop'
+      && character.intent === 'chop' && !character.carrying
+      && Array.isArray(character.path) && character.path.length === 0
+      && character.target?.x === character.x && character.target?.y === character.y
+      && cutTarget?.y === character.y && Math.abs(cutTarget.x - character.x) === 3
+      && character.facing === (cutTarget.x > character.x ? 'right' : 'left')
+      && trees.some(tree => tree.id === cutTarget.id && tree.x === cutTarget.x && tree.y === cutTarget.y);
     const characterOptions = characterPoint ? {
       facing: shelter?.facing ?? character.facing,
       action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying, actionTicks: character.actionTicks,
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time, sunbath: sunlight,
+      cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,
     } : null;
     // 呼吸や水滴も実Canvasの端を参照できるよう、本体だけは同じoffsetを座標へ足す。
     const drawCharacter = context => {

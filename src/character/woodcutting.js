@@ -8,6 +8,17 @@ import { LEAF_BUNDLE } from './leaf-piles.js';
 
 export const CUT_TICKS = 48;
 
+// 新規は木から離れた足場へ歩く。保存済みの隣接作業はそのまま続けられる。
+function cuttingFootIsClear(world, tree, foot) {
+  if (!tree || !foot || tree.y !== foot.y) return false;
+  const dx = foot.x - tree.x, span = Math.abs(dx);
+  if (span !== 1 && !(world.simulationVersion >= 24 && span === 3)) return false;
+  for (let step = 1; step <= span; step++) {
+    if (!isWalkable(world, tree.x + Math.sign(dx) * step, tree.y)) return false;
+  }
+  return true;
+}
+
 function hasRoom(world) {
   const capacity = nestMaterialCapacity(world);
   return world.nest.twigs <= capacity - LEAF_BUNDLE + Number.EPSILON * capacity;
@@ -58,9 +69,9 @@ export function woodcuttingPlan(world) {
   const candidates = [];
   for (const tree of world.trees) {
     if (distance(c, tree) > 6 || !suitableTree(world, tree)) continue;
-    for (const dx of [-1, 1]) {
+    for (const dx of world.simulationVersion >= 24 ? [-3, 3] : [-1, 1]) {
       const target = { x: tree.x + dx, y: tree.y };
-      if (!isWalkable(world, target.x, target.y) || !foodRemains(world, target, c)) continue;
+      if (!cuttingFootIsClear(world, tree, target) || !foodRemains(world, target, c)) continue;
       const path = findPath(world, c, target), homePath = findPath(world, target, world.nest);
       if (path === null || homePath === null) continue;
       const travel = travelCost(path, homePath);
@@ -81,13 +92,13 @@ export function cuttingAvailable(world) {
   // 迂回中に見えなくなった木やその周囲の変化は、近づいてから確かめる。
   if (distance(c, target) > 6) return true;
   const tree = world.trees.find(tree => tree.id === target.id && tree.x === target.x && tree.y === target.y);
-  return Boolean(suitableTree(world, tree) && foodRemains(world));
+  return Boolean(suitableTree(world, tree) && cuttingFootIsClear(world, tree, c.target) && foodRemains(world));
 }
 
 /** 一束を取り出した残りだけを倒木へ残す。葉・木陰・記録も実伐採時に一度更新する。 */
 export function completeWoodcutting(world) {
   const c = world.character, target = c.cutTarget;
-  if (!cuttingAvailable(world) || distance(c, target) !== 1 || c.y !== target.y) return false;
+  if (!cuttingAvailable(world) || !cuttingFootIsClear(world, target, c)) return false;
   const tree = world.trees.find(tree => tree.id === target.id && tree.x === target.x && tree.y === target.y);
   const wood = leaveDeadwood(world, tree, LEAF_BUNDLE);
   if (!wood) return false;

@@ -97,7 +97,7 @@ test('旧22の主/予備は旧居採集・所持・全状態と原文を保ち�
   }
 });
 
-test('新規23だけ伐採状態を持ち、旧1〜22の未知の同名値は過去の伐採として復元しない', () => {
+test('新規世界は伐採状態を持ち、旧1〜22の未知の同名値は過去の伐採として復元しない', () => {
   const current = createWorld(), legacy = createWorld({}, { legacySize: true });
   assert.equal(current.character.cutTarget, null); assert.equal(current.stats.treesFelled, 0);
   assert.equal(Object.hasOwn(legacy.character, 'cutTarget'), false);
@@ -186,7 +186,10 @@ test('旧22の破損と未対応の伐採行動を移行で隠さず、正常予
 });
 
 test('伐採への実歩行・48tick作業・所持・帰路・組込み前後の再開が環境更新を含む連続進行に一致する', () => {
-  const initial = garden(), world = structuredClone(initial), checkpoints = new Map();
+  const initial = garden();
+  // 新規の3セル足場まで2歩を確保し、出発と途中の歩行を別の保存状態で確認する。
+  initial.character.x = 9; initial.character.previousX = 9;
+  const world = structuredClone(initial), checkpoints = new Map();
   checkpoints.set('before-decision', { offset: 0, world: structuredClone(world) });
   for (let offset = 1; offset <= 160; offset++) {
     stepWorld(world);
@@ -238,4 +241,119 @@ test('対象消失直後と生活中断・所持後の返却を保存再開し�
   assert.equal(foot.twigs, 1); assert.ok(Math.abs(foot.fertility - fertility - .11 * .06) < 1e-10);
   const afterReturn = resume(world); stepWorld(world, 30); stepWorld(afterReturn, 30);
   assert.deepEqual(afterReturn, world); assert.equal(world.stats.treesFelled, 1); assert.equal(world.stats.nestBuilds, 0);
+});
+
+function old23Stage(stage) {
+  const world = planned(stage === 'walking' ? 'walking' : 'chopping');
+  world.stats.treesFelled = 4;
+  if (stage === 'carrying' || stage === 'building') {
+    stepWorld(world);
+    assert.equal(world.character.carrying, 'twig');
+    assert.equal(world.character.cutTarget, null);
+    assert.equal(world.stats.treesFelled, 5);
+    if (stage === 'building') {
+      for (let tick = 0; tick < 40 && world.character.action !== 'build'; tick++) stepWorld(world);
+      assert.equal(world.character.action, 'build'); stepWorld(world, 12);
+      assert.equal(world.character.actionTicks, 12); assert.equal(world.character.carrying, 'twig');
+    }
+  }
+  world.simulationVersion = 23;
+  return world;
+}
+
+test('旧23の1セル伐採・運搬・建設は主/予備の全状態と原文を保持して24へ移行し継続する（CHECK-08/52）', () => {
+  assert.equal(SIMULATION_VERSION, 24);
+  for (const stage of ['walking', 'chopping', 'carrying', 'building']) for (const source of ['primary', 'backup']) {
+    const previous = old23Stage(stage), raw = JSON.stringify(previous, null, 1);
+    const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
+    const expected = structuredClone(previous); expected.simulationVersion = 24;
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.source, source, `${stage}/${source}`);
+    assert.equal(loaded.migratedFrom, 23, loaded.error);
+    assert.deepEqual(loaded.world, expected, `${stage}/${source}: 版以外の全状態・対象ID・採取元・量・経路・乱数を保持`);
+    assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw, '読み込みでは旧原文を変えない');
+    assert.equal(loaded.world.stats.treesFelled, previous.stats.treesFelled, '23の実伐採数を0へ戻さない');
+    if (stage === 'chopping') assert.equal(loaded.world.character.actionTicks, 47);
+    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
+    assert.equal(storage.getItem(BACKUP_KEY), raw, '最初の24保存は旧23原文を予備へ保持');
+    const firstCurrentRaw = storage.getItem(SAVE_KEY);
+    stepWorld(expected, 180); stepWorld(loaded.world, 180);
+    assert.deepEqual(loaded.world, expected, `${stage}/${source}: 環境更新を含む移行後の連続進行一致`);
+    assert.deepEqual(validateWorld(loaded.world), { ok: true });
+    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
+    assert.equal(storage.getItem(BACKUP_KEY), firstCurrentRaw, '2回目以降は直前の24を予備へ保持');
+  }
+});
+
+function atCuttingStance(span, side = -1, dy = 0) {
+  const world = planned('chopping'), c = world.character;
+  const foot = { x: c.cutTarget.x + span * side, y: c.cutTarget.y + dy };
+  Object.assign(c, { ...foot, previousX: foot.x, previousY: foot.y, target: { ...foot },
+    facing: side === -1 ? 'right' : 'left' });
+  // 左右3セルの双方から食料2本へ届く配置にし、保存の足場条件と食料中断を混同しない。
+  for (const tree of world.trees) if (tree.id !== c.cutTarget.id) tree.x = c.cutTarget.x;
+  return world;
+}
+
+test('24の左右1/3セルの作業は保存再開でき、2セルや斜めを受け入れない（CHECK-52）', () => {
+  for (const side of [-1, 1]) for (const span of [1, 3]) {
+    const world = atCuttingStance(span, side), loaded = resume(world);
+    stepWorld(world); stepWorld(loaded);
+    assert.deepEqual(loaded, world, `${side}/${span}: 作業完了直前の再開一致`);
+    assert.equal(world.stats.treesFelled, 1); assert.equal(world.character.carrying, 'twig');
+  }
+  for (const side of [-1, 1]) for (const [span, dy] of [[0, 0], [2, 0], [4, 0], [1, 1], [3, -1]]) {
+    const world = atCuttingStance(span, side, dy), raw = JSON.stringify(world), storage = memoryStorage({ [SAVE_KEY]: raw });
+    assert.equal(validateWorld(world).ok, false, `${side}/${span}/${dy}`);
+    assert.equal(loadWorld(storage).world, null); assert.equal(saveWorld(world, storage).ok, false);
+    assert.equal(storage.getItem(SAVE_KEY), raw, '不正な足場の原文を変更しない');
+  }
+});
+
+test('旧23は1セルの規則で検査してから移行し、3セル入力を24の正常値として救済しない', () => {
+  const previous = old23Stage('chopping'), backup = JSON.stringify(previous, null, 2);
+  for (const side of [-1, 1]) {
+    const broken = atCuttingStance(3, side); broken.simulationVersion = 23;
+    const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null, '旧23の3セルを拒否');
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 23);
+    assert.deepEqual(loaded.world, { ...structuredClone(previous), simulationVersion: 24 });
+    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
+    assert.equal(storage.getItem(BACKUP_KEY), backup, '破損主保存で正常な23予備を上書きしない');
+  }
+});
+
+test('23の消失対象と24の3セル歩行・対象消失直後を保存しても参照や伐採数を補正しない', () => {
+  for (const span of [1, 3]) {
+    const world = atCuttingStance(span), version = span === 1 ? 23 : 24;
+    world.simulationVersion = version; world.stats.treesFelled = 4;
+    world.trees = world.trees.filter(tree => tree.id !== world.character.cutTarget.id);
+    const raw = JSON.stringify(world), expected = structuredClone(world); expected.simulationVersion = 24;
+    const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: raw }));
+    assert.deepEqual(loaded.world, expected, `${version}: 消失対象と既存実績をそのまま保持`);
+    stepWorld(expected); stepWorld(loaded.world);
+    assert.deepEqual(loaded.world, expected); assert.equal(loaded.world.stats.treesFelled, 4);
+    assert.equal(loaded.world.character.cutTarget, null); assert.equal(loaded.world.character.carrying, null);
+  }
+  const world = garden(); world.character.x = 9; world.character.previousX = 9;
+  stepWorld(world);
+  assert.equal(world.character.intent, 'chop'); assert.equal(world.character.action, 'walk');
+  assert.equal(Math.abs(world.character.target.x - world.character.cutTarget.x), 3);
+  const loaded = resume(world); stepWorld(world, 160); stepWorld(loaded, 160);
+  assert.deepEqual(loaded, world); assert.equal(world.stats.treesFelled, 1); assert.equal(world.stats.nestBuilds, 1);
+});
+
+test('未来版主保存を保護し、旧23の正常予備から再開しても自動保存で上書きしない', () => {
+  const previous = old23Stage('carrying'), backup = JSON.stringify(previous, null, 1);
+  for (const field of ['version', 'simulationVersion']) {
+    const future = garden(); future[field]++;
+    const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 23);
+    assert.deepEqual(loaded.world, { ...structuredClone(previous), simulationVersion: 24 });
+    assert.equal(saveWorld(loaded.world, storage).ok, false);
+    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
+  }
 });
