@@ -40,9 +40,13 @@ export async function leafPilesCase(page, output) {
     const initialHeaps = w.stats.leafHeaps;
     const samples = [{ name: 'initial', label: '制御開始・葉を拾う場所', world: structuredClone(w) }];
     const captured = new Set();
-    let steps = 0;
+    let steps = 0, completedDeposit = null;
     while (w.stats.leafHeaps === initialHeaps && steps < 100) {
+      const previousHeaps = w.stats.leafHeaps, destinationBefore = w.tiles[di].litter;
       stepWorld(w); steps++;
+      if (w.stats.leafHeaps > previousHeaps) completedDeposit = {
+        tick: w.tick, before: destinationBefore, after: w.tiles[di].litter,
+      };
       const c = w.character;
       const stage = c.action === 'rake' && c.actionTicks === 6 ? ['rake', '実際に葉を拾い集める']
         : c.intent === 'heap' && c.path.length ? ['carry', '一束の葉を持って歩く']
@@ -54,7 +58,9 @@ export async function leafPilesCase(page, output) {
     samples.push({ name: 'completed', label: '葉を一度だけ置いた直後', world: structuredClone(w) });
     require(['rake', 'carry', 'heap'].every(x => captured.has(x)), '実採取・運搬・寄せる状態が揃わない');
     require(w.stats.leafHeaps === initialHeaps + 1 && w.character.carrying === null, '一回の山作りが完了しない');
-    require(w.tiles[di].litter > 0.49 && w.tiles[si].litter < 0.09, '採取元から寄せ先へ一束が移っていない');
+    // 寄せ先へ入る実一歩でも葉が減るため、置く直前の実在庫へ一束だけ足したことを確認する。
+    require(completedDeposit && Math.abs(completedDeposit.after - completedDeposit.before - 0.16) < 1e-10
+      && w.tiles[si].litter < 0.09, '持っていた一束だけを寄せ先の実在庫へ加えていない');
     let awaySteps = 0;
     while (Math.abs(w.character.x - destination.x) + Math.abs(w.character.y - destination.y) < 3 && awaySteps < 80) {
       stepWorld(w); awaySteps++;
@@ -335,7 +341,7 @@ export async function leafPilesCase(page, output) {
       require(badRectangles === 0, `${size}: 非整数矩形`);
       checks.push({ size, draws, bundlePixels, progressPixels, areas, badRectangles });
     }
-    return { failures, checks, scenes, steps, awaySteps, actorDraws, badActorCoordinates, poseChecks, phases: samples.map(s => ({ name: s.name, tick: s.world.tick,
+    return { failures, checks, scenes, steps, awaySteps, actorDraws, badActorCoordinates, completedDeposit, poseChecks, phases: samples.map(s => ({ name: s.name, tick: s.world.tick,
       action: s.world.character.action, x: s.world.character.x, y: s.world.character.y, carrying: s.world.character.carrying, source: s.world.tiles[si].litter,
       destination: s.world.tiles[di].litter })) };
   });

@@ -85,7 +85,7 @@ test('同セルの地上材は同点で先に選ばれ、旧居指定では旧�
   const groundFirst = garden(); tileAt(groundFirst, 12, 10).litter = .48;
   advance(groundFirst); assert.equal(groundFirst.character.gatherSource, null);
   until(groundFirst, () => groundFirst.character.carrying === 'leaf');
-  close(tileAt(groundFirst, 12, 10).litter, .32); assert.equal(groundFirst.abandonedNests[0].leaves, .48);
+  close(tileAt(groundFirst, 12, 10).litter, .30); assert.equal(groundFirst.abandonedNests[0].leaves, .48);
 
   const oldOnly = garden(); tileAt(oldOnly, 12, 10).litter = .48; arrived(oldOnly);
   advance(oldOnly); close(oldOnly.abandonedNests[0].leaves, .32);
@@ -155,9 +155,14 @@ test('認知6セル・寝床から12セル・作業間隔120tickと一束分の�
   }
   const boundary = garden(); boundary.character.lastBuildTick = boundary.tick - 119;
   advance(boundary); assert.equal(boundary.character.gatherSource, 'abandonedNest');
-  const closerGround = garden(); tileAt(closerGround, 11, 10).litter = .16;
-  advance(closerGround); assert.equal(closerGround.character.gatherSource, null);
-  assert.deepEqual(closerGround.character.target, { x: 11, y: 10 });
+  for (const version of [31, 32]) for (const amount of [.16, .18]) {
+    const closerGround = garden(); closerGround.simulationVersion = version;
+    tileAt(closerGround, 11, 10).litter = amount; advance(closerGround);
+    const usesGround = version === 31 || amount >= .18;
+    assert.equal(closerGround.character.gatherSource, usesGround ? null : 'abandonedNest');
+    assert.deepEqual(closerGround.character.target, { x: usesGround ? 11 : 12, y: 10 },
+      '32は一歩後も一束残る地上材だけを優先し、不足時は実在する旧居在庫を使う');
+  }
 });
 
 test('旧居への往路だけでなく新居への帰路も必要。水たまりの陸地は既存経路で通れる', () => {

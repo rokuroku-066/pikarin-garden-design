@@ -107,7 +107,10 @@ test('実採取から運搬・集積の途中を再開しても、一束と山�
   assert.equal(world.stats.leafHeaps, start.stats.leafHeaps + 1);
   assert.equal(world.stats.materialsGathered, start.stats.materialsGathered + 1);
   assert.ok(tileAt(world, 12, 10).litter < 0.16);
-  assert.ok(tileAt(world, 14, 10).litter > 0.63);
+  const heap = tileAt(world, 14, 10), beforeDecay = .64 - heap.visits * .02;
+  const environmentUpdates = Math.floor(world.tick / 20) - Math.floor(start.tick / 20);
+  assert.ok(heap.litter <= beforeDecay && heap.litter >= beforeDecay - environmentUpdates * .0003,
+    '一束の搬入から実通行と環境分解の有限量だけが減る');
   for (const [stage, checkpoint] of checkpoints) {
     const restarted = resume(checkpoint.world);
     stepWorld(restarted, 80 - checkpoint.offset);

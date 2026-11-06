@@ -179,6 +179,8 @@ function gatherMaterials(world) {
   const candidates = [];
   const consider = (point, kind, source = null) => {
     if (!materialAvailable(world, point, kind, source)) return;
+    if (world.simulationVersion >= 32 && kind === 'leaf' && source === null && distance(c, point) > 0
+      && tileAt(world, point.x, point.y).litter - 0.02 < MATERIAL_BUNDLE) return;
     candidates.push({ x: point.x, y: point.y, kind, source,
       score: (capacity - world.nest[nestField(kind)]) / capacity * 3
         - distance(c, point) * 0.35 - distance(world.nest, point) * 0.08 });
@@ -511,6 +513,11 @@ function move(world) {
   tile.visits += 1;
   tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
   tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
+  if (world.simulationVersion >= 32) {
+    const crushed = Math.min(0.02, tile.litter);
+    tile.litter = Math.max(0, tile.litter - crushed);
+    tile.fertility = clamp(tile.fertility + crushed * 0.06);
+  }
   if (tile.moisture >= 0.7 || tile.puddle > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
   world.stats.steps += 1;
   observe(world);

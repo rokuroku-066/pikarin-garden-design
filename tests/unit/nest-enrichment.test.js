@@ -108,7 +108,8 @@ test('実採取・一束の歩行・24tickの組み込みで1を超え、材料�
     advance(world); assert.equal(world.character.carrying, kind);
     assert.deepEqual(world.character.carryingFrom, SOURCE);
     close(world.nest[nestField], 1.3, '採取では寝床へ転送しない');
-    close(amount(world, kind), total, '採取元と所持の収支');
+    const trampled = kind === 'leaf' ? .02 : 0;
+    close(amount(world, kind), total - trampled, '採取元の一歩分と所持への移送を区別する');
     until(world, () => world.character.action === 'build' && world.character.path.length === 0);
     assert.equal(world.stats.steps, 3, '採取元への一歩と寝床の北の縁への二歩');
     assert.deepEqual({ x: world.character.x, y: world.character.y }, { x: HOME.x, y: HOME.y - 1 });
@@ -116,7 +117,7 @@ test('実採取・一束の歩行・24tickの組み込みで1を超え、材料�
     advance(world); close(world.nest[nestField], 1.46);
     assert.equal(world.character.carrying, null); assert.equal(world.character.carryingFrom, null);
     assert.equal(world.stats.materialsGathered, 1); assert.equal(world.stats.nestBuilds, 1);
-    assert.equal(world.nest.repairs, 1); close(amount(world, kind), total, '組み込み後も有限量');
+    assert.equal(world.nest.repairs, 1); close(amount(world, kind), total - trampled, '組み込み後も有限量');
     advance(world); assert.equal(world.stats.nestBuilds, 1, '同じ束を再び組み込まない');
   }
 });

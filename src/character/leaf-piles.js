@@ -52,6 +52,7 @@ export function leafGatheringCandidate(world) {
     const point = { x: c.x + dx, y: c.y + dy };
     if (!isWalkable(world, point.x, point.y)) continue;
     const tile = tileAt(world, point.x, point.y);
+    if (world.simulationVersion >= 32 && distance(c, point) > 0 && tile.litter - 0.02 < LEAF_BUNDLE) continue;
     if (tile.litter >= LEAF_BUNDLE && tile.litter <= 1 - LEAF_BUNDLE && tile.puddle <= 0.15) sources.push(point);
   }
   sources.sort((a, b) => distance(c, a) - distance(c, b) || a.y - b.y || a.x - b.x);

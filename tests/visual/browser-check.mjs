@@ -30,6 +30,7 @@ import { mealPoseCase } from './meal-pose.mjs';
 import { flowerLightCase } from './flower-light.mjs';
 import { treeFruitCase } from './tree-fruit.mjs';
 import { shoreGrassCase } from './shore-grass.mjs';
+import { leafTramplingCase } from './leaf-trampling.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1791,6 +1792,11 @@ try {
   await check('木の未熟実・完熟整数・採取後の再結実と遮蔽再開', async () => {
     const { context, page } = await isolatedPage({ width: 1000, height: 750 });
     try { return await treeFruitCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('実歩行の落葉減少・地表の段階差・停止と保存再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1000, height: 750 });
+    try { return await leafTramplingCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

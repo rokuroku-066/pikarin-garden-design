@@ -144,7 +144,10 @@ test('採取への歩行・採取直前・実運搬・集積直前/後の保存�
     'heap-arrived', 'heap-finishing', 'completed']);
   assert.equal(world.stats.leafHeaps, 1);
   assert.ok(tileAt(world, 12, 10).litter < 0.17, '一束を実在の元から取り除いた');
-  assert.ok(tileAt(world, 14, 10).litter > 0.63, '一束を近い地面へ実際に運んだ');
+  const heap = tileAt(world, 14, 10), beforeDecay = .64 - heap.visits * .02;
+  const environmentUpdates = Math.floor(world.tick / 20) - Math.floor(initial.tick / 20);
+  assert.ok(heap.litter <= beforeDecay && heap.litter >= beforeDecay - environmentUpdates * .0003,
+    '一束を近い地面へ運び、実通行と環境分解だけが減る');
   assert.equal(world.stats.nestBuilds, initial.stats.nestBuilds, '寝床補修と混同しない');
   for (const [stage, checkpoint] of checkpoints) {
     const restarted = resume(checkpoint.world);

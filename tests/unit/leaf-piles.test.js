@@ -61,12 +61,12 @@ test('実在葉を12tickで一束採り、実際に運んで20tick後に一度�
   const w = raking(), initial = leaves(w), nest = structuredClone(w.nest);
   advance(w, 11);
   assert.equal(w.character.carrying, null);
-  close(tileAt(w, SOURCE.x, SOURCE.y).litter, 0.32, '採取前の実在量');
+  close(tileAt(w, SOURCE.x, SOURCE.y).litter, 0.30, '採取元への実一歩で.02減った量');
   advance(w);
   assert.equal(w.character.intent, 'heap');
   assert.equal(w.character.action, 'walk');
   assert.equal(w.stats.materialsGathered, 1);
-  close(tileAt(w, SOURCE.x, SOURCE.y).litter, 0.16, '源だけから一束減る');
+  close(tileAt(w, SOURCE.x, SOURCE.y).litter, 0.14, '源だけから一束減る');
   close(tileAt(w, HEAP.x, HEAP.y).litter, 0.48, '到着前に葉は転送されない');
   close(leaves(w), initial, '所持分を含む有限量');
   until(w, () => w.character.intent === 'heap' && !w.character.path.length);
@@ -82,8 +82,8 @@ test('実在葉を12tickで一束採り、実際に運んで20tick後に一度�
   assert.deepEqual(w.nest, nest, '葉寄せは寝床へ材料を組み込まない');
   assert.equal(w.character.carrying, null);
   assert.equal(w.character.carryingFrom, null);
-  close(tileAt(w, HEAP.x, HEAP.y).litter, 0.64, '目的地へ一束追加');
-  close(leaves(w), initial, '完成後も量を生成しない');
+  close(tileAt(w, HEAP.x, HEAP.y).litter, 0.62, '目的地への一歩で.02減った後に一束追加');
+  close(leaves(w), initial - .02, '運搬先での踏砕きを含めて量を生成しない');
   for (let index = 0; index < w.tiles.length; index++) {
     if (index !== HEAP.y * w.width + HEAP.x) assert.deepEqual(w.tiles[index], stoppedGround[index], '到着セル以外は不変');
   }
@@ -91,7 +91,7 @@ test('実在葉を12tickで一束採り、実際に運んで20tick後に一度�
   advance(w, 40); advance(ended, 40);
   assert.deepEqual(w, ended, '同じ状態・乱数から同じ次の行動');
   assert.equal(w.stats.leafHeaps, count, '寄せた葉を重複加算しない');
-  close(leaves(w), initial, '完了後の葉量');
+  assert.ok(leaves(w) <= initial - .02 + 1e-10, '完了後の歩行でも葉を生成しない');
 });
 
 test('葉を運ぶ実歩行だけが通行・踏圧・濡れた足跡を残す', () => {
@@ -208,12 +208,12 @@ test('葉の運搬中も身体・雨・夜を優先し、足元だけへ一度�
 
 test('到着後に山が満杯なら局所返却し、完成した山を薄い元へ即逆送しない', () => {
   const full = carrying(); until(full, () => !full.character.path.length);
-  const tile = tileAt(full, HEAP.x, HEAP.y); tile.litter = 1;
+  const tile = tileAt(full, HEAP.x, HEAP.y), fertilityBeforeReturn = tile.fertility; tile.litter = 1;
   advance(full, 20);
   assert.equal(full.character.carrying, null);
   assert.equal(full.stats.leafHeaps, 0, '満杯への返却を成功として記録しない');
   close(tile.litter, 1, '地面の上限');
-  close(tile.fertility, 0.3 + 0.16 * 0.06, '余剰の局所還元');
+  close(tile.fertility, fertilityBeforeReturn + 0.16 * 0.06, '通行済みの土へ余剰を局所還元');
 
   const done = carrying(); until(done, () => done.stats.leafHeaps === 1);
   // 葉量と現在位置は完成直後のまま、間隔/既存目的だけを解いて次の選択を検査する。
@@ -230,8 +230,8 @@ test('同量の実在葉から一方へ集め、候補検査は境界値・入�
   const w = garden();
   Object.assign(w.character, { energy: 70, light: 50 });
   for (const tile of w.tiles) tile.puddle = 0.15;
-  tileAt(w, SOURCE.x, SOURCE.y).litter = 0.16;
-  tileAt(w, HEAP.x, HEAP.y).litter = 0.16;
+  tileAt(w, SOURCE.x, SOURCE.y).litter = 0.18;
+  tileAt(w, HEAP.x, HEAP.y).litter = 0.18;
   const before = structuredClone(w);
   const freeze = object => {
     if (object && typeof object === 'object' && !Object.isFrozen(object)) {
@@ -256,6 +256,6 @@ test('同量の実在葉から一方へ集め、候補検査は境界値・入�
   Object.assign(equalLeaves.character, { energy: 90, light: 90 });
   until(equalLeaves, () => equalLeaves.stats.leafHeaps === 1);
   close(tileAt(equalLeaves, SOURCE.x, SOURCE.y).litter, 0, '元の一束を使い切る');
-  close(tileAt(equalLeaves, HEAP.x, HEAP.y).litter, 0.32, '二つの一束が同じ場所へ集まる');
+  close(tileAt(equalLeaves, HEAP.x, HEAP.y).litter, 0.32, '両地点の一歩分を除いた二束が同じ場所へ集まる');
   assert.equal(leafGatheringCandidate(equalLeaves), null, '葉の補充なしに同じ山を逆へ運び続けない');
 });

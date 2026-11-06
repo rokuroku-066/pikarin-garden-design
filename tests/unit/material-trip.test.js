@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { nestBuildingPlan } from '../../src/character/nest-work.js';
 import { validateWorld } from '../../src/persistence/storage.js';
@@ -13,8 +14,8 @@ function complete(world) {
   assert.ok(world.character.hunger < 48);
 }
 
-test('計算31の地上葉/枝は完了できない空腹では採らず、旧30の新規選択は維持する（CHECK-70）', () => {
-  for (const kind of ['leaf', 'twig']) for (const version of [30, 31]) {
+test('計算31以降の地上葉/枝は完了できない空腹では採らず、旧30の新規選択は維持する（CHECK-70）', () => {
+  for (const kind of ['leaf', 'twig']) for (const version of [30, 31, SIMULATION_VERSION]) {
     const world = materialTripGarden({ kind, version, hunger: 47 });
     const beforeGround = structuredClone(world.tiles), rng = world.rngState;
     advance(world);
@@ -26,7 +27,7 @@ test('計算31の地上葉/枝は完了できない空腹では採らず、旧30
       assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
       assert.deepEqual(world.tiles, beforeGround, '見送りでは材や通行跡を変更しない');
       assert.notEqual(world.rngState, rng, '次の探索選択を妨げない');
-      assert.deepEqual(validateWorld(world), { ok: true });
+      if (version === SIMULATION_VERSION) assert.deepEqual(validateWorld(world), { ok: true });
     }
   }
 });
@@ -50,7 +51,8 @@ test('葉/枝の往復・足元採取・帰路なし・残cooldownの空腹境�
         complete(world);
         assert.ok(world.tick - selectedAt <= estimate, '採取後の意思決定と帰路の待ちも見積りに収まる');
         const [nestField, groundField] = materialFields(kind);
-        close(world.nest[nestField], .16); close(tileAt(world, source.x, source.y)[groundField], .32);
+        close(world.nest[nestField], .16);
+        close(tileAt(world, source.x, source.y)[groundField], .32 - (kind === 'leaf' && outgoing > 0 ? .02 : 0));
         assert.equal(world.stats.materialsGathered, 1); assert.equal(world.character.carrying, null);
       } else {
         assert.notEqual(world.character.intent, 'gather'); assert.equal(world.stats.materialsGathered, 0);

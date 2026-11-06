@@ -82,7 +82,7 @@ test('実在する材料だけを一束採り、運搬途中の保存からも�
   source.litter = 0.48;
   until(world, () => world.character.carrying === 'leaf');
   assert.equal(world.character.intent, 'build');
-  assert.ok(Math.abs(source.litter - 0.32) < 1e-10);
+  assert.ok(Math.abs(source.litter - 0.30) < 1e-10, '採取元への一歩で.02減り、一束を取り出す');
   assert.equal(world.nest.leaves, 0);
   assert.equal(world.stats.materialsGathered, 1);
   const restored = resume(world);
@@ -95,7 +95,8 @@ test('実在する材料だけを一束採り、運搬途中の保存からも�
   assert.ok(Math.abs(world.nest.leaves - 0.16) < 1e-10);
   assert.ok(world.nest.comfort > 0);
   assert.equal(world.character.carrying, null);
-  assert.ok(Math.abs(source.litter + world.nest.leaves - 0.48) < 1e-10);
+  assert.ok(Math.abs(source.litter + world.nest.leaves + source.visits * .02 - 0.48) < 1e-10,
+    '制御した供給なしの地面で、実通行の減少と一束の移送を区別する');
 });
 
 test('満床では材料を減らさず、採集先の材料がなくなったら終了する', () => {
@@ -130,10 +131,11 @@ test('材料運搬中に空腹になると材料を地面へ戻し、食事探�
   assert.notEqual(world.character.intent, 'build');
   assert.equal(world.stats.nestBuilds, 0);
   assert.equal(world.stats.materialsGathered, 1);
-  assert.ok(Math.abs(foot.litter - 0.48) < 1e-10, '空いている足元へ一度だけ戻す');
+  assert.ok(Math.abs(foot.litter - (before[world.character.y * world.width + world.character.x].litter + .16)) < 1e-10,
+    '踏砕き後の足元へ一束だけ戻す');
   for (const [index, tile] of world.tiles.entries()) if (tile !== foot) assert.deepEqual(tile, before[index]);
   const material = world.tiles.reduce((sum, tile) => sum + tile.litter, 0) + world.nest.leaves;
-  assert.ok(Math.abs(material - 0.48) < 1e-10);
+  assert.ok(Math.abs(material + foot.visits * .02 - 0.48) < 1e-10);
 });
 
 test('材料返却先が満杯でも生活を優先し、余剰を土へ還元する', () => {
@@ -169,7 +171,8 @@ test('足元が一部満杯/満杯なら遠方の空きへ飛ばさず、葉と�
     assert.equal(world.character.carryingFrom, null);
     assert.equal(world.character.materialKind, null);
     assert.equal(foot[field], 1);
-    assert.ok(Math.abs(foot.fertility - (0.3 + (amount + 0.16 - 1) * 0.06)) < 1e-12);
+    const beforeFoot = before[world.character.y * world.width + world.character.x];
+    assert.ok(Math.abs(foot.fertility - (beforeFoot.fertility + (amount + 0.16 - 1) * 0.06)) < 1e-12);
     for (const [index, tile] of world.tiles.entries()) if (tile !== foot) assert.deepEqual(tile, before[index]);
     assert.equal(world.rngState, rng); assert.deepEqual(world.stats, stats); assert.deepEqual(world.diary, diary);
     assert.deepEqual(validateWorld(world), { ok: true });
