@@ -4,6 +4,7 @@ import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { mealPose } from '../character/meal-pose.js';
+import { lightSharingPose } from '../character/flower-light.js';
 import { isNestViewingPoint } from '../character/nest-view.js';
 import { bushFlowerStages } from './bush-flowers.js';
 import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
@@ -216,6 +217,31 @@ function observedFlower(world, pose) {
   if (!flower || !['bud', 'bloom'].includes(flower.phase)) return null;
   const dx = c.x - flower.x, dy = c.y - flower.y;
   return Math.abs(dx) + Math.abs(dy) <= 1 || (dy === 0 && Math.abs(dx) === 3) ? flower : null;
+}
+
+// 光粒は作業の向きを示すだけで、粒ごとの移転量や成長を作らない。
+// 本体Canvas/透過マスクへ含めず、地面の深度へ置いて手前の植物に隠す。
+function drawSharedLight(ctx, sharing, characterPoint, tile, actionTicks, visualTime) {
+  const flower = sharing.flower;
+  const direction = sharing.facing === 'left' ? -1 : 1;
+  const bob = Math.floor(visualTime / 900) % 2 ? 2 : 1;
+  const lean = Math.round(Math.sin(visualTime / 1200));
+  const fromX = characterPoint.x + lean + direction * 18;
+  const fromY = characterPoint.y - 11 + bob;
+  const h = hash(flower.x, flower.y, finite(flower.id));
+  const toX = Math.round((flower.x + 0.5) * tile) + h % 3 - 1;
+  const toY = Math.round((flower.y + 0.7) * tile) - 2;
+  const count = tile <= 8 ? 1 : 2;
+  for (let i = 0; i < count; i++) {
+    const phase = (actionTicks + i * 4) % 8;
+    // 到着の直後は消え、次の小粒を手元から送る。線で結ばない。
+    if (phase === 7) continue;
+    const progress = phase / 6;
+    const x = Math.round(fromX + (toX - fromX) * progress);
+    const y = Math.round(fromY + (toY - fromY) * progress);
+    rect(ctx, '#c89c50', x - direction, y);
+    rect(ctx, '#fff0b0', x, y);
+  }
 }
 
 function drawSeedling(ctx, seedling, tile) {
@@ -1419,6 +1445,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const shelter = pose?.moving ? null : shelterPose(world);
     const sunlight = pose?.moving ? null : sunbathPose(world);
     const meal = pose?.moving ? null : mealPose(world);
+    const sharing = pose?.moving ? null : lightSharingPose(world);
     const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
       ? {
         x: Math.round((position.x + 0.5) * tile),
@@ -1442,12 +1469,13 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const objects = [...plants];
     if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2 });
     if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
+    if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
     const characterObscuring = new Set(plants.filter(object => characterPoint && object.y >= position.y + 0.8
       && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage, overlapTreeShape)));
     const nestObscuring = new Set(plants.filter(object => nestVisibility > 0
       && object.y >= nest.y + 0.7 && plantOverlapsNest(object, tile, nest, foliage, overlapTreeShape)));
-    const flower = characterPoint ? observedFlower(world, pose) : null;
+    const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
     const nearFlower = item => item && Math.abs(item.x - flower.x) <= 1 && Math.abs(item.y - flower.y) <= 1;
     const laterFlowers = flower ? flowers.slice(flowers.indexOf(flower) + 1).filter(nearFlower) : [];
     const flowerSeedlings = flower ? seedlings.filter(nearFlower) : [];
@@ -1471,10 +1499,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
       && character.facing === (cutTarget.x > character.x ? 'right' : 'left')
       && trees.some(tree => tree.id === cutTarget.id && tree.x === cutTarget.x && tree.y === cutTarget.y);
     const characterOptions = characterPoint ? {
-      facing: pose?.moving ? pose.facing ?? character.facing : shelter?.facing ?? meal?.facing ?? character.facing,
-      action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
+      facing: pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
+      action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying, actionTicks: character.actionTicks,
-      materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,
+      materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: sharing ? 'flower' : shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time, sunbath: sunlight,
       cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,
     } : null;
@@ -1535,7 +1563,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
     addFlowerMask();
     // 木と茂みを合わせたn個でも本体と近くの寝床の寄与を最低68%残す。
     for (const object of objects) {
-      if (object.kind === 'nest') {
+      if (object.kind === 'sharedLight') {
+        drawSharedLight(ctx, sharing, characterPoint, tile, character.actionTicks, time);
+      } else if (object.kind === 'nest') {
         drawNest(ctx, nest, tile, beddingColors);
         nestDrawn = true;
         if (flowerObscuring.size) {

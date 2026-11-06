@@ -1,4 +1,5 @@
-import { clamp, MAX_FLOWERS, WIDTH, LEGACY_WIDTH, LEGACY_HEIGHT } from '../core/config.js';
+import { clamp, MAX_FLOWERS, WIDTH, LEGACY_WIDTH, LEGACY_HEIGHT,
+  FLOWER_LIGHT_DECAY, FLOWER_LIGHT_USE, FLOWER_LIGHT_GAIN } from '../core/config.js';
 import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
@@ -119,12 +120,21 @@ function updateGround(world, light, season) {
 }
 
 // 寒さや夜だけでは地下の蓄えを消耗しない。土地と株の適性を全段階で共有する。
-function flowerSiteQuality(tile, kind) {
+export function flowerSiteQuality(tile, kind) {
   const idealMoisture = [0.34, 0.52, 0.68][kind];
   const water = clamp(1 - Math.abs(tile.moisture - idealMoisture) * 2.4) * clamp(tile.moisture / 0.18);
   return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
     * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55)
     * (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70));
+}
+
+export function flowerWarmth(kind, season) {
+  return clamp((season.temperature - (5 + kind * 2)) / 9);
+}
+
+export function flowerCanUseLight(flower, quality, warmth) {
+  return ['sprout', 'bud'].includes(flower.phase) && flower.vitality > 0.14 && flower.reserve > 0
+    && quality > 0.18 && warmth > 0.35;
 }
 
 function spreadFlower(world, flower, occupied, newborn) {
@@ -138,7 +148,8 @@ function spreadFlower(world, flower, occupied, newborn) {
       || tile.fertility < 0.2 || tile.shade > 0.75 || tile.moisture < 0.18
       || distance({ x, y }, world.nest) < 2 || flowerSiteQuality(tile, flower.kind) <= 0.18) continue;
     newborn.push({ id: world.nextFlowerId++, x, y, kind: flower.kind,
-      phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4 });
+      phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4,
+      ...(world.simulationVersion >= 30 ? { lightReserve: 0 } : {}) });
     occupied.add(key);
     world.stats.flowersSeeded += 1;
     return;
@@ -149,9 +160,10 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   const growing = [];
   const withered = [];
   for (const flower of world.flowers) {
+    if (world.simulationVersion >= 30) flower.lightReserve = Math.max(0, flower.lightReserve - FLOWER_LIGHT_DECAY);
     const tile = tileAt(world, flower.x, flower.y);
     const quality = flowerSiteQuality(tile, flower.kind);
-    const warmth = clamp((season.temperature - (5 + flower.kind * 2)) / 9);
+    const warmth = flowerWarmth(flower.kind, season);
     const capacity = quality * (0.2 + warmth * 0.8);
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
     flower.reserve = clamp(flower.reserve + (quality - 0.18) * 0.002);
@@ -195,6 +207,20 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     const pace = flower.phase === 'bloom' ? 0.018 : flower.phase === 'seed' ? 0.025 : 0.052;
     const illumination = flower.phase === 'seed' ? 0.35 + light * 0.65 : light;
     flower.progress = clamp(flower.progress + pace * quality * warmth * season.growthFactor * illumination);
+    // 通常成長の残りだけへ、実際に受け取った光を土地・季節に応じて使う。
+    if (world.simulationVersion >= 30 && light > 0 && flower.lightReserve > 0
+      && tileAt(world, flower.x, flower.y)?.terrain === 'land' && flowerCanUseLight(flower, quality, warmth)) {
+      const factor = FLOWER_LIGHT_GAIN * quality * warmth * season.growthFactor;
+      const consumed = factor > 0
+        ? Math.min(flower.lightReserve, FLOWER_LIGHT_USE * light, (1 - flower.progress) / factor) : 0;
+      if (consumed > 0) {
+        const before = flower.progress;
+        flower.progress = Math.min(1, before + consumed * factor);
+        // 浮動小数の丸めで進まなかった分や、段階上限で切り捨てる分は使ったことにしない。
+        const used = Math.min(consumed, (flower.progress - before) / factor);
+        flower.lightReserve = Math.max(0, flower.lightReserve - used);
+      }
+    }
     if (flower.progress < 1) continue;
     flower.progress = 0;
     if (flower.phase === 'sprout') flower.phase = 'bud';

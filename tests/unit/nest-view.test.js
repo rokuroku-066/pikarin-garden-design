@@ -44,7 +44,7 @@ function plant(world, kind, point) {
       shape: 123, growth: 1, vitality: 1, exhaustion: 0, fruit: 0 });
     initializeTreeStructure(world.trees.at(-1));
   }
-  if (kind === 'flower') world.flowers.push({ id: world.nextFlowerId++, ...point,
+  if (kind === 'flower') world.flowers.push({ lightReserve: 0, id: world.nextFlowerId++, ...point,
     kind: 0, phase: 'dormant', progress: 0, vitality: 1, reserve: 1 });
   if (kind === 'bush') world.bushes.push({ id: world.nextBushId++, ...point,
     shape: 123, kind: 0, phase: 'dormant', progress: 0, growth: 1, vitality: 1, reserve: 1 });

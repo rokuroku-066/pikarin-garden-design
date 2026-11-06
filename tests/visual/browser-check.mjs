@@ -27,6 +27,7 @@ import { nestWorkCase } from './nest-work.mjs';
 import { woodcuttingCase } from './woodcutting.mjs';
 import { treeBranchVisibilityCase } from './tree-branch-visibility.mjs';
 import { mealPoseCase } from './meal-pose.mjs';
+import { flowerLightCase } from './flower-light.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -600,7 +601,7 @@ async function gardenFeaturesCase() {
         const world = createWorld({ seed: '変化の比較' });
         world.tick = 600;
         world.trees = [];
-        world.flowers = [{ id: 0, x: 5, y: 5, kind: 0, phase: 'sprout', progress: 0.6, vitality: 0.8 }];
+        world.flowers = [{ id: 0, x: 5, y: 5, kind: 0, phase: 'sprout', progress: 0.6, vitality: 0.8, lightReserve: 0 }];
         world.nextFlowerId = 1;
         for (const phase of ['sprout', 'bud', 'bloom', 'seed', 'dormant']) {
           world.flowers[0].phase = phase;
@@ -1109,7 +1110,7 @@ async function bushesCase() {
           world.character = { ...actor, x: 16, y: 13, facing: 'front' };
           world.trees = [{ ...tree, x: 22, y: 13 }];
           world.bushes = [{ ...bush, x: 10 }, { ...bush, id: 1, x: 5, y: 10, kind: 2, shape: 2157, growth: 0.3, phase: 'bud' }];
-          world.flowers = [{ id: 0, x: 14, y: 14, kind: 1, phase: 'bloom', progress: 0.5, vitality: 1 }];
+          world.flowers = [{ id: 0, x: 14, y: 14, kind: 1, phase: 'bloom', progress: 0.5, vitality: 1, lightReserve: 0 }];
           render(); scenes.push({ name: `bushes-comparison-${size}`, data: canvas.toDataURL() });
           checks.push({ size, areas, exhaustedRoot, stages, seasonal, layerCount });
         }
@@ -1773,6 +1774,11 @@ try {
   await check('食事の横顔・実所持・到着補間と遮蔽・再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await mealPoseCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('小花へ分ける光・実対象・到着補間と前景遮蔽・再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await flowerLightCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

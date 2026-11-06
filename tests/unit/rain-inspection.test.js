@@ -12,7 +12,7 @@ function sheltered() {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     shade: 0.6, puddle: 0.2, moisture: 0.8, grass: 0.5, visits: 0, wear: 0, footprints: 0 });
   world.trees = [{ id: 0, x: 10, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: 1 }];
-  world.nextTreeId = 1; world.bushes = []; world.flowers = [{ id: 0, x: 13, y: 10,
+  world.nextTreeId = 1; world.bushes = []; world.flowers = [{ lightReserve: 0, id: 0, x: 13, y: 10,
     kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 }];
   world.nextFlowerId = 1;
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10, facing: 'front',

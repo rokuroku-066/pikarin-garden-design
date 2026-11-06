@@ -41,7 +41,7 @@ function previousPlan(kind = 'flower', walking = true) {
   c.action = walking ? 'walk' : 'inspect'; c.intent = 'inspect';
   c.inspectKind = 'flower'; c.inspectFlowerId = 0; c.materialKind = null;
   c.target = { x: 12, y: 10 };
-  world.flowers = [{ id: 0, x: 15, y: 10, kind: 0, phase: 'bloom', progress: 0.3, vitality: 1, reserve: 0.8 }];
+  world.flowers = [{ lightReserve: 0, id: 0, x: 15, y: 10, kind: 0, phase: 'bloom', progress: 0.3, vitality: 1, reserve: 0.8 }];
   world.nextFlowerId = 1;
   if (kind !== 'flower') {
     c.intent = kind === 'fruit' ? 'carry' : 'build';

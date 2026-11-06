@@ -36,7 +36,7 @@ export async function treeBranchVisibilityCase(page, output) {
         cutTarget: null, gatherSource: null, memory: [], experiences: [] });
       if (kind === 'nest') { Object.assign(w.nest, { x: 20, y: 16 }); Object.assign(w.character, { x: 18, previousX: 18 }); }
       if (kind === 'flower') {
-        w.flowers = [{ id: 0, x: 20, y: 16, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
+        w.flowers = [{ id: 0, x: 20, y: 16, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65, lightReserve: 0 }];
         w.nextFlowerId = 1;
         Object.assign(w.character, { x: 17, previousX: 17, facing: 'right', action: 'inspect', intent: 'inspect',
           inspectKind: 'flower', inspectFlowerId: 0, target: { x: 17, y: 16 } });

@@ -14,7 +14,7 @@ function garden() {
     moisture: .7, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .1,
     footprints: 0, litter: 0, twigs: 0 });
   world.trees = []; world.bushes = []; world.seeds = [];
-  world.flowers = [{ id: 0, x: 4, y: 5, kind: 0, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
+  world.flowers = [{ lightReserve: 0, id: 0, x: 4, y: 5, kind: 0, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
   world.nextFlowerId = 1; world.nextTreeId = 8;
   world.deadwood = [{ id: 7, x: 5, y: 5, shape: 0xffffffff, growth: .8, remaining: .4 },
     { id: 3, x: 5, y: 5, shape: 0, growth: .2, remaining: .9 }];
@@ -136,7 +136,7 @@ test('植物の発生後も観察を続け、雨・足場消失・移転での�
     // 有効な計画を保存・再開してから両世界へ同じ外的変化を与える。
     for (const branch of [world, before]) {
       if (cause === 'rain') branch.weather = 'rain';
-      if (cause === 'flower') branch.flowers.push({ id: branch.nextFlowerId++, ...branch.character.target,
+      if (cause === 'flower') branch.flowers.push({ lightReserve: 0, id: branch.nextFlowerId++, ...branch.character.target,
         kind: 1, phase: 'dormant', progress: 0, vitality: 1, reserve: 1 });
       if (cause === 'water') tileAt(branch, branch.character.target.x, branch.character.target.y).terrain = 'water';
       if (cause === 'moved') Object.assign(branch.nest, { x: 30, y: 22 });

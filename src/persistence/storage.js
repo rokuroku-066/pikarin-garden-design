@@ -1,11 +1,12 @@
 import {
   WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
-  MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, SEASONS,
+  MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
 import { expandWorld } from '../simulation/expansion.js';
 import { initializeHomes } from '../simulation/homes.js';
 import { initializeTreeStructure } from '../simulation/tree-structure.js';
+import { initializeFlowerLight } from '../character/flower-light.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -194,6 +195,7 @@ function validateVersion(world, simulationVersion) {
         choice(flower.phase, ['sprout', 'bud', 'bloom', 'seed', 'dormant'], '花の段階');
         for (const key of ['progress', 'vitality']) number(flower[key], 0, 1, `花.${key}`);
         if (simulationVersion >= 5) number(flower.reserve, 0, 1, '花.reserve');
+        if (simulationVersion >= 30) number(flower.lightReserve, 0, FLOWER_LIGHT_CAPACITY, '花.lightReserve');
       }
     }
     if (simulationVersion >= 6) {
@@ -232,7 +234,7 @@ function validateVersion(world, simulationVersion) {
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
     const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
       ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 ? ['rake', 'heap'] : []),
-      ...(simulationVersion >= 23 ? ['chop'] : [])];
+      ...(simulationVersion >= 23 ? ['chop'] : []), ...(simulationVersion >= 30 ? ['shareLight'] : [])];
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
@@ -298,6 +300,25 @@ function validateVersion(world, simulationVersion) {
         requireThat(character.cutTarget !== null && character.intent === 'chop', '伐採の対象と目的');
       }
     }
+    if (simulationVersion >= 30) {
+      if (character.lightTarget !== null) {
+        point(character.lightTarget, '光を分ける花の位置');
+        integer(character.lightTarget.id, '光を分ける花ID');
+        requireThat(character.lightTarget.id < world.nextFlowerId, '光を分ける花IDの範囲');
+        requireThat(character.intent === 'shareLight', '光を分ける対象と目的');
+        requireThat(character.carrying === null && character.carryingFrom === null, '光を分ける手ぶら状態');
+        requireThat(character.materialKind === null && character.gatherSource === null && character.cutTarget === null,
+          '光を分ける行動と材料作業の分離');
+        requireThat(character.inspectKind === null && character.inspectFlowerId === null, '光を分ける行動と観察の分離');
+        requireThat(character.target !== null && character.target.y === character.lightTarget.y
+          && Math.abs(character.target.x - character.lightTarget.x) === 3, '光を分ける対象と左右3セルの足場');
+        requireThat(character.action === (character.path.length ? 'walk' : 'shareLight'), '光を分ける移動と作業');
+        // 消失・移動・段階変化の直後も保持する。実在と継続条件は次の行動更新で確認する。
+      }
+      if (character.intent === 'shareLight' || character.action === 'shareLight') {
+        requireThat(character.lightTarget !== null && character.intent === 'shareLight', '光を分ける対象と作業');
+      }
+    }
     if (simulationVersion >= 8 && (character.intent === 'relocate' || character.action === 'relocate')) {
       requireThat(character.intent === 'relocate', '移転の目的');
       requireThat(character.carrying === null, '移転中の持ち物');
@@ -359,6 +380,7 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 8) integer(world.stats.nestMoves, '統計.nestMoves');
     if (simulationVersion >= 17) integer(world.stats.leafHeaps, '統計.leafHeaps');
     if (simulationVersion >= 23) integer(world.stats.treesFelled, '統計.treesFelled');
+    if (simulationVersion >= 30) integer(world.stats.lightGifts, '統計.lightGifts');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -374,7 +396,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -418,6 +440,8 @@ function decode(raw) {
         for (const tree of world.trees) initializeTreeStructure(tree, { overwrite: true });
         for (const wood of world.deadwood) initializeTreeStructure(wood, { overwrite: true });
       }
+      // 旧版の未知の同名値を実績や受取済みの光と見なさない。
+      initializeFlowerLight(world, { overwrite: true });
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -434,7 +458,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

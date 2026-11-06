@@ -19,8 +19,8 @@ export async function flowerFocusCase(page, output) {
     function fixture(phase = 'bloom') {
       const w = createWorld({ seed: '眺める小花の向こうの葉', climate: 'mild', season: 'spring' });
       w.tick = 600; w.weather = 'sunny'; w.trees = []; w.bushes = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
-      w.flowers = [{ id: 0, ...place, kind: 1, phase, progress: 0.7, vitality: 1, reserve: 1 },
-        { id: 1, x: 20, y: 16, kind: 2, phase: 'bloom', progress: 0.5, vitality: 1, reserve: 1 }];
+      w.flowers = [{ id: 0, ...place, kind: 1, phase, progress: 0.7, vitality: 1, reserve: 1, lightReserve: 0 },
+        { id: 1, x: 20, y: 16, kind: 2, phase: 'bloom', progress: 0.5, vitality: 1, reserve: 1, lightReserve: 0 }];
       w.nextFlowerId = 2; w.nextTreeId = 8; w.nextBushId = 2;
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.5,
         fertility: 0.6, grass: 0, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });

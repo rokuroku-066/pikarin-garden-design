@@ -22,7 +22,7 @@ function nursery(litter = 0, phase = 'bloom') {
     grass: 0.6, moisture: 0.52, fertility: 0.4, wear: 0, visits: 0, shade: 0,
     puddle: 0, footprints: 0, litter: 0, twigs: 0 });
   ground(world).litter = litter;
-  world.flowers = [{ id: 0, ...POINT, kind: 1, phase, progress: 0.2, vitality: 0.62, reserve: 0.65 }];
+  world.flowers = [{ lightReserve: 0, id: 0, ...POINT, kind: 1, phase, progress: 0.2, vitality: 0.62, reserve: 0.65 }];
   world.nextFlowerId = 1;
   Object.assign(world.nest, { x: 10, y: 8, leaves: 0, twigs: 1, comfort: 0.35, dampExposure: 0 });
   Object.assign(world.character, { x: 3, y: 3, previousX: 3, previousY: 3,
@@ -41,7 +41,7 @@ function withoutFlowers(world) {
 
 test('薄い葉は旧版の花の応答を完全に保ち、未補完の葉量も0として読む（CHECK-57）', () => {
   // 5d44051の実updateFlowersを20回進めた独立の旧基準。被覆式を期待値へ複写しない。
-  const expected = { id: 0, ...POINT, kind: 1, phase: 'bloom', progress: 0.4303999999999996,
+  const expected = { lightReserve: 0, id: 0, ...POINT, kind: 1, phase: 'bloom', progress: 0.4303999999999996,
     vitality: 0.6301920947301389, reserve: 0.6684000000000007 };
   for (const litter of [0, 0.16, 0.30, undefined]) {
     const world = nursery(litter);

@@ -12,6 +12,8 @@ import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
+import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
+  completeLightSharing } from './flower-light.js';
 
 const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
@@ -54,6 +56,7 @@ function finish(character) {
   character.actionTicks = 0;
   if ('gatherSource' in character) character.gatherSource = null;
   if ('cutTarget' in character) character.cutTarget = null;
+  if ('lightTarget' in character) character.lightTarget = null;
   character.inspectKind = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
@@ -72,6 +75,7 @@ function start(world, intent, target, plannedPath) {
   character.sunbathRecorded = false;
   if ('gatherSource' in character) character.gatherSource = null;
   if ('cutTarget' in character) character.cutTarget = null;
+  if ('lightTarget' in character) character.lightTarget = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
@@ -216,6 +220,10 @@ function faceCutTarget(character) {
   if (character.cutTarget) character.facing = character.cutTarget.x > character.x ? 'right' : 'left';
 }
 
+function faceLightTarget(character) {
+  if (character.lightTarget) character.facing = character.lightTarget.x > character.x ? 'right' : 'left';
+}
+
 function faceNestTarget(world) {
   const c = world.character;
   if (isMaterial(c.carrying) && isNestBuildingPoint(world, c) && c.y === world.nest.y - 1) {
@@ -316,14 +324,18 @@ function leisure(world, rain = false) {
     }
   }
   if (world.simulationVersion >= 16) for (const flower of world.flowers) {
-    if (!observableFlower(flower) || distance(c, flower) > 5) continue;
-    const points = flowerViewingPoints(flower).filter(point => distance(c, point) <= 4
+    if (distance(c, flower) > 5) continue;
+    const sharing = lightSharingPlans(world, flower);
+    if (!sharing.length && !observableFlower(flower)) continue;
+    const points = sharing.length ? sharing : flowerViewingPoints(flower).filter(point => distance(c, point) <= 4
       && isWalkable(world, point.x, point.y)
       && !world.flowers.some(other => distance(point, other) === 0)
       && (!rain || rainPath(point)?.length));
     if (!points.length) continue;
     const interest = nextRandom(world) * 2;
-    for (const point of points) candidates.push({ ...point, kind: 'flower', flowerId: flower.id,
+    // 同株の観察と世話を二重登録せず、実経路のある世話だけを同じ興味値で選ぶ。
+    for (const point of points) candidates.push({ ...point, kind: sharing.length ? 'shareLight' : 'flower',
+      flowerId: flower.id, flowerX: flower.x, flowerY: flower.y,
       score: interest - distance(c, point) * 0.25 });
   }
   for (const bush of world.bushes) {
@@ -341,6 +353,13 @@ function leisure(world, rain = false) {
   if (leaves) candidates.push({ ...leaves, kind: 'rake', score: nextRandom(world) * 2 - distance(c, leaves) * 0.25 });
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
+    if (point.kind === 'shareLight') {
+      if (!start(world, 'shareLight', point, point.path)) continue;
+      c.lightTarget = { id: point.flowerId, x: point.flowerX, y: point.flowerY };
+      c.lastLeisureTick = world.tick;
+      if (!c.path.length) faceLightTarget(c);
+      return true;
+    }
     if (point.kind === 'rake') {
       if (!start(world, 'rake', point, point.path)) continue;
       c.materialKind = 'leaf';
@@ -500,6 +519,7 @@ function move(world) {
     character.actionTicks = 0;
     if (character.intent === 'chop') faceCutTarget(character);
     if (character.intent === 'build') faceNestTarget(world);
+    if (character.intent === 'shareLight') faceLightTarget(character);
   }
 }
 
@@ -556,6 +576,11 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  if (character.intent === 'shareLight' && !canContinueLightSharing(world)) {
+    finish(character);
+    decide(world);
+    return;
+  }
   const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap', 'chop'].includes(character.intent);
   if (optional && needsCare(world) && !canContinueRainInspection(world) && returnMaterial(world)) {
     finish(character);
@@ -586,7 +611,12 @@ export function stepCharacter(world) {
     return;
   }
   if (character.target) {
-    if (character.intent === 'rake') {
+    if (character.intent === 'shareLight') {
+      faceLightTarget(character);
+      if (character.actionTicks < SHARE_LIGHT_TICKS) return;
+      completeLightSharing(world);
+      finish(character);
+    } else if (character.intent === 'rake') {
       if (character.actionTicks < 12) return;
       const source = { x: character.x, y: character.y };
       // 運び先と実経路を確保してから、足元の一束だけを一度採る。

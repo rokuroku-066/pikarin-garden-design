@@ -36,6 +36,9 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     expected.character.inspectFlowerId = null;
     expected.character.gatherSource = null;
     expected.character.cutTarget = null;
+    expected.character.lightTarget = null;
+    expected.stats.lightGifts = 0;
+    for (const flower of expected.flowers) flower.lightReserve = 0;
     assert.deepEqual({ ...otherFields(withoutTreeBranches(current)), simulationVersion: 6 }, expected);
     assert.equal('legacySize' in current.config, false);
     assert.equal('width' in current.config, false);

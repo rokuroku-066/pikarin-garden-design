@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { initializeGarden, updateFlowers } from '../../src/simulation/ecology.js';
+import { initializeGarden, updateFlowers as updateFlowersRaw } from '../../src/simulation/ecology.js';
 import { randomInt } from '../../src/core/random.js';
-import { MAX_FLOWERS } from '../../src/core/config.js';
+import { MAX_FLOWERS, FLOWER_LIGHT_CAPACITY } from '../../src/core/config.js';
 import { distance, tileAt } from '../../src/simulation/spatial.js';
+
+// 各既存シナリオの実更新後に、未初期化の受取光がNaNになっていないことも確認する。
+function updateFlowers(world, ...args) {
+  updateFlowersRaw(world, ...args);
+  assert.ok(world.flowers.every(flower => Number.isFinite(flower.lightReserve)
+    && flower.lightReserve >= 0 && flower.lightReserve <= FLOWER_LIGHT_CAPACITY), '全実在株の受取光は有限で上限内');
+}
 
 const spring = { temperature: 17, growthFactor: 1 };
 const winter = { temperature: 2, growthFactor: 0.2 };
@@ -14,7 +21,7 @@ function nursery() {
   for (const tile of world.tiles) if (tile.terrain === 'land') {
     Object.assign(tile, { moisture: 0.34, fertility: 0.8, shade: 0, wear: 0, puddle: 0, litter: 0 });
   }
-  world.flowers = [{ id: 0, x: 10, y: 10, kind: 0,
+  world.flowers = [{ lightReserve: 0, id: 0, x: 10, y: 10, kind: 0,
     phase: 'dormant', progress: 0, vitality: 0.75, reserve: 0.65 }];
   world.nextFlowerId = 1;
   return world;
@@ -92,11 +99,11 @@ test('上限でも後方の枯株を先に除き、生きた親の種が空い�
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
     if (world.tiles[index].terrain !== 'land' || distance(point, parent) === 0
       || distance(point, landing) === 0) continue;
-    world.flowers.push({ id: world.nextFlowerId++, ...point, kind: 0,
+    world.flowers.push({ lightReserve: 0, id: world.nextFlowerId++, ...point, kind: 0,
       phase: 'dormant', progress: 0, vitality: 0.75, reserve: 0.65 });
   }
   const doomedId = world.nextFlowerId++;
-  world.flowers.push({ id: doomedId, ...landing, kind: 2,
+  world.flowers.push({ lightReserve: 0, id: doomedId, ...landing, kind: 2,
     phase: 'dormant', progress: 0, vitality: 0.1, reserve: 0.000001 });
   const reversed = structuredClone(world);
   reversed.flowers.reverse();

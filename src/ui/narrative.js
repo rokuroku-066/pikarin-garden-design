@@ -2,6 +2,7 @@ import { distance, tileAt } from '../simulation/spatial.js';
 import { familiarity } from '../character/experience.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
+import { lightSharingPose } from '../character/flower-light.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   carry: '実を運んで、お食事の場所へ', eat: '木の実をいただきます', sleep: 'すやすや眠っています',
@@ -13,11 +14,15 @@ const destinations = { explore: '草地をあちこち、てくてく', forage: 
   carry: actions.carry,
   sleep: '寝床へ帰っています', sunbathe: '日当たりを探して歩いています', shelter: '雨をしのげる場所へ',
   gather: '落ち葉や小枝を拾いに', chop: '寝床の枝を集めに、木のそばへ', build: '材料を運んで、寝床へ', relocate: '乾いた場所へ、寝床のお引っ越し',
-  rake: '近くの落ち葉を拾いに', heap: '落ち葉を運んで、ひとところへ' };
+  rake: '近くの落ち葉を拾いに', heap: '落ち葉を運んで、ひとところへ',
+  shareLight: '小花のそばへ、ひかりを分けに' };
 
 export function describeAction(world, pose) {
   const c = world.character;
   const walking = pose?.moving || c.action === 'walk';
+  if (!walking && c.action === 'shareLight') {
+    return lightSharingPose(world) ? '小花へひかりを分けています' : 'ひと休みしています';
+  }
   if (c.intent === 'gather' && c.gatherSource === 'abandonedNest') {
     return walking ? '古い寝床の材料を拾いに' : '古い寝床から材料を取り出しています';
   }

@@ -25,7 +25,7 @@ function at(world, elapsed) {
 }
 
 function flower(world, values = {}) {
-  const item = { id: 0, x: 11, y: 10, kind: 0, phase: 'bloom', progress: 0.4,
+  const item = { lightReserve: 0, id: 0, x: 11, y: 10, kind: 0, phase: 'bloom', progress: 0.4,
     vitality: 1, reserve: 0.65, ...values };
   world.flowers.push(item);
   world.nextFlowerId = Math.max(world.nextFlowerId, item.id + 1);

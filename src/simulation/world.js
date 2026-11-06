@@ -8,6 +8,7 @@ import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
 import { initializeHomes } from './homes.js';
 import { initializeTreeStructure } from './tree-structure.js';
+import { initializeFlowerLight } from '../character/flower-light.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -93,6 +94,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     world.character.inspectFlowerId = null;
     world.stats.leafHeaps = 0;
   }
+  if (world.simulationVersion >= 30) initializeFlowerLight(world);
   return world;
 }
 

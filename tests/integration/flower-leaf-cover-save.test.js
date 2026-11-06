@@ -15,7 +15,7 @@ function garden(stage = 'gathering') {
     puddle: 0, footprints: 0, litter: 0, twigs: 0 });
   world.trees = []; world.seeds = []; world.bushes = []; world.deadwood = [];
   world.flowers = ['sprout', 'bud', 'bloom', 'seed', 'dormant'].map((phase, id) => ({
-    id, x: 12 + id, y: 10, kind: 1, phase, progress: [.37, .61, .28, .79, .43][id],
+    lightReserve: 0, id, x: 12 + id, y: 10, kind: 1, phase, progress: [.37, .61, .28, .79, .43][id],
     vitality: .58 + id * .01, reserve: .63 + id * .02,
   }));
   world.nextFlowerId = 5;

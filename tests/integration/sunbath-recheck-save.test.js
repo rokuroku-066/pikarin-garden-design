@@ -21,7 +21,7 @@ function garden() {
   world.nextTreeId = 8;
   world.deadwood = [{ id: 7, x: 5, y: 5, shape: 0xffffffff, growth: .8, remaining: .4 },
     { id: 6, x: 5, y: 5, shape: 0, growth: .2, remaining: .9 }];
-  world.flowers = [{ id: 0, x: 4, y: 5, kind: 1, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
+  world.flowers = [{ lightReserve: 0, id: 0, x: 4, y: 5, kind: 1, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
   world.nextFlowerId = 1; world.bushes = []; world.seeds = [];
   Object.assign(world.nest, { x: 16, y: 12, leaves: 1.8, twigs: 2.4, comfort: .95, repairs: 19, dampExposure: .41 });
   world.abandonedNests = [{ x: 6, y: 4, leaves: 1.7, twigs: 2.2 }];

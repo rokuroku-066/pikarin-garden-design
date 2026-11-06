@@ -25,7 +25,7 @@ export async function flowerViewCase(page, output) {
       const world = createWorld({ seed: '小花を眺める実歩行', climate: 'mild', season: 'spring' });
       world.tick = 600; world.weather = 'sunny';
       world.trees = []; world.bushes = []; world.deadwood = []; world.seeds = []; world.abandonedNests = [];
-      world.flowers = [{ id: 0, x: 18, y: 16, kind: 0, phase, progress: .4, vitality: 1, reserve: .65 }];
+      world.flowers = [{ id: 0, x: 18, y: 16, kind: 0, phase, progress: .4, vitality: 1, reserve: .65, lightReserve: 0 }];
       world.nextFlowerId = 1;
       for (const t of world.tiles) Object.assign(t, { terrain: 'land', shore: false, grass: .15, moisture: .5,
         fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
@@ -33,7 +33,8 @@ export async function flowerViewCase(page, output) {
       Object.assign(world.character, direction.start, { previousX: direction.start.x, previousY: direction.start.y,
         facing: 'front', action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
         lastLeisureTick: 0, lastDecisionTick: 0, lastBuildTick: 600, moveCooldown: 0,
-        hunger: 15, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
+        // 観察の実歩行が対象。余剰光を渡す選択はこのfixtureでは起こさない。
+        hunger: 15, energy: 90, light: 65, wetness: 0, carrying: null, carryingFrom: null,
         materialKind: null, inspectKind: null, inspectFlowerId: null, memory: [], experiences: [] });
       return world;
     }

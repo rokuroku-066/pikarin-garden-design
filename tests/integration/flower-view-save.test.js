@@ -21,8 +21,8 @@ function observing(side = 'west', walking = true, id = 7) {
   world.abandonedNests = [{ x: 6, y: 4, leaves: 0.3, twigs: 0.2 }];
   world.stats.nestMoves = 1;
   const target = side === 'west' ? { x: 12, y: 10 } : { x: 13, y: 11 };
-  world.flowers = [{ id, x: 13, y: 10, kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 },
-    { id: id === 7 ? 0 : 7, x: target.x, y: target.y + 1,
+  world.flowers = [{ lightReserve: 0, id, x: 13, y: 10, kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 },
+    { lightReserve: 0, id: id === 7 ? 0 : 7, x: target.x, y: target.y + 1,
       kind: 1, phase: 'bud', progress: 0.2, vitality: 1, reserve: 0.65 }];
   world.nextFlowerId = 8;
   const start = side === 'west' ? { x: 10, y: 10 } : { x: 13, y: 13 };

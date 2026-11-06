@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { initializeGarden, updateFlowers, updateGarden, updateNestComfort } from '../../src/simulation/ecology.js';
+import { initializeGarden, updateFlowers as updateFlowersRaw, updateGarden, updateNestComfort } from '../../src/simulation/ecology.js';
 import { seasonInfo, daylight } from '../../src/simulation/time.js';
 import { updateEnvironment } from '../../src/simulation/environment.js';
-import { DAYS_PER_SEASON, MAX_FLOWERS, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
+import { DAYS_PER_SEASON, MAX_FLOWERS, FLOWER_LIGHT_CAPACITY, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
+
+// 各既存シナリオの実更新後に、未初期化の受取光がNaNになっていないことも確認する。
+function updateFlowers(world, ...args) {
+  updateFlowersRaw(world, ...args);
+  assert.ok(world.flowers.every(flower => Number.isFinite(flower.lightReserve)
+    && flower.lightReserve >= 0 && flower.lightReserve <= FLOWER_LIGHT_CAPACITY), '全実在株の受取光は有限で上限内');
+}
 
 const at = (world, point) => world.tiles[point.y * world.width + point.x];
 
@@ -121,7 +128,7 @@ test('花の種は隣接陸地へ一度だけ増え、株の上限と一セル�
     const x = index % world.width;
     const y = Math.floor(index / world.width);
     if (tile.terrain !== 'land' || world.flowers.some(item => item.x === x && item.y === y)) continue;
-    world.flowers.push({ id: world.nextFlowerId++, x, y, kind: 0, phase: 'seed', progress: 0.9999, vitality: 1, reserve: 0.65 });
+    world.flowers.push({ lightReserve: 0, id: world.nextFlowerId++, x, y, kind: 0, phase: 'seed', progress: 0.9999, vitality: 1, reserve: 0.65 });
   }
   updateFlowers(world, 1);
   assert.equal(world.flowers.length, MAX_FLOWERS);

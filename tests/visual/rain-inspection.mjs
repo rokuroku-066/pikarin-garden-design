@@ -35,7 +35,7 @@ export async function rainInspectionCase(page, output) {
         growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: id + 1, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }));
       world.nextTreeId = 3; world.deadwood = []; world.bushes = []; world.seeds = [];
       // 迂回は従来の4歩を保ち、新しい西3セルの立ち位置が(12,10)になる花を置く。
-      world.flowers = [{ id: 0, x: detour ? 15 : 13, y: 10, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
+      world.flowers = [{ id: 0, x: detour ? 15 : 13, y: 10, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65, lightReserve: 0 }];
       world.nextFlowerId = 1; world.abandonedNests = [];
       Object.assign(world.nest, { x: 4, y: 4, leaves: .8, twigs: .7, comfort: .6, dampExposure: 0 });
       Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10, facing: 'front',

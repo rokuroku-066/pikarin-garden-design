@@ -12,13 +12,14 @@ function garden(x = 12, y = 12) {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     shade: 0, puddle: 0, grass: .5, visits: 0, wear: 0, footprints: 0, litter: 0 });
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = [];
-  world.flowers = [{ id: 0, x: 16, y: 12, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
+  world.flowers = [{ lightReserve: 0, id: 0, x: 16, y: 12, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
   world.nextFlowerId = 1;
   Object.assign(world.nest, { x: 2, y: 2, leaves: 1, twigs: 1, dampExposure: 0 });
   Object.assign(world.character, { x, y, previousX: x, previousY: y, facing: 'front',
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
     lastLeisureTick: 0, lastDecisionTick: 0, lastBuildTick: 600, moveCooldown: 0,
-    hunger: 15, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
+    // 観察の契約を検査する。生活余裕48以上、光分与の出発70未満。
+    hunger: 15, energy: 90, light: 65, wetness: 0, carrying: null, carryingFrom: null,
     materialKind: null, inspectKind: null, inspectFlowerId: null, memory: [], experiences: [] });
   return world;
 }

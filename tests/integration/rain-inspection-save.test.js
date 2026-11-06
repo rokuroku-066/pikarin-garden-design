@@ -22,7 +22,7 @@ function sheltered(climate = 'mild', elapsed = 79) {
     { id: 3, x: 5, y: 5, shape: 0, growth: 0.2, remaining: 0.9 },
   ];
   world.bushes = []; world.seeds = [];
-  world.flowers = [{ id: 0, x: 13, y: 10, kind: 0, phase: 'bloom',
+  world.flowers = [{ lightReserve: 0, id: 0, x: 13, y: 10, kind: 0, phase: 'bloom',
     progress: 0.4, vitality: 1, reserve: 0.65 }];
   world.nextFlowerId = 1;
   Object.assign(world.nest, { x: 4, y: 4, leaves: 0.8, twigs: 0.7, comfort: 0.6, dampExposure: 0.41 });

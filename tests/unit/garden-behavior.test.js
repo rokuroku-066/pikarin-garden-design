@@ -48,7 +48,7 @@ function resume(world) {
 }
 
 function inspecting(world, kind = 'flower') {
-  world.flowers = [{ id: 0, x: 11, y: 10, kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 }];
+  world.flowers = [{ lightReserve: 0, id: 0, x: 11, y: 10, kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 }];
   world.nextFlowerId = Math.max(1, world.nextFlowerId);
   Object.assign(world.character, { action: 'inspect', intent: 'inspect', inspectKind: kind, inspectFlowerId: kind === 'flower' ? 0 : null,
     target: { x: 10, y: 10 }, path: [], actionTicks: 0, lastLeisureTick: world.tick });
