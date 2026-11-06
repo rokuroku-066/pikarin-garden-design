@@ -943,6 +943,19 @@ REQ-02/03/04/07/11、LOOP-01、CHECK-07/08/10/15/26/77を対象に、実通行�
 - **確認**: 対象セルの移動前footprintsが0.045以下で実moveが強さを増やす最初の適格な湿地歩行→数歩の離脱→再通行なしの減衰を公開stepWorldで抽出し、moisture<0.7かつpuddle<=0.05の乾いた実歩行を対照にした。若い穏やかは消失まで、成熟多雨は再訪前の強さ0.2834までを確認し、後者の半減/消失は未確認のまま残す。値0/0.045/0.18/0.3/0.4/1境界、草/水/葉/影/本体の重なり、足跡の色以外の全RGBAと世界/RNG不変・保存再開・full/visibleの一致を確認した。範囲と初回の読取履歴差は第13節へ記録する。
 - **見え方の限界**: 最終画面の可視跡は遮蔽により0〜4画素で、色だけで草/葉/樹冠や本人の重なりを消さない。原寸cameraでは差が小さい例もあり、減衰が常に目立つことや全条件で固定ハッシュの点線が気にならないことは保証しない。値と採用は実装上の判断であり、ユーザー指定の確定色や新しい世界規則へ昇格させない。
 
+### 7.40 原素材からの起動キャッシュ（評価中・正式未採用）
+
+REQ-02/04/06/15、CHECK-01/07/08/10/11/18/80を対象にする。v0.79のChrome確認は描画/行動44項目と画像62条件が成功した一方、初期UI5画面は2回ともgotoの10000msで停止し、時計を導入しない比較や有限readiness待ちでも操作確認へ届かなかった。HTTP200/通信完了だけではImageのload、同期Canvasキャッシュ、mainの準備完了を証明しない。まずこの区間を分けて観測し、原因を決める前にhintやdecodeを製品へ追加しない。
+
+- **入力と段階**: 同じ原画像5点・37src・初期設定を固定し、新しいChrome/context1つで、ブラウザ起動→navigation→module/画像通信完了→Image load/error→12キャッシュのCanvas処理→main/プレビューとUI readyを分ける。Node実時計を記録し、page内の検証用時計や装飾時刻と混同しない。新profileをOS/GPU全体のcold状態とは呼ばず、追加CPU/GPU負荷を使った因果を未測定で推定しない。
+- **純観測**: native Imageのsrc/onloadやinstanceを保ち、追加load/error listenerはprimitiveだけ記録する。CanvasのdrawImage/getImageData/putImageDataは同じthis/引数・戻り値・例外を保って前後を記録し、追加readback/draw・decode・別Image要求・ctx属性変更を入れない。画像/Canvasを外部へ強参照保存せず、loggerでpageのDate/performance/timerを呼ばない。未解決evaluateを大量に重ねず、有限期限後も元の処理が取り消されないことを扱う。専用プロセスの終了を確認し、未完を同条件再起動で隠さない。
+- **候補を試す条件**: 待ち区間を特定した後に必要な候補だけを隔離する。素材Canvasのhintを試す場合は実context属性を記録し、CPU実行が保証されたとは呼ばない。変更を地表/遮蔽/画面Canvasへ同時に広げず、キャッシュ以外の反復を減らすP1〜3の未採用案とも区別する。decode等の順序を変える場合も画像の数・状態・例外と最初の可視結果を明記してから試す。
+- **隔離D1案**: Imageのonloadをasyncにし、decodeメソッドがある場合だけ同じImageのdecode完了を待ってから、元の寸法検査と12キャッシュを同じ順に作る。メソッドがなければ元の経路を保つ。別Image/src再代入・module-levelの保持変数・Canvas hint・crop/alpha/描画規則の変更は加えない。decode/canvasの失敗は元のloading Promiseをrejectし、mainは完成前に開始を許可しない。[HTML仕様のdecode](https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode)は復号完了をPromiseで通知するが、今回の原因や改善を保証する資料ではない。画像だけAの完了に対し元loaderだけBが未完だったため、準備と同期描画の境界への感度を試す仮説である。async化による時機/生存期間の影響も含み、結果を復号だけの因果としない。正式sourceへはまだ反映しない。
+- **隔離R1案**: D1とは別に元v0.79から分け、cacheSprite内のoriginal/frame Canvasの既存2箇所の初回getContextにだけwillReadFrequently:trueを渡す。async/decodeは加えず、Canvas数・取得回数・src/onload/Promise・描画/読取順序・alpha/geometry・main/rendererは元のまま保つ。[HTML Canvas仕様](https://html.spec.whatwg.org/multipage/canvas.html#canvas-context-2d-settings)のreadback optimization指定への感度を試すもので、CPU使用やGPU原因の証明ではない。実属性の確認は観測条件として別記録し、未観測の起動へ属性照会を混ぜない。D1の局所完了だけでは実mainがreadyと確認できなかったため、キャッシュ描画/読取とその受渡しを保ちながら準備経路の別の要素を比較する。全RGBA/元UI5/実起動を確認するまでは採用しない。
+- **検査側の有限待機（別の修正対象）**: browser-checkのwaitUntilはpredicateをawaitしてから期限を見るため、1本のpage.evaluateが未完だと指定10秒で終われない。待機全体をNodeの単調時計/実timerで区切り、成功前のfalseだけ40ms間隔で逐次再確認し、未完のpredicateを重ねて呼ばない。期限後の完了で成功へ覆さず、後着rejectを未処理にしない。期限は処理の取消を意味しない。isolatedPageの準備に失敗したcontextは呼出元へ返せないため、その経路でも閉じ、元の準備エラーを保持する。新旧同じpredicate/assert/10000msと元初回の保存を維持する。Nodeで未完・遅いtrue/false/reject・throw・通常の成功/期限・後着rejectを検証し、ブラウザでの未達はこの内部試験の成功へ読み替えない。製品のsrc・世界/保存・描画は変更しない。
+- **保持する契約**: 本体44×44/高さ40px・アンカー(22,42)、カメラ用44×46、実測切出し範囲、alpha128の二値化、全12向き/表情キャッシュと左鏡像、目/口/頬/横口の外周を維持する。原画像の再保存や新しいPNG素材を増やさない。同じ読取履歴でキャッシュだけでなく通常/compactの実姿勢・背景/透過/道具/補間の全RGBAを確認する。自身の再描画差やRGB差を許容値で隠さない。世界/RNG/固定tick/計算35/保存v1を維持し、初期化を理由に保存や行動を変更しない。
+- **採否**: 観測用コードの時間を製品の改善率へ読み替えず、未観測の元/候補と実mainの起動で費用を別確認する。元のUI5の10000msは再確認条件として維持し、製品の新しい起動保証へ昇格させない。初期設定/季節/全画面/実RAF保存/reloadの全JSON保持を操作して確認する。画素・身体・開始後の操作制約を守り、実起動の改善を支持した場合にだけ採用する。正式sourceは現在v0.79/計算35のまま、候補の全画素と元UI5の操作確認は未実施である。
+
 ## 8. 状態管理と再現性
 
 ### 8.1 保存対象の概念
@@ -1075,6 +1088,7 @@ REQ-02/03/04/07/11、LOOP-01、CHECK-07/08/10/15/26/77を対象に、実通行�
 | CHECK-77 | 足跡の濃さ | 実moveの強さ0.3・離脱後/減衰と乾いた対照、0/0.045/0.18/0.3/0.4/1境界、位置/形/順序/強さを保持し足跡の色以外の全RGBA・世界/RNG/保存再開不変、通常/compactの読み取りと過剰な強調、full/visibleの一致を確認する |
 | CHECK-78 | 乾いた落葉の移送/流出 | 全4方向の有限収支・一段同時移送・陸水/端/満杯・雨/湿り/草/木陰・葉以外/RNG不変・旧33移行と途中再開、固定地点の葉溜まり/草の形・実材料/生活・長期の在庫と端の偏りを確認する |
 | CHECK-79 | 強い空腹時の日光浴の選び直し | 身体更新後の空腹83/光28境界、日光浴終了直後/新規選択、既知の実への実歩行・採取・運搬・食事と光回復、実なし/到達不能・緊急睡眠/果実所持、旧34全状態/原文と途中再開、自然な頻度と画面を確認する |
+| CHECK-80 | 原素材の起動キャッシュ | 画像通信/load/同期Canvas/main/UIの区間、有限な純観測と初回保存、候補の起動費用と実context属性、12キャッシュ/4方向表情・透過/補間の全RGBA/世界RNG不変、元UI5の起動/操作/保存再開と未達を区別する |
 
 長期確認の出発点は20種類以上のシードと、乾燥・多雨・資源の少ない条件を含む箱庭内10年程度の高速実行とする。数値は暫定。被覆率、資源量、訪問範囲、行動比率、寝床位置等を追い、変化の有無だけでなく原因を確認する。すべての世界に同じ回数の引っ越しを要求しない。
 
@@ -1105,6 +1119,8 @@ REQ-02/03/04/07/11、LOOP-01、CHECK-07/08/10/15/26/77を対象に、実通行�
 
 | 領域 | 設計・素材の状況 | 実装 | 挙動の検証 |
 |---|---|---|---|
+| 起動時の素材キャッシュ | 第7.40節・CHECK-80へ観測/候補の判断計画を定義 | 正式source変更なし・D1/R1未採用 | 純観測/置換なしは60秒未達。画像だけAは完了/元loaderだけBは未完に対し、D1局所loaderは完了。Node契約4群は成功、元UI5初回は最初のcaseで未完・結果0/PNG0を保存。D1実mainもready未確認、DEBUGでgoto後のreadiness evaluate未返却を確認。全RGBA/元UI5と起動改善の採用は未確定 |
+| 視覚検査の準備待機 | 第7.40節でpredicate自体の有限待機と準備失敗contextの解放を定義 | 未修正・隔離案を準備 | 元10秒のwaitUntilが未完page.evaluateを区切れないことをAPIログで確認。製品の起動原因や描画の修正とは分ける |
 | 強い空腹と日光浴の選択 | 第2.34節・CHECK-79 | v0.79/計算35へ実装、境界修正として採用 | 独立制御9件、新規7件と既存葉保存3件・正式通常530件・長期9件/2,520世界日が成功。自然多雨2庭×12日の旧新26日次状態/RNGが版以外一致し、変更条件の自然発生0。Chrome44成功、初期UI5件は2回とも読込待ちで未検証。自然38＋制御24の画像62条件は成功 |
 | 乾いた落葉の近隣移送 | 第6.9節・CHECK-78 | Cをv0.78/計算34へ実装し暫定採用。A/Bは未採用 | 局所419件、C108日/114保存・旧/C48→240日の386日次hash/18保存が再走一致。旧33版以外保持と反映候補114状態同等、正式通常523件成功。Chrome49項目（初回48成功、旧前提1件同期後当該再確認）が成功。正式長期9項目/2,520世界日と実UI5分1201tick/自然保存29回が成功。単一条件の定常性や実機性能とは区別する |
 | 足跡の濃さ | 第7.39節・CHECK-77 | v0.77へBを実装。既存の強さを0.045〜0.3で混色し、一歩0.3から濃色で示す | 自然48・境界84・重なり6条件で足跡色以外の全RGBA差0。保存/再開12件とfull/visible96組は同じ読取履歴で全RGBA一致。露出跡の局所的改善と、初回履歴差/遮蔽/成熟の消失未確認を本節末尾に記録する |
@@ -2154,6 +2170,19 @@ REQ-03/04/07/08/09、第2.32/6.2節・CHECK-67を対象に、日光浴で蓄え�
 - **読込の診断と未検証**: 同じ10秒制限の原順・clock停止を読込後へ移す・clock自体を素材準備後へ移す3比較は、いずれもgotoで停止してUI操作へ到達しなかった。PNGのHTTP200/通信完了、後のDOM complete/button有効やmain/sprite Promise完了も記録したため、時計だけが原因とは言えない。遅延後のreadiness待ちも有限で実施したが、同期DOM評価の応答待ちが残った。失敗した初期化のcontextが後続へ残る経路と、Promise.raceの期限が元のevaluateを取り消さない限界もある。画像/Canvas/IPC等の原因を特定せず、起動5画面と10秒読込基準を未検証/未達として残す。これらを正式49項目成功へ読み替えない。
 - **実装と残る範囲**: 変更はbehaviorの新規選択条件、config35、storageの旧34受入2箇所だけ。他34srcと原画像5点/renderer・正式Chromeのコード/制限時間/アサーションを維持する。自然な長い雨の待機全般や飽きにくさの改善はこの境界修正から立証しない。境界修正は通常/長期/関連描画・制御画像の確認に基づき採用し、初期読み込みは次の独立した調査として継続する。証跡はGit対象外の test-results/rain-shelter-audit/ のfrozen/manifest、behavior、independent、visual、loading-diagnosis、functional-after-readiness、rootの初回/追試TAPに分ける。
 
+### 起動素材の区間評価（2026-11-07、正式v0.79/計算35を維持）
+
+- **前提と純観測1回**: HEAD1ed5745のruntime45ファイル（37src/5原画像/index/package/serve）を固定し、新Chrome/context/page各1・1440×900・native時計で実mainを開いた。Image constructorのProxyとload/error listener、Canvas3 APIの前後ログはnative instance/prototype/src/onload/this/引数/戻り値/例外を保ち、追加draw/read/decode・強参照の外部保存・page時計の参照・evaluate pollを入れなかった。mainの通信完了0.516秒、NativeImage構築0.836秒、PNGの200/requestfinished1.546秒までは記録したが、load/errorとCanvas前後の受信0のままNode実時計60.061秒の期限へ到達した。
+- **分かる範囲**: 記録上の待ちは画像転送完了からImageイベント/ログ受信の間にある。CDP/console配送や同期処理を除外した証拠ではなく、Canvasに進入しなかったことやGPU原因も確定しない。observer自体が時機やconstructor identityへ影響する可能性を分けるため、次にImage/Canvasの置換を外した対照を1回用意する。同条件の無条件再起動や、観測あり成功だけで以前の未達を解消した扱いはしない。
+- **置換なし対照**: 同じruntime45/画面寸法/native時計と新Chrome/context1つで、initScript/画像やCanvasの置換を全て外した別の1回を実行した。mainの通信完了0.279秒/DCL0.447秒/PNG通信完了1.075秒からload未到達のまま60.133秒期限となり、DOM評価0、cacheは未観測だった。context close完了/disconnected到達後もbrowser.close Promiseが5秒でsettleしなかった履歴を保持した。元の観測script/manifest/run全原始記録も含むSHA保持と事後の専用残存なしを確認した。待機成立に置換は必要条件でないが、同一原因や観測の影響ゼロを証明するものではない。
+- **最小対照A/B**: 実mainとは別のsame-origin HTMLで、AはESM/TLA内のローカルImage＋onload/onerrorだけ、Bは元pikarin moduleのimport＋loadPikarinSpritesだけを各1回実行した。Aは作者Canvas呼出0で画像load/2172×724/completeとprogram/snapshot完了を確認した。Bは元12キャッシュ以外のdraw/readやmain/preview/worldを加えず、document loadが先に来た後、import完了/PNG取得からloader awaitの完了markerが60秒以内に来なかった。B内のImage/Canvasは未計測で、最初のobserverの0callを転用しない。差にはmodule/import/キャッシュが含まれるため、Canvasだけの因果やアプリ全体/UI5の成功へ拡張しない。両118guardとAのB前後保持を確認し、Chrome close Promise5秒未達と専用残存0もprogram結果と分離した。
+- **D1局所の初回**: 正式sourceを変えず同じ45ファイルの隔離コピーでpikarinのonload async化とdecode待ちだけを加えた。他44ファイルは全byte一致、元のspriteソースも当該hunk逆置換で全byte一致した。元BのHTML/runnerを全byteそのまま、host参照rootだけ隔離D1へ変えた1回は、import→loader→program markerとterminal snapshotへ到達した。全187guard不変・専用残存0を確認し、共通のclose API待ちを成功へ書き換えなかった。async/復号/時機/生存期間を分離した因果や速度保証ではなく、画素/UI5の証明でもない。
+- **D1の契約と実UIの未完**: 独立Node workspaceの4試験群は、同時呼出の共有・decode未完時のready未解決/完了後のpublic cache使用、decode失敗と無断retryなし、decode未対応の旧onload、寸法/Canvas例外のrejectを確認した。Fake Image/Canvasによる契約試験でありNative画素とはしない。元test116をraw複製してPlaywrightの依存shimだけを追加したD1で、元clock順/10000ms/5寸法/全アサーションを維持したUI5初回は、最初のcaseのPASS/FAILもPNGもないまま未完となった。停止APIが無計器では分からないため部分初回として専用プロセスを安全終了し、stdout/stderr/PNG0・549guard不変・専用残存0を保持した。無条件60日準備はUI5の後なので、この未完の理由とはしない。正式sourceへの採用・UI5成功へ読み替えない。
+- **D1の実mainと停止API**: Native時計・実main・置換なしの1回はload/gotoまで到達したが、その1秒後のDOM evaluateが実60.115秒まで戻らず、画面readyと撮影条件を確認できなかった。元対照のDOM4項目へ不要にCanvas寸法2項目を足していたため、DOM確認が同一条件との主張は取り下げ、原始記録を保持した。別の元UI1寸法ではDEBUG=pw:apiだけを加え、clock.install/pauseAt/goto(load)の完了後、browser-checkのreadiness predicateを読む最初のpage.evaluateが未完のまま外側180秒で終了した。predicate自体をawaitする既存waitUntilの10秒はこの呼出を区切れず、runFor32・元UIアサーションへ未到達だった。完了case/PNGは0、573guard不変、所有を確認した専用プロセスの残存0。loadをmain/キャッシュ完了と見なさず、DOM getter・Canvas・CDP・時計のどこが原因かは未確定とする。
+- **R1の初回と採否**: 元v0.79から独立に2箇所の既存getContextへreadback optimization指定だけを加え、他44runtimeファイルと逆置換した元pikarin全体の一致を確認した。元BとHTML/runnerがbyte一致する局所1回はloader-start後の完了markerが実60.080秒まで来ず、snapshot未開始だった。別の実main/native時計1回もPNG転送後、load未到達のまま60.096秒となりDOM評価は未開始だった。実mainのDOM確認4項目は元対照とbyte一致するが、その確認へ到達していない。実属性照会・画素比較・UI5へ進めず、R1も未採用とした。両方でcontext close完了/disconnectedとbrowser.close Promiseの5秒未達を分けて保持し、後着のclose由来rejectを観察期限前の失敗へ数えない。正式source/原画像は変更しない。
+- **寿命管理の扱い**: [WHATWGの画像更新手順](https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data)は非DOMの画像も更新中にdocumentから強参照で保持するよう定めている。既存のローカルImage＋onload closureを参照不足のバグとは断定しない。[BlinkのImageLoader](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/core/loader/image_loader.h)のpending活動の設計も、今回のChromeバイナリのGC動作を直接観測した証拠ではない。module-level保持を試す場合も寿命経路への感度試験と区別し、成功1回をGC原因の証明や製品修正の採用理由にしない。
+- **元の純観測1回の終了範囲**: runtime/runnerの開始終了SHAは一致、browserErrors/httpFailures0、page.evaluate追加0。context closeは完了しChrome disconnectedも到達したが、browser.close Promiseは5秒以内にsettleせずcleanup-incompleteを保存した。専用server終了と事後CIMで専用node/Chrome残存なしを確認し、正常終了へ読み替えない。この1回ではキャッシュ60call・画素比較・候補・UI5は未到達だった。後続の候補/DOM評価は上記の別runとする。世界の新規観察日数0、正式source/原画像の変更なし。原稿/guard/全ログはGit対象外の test-results/sprite-bootstrap-audit/、独立レビューは同independent/、元165ファイルはfrozen/へ保持する。
+
 ## 14. 変更履歴
 
 | 日付 | 対象 | 変更点・理由 |
@@ -2249,3 +2278,6 @@ REQ-03/04/07/08/09、第2.32/6.2節・CHECK-67を対象に、日光浴で蓄え�
 | 2026-11-06 | 第6.9節・CHECK-78 / 乾いた落葉の移送 | 6条件の旧/A/B12日と成熟乾燥48日、独立局所806件・日次234/111保存再走・自然/固定窓と端の画像を比較。葉溜まり/草の局所的な利益と実移送後の採取/集積を確認したが、端在庫/上限が増え続けるためA/Bは未採用。中断集計の穴と追加追跡の初回assertも保持。正式v0.77/計算33・原画像は維持し、内部Aを保って地図外流出だけを変えるCを次の未実装比較案に定義 |
 | 2026-11-06 | v0.78 / REQ-03/04/07/09/10/16、LOOP-01/03/05、第6.9節・CHECK-78 | Aの内部移送を保ち地図外流出だけを加えたCを暫定採用。独立419件・C108日/114保存・旧/C48→240日の386hash/18保存・608描画で内部の形と端の最大山抑制を確認。監査observerを除き34だけ呼び、旧33全状態/原文を保持して計算34へ移行。正式通常523件、Chrome49（旧前提1件同期後当該再確認）、実5分1201tick/全状態一致・自然保存29成功を確認。正式長期9項目/2,520世界日も初回成功。全設定の平衡/実機性能/長時間の飽きにくさは継続評価 |
 | 2026-11-07 | v0.79 / REQ-03/07/08/14、第2.34/8節・CHECK-79 | 強い空腹時の日光浴の選択を既存83の終了条件へ合わせ、旧34全状態を保って計算35へ移行。通常530・長期9/2,520日・関連Chrome44・画像62条件を確認。自然24日の発生0と別原因の空腹100を区別。起動UI5画面の読込待ちは未検証として原記録と診断を保持し、次の独立調査へ残す |
+| 2026-11-07 | 第7.40節・CHECK-80 / 起動素材の評価計画 | 画像通信完了と素材/画面の準備完了を混同しないため、ImageとCanvasの純観測・元/候補の実起動・画素/身体/保存の保持条件を先に定義。hint等は未実装で、正式v0.79/計算35を維持 |
+| 2026-11-07 | 第7.40/13節・CHECK-80 / 初回と対照 | 画像/Canvas純観測と置換なし対照を各1回実行し、いずれも画像転送後60秒で未達。源と初回原始記録を保持し、cleanup未完も分離。Canvas/GPU/GCの原因断定やhint採用へ進まず、画像だけ/元loaderだけの最小対照を次に用意 |
+| 2026-11-07 | 第7.40/13節・CHECK-80 / 候補評価と検査の不備 | 画像だけAは完了、元loaderだけBとR1局所/実mainは未完。D1局所だけは完了したが実main/UIはready未確認で、両候補とも正式未採用。APIログからwaitUntilの10秒が未完predicateを区切れない欠点と準備失敗contextの解放漏れを別の修正対象へ具体化。画素/UI5未確認と全初回を保持 |
