@@ -142,11 +142,12 @@ test('衰弱・葉の回復・枯死直前と直後から再開しても、落�
 
 test('木も既存材料もない場所で南縁の実落葉を拾い、歩いて運び寝床を補修し、途中再開で重複しない', () => {
   const initial = nursery();
+  assert.ok(initial.tiles.every(tile => tile.litter === 0), '準備前に既存の葉在庫を持ち込まない');
   // 先に季節と庭だけを進め、材料を直接足さずに茂みの衰えと分解から落葉を得る。
   for (let i = 0; i < 200 && fallenAt(initial).litter < 0.24; i++) advanceGarden(initial, 1);
   assert.ok(fallenAt(initial).litter >= 0.24);
   assert.equal(initial.trees.length, 0);
-  assert.ok(initial.tiles.every((tile, index) => index === dropSite.y * initial.width + dropSite.x || tile.litter === 0));
+  // 34では落ちた後の葉が隣へ移り得る。実採取源は下のcarryingFromで南縁を直接確かめる。
   assert.equal(initial.nest.leaves, 0);
   initial.character.lastLeisureTick = initial.tick;
   const world = structuredClone(initial), checkpoints = new Map();

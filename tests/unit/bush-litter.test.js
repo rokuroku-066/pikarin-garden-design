@@ -164,6 +164,8 @@ test('地面更新では落葉が分解して土へ戻り、株を除いた後�
   const tile = fallenAt(world);
   assert.ok(tile.litter > 0.16, '実際の分解と同時に一束以上が残る');
   world.bushes = [];
+  // ここからは分解だけの還元率を調べる。34の別規則である葉輸送を湿潤条件で止める。
+  for (const ground of world.tiles) if (ground.terrain === 'land') ground.puddle = 1;
   const litter = tile.litter, fertility = tile.fertility;
   for (let i = 0; i < 40; i++) { world.tick += 20; updateGarden(world); }
   assert.ok(tile.litter < litter && tile.fertility > fertility);

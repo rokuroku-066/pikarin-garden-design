@@ -7,6 +7,7 @@ import { structureBlend, treeLitterCoefficients } from './tree-structure.js';
 import { recordEvent } from './events.js';
 import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
+import { applyLeafDrift } from './leaf-drift.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -112,6 +113,7 @@ function updateGround(world, light, season) {
       tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * coefficient);
     }
   }
+  if (world.simulationVersion >= 34) applyLeafDrift(world);
   const capacity = nestMaterialCapacity(world);
   world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016), 0, capacity);
   world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005), 0, capacity);

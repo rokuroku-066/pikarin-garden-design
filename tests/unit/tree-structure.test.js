@@ -48,7 +48,10 @@ function legacyState(world) {
 }
 
 test('中立な2主枝は乱数と日陰を変えず、若木の実成長と旧状態を保つ（CHECK-60）', () => {
-  const world = clearing({ growth: .3 }), tree = subject(world), initial = structuredClone(world);
+  const world = clearing({ growth: .3 }), tree = subject(world);
+  // 中立枝の旧経路との比較に、34の葉輸送だけを混ぜない。
+  for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = 1;
+  const initial = structuredClone(world);
   initializeTreeStructure(tree);
   assert.deepEqual(world, initial, '初期化の再実行では状態を変更しない');
   assert.deepEqual(tree.branches, [{ parent: -1, direction: 4, length: .3 },

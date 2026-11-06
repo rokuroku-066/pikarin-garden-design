@@ -110,7 +110,10 @@ test('実採取は草を直接変えず、葉が減った次の環境更新か�
 });
 
 test('被覆の差は対象の草だけへ作用し、隣接地・材料・身体・乱数へ直接波及しない', () => {
-  const thin = garden(0.16), thick = structuredClone(thin);
+  const thin = garden(0.16);
+  // 被覆の局所作用だけを比較するため、両世界で34の葉輸送を止める。
+  for (const tile of thin.tiles) if (tile.terrain === 'land') tile.puddle = 1;
+  const thick = structuredClone(thin);
   ground(thick).litter = 1;
   ground(thin).twigs = ground(thick).twigs = 0.4;
   const rng = thin.rngState;

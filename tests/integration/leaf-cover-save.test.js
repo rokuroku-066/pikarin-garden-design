@@ -109,8 +109,12 @@ test('実採取から運搬・集積の途中を再開しても、一束と山�
   assert.ok(tileAt(world, 12, 10).litter < 0.16);
   const heap = tileAt(world, 14, 10), beforeDecay = .64 - heap.visits * .02;
   const environmentUpdates = Math.floor(world.tick / 20) - Math.floor(start.tick / 20);
-  assert.ok(heap.litter <= beforeDecay && heap.litter >= beforeDecay - environmentUpdates * .0003,
-    '一束の搬入から実通行と環境分解の有限量だけが減る');
+  // 各更新で一つの流入元から最大.004、同セルの流出も最大.004。正味の偏差をこの幅で挟む。
+  const transportBound = environmentUpdates * .004;
+  const lossBound = transportBound + environmentUpdates * .0003;
+  assert.ok(lossBound < .16, '輸送/分解の幅を一束未満に保ち、重複搬入や未搬入を許さない');
+  assert.ok(heap.litter <= Math.min(1, beforeDecay + transportBound) && heap.litter >= beforeDecay - lossBound,
+    '一束の搬入と実通行に、分解と一段輸送の理論的有限幅だけを加える');
   for (const [stage, checkpoint] of checkpoints) {
     const restarted = resume(checkpoint.world);
     stepWorld(restarted, 80 - checkpoint.offset);

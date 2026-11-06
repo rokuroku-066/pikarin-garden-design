@@ -146,8 +146,12 @@ test('採取への歩行・採取直前・実運搬・集積直前/後の保存�
   assert.ok(tileAt(world, 12, 10).litter < 0.17, '一束を実在の元から取り除いた');
   const heap = tileAt(world, 14, 10), beforeDecay = .64 - heap.visits * .02;
   const environmentUpdates = Math.floor(world.tick / 20) - Math.floor(initial.tick / 20);
-  assert.ok(heap.litter <= beforeDecay && heap.litter >= beforeDecay - environmentUpdates * .0003,
-    '一束を近い地面へ運び、実通行と環境分解だけが減る');
+  // 一方向の一段輸送は、同セルの正味量を一更新あたり最大.004だけ上下させる。
+  const transportBound = environmentUpdates * .004;
+  const lossBound = transportBound + environmentUpdates * .0003;
+  assert.ok(lossBound < .16, '輸送/分解の幅を一束未満に保ち、重複搬入や未搬入を許さない');
+  assert.ok(heap.litter <= Math.min(1, beforeDecay + transportBound) && heap.litter >= beforeDecay - lossBound,
+    '実運搬・実通行と、一段輸送/分解の有限量を区別する');
   assert.equal(world.stats.nestBuilds, initial.stats.nestBuilds, '寝床補修と混同しない');
   for (const [stage, checkpoint] of checkpoints) {
     const restarted = resume(checkpoint.world);

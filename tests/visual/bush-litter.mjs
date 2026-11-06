@@ -36,6 +36,7 @@ export async function bushLitterCase(page, output) {
       return world;
     }
     const world = fixture(), drop = { x: 11, y: 11 }, index = drop.y * world.width + drop.x;
+    require(world.tiles.every(tile => tile.litter === 0), '準備前に既存の葉在庫を持ち込まない');
     const snapshots = [{ name: 'initial', label: '開始・材料なし', world: structuredClone(world) }];
     // 環境だけを先に進める制御条件。材料は直接加えず、実際の葉量減少と分解で得る。
     let gardenUpdates = 0;
@@ -43,7 +44,7 @@ export async function bushLitterCase(page, output) {
       world.tick += 20; updateGarden(world); gardenUpdates++;
     }
     require(world.tiles[index].litter >= 0.24, '実updateGardenで採集可能な落葉が残らない');
-    require(world.tiles.every((tile, i) => i === index || tile.litter === 0), '制御条件に別由来の材料が混じる');
+    // 34では同じ茂みから落ちた葉が隣へ移り得る。下の実運搬時に採取元を直接確認する。
     world.character.lastLeisureTick = world.tick;
     snapshots.push({ name: 'fallen', label: '南縁へ実際に落葉', world: structuredClone(world) });
     const seen = new Set();
@@ -55,6 +56,8 @@ export async function bushLitterCase(page, output) {
         : c.intent === 'build' && c.path.length > 0 ? ['carry', '葉を持って運ぶ']
           : c.action === 'build' && c.actionTicks === 12 ? ['build', '寝床へ組み込む'] : null;
       if (stage && !seen.has(stage[0])) {
+        if (stage[0] !== 'gather') require(c.carryingFrom?.x === drop.x && c.carryingFrom?.y === drop.y,
+          `${stage[0]}: 南縁の実落葉を採った持ち物ではない`);
         snapshots.push({ name: stage[0], label: stage[1], world: structuredClone(world) }); seen.add(stage[0]);
       }
     }

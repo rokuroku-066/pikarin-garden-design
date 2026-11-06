@@ -6,11 +6,12 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { initializeTreeStructure, treeLitterCoefficients } from '../../src/simulation/tree-structure.js';
 
 function garden(direction = null, length = 1) {
+  // 枝の供給配分を隔離するunit。34の別規則である既存葉の輸送は湿潤条件で止める。
   const world = createWorld({ seed: '枝の下へ落ちる葉' });
   world.tick = 612; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .65, fertility: .6, grass: .5, shade: 0, wear: 0,
-    litter: 0, twigs: .2, puddle: .1, footprints: 0 });
+    litter: 0, twigs: .2, puddle: 1, footprints: 0 });
   world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   const tree = { id: 0, x: 10, y: 10, growth: 1, vitality: 1, exhaustion: .2, fruit: 2, shape: 1234 };
   initializeTreeStructure(tree);

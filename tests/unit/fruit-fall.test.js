@@ -7,7 +7,14 @@ import { initializeTreeStructure } from '../../src/simulation/tree-structure.js'
 import { nextRandom, randomInt } from '../../src/core/random.js';
 import { tileAt as tile } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { fruitFallGarden as garden, findFruitFallRng as findRng, FRUIT_FALL_RNG as falling } from '../support/fruit-fall-fixtures.js';
+import { fruitFallGarden, findFruitFallRng as findRng, FRUIT_FALL_RNG as falling } from '../support/fruit-fall-fixtures.js';
+
+// このunitは落果だけを旧32と比較する。双方の地表を湿らせて別規則の葉移送を止める。
+function garden() {
+  const world = fruitFallGarden();
+  for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = 1;
+  return world;
+}
 
 // 同じ現行環境の旧32分岐を基準に、落果による有限差だけを組み立てる。
 function oldResult(w) { const old = structuredClone(w); old.simulationVersion = 32; updateEnvironment(old); return old; }
