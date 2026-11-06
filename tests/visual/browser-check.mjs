@@ -28,6 +28,7 @@ import { woodcuttingCase } from './woodcutting.mjs';
 import { treeBranchVisibilityCase } from './tree-branch-visibility.mjs';
 import { mealPoseCase } from './meal-pose.mjs';
 import { flowerLightCase } from './flower-light.mjs';
+import { treeFruitCase } from './tree-fruit.mjs';
 import { shoreGrassCase } from './shore-grass.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
@@ -1785,6 +1786,11 @@ try {
   await check('水際の草量・四季・乾湿・通行抑制と回復', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await shoreGrassCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('木の未熟実・完熟整数・採取後の再結実と遮蔽再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1000, height: 750 });
+    try { return await treeFruitCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.72で地上材の往復と空腹を出発前に見積もる。世界40×30・保存外形v1・計算31、原画像5点と描画範囲は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.73で未熟な木の実と完熟を描き分ける。世界40×30・保存外形v1・計算31、原画像5点と描画範囲は維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.73はrendererの実の描画だけを整数分と端数に分け、新しい状態/モジュール/素材は追加しない。`tests/visual/tree-fruit.mjs` をbrowser-checkへ1項目として接続し、量境界・固定位置・弱い構造木・遮蔽と保存再開を確認する。自然な旧/A/B画像・数値・正式確認はGit対象外の `test-results/fruit-readability-audit/` に分ける。renderer以外の34srcと保存v1/計算31を維持する。
 
 v0.72は `behavior.js` で既存の旧居回収の往復見積りを計算31の新規地上材にも使い、configの計算版を31へ更新する。storageは旧30の正式な光状態も保持して版だけ移行する。新しい状態/描画/製品依存はない。`tests/support/material-trip-fixtures.js`、`tests/unit/material-trip.test.js`、`tests/integration/material-trip-save.test.js` が実工程・空腹境界・旧30計画と光状態の保持/再開/保護を確認する。隔離旧新・自然保存・画像・正式結果はGit対象外の `test-results/material-planning-audit/` に分けて保持する。
 

@@ -1077,10 +1077,17 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage, shapeFor
       || (onLeaf(lx, ly) && onLeaf(lx + markWidth - 1, ly)))) {
       rect(ctx, leafColor(i % 2 ? 'leavesTop' : 'leavesDark'), lx, ly, markWidth, 1);
     }
-    if (i < Math.min(6, Math.max(0, finite(tree.fruit)))) {
+    const portion = Math.min(1, Math.max(0, finite(tree.fruit) - i));
+    if (portion >= 1) {
       rect(ctx, '#985c3e', lx + 1, ly + 2, 3, 3);
       rect(ctx, '#e3a46b', lx + 1, ly + 2, 2, 2);
       rect(ctx, '#f3c68c', lx + 1, ly + 2, 1, 1);
+    } else if (portion > 0) {
+      const size = portion < 0.25 ? 1 : portion < 0.65 ? 2 : 3;
+      const top = ly + 5 - size;
+      rect(ctx, '#637b42', lx + 1, top, size, size);
+      if (size > 1) rect(ctx, '#bbca85', lx + 1, top, size - 1, size - 1);
+      if (size === 3) rect(ctx, '#d4dba2', lx + 1, top, 1, 1);
     }
   }
 }
