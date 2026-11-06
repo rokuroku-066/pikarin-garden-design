@@ -4,6 +4,8 @@
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
+起動待機の調査で見つかった検査の不備を、製品sourceと分けて修正する。`tests/support/wait-until.js` が未完の判定APIを含む全体期限・逐次poll・後着rejectを扱い、`tests/support/close-failed-context.js` が初期化に失敗したcontextの終了を1回だけ期限付きで試みる。`tests/visual/browser-check.mjs` は準備失敗を保持し、終了失敗は別の検査結果へ記録する。`tests/unit/wait-until.test.js` がNodeで待機と終了の境界を確認する。起動候補D1/R1と初回記録、有限待機の隔離確認はGit対象外の `test-results/sprite-bootstrap-audit/` に保持する。製品の37src・5原画像・保存v1/計算35は変更しない。
+
 v0.79はbehaviorの新規critical日光浴の選択に既存の空腹83境界を適用する。configは35、storageは旧34を版だけ移行する。新しいモジュール/永続項目/描画/素材はない。`tests/support/sunbath-hunger-fixtures.js`、`tests/unit/sunbath-hunger.test.js`、`tests/integration/sunbath-hunger-save.test.js` が身体更新境界・実採食と受光・途中再開/旧34原文を確認し、既存leaf-drift-saveの移行先と未来版は現行定数へ同期する。独立QA・自然旧新・画像/正式確認はGit対象外の `test-results/rain-shelter-audit/` に分ける。
 
 v0.78は新しい `src/simulation/leaf-drift.js` が更新前の全セルから内部/地図外の流量を計画して一括反映する。ecologyは木の供給後・花/茂みの前に計算34以上だけ呼ぶ。configを34とし、storageは旧33を版以外保持して移行する。監査observer・新永続項目・描画/画像は加えず、他33srcと原画像5点を保持する。新単体6件・移行/再開3件と共通fixture、旧局所比較8testの目的を保った同期を加える。候補と正式同等性/自然/長期/画像/初回失敗はGit対象外の `test-results/leaf-drift-open-audit/` に残す。正式通常523件・長期9件/2,520世界日・Chrome49項目（旧前提1件同期後当該再確認）と実UI5分が成功した。初回失敗・追加確認と限界は仕様書第13節へ記録する。

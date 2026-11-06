@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { waitUntil } from '../support/wait-until.js';
+import { closeFailedContext } from '../support/close-failed-context.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { SAVE_KEY, validateWorld } from '../../src/persistence/storage.js';
 import { nestRelocationCase } from './nest-relocation.mjs';
@@ -43,15 +44,6 @@ const results = [];
 const browserErrors = [];
 let browser;
 let server;
-
-async function waitUntil(predicate, message, timeout = 10000) {
-  const until = Date.now() + timeout;
-  while (Date.now() < until) {
-    if (await predicate()) return;
-    await delay(40);
-  }
-  throw new Error(message);
-}
 
 async function check(name, task) {
   if (process.env.VISUAL_FILTER && !name.includes(process.env.VISUAL_FILTER)) return;
@@ -114,20 +106,31 @@ async function isolatedPage(viewport, { world, reducedMotion = 'no-preference' }
     ...(world ? { storageState: { cookies: [], origins: [{ origin,
       localStorage: [{ name: SAVE_KEY, value: JSON.stringify(world) }] }] } } : {}),
   });
-  const page = await context.newPage();
-  page.on('pageerror', error => browserErrors.push({ viewport, error: error.message }));
-  page.on('console', message => {
-    if (message.type() === 'error') browserErrors.push({ viewport, console: message.text() });
-  });
-  page.setDefaultTimeout(10000);
-  await page.clock.install({ time: epoch });
-  // 読み込み・素材Promiseは動かし、製品のRAFだけを明示的に進める。
-  await page.clock.pauseAt(new Date(epoch.getTime() + 1000));
-  await page.goto(origin, { waitUntil: 'load' });
-  await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')
-    || !document.getElementById('start-button').disabled), '素材と初期UIの準備が完了しません。');
-  await page.clock.runFor(32);
-  return { context, page };
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', error => browserErrors.push({ viewport, error: error.message }));
+    page.on('console', message => {
+      if (message.type() === 'error') browserErrors.push({ viewport, console: message.text() });
+    });
+    page.setDefaultTimeout(10000);
+    await page.clock.install({ time: epoch });
+    // 読み込み・素材Promiseは動かし、製品のRAFだけを明示的に進める。
+    await page.clock.pauseAt(new Date(epoch.getTime() + 1000));
+    await page.goto(origin, { waitUntil: 'load' });
+    await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')
+      || !document.getElementById('start-button').disabled), '素材と初期UIの準備が完了しません。');
+    await page.clock.runFor(32);
+    return { context, page };
+  } catch (error) {
+    // 呼出元に返せないcontextも終了を試み、元の準備エラーを保つ。
+    const cleanupError = await closeFailedContext(context);
+    if (cleanupError) {
+      const name = `初期化失敗後のcontext終了 ${viewport.width}×${viewport.height}`;
+      results.push({ name, ok: false, error: cleanupError.stack || String(cleanupError) });
+      console.error(`FAIL ${name}: ${cleanupError.message}`);
+    }
+    throw error;
+  }
 }
 
 async function screenshot(page, name) {
