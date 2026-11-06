@@ -183,6 +183,8 @@ export async function rainInspectionCase(page, output) {
   await mkdir(output, { recursive: true });
   for (const s of facts.scenes) await writeFile(resolve(output, `${s.name}.png`), Buffer.from(s.data.split(',')[1], 'base64'));
   const uiChecks = [], errors = [];
+  const writeUiDiagnostics = () => writeFile(resolve(output, 'rain-inspection-ui-diagnostics.json'),
+    JSON.stringify({ uiChecks, errors }, null, 2));
   // 実画面を別contextで再開する。製品のpagehide保存が次の試料を上書きしないよう隔離する。
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) {
     for (const sample of facts.uiWorlds) {
@@ -201,25 +203,58 @@ export async function rainInspectionCase(page, output) {
           const { createRenderer } = await import('/src/rendering/renderer.js');
           const { describeAction } = await import('/src/ui/narrative.js');
           const saved = JSON.parse(localStorage.getItem('pikarin-garden.v1.world'));
-          const live = document.getElementById('garden'), compact = document.getElementById('canvas-wrap').clientWidth < 384;
+          const live = document.getElementById('garden'), wrap = document.getElementById('canvas-wrap');
+          const compact = wrap.clientWidth < 384;
           const livePixels = live.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, live.width, live.height).data;
           const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
           const renderer = createRenderer(canvas, { compact });
           const pose = { x: expected.character.x, y: expected.character.y, moving: false };
           for (let n = 0; n < 5; n++) renderer.render(expected, 0, pose);
           const reference = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-          let maxDelta = 0, differing = 0;
+          // 製品helperをoracleにせず、実CSS配置から画面に触れる部分画素まで逆変換する。
+          const css = Object.fromEntries(['width', 'height', 'left', 'top'].map(key => [key, parseFloat(live.style[key])]));
+          const viewport = { width: wrap.clientWidth, height: wrap.clientHeight };
+          const scaleX = css.width / live.width, scaleY = css.height / live.height;
+          const viewportGeometryValid = Object.values(css).every(Number.isFinite)
+            && Number.isFinite(scaleX) && scaleX > 0 && Number.isInteger(scaleX) && scaleX === scaleY
+            && viewport.width > 0 && viewport.height > 0;
+          const clamp = (value, maximum) => Math.max(0, Math.min(maximum, value));
+          const visibleBounds = viewportGeometryValid ? {
+            left: clamp(-css.left / scaleX, live.width), top: clamp(-css.top / scaleY, live.height),
+            right: clamp((viewport.width - css.left) / scaleX, live.width),
+            bottom: clamp((viewport.height - css.top) / scaleY, live.height),
+          } : null;
+          const pixelBounds = visibleBounds ? { left: Math.floor(visibleBounds.left), top: Math.floor(visibleBounds.top),
+            right: Math.ceil(visibleBounds.right), bottom: Math.ceil(visibleBounds.bottom) } : null;
+          let differingFull = 0, differingVisible = 0, outside = 0, maxDeltaFull = 0, maxDeltaVisible = 0, maxDeltaOutside = 0;
+          let comparedPixels = 0, outsideComparedPixels = 0;
+          const differenceSamples = { visible: [], outside: [] };
           for (let i = 0; i < reference.length; i += 4) {
-            let changed = false; for (let c = 0; c < 4; c++) { const d = Math.abs(reference[i + c] - livePixels[i + c]); maxDelta = Math.max(maxDelta, d); changed ||= d !== 0; }
-            if (changed) differing++;
+            const x = i / 4 % canvas.width, y = Math.floor(i / 4 / canvas.width);
+            const visible = pixelBounds && x >= pixelBounds.left && x < pixelBounds.right
+              && y >= pixelBounds.top && y < pixelBounds.bottom;
+            if (visible) comparedPixels++; else outsideComparedPixels++;
+            let changed = false, delta = 0;
+            for (let c = 0; c < 4; c++) { const d = Math.abs(reference[i + c] - livePixels[i + c]); delta = Math.max(delta, d); changed ||= d !== 0; }
+            if (!changed) continue;
+            differingFull++; maxDeltaFull = Math.max(maxDeltaFull, delta);
+            if (visible) { differingVisible++; maxDeltaVisible = Math.max(maxDeltaVisible, delta); }
+            else { outside++; maxDeltaOutside = Math.max(maxDeltaOutside, delta); }
+            const samples = visible ? differenceSamples.visible : differenceSamples.outside;
+            if (samples.length < 3) samples.push({ x, y, live: [...livePixels.slice(i, i + 4)], full: [...reference.slice(i, i + 4)] });
           }
           return { stateEqual: JSON.stringify(saved) === JSON.stringify(expected), text: document.getElementById('current-action').textContent,
-            expectedText: describeAction(expected), compact, maxDelta, differing,
+            expectedText: describeAction(expected), compact, css, viewport, scaleX, scaleY, viewportGeometryValid,
+            visibleBounds, pixelBounds, comparedPixels, outsideComparedPixels, differingFull, differingVisible, outside,
+            maxDeltaFull, maxDeltaVisible, maxDeltaOutside, differenceSamples,
             sameDimensions: live.width === canvas.width && live.height === canvas.height };
         }, sample.world);
         const first = await inspect();
+        const uiCheck = { viewport, label: sample.label, first, again: null, reloadPixelsEqual: null };
+        uiChecks.push(uiCheck); await writeUiDiagnostics();
         assert(first.stateEqual, '実UIの再開直後に保存状態が変化');
         assert(first.sameDimensions, '実UIと直接描画の全Canvas寸法が一致');
+        assert(first.viewportGeometryValid && first.comparedPixels > 0, '実DOMから全可視画素の比較範囲を得る');
         assert.equal(first.text, sample.text, '実UIの行動文');
         // Chromeのreadback初期化を済ませてから、同じ製品画面の再読込を厳密比較する。
         await resumed.clock.runFor(32);
@@ -227,15 +262,17 @@ export async function rainInspectionCase(page, output) {
         await resumed.reload({ waitUntil: 'load' }); await resumed.waitForSelector('body.observing', { state: 'attached' });
         await resumed.clock.runFor(64);
         const after = await resumed.locator('#garden').evaluate(c => c.toDataURL());
+        uiCheck.reloadPixelsEqual = before === after; await writeUiDiagnostics();
         assert.equal(before, after, '動き低減の実UIを再開しても姿勢・位置が一致');
         const again = await inspect();
+        uiCheck.again = again; await writeUiDiagnostics();
         assert(again.stateEqual && again.text === sample.text, '実UI再開後の保存状態/文言');
         assert(again.sameDimensions, '実UI再開後も全Canvas寸法が一致');
+        assert(again.viewportGeometryValid && again.comparedPixels > 0, '再開後も実DOMの全可視範囲を比較');
         assert.equal(again.compact, viewport.width === 375, '実UIの通常/compact');
-        assert.equal(first.differing, 0, '実UIと同状態・同poseの直接描画が一致');
-        assert.equal(again.differing, 0, '実UI再開後も同状態・同poseの直接描画が一致');
+        assert.equal(first.differingVisible, 0, '実UIと同状態・同poseの直接full描画が全可視RGBAで一致');
+        assert.equal(again.differingVisible, 0, '実UI再開後も同状態・同poseの直接full描画が全可視RGBAで一致');
         await resumed.screenshot({ path: resolve(output, `rain-inspection-ui-${sample.label}-${viewport.width}.png`) });
-        uiChecks.push({ viewport, label: sample.label, first, again, reloadPixelsEqual: true });
       } finally { await context.close(); }
     }
   }

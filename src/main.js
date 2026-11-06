@@ -3,7 +3,7 @@ import { FixedClock } from './core/clock.js';
 import { createWorld, stepWorld } from './simulation/world.js';
 import { createRenderer } from './rendering/renderer.js';
 import { createCharacterMotion } from './rendering/motion.js';
-import { gardenViewport } from './rendering/viewport.js';
+import { gardenSceneLayout, gardenSceneViewport } from './rendering/scene-layout.js';
 import { loadPikarinSprites } from './rendering/pikarin.js';
 import { saveWorld, loadWorld } from './persistence/storage.js';
 import { createObservationUI } from './ui/observation.js';
@@ -31,9 +31,10 @@ let storage;
 let lastSave = 0;
 let lastDisplayTick = -1;
 let lastDisplayMoving = false;
-let characterBounds = null;
 let viewportWidth = 0;
 let viewportHeight = 0;
+let lastVisualTime = 0;
+let lastPose = null;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let reducedMotion = motionPreference.matches;
 motionPreference.addEventListener('change', event => {
@@ -50,20 +51,27 @@ function sizeCanvas() {
   if (started) container.style.height = '';
   viewportWidth = container.clientWidth;
   viewportHeight = container.clientHeight;
-  if (started) return positionCanvas();
+  // 新しく露出する地表を、配置を変える前に同じ時刻/姿勢で描く。
+  if (started) return paintScene(lastVisualTime, lastPose);
   const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth));
   container.style.height = `${renderer.viewHeight * scale}px`;
   canvas.style.width = `${canvas.width * scale}px`;
   canvas.style.height = `${canvas.height * scale}px`;
 }
 
-function positionCanvas() {
-  const placement = gardenViewport(canvas.width, canvas.height, viewportWidth, viewportHeight, characterBounds,
-    { width: renderer.viewWidth, height: renderer.viewHeight });
+function positionCanvas(placement) {
   for (const [property, value] of Object.entries(placement)) {
     const pixels = `${value}px`;
     if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
   }
+}
+
+function paintScene(visualTime, pose) {
+  lastVisualTime = visualTime;
+  lastPose = pose;
+  const view = started ? gardenSceneViewport(gardenSceneLayout(world, { compact, pose }), viewportWidth, viewportHeight) : null;
+  renderer.render(world, visualTime, pose, view ? { visibleBounds: view.visibleBounds } : undefined);
+  if (view) positionCanvas(view.placement);
 }
 
 function preview() {
@@ -88,7 +96,9 @@ function begin(nextWorld) {
   clock.reset();
   motion.reset();
   ui.start(world);
-  characterBounds = renderer.render(world, 0).characterBounds;
+  lastVisualTime = 0;
+  lastPose = null;
+  renderer.render(world, 0);
   sizeCanvas();
   persist();
 }
@@ -146,11 +156,7 @@ function frame(now) {
       lastDisplayTick = world.tick;
       lastDisplayMoving = pose.moving;
     }
-    const scene = renderer.render(world, reducedMotion ? 0 : now, pose);
-    if (started) {
-      characterBounds = scene.characterBounds;
-      positionCanvas();
-    }
+    paintScene(reducedMotion ? 0 : now, pose);
   }
   requestAnimationFrame(frame);
 }

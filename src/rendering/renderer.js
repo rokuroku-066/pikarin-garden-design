@@ -8,6 +8,7 @@ import { lightSharingPose } from '../character/flower-light.js';
 import { isNestViewingPoint } from '../character/nest-view.js';
 import { bushFlowerStages } from './bush-flowers.js';
 import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
+import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -21,8 +22,6 @@ const PALETTE = Object.freeze({
 
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_PALETTES = Object.freeze({
@@ -399,9 +398,13 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, r
 }
 
 // 外側は描画だけの背景。隣接セルの状態を読み、地色の模様は外側の座標へ続ける。資源や通行跡は複製しない。
-function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, palette) {
-  const firstX = -Math.ceil(WORLD_MARGIN.left / tile), lastX = width + Math.ceil(WORLD_MARGIN.right / tile);
-  const firstY = -Math.ceil(WORLD_MARGIN.top / tile), lastY = height + Math.ceil(WORLD_MARGIN.bottom / tile);
+function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, palette, visibleRange) {
+  const minX = -Math.ceil(WORLD_MARGIN.left / tile), maxX = width + Math.ceil(WORLD_MARGIN.right / tile);
+  const minY = -Math.ceil(WORLD_MARGIN.top / tile), maxY = height + Math.ceil(WORLD_MARGIN.bottom / tile);
+  const firstX = visibleRange ? clamp(visibleRange.firstX, minX, maxX) : minX;
+  const lastX = visibleRange ? clamp(visibleRange.lastX, minX, maxX) : maxX;
+  const firstY = visibleRange ? clamp(visibleRange.firstY, minY, maxY) : minY;
+  const lastY = visibleRange ? clamp(visibleRange.lastY, minY, maxY) : maxY;
   for (let y = firstY; y < lastY; y += 1) for (let x = firstX; x < lastX; x += 1) {
     if (x >= 0 && x < width && y >= 0 && y < height) continue;
     const sx = clamp(x, 0, width - 1), sy = clamp(y, 0, height - 1);
@@ -429,13 +432,17 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
   }
 }
 
-function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern) {
+function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
   const wetColor = mixColor(seasonPalette.grass[2], '#7caaa9', 0.56);
   const wetReflection = mixColor(wetColor, '#c7d7ce', 0.35);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
+  const firstX = visibleRange ? clamp(visibleRange.firstX, 0, width) : 0;
+  const lastX = visibleRange ? clamp(visibleRange.lastX, 0, width) : width;
+  const firstY = visibleRange ? clamp(visibleRange.firstY, 0, height) : 0;
+  const lastY = visibleRange ? clamp(visibleRange.lastY, 0, height) : height;
+  for (let y = firstY; y < lastY; y += 1) {
+    for (let x = firstX; x < lastX; x += 1) {
       const cell = landAt(x, y) ?? {};
       const px = x * tile, py = y * tile;
       const h = hash(x, y, seed);
@@ -1338,9 +1345,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Canvas 2Dを利用できません。');
   // 画面の基準寸法と世界Canvasを分離し、広い庭でもドットを縮めない。
-  const viewWidth = compact ? 256 : 384;
-  const viewHeight = compact ? 192 : 288;
-  const tile = compact ? 8 : 12;
+  const { viewWidth, viewHeight } = gardenSceneLayout(null, { compact });
   let pixelWidth = viewWidth + WORLD_MARGIN.left + WORLD_MARGIN.right, pixelHeight = viewHeight + WORLD_MARGIN.top + WORLD_MARGIN.bottom;
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
@@ -1358,12 +1363,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     return { canvas: layer, ctx: context };
   }
 
-  function render(world, visualTime = 0, pose = null) {
-    const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
-    const height = clamp(Math.floor(finite(world?.height, 24)), 1, 256);
-    const worldWidth = width * tile, worldHeight = height * tile;
-    const offsetX = WORLD_MARGIN.left, offsetY = WORLD_MARGIN.top;
-    const paddedWidth = worldWidth + offsetX + WORLD_MARGIN.right, paddedHeight = worldHeight + offsetY + WORLD_MARGIN.bottom;
+  function render(world, visualTime = 0, pose = null, { visibleBounds = null } = {}) {
+    const scene = gardenSceneLayout(world, { compact, pose });
+    const { width, height, tile, worldWidth, worldHeight, offsetX, offsetY,
+      pixelWidth: paddedWidth, pixelHeight: paddedHeight } = scene;
     if (world && Array.isArray(world.tiles) && (pixelWidth !== paddedWidth || pixelHeight !== paddedHeight)) {
       pixelWidth = paddedWidth; pixelHeight = paddedHeight;
       canvas.width = pixelWidth; canvas.height = pixelHeight;
@@ -1399,11 +1402,22 @@ export function createRenderer(canvas, { compact = false } = {}) {
       wetPattern.wetness[index] = puddle;
     }
     if (waterChanged) wetPattern.dirty.fill(1);
+    // 草などのセル外への張出しを含め、端数の可視範囲を1セル広く描く。
+    // wetness/dirtyと隣接セルの参照は範囲にかかわらず全worldを使う。
+    const validBounds = visibleBounds && ['left', 'top', 'right', 'bottom']
+      .every(key => Number.isFinite(visibleBounds[key]))
+      && visibleBounds.right > visibleBounds.left && visibleBounds.bottom > visibleBounds.top;
+    const visibleRange = validBounds ? {
+      firstX: Math.floor((visibleBounds.left - offsetX) / tile) - 1,
+      lastX: Math.ceil((visibleBounds.right - offsetX) / tile) + 1,
+      firstY: Math.floor((visibleBounds.top - offsetY) / tile) - 1,
+      lastY: Math.ceil((visibleBounds.bottom - offsetY) / tile) + 1,
+    } : null;
     // 全地物は世界座標のまま共通offsetで描き、独立した本体の押し戻しはしない。
     ctx.save();
     ctx.translate(offsetX, offsetY);
-    drawOuterGround(ctx, world, tile, width, height, seed, time, palette);
-    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern);
+    drawOuterGround(ctx, world, tile, width, height, seed, time, palette, visibleRange);
+    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange);
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
     const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
@@ -1454,11 +1468,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const sunlight = pose?.moving ? null : sunbathPose(world);
     const meal = pose?.moving ? null : mealPose(world);
     const sharing = pose?.moving ? null : lightSharingPose(world);
-    const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
-      ? {
-        x: Math.round((position.x + 0.5) * tile),
-        y: Math.round((position.y + 0.8) * tile),
-      } : null;
+    const characterPoint = scene.characterPoint;
     if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
 
     const nest = world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
@@ -1620,12 +1630,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       Math.round(36 * width * height / (32 * 24)));
     ctx.restore();
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return { worldBounds: { left: offsetX, top: offsetY, width: worldWidth, height: worldHeight },
-      characterBounds: characterPoint ? {
-        left: characterPoint.x + offsetX - PIKARIN_ANCHOR.x,
-        top: characterPoint.y + offsetY - PIKARIN_ANCHOR.y - 1,
-        width: PIKARIN_SIZE, height: PIKARIN_SIZE + 2,
-      } : null };
+    return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds };
 
   }
 

@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.75で余剰の熟実を種・若木・次の食事へ接続。世界40×30・保存外形v1・計算33、原画像5点と描画範囲は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.76で可視地表の描画を採用。世界40×30・保存外形v1・計算33、原画像5点と表示範囲は維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.76は `src/rendering/scene-layout.js` が同frameの世界寸法・補間位置・外縁・カメラ配置と可視範囲を純粋に求め、mainとrendererで丸めを共有する。mainは描画後に配置し、resize時も直前の時刻/poseで同期再描画する。rendererは任意のvisibleBoundsで地表/外縁だけを省き、全wet更新・他地物・遮蔽と未指定fullを保つ。既存35srcはmain/renderer以外の33ファイルを保持し、保存・計算版を変えない。新unit8件と `tests/visual/visible-ground.mjs` の36制御状態を追加しbrowser-checkへ接続する。rain-inspection/flower-viewの実UI比較もDOMから逆変換した部分画素を含む可視全RGBAへ同期し、直接fullの制御回帰とUI再読込の全Canvas一致を保つ。通常514件・Chrome49項目（初回47成功、旧全景比較2件同期後再確認）が成功した。旧/候補の凍結source、画素・実mainのresize/再開、独立RAF/countersと自然実UIの短時間比較、初回失敗/元testと正式確認はGit対象外の `test-results/visible-ground-p4-audit/` へ分離する。
 
 v0.75はenvironmentの生存した満実成木だけから有限な1個を落とし、1回だけ選んだ近隣の陸地へ既存の種を残す。configは33、storageは旧32の版以外の全状態/原文を保持する。新しい永続項目・描画・画像は加えない。`tests/support/fruit-fall-fixtures.js`、`tests/unit/fruit-fall.test.js`（10件）、`tests/integration/fruit-fall-save.test.js`（4件）で有限収支/境界/実採取と食事/旧32の進行中工程と再開を確認する。既存の木/種を対象IDと参照で確認するためlifecycle/worldの2テストも同期する。F1/F2・自然由来/再走/正式案と画像/長期はGit対象外の `test-results/fruit-return33-audit/`、`fruit-return33-visual/`、`fruit-return33-f2-longrun/` に保持し、停止したF1長期を成功として扱わない。
 
@@ -156,6 +158,9 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | src/rendering/motion.js | 実際の前後位置から描画位置を補間し、区間の進行方向を返す。再開・中断時のリセットと動き低減。世界の状態や乱数は変更しない |
 | src/rendering/bush-flowers.js | 茂みの既存段階・進行度・成長・健全さ・固定shapeから、花位置ごとのつぼみ/開花/花後/種房の形を純粋に導出。描画時刻や乱数に依存せず、状態・保存を変更しない |
 | src/rendering/viewport.js | 表示基準の寸法から画面全体を埋める整数倍率を求め、外縁を含むCanvas寸法内で主役を追うカメラ位置を計算。DOMや世界の更新に依存しない |
+| src/rendering/scene-layout.js | 現world/poseから既存と同じ寸法・主役boundsを求め、viewportの配置を端数を保ったCanvas可視範囲へ逆変換する。mainとrendererで共有し、DOM・世界/RNG・保存を変更しない |
+| tests/unit/scene-layout.test.js | 寸法/外縁・同frame pose/丸め・四辺/部分画素・resize/旧寸法切替・無効viewportと入力不変を確認する |
+| tests/visual/visible-ground.mjs | 両寸法で全景と同じ履歴の可視RGBA、同frame形状、四辺/角・水/岸/道・補間・可視外更新後の再入場・未指定/無効範囲の全景復元と世界/RNG不変を確認する |
 | src/ui/observation.js | 観察画面への切り替え、季節・時刻と共有poseに沿った行動の文字、同じ行動文によるCanvasの読み上げ説明、保存失敗など異常時の通知。日記は画面に出さず世界側で記録を継続 |
 | src/ui/narrative.js | 行動・目的・現在地の事実と任意の歩行poseから短い観察文を作る。寄り道の対象、旧居材の回収・材料運搬・補修・水滴払い、共有する受光状態から天候に合う日光浴の文言を表示。DOMや生成AIに依存しない |
 | src/ui/styles.css | 初期設定と余白なしの観察画面、背景や枠のない薄い文字、画面幅・高さへの対応 |
