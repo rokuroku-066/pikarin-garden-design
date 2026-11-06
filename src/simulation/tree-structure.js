@@ -62,6 +62,31 @@ export function treeCrownLobes(tree, seasonalFoliage = 1) {
   return lobes;
 }
 
+/** 落葉の名目量3.4を保存枝の地面座標へ配る。世界・枝・乱数は変更しない。 */
+export function treeLitterCoefficients(tree) {
+  const legacy = [[0, 0, 1], [-1, 0, 0.6], [1, 0, 0.6], [0, -1, 0.6], [0, 1, 0.6]];
+  const blend = structureBlend(tree);
+  if (blend === 0) return legacy.map(([dx, dy, coefficient]) => ({ dx, dy, coefficient }));
+  const cells = new Map();
+  const add = (dx, dy, coefficient) => {
+    if (coefficient <= 0) return;
+    const key = dx + ',' + dy, previous = cells.get(key);
+    if (previous) previous.coefficient += coefficient;
+    else cells.set(key, { dx, dy, coefficient });
+  };
+  for (const [dx, dy, coefficient] of legacy) add(dx, dy, coefficient * (1 - blend));
+  // zや表示用の揺れは使わず、小数xyを隣接4セルへ連続的に配分する。
+  for (const lobe of treeCrownLobes(tree)) {
+    const left = Math.floor(lobe.x), top = Math.floor(lobe.y);
+    const fractionX = lobe.x - left, fractionY = lobe.y - top;
+    const amount = 3.4 * blend * lobe.weight;
+    for (let y = 0; y <= 1; y++) for (let x = 0; x <= 1; x++) {
+      add(left + x, top + y, amount * (x ? fractionX : 1 - fractionX) * (y ? fractionY : 1 - fractionY));
+    }
+  }
+  return [...cells.values()].sort((a, b) => a.dy - b.dy || a.dx - b.dx);
+}
+
 /** 一環境更新だけ共有する派生形。世界や永続キャッシュへ保存しない。 */
 export function prepareTreeCrown(tree, seasonalFoliage = 1) {
   const foliage = clamp(finite(tree.growth)) * Math.sqrt(clamp(finite(tree.vitality, 1))) * clamp(seasonalFoliage);

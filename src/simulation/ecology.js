@@ -2,6 +2,7 @@ import { clamp, MAX_FLOWERS, WIDTH, LEGACY_WIDTH, LEGACY_HEIGHT } from '../core/
 import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
+import { structureBlend, treeLitterCoefficients } from './tree-structure.js';
 import { recordEvent } from './events.js';
 import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
@@ -92,15 +93,22 @@ function updateGround(world, light, season) {
   for (const tree of world.trees) {
     const amount = tree.growth * (0.35 + tree.vitality * 0.65);
     const drift = tree.shape % 4;
+    const litter = world.simulationVersion >= 29 && structureBlend(tree) > 0 ? treeLitterCoefficients(tree) : null;
     for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
       const center = dx === 0 && dy === 0;
-      tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6));
+      if (!litter) tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6));
       if (center || (drift === 0 && dx === -1) || (drift === 1 && dx === 1)
         || (drift === 2 && dy === -1) || (drift === 3 && dy === 1)) {
         tile.twigs = clamp(tile.twigs + amount * (rain ? 0.0005 : 0.00022));
       }
+    }
+    // 小枝は旧十字のまま。地図外/水へ落ちる葉は他の陸地へ回さない。
+    if (litter) for (const { dx, dy, coefficient } of litter) {
+      const tile = tileAt(world, tree.x + dx, tree.y + dy);
+      if (tile?.terrain !== 'land') continue;
+      tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * coefficient);
     }
   }
   const capacity = nestMaterialCapacity(world);
