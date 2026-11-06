@@ -7,14 +7,13 @@ import { memoryStorage } from './memory-storage.js';
 import { leafDriftGarden } from '../support/leaf-drift-fixtures.js';
 
 test('旧33の葉/運搬計画/乱数/未知項目を版以外保ち、元原文を予備へ残す（CHECK-08/78）', () => {
-  assert.equal(SIMULATION_VERSION, 34);
   for (const gathering of [false, true]) for (const source of ['primary', 'backup']) {
     const legacy = leafDriftGarden({ version: 33, gathering });
     legacy.extra = { retained: ['葉の履歴を推測しない', { count: 7 }] };
     const raw = JSON.stringify(legacy, null, 1);
     const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
       : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-    const loaded = loadWorld(storage), expected = { ...structuredClone(legacy), simulationVersion: 34 };
+    const loaded = loadWorld(storage), expected = { ...structuredClone(legacy), simulationVersion: SIMULATION_VERSION };
     assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 33);
     assert.deepEqual(loaded.world, expected); assert.deepEqual(validateWorld(loaded.world), { ok: true });
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -44,7 +43,7 @@ test('破損した旧33を補正せず、正常予備と未来版の原文を保
   const raw = JSON.stringify(malformed), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
   const loaded = loadWorld(storage); assert.equal(loaded.source, 'backup');
   assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(loaded.migratedFrom, 33);
-  const future = JSON.stringify({ ...legacy, simulationVersion: 35 });
+  const future = JSON.stringify({ ...legacy, simulationVersion: SIMULATION_VERSION + 1 });
   const blocked = memoryStorage({ [SAVE_KEY]: future, [BACKUP_KEY]: backup });
   const recover = loadWorld(blocked); assert.ok(recover.world);
   assert.equal(saveWorld(recover.world, blocked).ok, false); assert.equal(blocked.getItem(SAVE_KEY), future);

@@ -459,7 +459,8 @@ function decide(world) {
     start(world, 'sleep', character);
     return;
   }
-  if (character.light < 28 && daylight(world) > 0 && findSun(world)) return;
+  if (character.light < 28 && (world.simulationVersion < 35 || character.hunger < 83)
+    && daylight(world) > 0 && findSun(world)) return;
   if (character.hunger >= 48) {
     const foodCost = point => distance(character, point)
       - (character.hunger < 80 ? familiarity(world, 'forage', point) * 3 : 0);
