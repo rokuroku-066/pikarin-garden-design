@@ -16,7 +16,6 @@ const startButton = document.getElementById('start-button');
 startButton.disabled = true;
 try {
   await loadPikarinSprites();
-  startButton.disabled = false;
 } catch (error) {
   ui.notice(`${error.message} ページを再読み込みしてください。`);
   throw error;
@@ -161,3 +160,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// 初期描画・保存確認・イベント登録が全て終わるまで開始を許可しない。
+if (!started && !loaded.error) startButton.disabled = false;

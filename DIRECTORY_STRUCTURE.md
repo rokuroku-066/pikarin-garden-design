@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-07 / 状態: v0.79で強い空腹時の日光浴の再選択を修正。世界40×30・保存外形v1/計算35、原画像5点・本体と表示範囲は維持。Git管理中
+更新日: 2026-11-07 / 状態: Ver1.0.0ローカル実行版。世界40×30・保存外形v1/計算35、原画像5点・本体と表示範囲を維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+Ver1.0.0は `package.json` の製品版と文書を揃え、`index.html` の開始ボタンを初期状態で無効にし、`src/main.js` の全初期化完了後にだけ解除する。`tests/visual/browser-check.mjs` で通常の起動・再開に加え、入口の読込保留/失敗を検査する。`RELEASE_NOTES.md` にリリースの範囲と確認結果をまとめる。検証の記録はGit対象外の `test-results/release-1.0.0/`、コミットから作るZIPとSHA-256はGit対象外の `dist/` へ置く。以下のv0.x記載は変更時点の履歴として保持する。
 
 起動待機の調査で見つかった検査の不備を、製品sourceと分けて修正する。`tests/support/wait-until.js` が未完の判定APIを含む全体期限・逐次poll・後着rejectを扱い、`tests/support/close-failed-context.js` が初期化に失敗したcontextの終了を1回だけ期限付きで試みる。`tests/visual/browser-check.mjs` は準備失敗を保持し、終了失敗は別の検査結果へ記録する。`tests/unit/wait-until.test.js` がNodeで待機と終了の境界を確認する。起動候補D1/R1と初回記録、有限待機の隔離確認はGit対象外の `test-results/sprite-bootstrap-audit/` に保持する。製品の37src・5原画像・保存v1/計算35は変更しない。
 
@@ -106,6 +108,7 @@ v0.64は `src/character/nest-work.js` が北1セル/中心の実足場と帰路�
 |---|---|
 | AGENTS.md | 作業指針、仕様を更新する手順、Git・コミットの運用規約 |
 | README.md | 起動・検証・保存・現在の制約 |
+| RELEASE_NOTES.md | Ver1.0.0の変更点・互換性・最終確認・残る制約 |
 | SPECIFICATION.md | 要件、シミュレーションと描画の設計案、保存、確認シナリオ |
 | ASSET_SPECIFICATION.md | 素材一覧、部品の用途、外見基準、今後の整備事項 |
 | DIRECTORY_STRUCTURE.md | 本書 |

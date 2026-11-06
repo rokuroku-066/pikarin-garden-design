@@ -318,6 +318,64 @@ async function uiCase(viewport) {
   } finally { await context.close(); }
 }
 
+// main未取得の間もHTMLだけで送信を防ぎ、準備完了後だけ開始できることを実操作で確認。
+async function startupGateCase(mode) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const errors = [];
+  let detail, failure;
+  try {
+    // evaluateや画像準備も含むケース全体の期限。未完APIを無限に待たない。
+    await waitUntil(async () => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/src/main.js', async route => {
+        if (mode === 'abort') return route.abort('failed');
+        await gate;
+        await route.continue();
+      });
+      await page.goto(origin, { waitUntil: 'commit' });
+      const button = page.locator('#start-button');
+      await button.waitFor({ state: 'visible' });
+      assert.equal(await button.isDisabled(), true, 'main未取得の開始ボタンは無効');
+      const originalUrl = page.url();
+      await page.locator('#seed').press('Enter');
+      const box = await button.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      assert.equal(page.url(), originalUrl, 'Enterとマウスで未初期化のフォームを送信しない');
+      assert.equal(await button.isDisabled(), true, '未準備中は無効を保持');
+      assert.equal(await page.evaluate(() => localStorage.length), 0, '開始前の保存を作らない');
+      if (mode === 'delay') {
+        release();
+        await page.waitForFunction(() => !document.getElementById('start-button').disabled);
+        await button.click();
+        await page.waitForFunction(() => document.body.classList.contains('observing'));
+        assert.equal(page.url(), originalUrl, '準備後は通常送信せず観察へ移る');
+        const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+        const validation = validateWorld(saved);
+        assert.equal(validation.ok, true, validation.error);
+        assert.equal(saved.config.seed, 'こもれび', '開始した世界を正しく保存');
+      }
+      assert.deepEqual(errors, [], '想定した通信失敗以外の製品例外なし');
+      detail = { mode, readyAfterRelease: mode === 'delay', pageErrors: errors };
+      return true;
+    }, `起動前の送信防止 ${mode} が20000ms以内に完了しません。`, 20000);
+  } catch (error) { failure = error; }
+  finally {
+    release();
+    try {
+      await waitUntil(async () => { await context.close(); return true; }, '起動前検査のcontext終了が5000ms以内に完了しません。', 5000);
+    } catch (error) {
+      if (failure) results.push({ name: `起動前検査 ${mode} のcontext終了`, ok: false, error: error.stack });
+      else failure = error;
+    }
+  }
+  if (failure) throw failure;
+  return detail;
+}
+
 async function sceneCase(name, world, viewport) {
   const { context, page } = await isolatedPage(viewport, { world });
   try {
@@ -1809,6 +1867,8 @@ try {
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
+  await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
+  await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
 } catch (error) {
   results.push({ name: '検証環境', ok: false, error: error.stack || String(error) });
   console.error(error.message);
