@@ -97,12 +97,14 @@ test('乾いた土では、時間が経つだけで発芽しない', () => {
 test('既存の木と場所が競合する種は、湿った土でも発芽しない', () => {
   const world = seedWorld({ competing: true });
   const existingTree = world.trees[0];
+  const originalTreePoint = { x: existingTree.x, y: existingTree.y }, competingSeed = world.seeds[0];
   growWithoutTraffic(world);
 
-  assert.equal(world.stats.germinations, 0);
-  assert.equal(world.trees.length, 1);
-  assert.equal(world.trees[0], existingTree, '既存の個体を置き換えない');
-  assert.equal(world.seeds.length, 1);
+  // 別の自然落果からの発芽は許し、競合している元の種だけが残ることを確かめる。
+  assert.equal(world.trees.some(tree => tree.x === competingSeed.x && tree.y === competingSeed.y), false);
+  assert.equal(world.seeds.includes(competingSeed), true, '元の競合種は未発芽で残る');
+  assert.equal(world.trees.find(tree => tree.id === existingTree.id), existingTree, '既存の個体を置き換えない');
+  assert.deepEqual({ x: existingTree.x, y: existingTree.y }, originalTreePoint);
 });
 
 function walkableArea(world) {

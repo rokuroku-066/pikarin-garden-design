@@ -59,6 +59,7 @@ test('条件が改善すると衰えた木が同じIDと形のまま回復し、
 test('代謝を使い切った木は好条件でも更新され、消耗の小さい木は回復できる', () => {
   const exhausted = isolatedTree({ fertility: 1, vitality: 0.2, exhaustion: 1 });
   const recovering = isolatedTree({ fertility: 1, vitality: 0.2, exhaustion: 0.1 });
+  const exhaustedTree = exhausted.trees[0], recoveringTree = recovering.trees[0];
   for (const world of [exhausted, recovering]) {
     // 時刻・水・土を毎回好条件に保ち、暦や悪天候による枯死から切り分ける。
     world.tick = 600;
@@ -68,12 +69,14 @@ test('代謝を使い切った木は好条件でも更新され、消耗の小�
       updateEnvironment(world);
     }
   }
-  assert.equal(exhausted.trees.length, 0);
+  assert.equal(exhausted.trees.some(tree => tree.id === exhaustedTree.id), false);
   assert.equal(exhausted.stats.withered, 1);
-  assert.equal(recovering.trees.length, 1);
-  assert.ok(recovering.trees[0].vitality > 0.8);
-  assert.equal(recovering.trees[0].id, 0);
-  assert.equal(recovering.trees[0].shape, 54321);
+  // 回復中の親から別の種も生まれるため、木の総数ではなく元の個体を追う。
+  const recovered = recovering.trees.find(tree => tree.id === recoveringTree.id);
+  assert.equal(recovered, recoveringTree);
+  assert.ok(recovered.vitality > 0.8);
+  assert.equal(recovered.id, 0);
+  assert.equal(recovered.shape, 54321);
 });
 
 test('枯れた木の日陰が減り、残っていた実の範囲で落ちた種から新しい木が育つ', () => {
@@ -110,11 +113,16 @@ test('新芽は既存木から4セルの空間を必要とし、保存済みの�
   for (const gap of [3, 4]) {
     const world = isolatedTree();
     world.seeds = [{ x: 5 + gap, y: 5, age: 240 }];
+    const seed = world.seeds[0], existingTree = world.trees[0];
     Object.assign(world.tiles[5 * world.width + 5 + gap],
       { terrain: 'land', moisture: 0.6, wear: 0, shore: false });
     grow(world, 600);
-    assert.equal(world.stats.germinations, gap === 4 ? 1 : 0);
-    assert.deepEqual({ x: world.trees[0].x, y: world.trees[0].y }, { x: 5, y: 5 });
+    // 別の自然落果も発芽できる。明示した種の場所と参照を直接検査する。
+    assert.equal(world.trees.filter(tree => tree.x === seed.x && tree.y === seed.y).length,
+      gap === 4 ? 1 : 0);
+    assert.equal(world.seeds.includes(seed), gap !== 4);
+    assert.equal(world.trees.find(tree => tree.id === existingTree.id), existingTree);
+    assert.deepEqual({ x: existingTree.x, y: existingTree.y }, { x: 5, y: 5 });
   }
 });
 

@@ -37,6 +37,18 @@ function dropRemainingFruit(world, tree) {
   return dropped;
 }
 
+function dropSurplusFruit(world, tree) {
+  if (nextRandom(world) >= 0.003 * (world.weather === 'rain' ? 2 : 1)) return;
+  tree.fruit -= 1;
+  const point = { x: tree.x + randomInt(world, 7) - 3, y: tree.y + randomInt(world, 7) - 3 };
+  const tile = tileAt(world, point.x, point.y);
+  const retained = tile?.terrain === 'land' && world.seeds.length < MAX_SEEDS / 2
+    && !world.seeds.some(seed => seed.x === point.x && seed.y === point.y);
+  if (retained) world.seeds.push({ x: point.x, y: point.y, age: 0 });
+  if (retained) recordEvent(world, 'fruit-fall', `熟した実が木から落ちた（${tree.x + 1}, ${tree.y + 1}）。`
+    + (retained ? `種が残った（${point.x + 1}, ${point.y + 1}）。` : ''));
+}
+
 export function changeWeather(world) {
   const chance = nextRandom(world);
   const rain = { mild: 0.28, dry: 0.12, wet: 0.5 }[world.config.climate] * seasonInfo(world).rainFactor;
@@ -74,6 +86,8 @@ export function updateEnvironment(world) {
   const canopies = world.trees.map(tree => ({ ...tree,
     ...(tree.branches ? { branches: tree.branches.map(branch => ({ ...branch })) } : {}) }));
   const branchCanopies = canopies.map(tree => ({ tree, crown: prepareTreeCrown(tree, season.foliage) }));
+  const fullAtStart = world.simulationVersion >= 33
+    ? new Set(world.trees.filter(tree => tree.growth >= 0.8 && tree.fruit === MAX_FRUIT).map(tree => tree.id)) : null;
   const withered = [];
   for (const tree of world.trees) {
     const tile = tileAt(world, tree.x, tree.y);
@@ -122,6 +136,10 @@ export function updateEnvironment(world) {
         + (dropped ? `残っていた実から${dropped}粒の種が落ちた。` : ''));
     }
     updateShade(world);
+  }
+
+  if (fullAtStart) for (const tree of world.trees) {
+    if (fullAtStart.has(tree.id)) dropSurplusFruit(world, tree);
   }
 
   const survivors = [];
