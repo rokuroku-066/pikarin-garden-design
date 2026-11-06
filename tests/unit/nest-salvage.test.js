@@ -239,7 +239,7 @@ test('同じ空腹と直線距離でも、実迂回と残った移動待ちを�
   }
 });
 
-test('余裕のない上位旧居を見送った後も別の旧居や従来の地上材を選べ、既存採取計画には出発判定を繰り返さない', () => {
+test('上位旧居を見送って次候補へ進み、地上材の出発境界と既存採取計画を版に従って保つ', () => {
   const shorter = garden(); shorter.character.hunger = 45;
   // 直線距離では最初の旧居が上位だが、そちらへは大回りが必要。
   for (let y = 4; y <= 16; y++) tileAt(shorter, 11, y).terrain = 'water';
@@ -255,14 +255,23 @@ test('余裕のない上位旧居を見送った後も別の旧居や従来の�
   assert.equal(shorter.abandonedNests[0].leaves, .48); close(shorter.abandonedNests[1].leaves, .32);
   assert.ok(shorter.character.hunger < 48); assert.equal(shorter.stats.materialsGathered, 1);
 
-  const ground = garden(); ground.character.hunger = 47.5;
-  tileAt(ground, 13, 10).litter = .48;
-  const noOld = structuredClone(ground); noOld.abandonedNests = [];
-  advance(ground); advance(noOld);
-  assert.equal(ground.character.intent, 'gather'); assert.equal(ground.character.gatherSource, null);
-  assert.deepEqual(ground.character.target, { x: 13, y: 10 });
-  assert.deepEqual(ground.character, noOld.character); assert.equal(ground.rngState, noOld.rngState);
-  assert.equal(ground.abandonedNests[0].leaves, .48, '旧居の見送りは地上材の従来判断を変えない');
+  for (const version of [30, 31]) {
+    const ground = garden(); ground.simulationVersion = version; ground.character.hunger = 47.5;
+    tileAt(ground, 13, 10).litter = .48;
+    const noOld = structuredClone(ground); noOld.abandonedNests = [];
+    advance(ground); advance(noOld);
+    if (version === 30) {
+      assert.equal(ground.character.intent, 'gather');
+      assert.deepEqual(ground.character.target, { x: 13, y: 10 });
+    } else {
+      assert.notEqual(ground.character.intent, 'gather', '31は同じ空腹境界を地上材にも適用する');
+      assert.equal(ground.character.lastBuildTick, 0);
+    }
+    assert.equal(ground.character.gatherSource, null);
+    assert.deepEqual(ground.character, noOld.character); assert.equal(ground.rngState, noOld.rngState);
+    assert.equal(ground.abandonedNests[0].leaves, .48);
+    assert.equal(tileAt(ground, 13, 10).litter, .48);
+  }
 
   const underway = garden(); arrived(underway); underway.character.hunger = 47.9;
   advance(underway);

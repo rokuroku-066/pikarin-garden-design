@@ -198,11 +198,11 @@ function gatherMaterials(world) {
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
     let plannedPath;
-    if (point.source === 'abandonedNest') {
+    if (world.simulationVersion >= 31 || point.source === 'abandonedNest') {
       plannedPath = findPath(world, c, point);
       const homePath = nestBuildingPlan(world, point)?.path;
       if (plannedPath === null || !homePath) continue;
-      // 今わかる往復と作業の間に空腹で中断すると見込める回収は始めない。
+      // 今わかる往復と作業の間に空腹で中断すると見込める採取は始めない。
       // 帰路は採取後に選び直すため、途中の環境変化までは予測しない。
       const workTicks = (plannedPath.length + homePath.length) * 3 + 12 + 24 + c.moveCooldown;
       if (c.hunger + workTicks * 0.035 >= 48) continue;
