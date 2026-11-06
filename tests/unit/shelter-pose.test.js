@@ -40,6 +40,15 @@ function bush(world, values = {}) {
   return item;
 }
 
+function subject(world, kind, point, id = 0) {
+  if (kind === 'flower') return flower(world, { ...point, id });
+  if (kind === 'bush') return bush(world, { ...point, id });
+  const tile = tileAt(world, point.x, point.y);
+  if (kind === 'water') tile.terrain = 'water';
+  else tile.puddle = 0.2;
+  return tile;
+}
+
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.freeze(value);
@@ -100,9 +109,9 @@ test('現在の健全な花・成熟した茂み・水面・水たまりだけ�
   }
 });
 
-test('近い対象を配列順によらず選び、消えた対象を残さず見回しへ戻る', () => {
+test('優先側がない時は従来の最寄りを配列順によらず選び、消失後は見回しへ戻る', () => {
   const world = shelter();
-  flower(world, { id: 0, x: 14 });
+  flower(world, { id: 0, x: 12, y: 9 });
   flower(world, { id: 1, x: 11, y: 9 });
   flower(world, { id: 2, x: 9, y: 9 });
   assert.deepEqual(shelterPose(world).target, { x: 9, y: 9 });
@@ -117,6 +126,75 @@ test('近い対象を配列順によらず選び、消えた対象を残さず�
   assert.equal(pose.target, null);
   assert.ok(['left', 'front', 'right'].includes(pose.facing));
   assert.equal(describeAction(world), '雨宿りしながらあたりを見まわしています');
+});
+
+test('4種類とも近い北側より見えやすい南・左右を優先し、足元と距離5は除外する（CHECK-62）', () => {
+  const near = { x: 10, y: 9 };
+  for (const kind of ['water', 'puddle', 'flower', 'bush']) {
+    for (const [label, point, preferred, facing] of [
+      ['南2', { x: 10, y: 12 }, true, 'front'],
+      ['左3', { x: 7, y: 10 }, true, 'left'],
+      ['右3', { x: 13, y: 10 }, true, 'right'],
+      ['右4', { x: 14, y: 10 }, true, 'right'],
+      ['右5', { x: 15, y: 10 }, false, 'back'],
+      ['右2', { x: 12, y: 10 }, false, 'back'],
+      ['足元', { x: 10, y: 10 }, false, 'back'],
+    ]) {
+      const world = shelter();
+      subject(world, kind, near, 0); subject(world, kind, point, 1);
+      const pose = shelterPose(world);
+      assert.equal(pose.subject, kind, kind + label);
+      assert.deepEqual(pose.target, preferred ? point : near, kind + label);
+      assert.equal(pose.facing, facing, kind + label);
+    }
+    const world = shelter();
+    subject(world, kind, near, 0); subject(world, kind, { x: 10, y: 11 }, 1);
+    assert.deepEqual(shelterPose(world).target, ['water', 'puddle'].includes(kind)
+      ? { x: 10, y: 11 } : near, '南1は水面と水たまりだけの優先側');
+  }
+});
+
+test('優先側の中では最寄り、同距離は旧y/x順で固定し、配列の順序に依存しない', () => {
+  for (const kind of ['water', 'puddle', 'flower', 'bush']) {
+    const world = shelter();
+    subject(world, kind, { x: 10, y: 9 }, 0);
+    subject(world, kind, { x: 13, y: 10 }, 1);
+    subject(world, kind, { x: 10, y: 13 }, 2);
+    subject(world, kind, { x: 7, y: 10 }, 3);
+    assert.deepEqual(shelterPose(world).target, { x: 7, y: 10 }, kind + ': 同距離はy/x順');
+    world.flowers.reverse(); world.bushes.reverse();
+    assert.deepEqual(shelterPose(world).target, { x: 7, y: 10 }, kind + ': 順序逆転');
+    subject(world, kind, { x: 10, y: 12 }, 4);
+    assert.deepEqual(shelterPose(world).target, { x: 10, y: 12 }, kind + ': 優先側の最寄り');
+  }
+});
+
+test('優先側が消失・不適格になれば有効な北側へ戻り、実対象を補充しない', () => {
+  const cases = [
+    ['water', item => { item.terrain = 'land'; }],
+    ['puddle', item => { item.puddle = 0.119999; }],
+    ['flower', item => { item.vitality = 0.199999; }],
+    ['flower', item => { item.phase = 'seed'; }],
+    ['bush', item => { item.growth = 0.449999; }],
+    ['bush', item => { item.vitality = 0.199999; }],
+    ['bush', item => { item.phase = 'seed'; }],
+  ];
+  for (const [kind, invalidate] of cases) {
+    const world = shelter(), near = { x: 10, y: 9 }, far = { x: 10, y: 12 };
+    subject(world, kind, near, 0);
+    const preferred = subject(world, kind, far, 1);
+    assert.deepEqual(shelterPose(world).target, far, kind);
+    invalidate(preferred);
+    assert.deepEqual(shelterPose(world).target, near, kind + ': 不適格なら従来の対象');
+    if (kind === 'flower') world.flowers = [];
+    else if (kind === 'bush') world.bushes = [];
+    else {
+      tileAt(world, near.x, near.y).terrain = 'land';
+      tileAt(world, near.x, near.y).puddle = 0;
+    }
+    assert.equal(shelterPose(world).subject, null, kind + ': 対象補充なし');
+    assert.equal(shelterPose(world).target, null, kind + ': 対象補充なし');
+  }
 });
 
 test('複数種類は1回目と2回目で切り替わり、一つの注視中は同じ対象を見る', () => {
@@ -152,7 +230,7 @@ test('晴天・歩行・他目的・未到着では雨宿りの姿勢を作ら�
 
 test('姿勢と文言の参照は凍結した世界・向き・乱数・統計・日記を変更しない', () => {
   for (const elapsed of [0, 12, 64, 92, 144, 160]) {
-    const world = shelter(); flower(world); bush(world); at(world, elapsed);
+    const world = shelter(); flower(world, { y: 12 }); bush(world, { y: 12 }); at(world, elapsed);
     const before = structuredClone(world);
     freeze(world);
     const pose = shelterPose(world), description = describeAction(world);
@@ -168,7 +246,7 @@ test('姿勢と文言の参照は凍結した世界・向き・乱数・統計�
 test('途中の保存再開でも同tickの姿勢と実在対象を示す文言が一致する', () => {
   const cases = [
     [0, () => {}, 'rest', '雨宿りしながらひと休みしています'],
-    [12, world => flower(world), 'look', '雨宿りしながら花を眺めています'],
+    [12, world => { flower(world); flower(world, { id: 1, y: 12 }); }, 'look', '雨宿りしながら花を眺めています'],
     [92, world => bush(world), 'look', '雨宿りしながら花の茂みを眺めています'],
     [12, world => { tileAt(world, 9, 10).terrain = 'water'; }, 'look', '雨宿りしながら水面を眺めています'],
     [92, world => { tileAt(world, 10, 11).puddle = 0.2; }, 'look', '雨宿りしながら水たまりを眺めています'],

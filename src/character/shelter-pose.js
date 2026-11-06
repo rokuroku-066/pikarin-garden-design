@@ -6,10 +6,14 @@ function nearbySubjects(world, character) {
   const offer = (subject, point) => {
     const range = distance(character, point);
     if (range === 0 || range > 4) return;
+    const dx = point.x - character.x, dy = point.y - character.y;
+    // 44px本体の外へ中心が出やすい側。遮蔽の厳密な画素判定ではない。
+    const visibleSide = dy >= (subject === 'water' || subject === 'puddle' ? 1 : 2) || Math.abs(dx) >= 3;
     const previous = nearest.get(subject);
-    if (!previous || range < previous.range || (range === previous.range
-      && (point.y < previous.y || (point.y === previous.y && point.x < previous.x)))) {
-      nearest.set(subject, { subject, x: point.x, y: point.y, range });
+    if (!previous || (visibleSide && !previous.visibleSide)
+      || (visibleSide === previous.visibleSide && (range < previous.range
+        || (range === previous.range && (point.y < previous.y || (point.y === previous.y && point.x < previous.x)))))) {
+      nearest.set(subject, { subject, x: point.x, y: point.y, range, visibleSide });
     }
   };
   for (const flower of world.flowers ?? []) {

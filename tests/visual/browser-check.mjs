@@ -719,6 +719,29 @@ async function rainShelterCase() {
         });
         world.tiles[16 * world.width + 15].puddle = subject === 'all' || subject === 'puddle' ? 0.7 : 0;
       };
+      // 注視だけの配置診断。近い北1セルと、身体から離れる南2セルの同種を用意する。
+      const nearSubject = { x: 15, y: 12 }, visibleSubject = { x: 15, y: 15 };
+      const setRankedSources = (world, subject) => {
+        world.flowers = []; world.bushes = [];
+        Object.assign(world.nest, { x: 25, y: 25 });
+        for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, puddle: 0 });
+        if (subject === 'flower') {
+          world.flowers = [nearSubject, visibleSubject].map((point, id) => ({ ...flower, ...point, id }));
+          world.nextFlowerId = Math.max(world.nextFlowerId, 2);
+        } else if (subject === 'bush') {
+          world.bushes = [nearSubject, visibleSubject].map((point, id) => ({ ...bush, ...point, id }));
+          world.nextBushId = Math.max(world.nextBushId, 2);
+        } else for (const point of [nearSubject, visibleSubject]) {
+          const cell = world.tiles[point.y * world.width + point.x];
+          if (subject === 'water') Object.assign(cell, { terrain: 'water', grass: 0 });
+          else cell.puddle = 0.7;
+        }
+      };
+      const removeVisibleSubject = (world, subject) => {
+        if (subject === 'flower') world.flowers = world.flowers.filter(f => f.x !== visibleSubject.x || f.y !== visibleSubject.y);
+        else if (subject === 'bush') world.bushes = world.bushes.filter(b => b.x !== visibleSubject.x || b.y !== visibleSubject.y);
+        else Object.assign(world.tiles[visibleSubject.y * world.width + visibleSubject.x], { terrain: 'land', puddle: 0 });
+      };
       const fixtures = [
         ...[0, 20, 50, 66, 80, 100, 130, 146].map(elapsed => ({ name: `${elapsed} ticks`, elapsed })),
         ...['flower', 'bush', 'water', 'puddle'].map(subject => ({ name: subject, elapsed: 20, subject })),
@@ -726,6 +749,7 @@ async function rainShelterCase() {
         { name: 'dry, no shake', elapsed: 66, wetness: 0.1 },
         { name: 'reduced look', elapsed: 20, time: 0, subject: 'flower' },
         { name: 'reduced shake', elapsed: 66, time: 0 },
+        ...['flower', 'bush', 'water', 'puddle'].map(subject => ({ name: `visible ${subject}`, elapsed: 20, subject, ranked: true })),
       ];
       let recording = false;
       const prototype = CanvasRenderingContext2D.prototype, originals = {}, contexts = new Set();
@@ -757,16 +781,19 @@ async function rainShelterCase() {
             return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
           };
           for (let pass = 0; pass < 5; pass++) render(base);
-          const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = 768;
+          const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(fixtures.length / 4) * 192;
           const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
           g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
           const moments = [];
           for (const [index, fixture] of fixtures.entries()) {
             const world = structuredClone(base);
             setSources(world, fixture.subject);
+            if (fixture.ranked) setRankedSources(world, fixture.subject);
             world.tick = 600 + fixture.elapsed; world.character.actionTicks = fixture.elapsed;
             world.character.wetness = fixture.wetness ?? 0.8;
+            const beforeSelection = JSON.stringify(world);
             const moment = shelterPose(world), text = describeAction(world), time = fixture.time ?? 700;
+            require(beforeSelection === JSON.stringify(world), `${size}/${fixture.name}: 注視選択と文言で世界・乱数を変更`);
             const pixels = render(world, time), repeated = render(world, time);
             require(pixels.every((value, p) => value === repeated[p]), `${size}/${fixture.name}: 再描画不一致`);
             const reference = structuredClone(world);
@@ -777,12 +804,35 @@ async function rainShelterCase() {
             const restored = JSON.parse(JSON.stringify(world));
             require(JSON.stringify(shelterPose(restored)) === JSON.stringify(moment)
               && describeAction(restored) === text, `${size}/${fixture.name}: 保存再開で姿勢・文言が変化`);
+            let subjectVisibility;
+            if (fixture.ranked) {
+              require(moment.kind === 'look' && moment.subject === fixture.subject && moment.facing === 'front'
+                && moment.target?.x === visibleSubject.x && moment.target?.y === visibleSubject.y,
+              `${size}/${fixture.name}: 近い北側より本体から離れた同種を見る`);
+              // 位置・対象・時刻を補正せず、同じ姿勢から対象だけを除いて実画素の寄与を調べる。
+              const absentSubject = structuredClone(reference); removeVisibleSubject(absentSubject, fixture.subject);
+              const absentPixels = render(absentSubject, time);
+              const subjectMask = document.createElement('canvas'); subjectMask.width = canvas.width; subjectMask.height = canvas.height;
+              const maskContext = subjectMask.getContext('2d');
+              drawPikarin(maskContext, 24 + Math.round(15.5 * tile), 44 + Math.round(13.8 * tile), { ...reference.character, visualTime: time });
+              const actorPixels = maskContext.getImageData(0, 0, canvas.width, canvas.height).data;
+              let visiblePixels = 0;
+              for (let p = 0; p < pixels.length; p += 4) if (actorPixels[p + 3] === 0
+                && Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - absentPixels[p + c]))) > 1) visiblePixels++;
+              require(visiblePixels > 4, `${size}/${fixture.name}: 注視対象の実画素が本体外に残る (${visiblePixels})`);
+              const fallback = structuredClone(world); removeVisibleSubject(fallback, fixture.subject);
+              const rawFallback = JSON.stringify(fallback), fallbackPose = shelterPose(fallback);
+              require(fallbackPose.kind === 'look' && fallbackPose.subject === fixture.subject && fallbackPose.facing === 'back'
+                && fallbackPose.target?.x === nearSubject.x && fallbackPose.target?.y === nearSubject.y
+                && rawFallback === JSON.stringify(fallback), `${size}/${fixture.name}: 見える側がなければ旧対象を保ち世界不変`);
+              subjectVisibility = { visiblePixels, fallbackPose };
+            }
             render(world, time);
             const x = index % 4 * 192, y = Math.floor(index / 4) * 192;
             g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${moment.kind}/${moment.facing}`, x + 4, y + 16);
             g.fillText(text, x + 4, y + 32, 184);
             g.drawImage(canvas, 24 + Math.round(15.5 * tile) - 48, 44 + Math.round(13.8 * tile) - 58, 96, 76, x, y + 38, 192, 152);
-            moments.push({ name: fixture.name, moment, text });
+            moments.push({ name: fixture.name, moment, text, ...(subjectVisibility ? { subjectVisibility } : {}) });
             // 遮蔽の基準にも、描画専用の向き・仕草を使う。実際の世界は変えない。
             if (['look', 'shake'].includes(moment.kind)) {
               const absent = structuredClone(world); absent.character = null;
