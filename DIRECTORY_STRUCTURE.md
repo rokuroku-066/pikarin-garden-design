@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.70で花へ渡す光粒の形と終端縮小を調整。世界40×30・保存外形v1・計算30、原画像5点と描画範囲は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.71で水際の草を既存草量・季節色へ対応。世界40×30・保存外形v1・計算30、原画像5点と描画範囲は維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.71は `src/rendering/renderer.js` の岸草で既存 `grassClump` を共有し、草量の表示下限を加える。新モジュール・状態・依存はなく、他34srcと原画像を保持する。`tests/visual/shore-grass.mjs` が陸地対照との差から量・色・根元・復元と世界不変を検査し、browser-checkへ接続する。自然旧新と実保存復元、正式関連確認はGit対象外の `test-results/shore-grass-audit/` に分けて保持する。
 
 v0.70は `src/rendering/renderer.js` の光粒だけを5画素のひし形と終端1画素へ変更し、`tests/visual/flower-light.mjs` に終端縮小・消灯・本体保持の確認を加える。他34src・原画像5点・index、世界計算30・保存v1は維持する。自然72世界日の追跡、庭と同株の画像、旧/A/B/Cの隔離比較・実UI、正式関連回帰をGit対象外の `test-results/flower-light-followup/` に分けて保持する。新しいモジュールや製品依存は増やさない。
 

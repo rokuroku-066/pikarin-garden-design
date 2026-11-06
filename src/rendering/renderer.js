@@ -534,7 +534,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         grassClump(ctx, tx, rootY, grass, fertility, tile, sway, dry, shaded, seasonPalette);
       }
       // 岸に接する草だけを小さな群落にする。水の外へ新しい地形は作らない。
-      if (h % 4 === 0 && wear < 0.3) {
+      if (h % 4 === 0 && wear < 0.3 && grass > 0.18) {
         const besideWater = [[0, 1], [1, 0], [-1, 0], [0, -1]]
           .find(([dx, dy]) => landAt(x + dx, y + dy)?.terrain === 'water');
         if (besideWater) {
@@ -542,10 +542,8 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
           const rx = px + Math.round(tile / 2) + dx * Math.floor(tile / 3);
           const ry = py + Math.round(tile / 2) + dy * Math.floor(tile / 3);
           const sway = breeze(visualTime, x * 0.35 + y * 0.18, raining);
-          rect(ctx, '#769766', rx, ry - 3, 1, 5);
-          rect(ctx, '#769766', rx - 2, ry - 1, 1, 3);
-          rect(ctx, '#b7c58a', rx + 2, ry - 2, 1, 4);
-          rect(ctx, '#769766', rx + sway, ry - 4);
+          // 岸も同じ下草の現量を描く。根元は固定し、乾湿と季節の色を通常草と共有する。
+          grassClump(ctx, rx, ry + 1, grass, fertility, tile, sway, dry, shaded, seasonPalette);
         }
       }
       if (h % 79 === 0 && wear < 0.2) {
