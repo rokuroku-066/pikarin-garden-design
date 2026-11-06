@@ -3,6 +3,7 @@ import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
+import { mealPose } from '../character/meal-pose.js';
 import { isNestViewingPoint } from '../character/nest-view.js';
 import { bushFlowerStages } from './bush-flowers.js';
 import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
@@ -1417,6 +1418,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const action = pose?.moving ? (character.carrying ? 'carry' : 'walk') : character?.action;
     const shelter = pose?.moving ? null : shelterPose(world);
     const sunlight = pose?.moving ? null : sunbathPose(world);
+    const meal = pose?.moving ? null : mealPose(world);
     const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
       ? {
         x: Math.round((position.x + 0.5) * tile),
@@ -1469,7 +1471,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       && character.facing === (cutTarget.x > character.x ? 'right' : 'left')
       && trees.some(tree => tree.id === cutTarget.id && tree.x === cutTarget.x && tree.y === cutTarget.y);
     const characterOptions = characterPoint ? {
-      facing: pose?.moving ? pose.facing ?? character.facing : shelter?.facing ?? character.facing,
+      facing: pose?.moving ? pose.facing ?? character.facing : shelter?.facing ?? meal?.facing ?? character.facing,
       action: shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying, actionTicks: character.actionTicks,
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: shelter?.subject ?? character.inspectKind,

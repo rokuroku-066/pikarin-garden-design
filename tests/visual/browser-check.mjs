@@ -26,6 +26,7 @@ import { worldEdgeCase } from './world-edge.mjs';
 import { nestWorkCase } from './nest-work.mjs';
 import { woodcuttingCase } from './woodcutting.mjs';
 import { treeBranchVisibilityCase } from './tree-branch-visibility.mjs';
+import { mealPoseCase } from './meal-pose.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1767,6 +1768,11 @@ try {
   await check('微小枝でも本体・寝床・観察花の多重透過が変わらない', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await treeBranchVisibilityCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('食事の横顔・実所持・到着補間と遮蔽・再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await mealPoseCase(page, output); }
     finally { await context.close(); }
   });
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
