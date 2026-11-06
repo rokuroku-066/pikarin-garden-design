@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.76で可視地表の描画を採用。世界40×30・保存外形v1・計算33、原画像5点と表示範囲は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.77で濡れた足跡を既存の強さに応じた濃淡で表示。世界40×30・保存外形v1・計算33、原画像5点と表示範囲は維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.77は `src/rendering/renderer.js` の足跡の色指定1行だけを、既存2色の連続混色Bへ置き換える。他35src・原画像5点・状態/保存/発生/減衰・形/位置/順序・可視地表の範囲を保ち、新しい製品module・state・画像・正式testは追加しない。正式Chrome49項目が成功し、Git対象外の `test-results/long-pattern33-audit/footprints/` に自然3工程24保存・旧/A/B・境界/重なり/保存再開/全景と可視範囲の確認を保持する。初回の読取履歴差と追加確認は分けて保持し、色調整のために世界計算を再走した日数へ加算しない。
 
 v0.76は `src/rendering/scene-layout.js` が同frameの世界寸法・補間位置・外縁・カメラ配置と可視範囲を純粋に求め、mainとrendererで丸めを共有する。mainは描画後に配置し、resize時も直前の時刻/poseで同期再描画する。rendererは任意のvisibleBoundsで地表/外縁だけを省き、全wet更新・他地物・遮蔽と未指定fullを保つ。既存35srcはmain/renderer以外の33ファイルを保持し、保存・計算版を変えない。新unit8件と `tests/visual/visible-ground.mjs` の36制御状態を追加しbrowser-checkへ接続する。rain-inspection/flower-viewの実UI比較もDOMから逆変換した部分画素を含む可視全RGBAへ同期し、直接fullの制御回帰とUI再読込の全Canvas一致を保つ。通常514件・Chrome49項目（初回47成功、旧全景比較2件同期後再確認）が成功した。旧/候補の凍結source、画素・実mainのresize/再開、独立RAF/countersと自然実UIの短時間比較、初回失敗/元testと正式確認はGit対象外の `test-results/visible-ground-p4-audit/` へ分離する。
 

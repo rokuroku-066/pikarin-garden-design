@@ -611,7 +611,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
   const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
   const footprints = clamp(finite(cell.footprints), 0, 1);
   if (footprints > 0.045) {
-    const tint = footprints > 0.4 ? '#8c8c6d' : '#a6a281';
+    const tint = footprints >= 0.3 ? '#8c8c6d' : mixColor('#a6a281', '#8c8c6d', clamp((footprints - 0.045) / (0.3 - 0.045), 0, 1));
     // 実際に踏まれたセルだけに二つの跡を残す。向きは描画用ハッシュで固定する。
     const vertical = h % 2 === 0;
     rect(ctx, tint, centerX - 2, centerY - 1, vertical ? 1 : 2, vertical ? 2 : 1);
