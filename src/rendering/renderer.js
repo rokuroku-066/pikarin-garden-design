@@ -239,7 +239,10 @@ function drawSharedLight(ctx, sharing, characterPoint, tile, actionTicks, visual
     const progress = phase / 6;
     const x = Math.round(fromX + (toX - fromX) * progress);
     const y = Math.round(fromY + (toY - fromY) * progress);
-    rect(ctx, '#c89c50', x - direction, y);
+    if (phase < 5) {
+      rect(ctx, '#c89c50', x - 1, y, 3, 1);
+      rect(ctx, '#c89c50', x, y - 1, 1, 3);
+    }
     rect(ctx, '#fff0b0', x, y);
   }
 }

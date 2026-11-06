@@ -1,10 +1,12 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.69で小花へ光を分ける行動と環境依存の吸収を追加。世界40×30・保存外形v1・計算30、原画像5点と描画範囲は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.70で花へ渡す光粒の形と終端縮小を調整。世界40×30・保存外形v1・計算30、原画像5点と描画範囲は維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
-v0.69は `src/character/flower-light.js` に開始/継続条件・実経路・有限な移転・表示用姿勢をまとめ、behaviorへ選択と実32tickを接続する。ecologyは受取光の減衰と、適地の芽/つぼみの進行へ使う量を計算し、新株を0で初期化する。world/storageは計算30の3項目と旧1〜29の移行を扱う。rendererは本体から独立した小粒、narrativeは同じ実対象に応じた移動/作業文を描く。正式35srcは凍結候補と一致する。候補・局所/保存・通常/長期・自然旧新・画像/実UIと正式確認をGit対象外の test-results/flower-light-audit/ に分けて保持する。
+v0.70は `src/rendering/renderer.js` の光粒だけを5画素のひし形と終端1画素へ変更し、`tests/visual/flower-light.mjs` に終端縮小・消灯・本体保持の確認を加える。他34src・原画像5点・index、世界計算30・保存v1は維持する。自然72世界日の追跡、庭と同株の画像、旧/A/B/Cの隔離比較・実UI、正式関連回帰をGit対象外の `test-results/flower-light-followup/` に分けて保持する。新しいモジュールや製品依存は増やさない。
+
+v0.69は `src/character/flower-light.js` に開始/継続条件・実経路・有限な移転・表示用姿勢をまとめ、behaviorへ選択と実32tickを接続する。ecologyは受取光の減衰と、適地の芽/つぼみの進行へ使う量を計算し、新株を0で初期化する。world/storageは計算30の3項目と旧1〜29の移行を扱う。rendererは本体から独立した小粒、narrativeは同じ実対象に応じた移動/作業文を描く。採用時の正式35srcは凍結候補と一致する。候補・局所/保存・通常/長期・自然旧新・画像/実UIと正式確認をGit対象外の test-results/flower-light-audit/ に分けて保持する。
 
 v0.68は `src/ui/narrative.js` だけで、実在する対象IDのつぼみへ到着した時の字幕を区別する。既存の `observation.js` が同じ文を字幕とariaへ渡す。`tests/unit/narrative.test.js` に到着・段階・対象消失・再開の確認を加え、`tests/visual/flower-view.mjs` のつぼみ観察文の期待を同期する。新モジュール・素材・描画・世界状態は追加しない。自然工程と未採用の透過切替2案、正式の確認はGit対象外の `test-results/flower-inspection-audit/` に保持し、結果と限界は仕様書第13節へ記録する。
 

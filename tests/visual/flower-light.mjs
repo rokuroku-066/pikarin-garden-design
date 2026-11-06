@@ -89,7 +89,7 @@ export async function flowerLightCase(page, output) {
       for (const facing of ['right', 'left']) {
         const w = fixture(facing), pixels = stable(w), reference = render(inspection(w));
         const delta = differences(pixels, reference);
-        check(delta.length > 0 && delta.length <= (compact ? 2 : 4), `${size}/${facing}: 実画素に控えめな粒がある`);
+        check(delta.length === 5, `${size}/${facing}: 移動中の光粒を5画素で描く`);
         check(equal(pixels, render(w)), `${size}/${facing}: 即時再描画`);
         check(equal(pixels, render(reload(w))), `${size}/${facing}: 保存再開画素`);
         render(fixture(facing === 'right' ? 'left' : 'right'));
@@ -103,6 +103,16 @@ export async function flowerLightCase(page, output) {
         check(delta.every(p => mask[p + 3] === 0), `${size}/${facing}: 粒は本体の外`);
         frames.push({ label: `${facing} sharing`, pixels, x: w.character.x });
         checks.push({ size, facing, particlesChangedPixels: delta.length, saveReloadExact: true, worldRngUnchanged: true });
+        // 株へ着く直前は芯だけに縮め、芽が一瞬咲いたような輪郭を残さない。
+        for (const phase of [5, 6, 7]) {
+          const terminal = structuredClone(w); terminal.character.actionTicks = phase;
+          const terminalPixels = render(terminal), terminalReference = render(inspection(terminal));
+          const terminalDelta = differences(terminalPixels, terminalReference);
+          const expected = (phase === 7 ? 0 : 1) + (compact ? 0 : 5);
+          check(terminalDelta.length === expected, `${size}/${facing}/${phase}: 終端縮小と消灯`);
+          check(terminalDelta.every(p => mask[p + 3] === 0), `${size}/${facing}/${phase}: 終端も本体の外`);
+          checks.push({ size, facing, phase, particlesChangedPixels: terminalDelta.length, expected });
+        }
       }
       const covered = fixture('right', true), coveredPixels = stable(covered), coveredInspect = render(inspection(covered));
       check(equal(coveredPixels, coveredInspect), `${size}: 前景に隠れた粒が本体/寝床/他株の透過を変えない`);
