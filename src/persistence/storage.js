@@ -374,7 +374,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -413,9 +413,11 @@ function decode(raw) {
         world.character.cutTarget = null;
         world.stats.treesFelled = 0;
       }
-      // 旧版の同名状態を枝の履歴と解釈しない。日陰・乱数・既存配列順はそのまま保つ。
-      for (const tree of world.trees) initializeTreeStructure(tree, { overwrite: true });
-      for (const wood of world.deadwood) initializeTreeStructure(wood, { overwrite: true });
+      // 版27の枝履歴は保持し、それ以前の同名状態だけを中立な枝へ置き換える。
+      if (previousVersion < 27) {
+        for (const tree of world.trees) initializeTreeStructure(tree, { overwrite: true });
+        for (const wood of world.deadwood) initializeTreeStructure(wood, { overwrite: true });
+      }
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -432,7 +434,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

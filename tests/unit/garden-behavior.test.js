@@ -54,7 +54,7 @@ function inspecting(world, kind = 'flower') {
     target: { x: 10, y: 10 }, path: [], actionTicks: 0, lastLeisureTick: world.tick });
 }
 
-// 実採取から8歩運んだ状態。採取元だけに一束分の空きがあり、現在地は満杯に近い。
+// 実採取から寝床への途中まで運んだ状態。採取元に一束分の空きがあり、実際の足元は満杯に近い。
 function carryingMaterial(kind, footAmount = 1, island = false) {
   const world = garden(), field = kind === 'leaf' ? 'litter' : 'twigs';
   world.bushes = []; world.seeds = [];
@@ -62,7 +62,6 @@ function carryingMaterial(kind, footAmount = 1, island = false) {
   Object.assign(world.nest, { leaves: kind === 'leaf' ? 0 : 1, twigs: kind === 'twig' ? 0 : 1 });
   updateNestComfort(world);
   Object.assign(world.character, { x: 20, y: 10, previousX: 20, previousY: 10 });
-  tileAt(world, 12, 10)[field] = footAmount;
   if (island) {
     for (const [x, y] of [[11, 12], [13, 12], [12, 11], [12, 13]]) tileAt(world, x, y).terrain = 'water';
     tileAt(world, 12, 12)[field] = 0;
@@ -71,6 +70,7 @@ function carryingMaterial(kind, footAmount = 1, island = false) {
   assert.equal(world.stats.materialsGathered, 1);
   assert.deepEqual(world.character.carryingFrom, { x: 20, y: 10 });
   until(world, () => world.character.x === 12);
+  tileAt(world, world.character.x, world.character.y)[field] = footAmount;
   assert.equal(world.character.intent, 'build');
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
@@ -159,7 +159,7 @@ test('材料返却先が満杯でも生活を優先し、余剰を土へ還元�
 test('足元が一部満杯/満杯なら遠方の空きへ飛ばさず、葉と枝の余剰をその場の土へ戻す', () => {
   for (const kind of ['leaf', 'twig']) for (const amount of [0.9, 1]) {
     const world = carryingMaterial(kind, amount), field = kind === 'leaf' ? 'litter' : 'twigs';
-    const foot = tileAt(world, 12, 10), before = structuredClone(world.tiles);
+    const foot = tileAt(world, world.character.x, world.character.y), before = structuredClone(world.tiles);
     // 生活優先後は寝床へ向かう。返却そのものが乱数・作業回数・日記を増やさないことも分離できる。
     world.character.energy = 10;
     const rng = world.rngState, stats = structuredClone(world.stats), diary = structuredClone(world.diary);
@@ -177,7 +177,7 @@ test('足元が一部満杯/満杯なら遠方の空きへ飛ばさず、葉と�
 });
 
 test('水に囲まれた空きにも材料を転送せず、足元の肥沃度上限を保つ', () => {
-  const world = carryingMaterial('twig', 1, true), foot = tileAt(world, 12, 10);
+  const world = carryingMaterial('twig', 1, true), foot = tileAt(world, world.character.x, world.character.y);
   assert.equal(findPath(world, world.character, { x: 12, y: 12 }), null);
   foot.fertility = 0.999;
   world.character.hunger = 60;

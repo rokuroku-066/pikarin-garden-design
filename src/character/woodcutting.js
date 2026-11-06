@@ -5,6 +5,7 @@ import { leaveDeadwood } from '../simulation/deadwood.js';
 import { updateShade } from '../simulation/environment.js';
 import { recordEvent } from '../simulation/events.js';
 import { LEAF_BUNDLE } from './leaf-piles.js';
+import { nestBuildingPlan } from './nest-work.js';
 
 export const CUT_TICKS = 48;
 
@@ -46,8 +47,8 @@ function looseTwigCost(world) {
   const c = world.character;
   let best = Infinity;
   const consider = point => {
-    const outward = findPath(world, c, point), homeward = findPath(world, point, world.nest);
-    if (outward !== null && homeward !== null) best = Math.min(best, travelCost(outward, homeward));
+    const outward = findPath(world, c, point), homeward = nestBuildingPlan(world, point)?.path;
+    if (outward !== null && homeward) best = Math.min(best, travelCost(outward, homeward));
   };
   for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
     if (Math.abs(dx) + Math.abs(dy) > 6) continue;
@@ -72,8 +73,8 @@ export function woodcuttingPlan(world) {
     for (const dx of world.simulationVersion >= 24 ? [-3, 3] : [-1, 1]) {
       const target = { x: tree.x + dx, y: tree.y };
       if (!cuttingFootIsClear(world, tree, target) || !foodRemains(world, target, c)) continue;
-      const path = findPath(world, c, target), homePath = findPath(world, target, world.nest);
-      if (path === null || homePath === null) continue;
+      const path = findPath(world, c, target), homePath = nestBuildingPlan(world, target)?.path;
+      if (path === null || !homePath) continue;
       const travel = travelCost(path, homePath);
       if (travel >= looseCost) continue;
       const workTicks = (path.length + homePath.length) * 3 + CUT_TICKS + 24 + c.moveCooldown;

@@ -34,20 +34,30 @@ function gathering(kind = 'leaf') {
 
 function advanceScenario(world, from, to) {
   for (let index = from + 1; index <= to; index++) {
-    if (index === 3) world.character.hunger = 60; // 運搬中に生活を優先する制御条件。
+    if (index === 3) {
+      // 運搬先の変更に依存せず、実際に到達した足元を満杯近くにする制御条件。
+      const c = world.character, field = c.carrying === 'leaf' ? 'litter' : 'twigs';
+      tileAt(world, c.x, c.y)[field] = 0.9;
+      c.hunger = 60;
+    }
     stepWorld(world);
   }
 }
 
-function carrying(kind = 'leaf') {
+function carrying(kind = 'leaf', version = SIMULATION_VERSION) {
   const world = gathering(kind);
+  // 旧12のfixtureは旧版の中心帰路を実際に計画してから保存する。
+  world.simulationVersion = version;
   advanceScenario(world, 0, 2);
   assert.equal(world.character.carrying, kind);
   assert.deepEqual(world.character.carryingFrom, { x: 12, y: 10 });
-  assert.equal(world.character.x, 11);
+  if (version < 28) {
+    assert.deepEqual(world.character.target, { x: 10, y: 10 });
+    assert.deepEqual({ x: world.character.x, y: world.character.y }, { x: 11, y: 10 });
+  } else assert.deepEqual(world.character.target, { x: 10, y: 9 });
   assert.equal(world.character.intent, 'build');
   assert.equal(world.stats.materialsGathered, 1);
-  assert.deepEqual(validateWorld(world), { ok: true });
+  assert.deepEqual(validateWorld({ ...world, simulationVersion: SIMULATION_VERSION }), { ok: true });
   return world;
 }
 
@@ -69,7 +79,7 @@ function resume(world) {
 test('版12の主/予備は運搬中の全状態と原文を保持し、初回保存で旧原文を予備に残す（CHECK-08/14）', () => {
   for (const kind of ['leaf', 'twig']) {
     // 版12と13の項目は同じ。移行中には材料を返さず、過去の遠隔返却も推測しない。
-    const previous = asVersion12(carrying(kind)), raw = JSON.stringify(previous, null, 1);
+    const previous = asVersion12(carrying(kind, 12)), raw = JSON.stringify(previous, null, 1);
     for (const source of ['primary', 'backup']) {
       const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
         : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
@@ -95,11 +105,14 @@ test('版12の主/予備は運搬中の全状態と原文を保持し、初回�
 test('実採取前・運搬中・返却直前直後の保存再開は連続実行と一致し、材料を二重に返さない', () => {
   for (const kind of ['leaf', 'twig']) {
     const initial = gathering(kind), control = structuredClone(initial), field = kind === 'leaf' ? 'litter' : 'twigs';
-    advanceScenario(control, 0, 3);
-    const foot = tileAt(control, 11, 10);
+    advanceScenario(control, 0, 2);
+    const foot = tileAt(control, control.character.x, control.character.y), beforeReturn = structuredClone(control.tiles);
+    assert.notEqual(foot, tileAt(control, 12, 10), '採取元から実際に歩いた先で返す');
+    advanceScenario(control, 2, 3);
     assert.equal(foot[field], 1);
     assert.ok(Math.abs(foot.fertility - 0.3036) < 1e-12);
     assert.ok(Math.abs(tileAt(control, 12, 10)[field] - 0.32) < 1e-12);
+    for (const [index, tile] of control.tiles.entries()) if (tile !== foot) assert.deepEqual(tile, beforeReturn[index]);
     assert.equal(control.stats.materialsGathered, 1); assert.equal(control.stats.nestBuilds, 0);
     assert.equal(control.character.carrying, null);
     assert.equal(control.character.carryingFrom, null); assert.equal(control.character.materialKind, null);
@@ -119,7 +132,7 @@ test('実採取前・運搬中・返却直前直後の保存再開は連続実�
 });
 
 test('破損した版12の持ち物・採取元・経路を移行で直さず、正常予備と原文を守る', () => {
-  const previous = asVersion12(carrying()), backup = JSON.stringify(previous);
+  const previous = asVersion12(carrying('leaf', 12)), backup = JSON.stringify(previous);
   for (const mutate of [
     world => { world.character.carrying = 'stone'; },
     world => { world.character.carryingFrom.x = world.width; },
@@ -140,7 +153,7 @@ test('破損した版12の持ち物・採取元・経路を移行で直さず、
 });
 
 test('未来版の主保存は、版12の予備から再開できても上書きしない', () => {
-  const previous = asVersion12(carrying()), backup = JSON.stringify(previous);
+  const previous = asVersion12(carrying('leaf', 12)), backup = JSON.stringify(previous);
   for (const field of ['version', 'simulationVersion']) {
     const future = carrying(); future[field]++;
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });

@@ -130,11 +130,18 @@ export async function nestWorkCase(page, output) {
     const samples = [];
     for (const kind of ['leaf', 'twig']) {
       const w = fixture(kind), captures = new Map([['gather-0', { offset: 0, world: structuredClone(w) }]]);
-      let offset = 0, acquired = null, built = null;
+      let offset = 0, acquired = null, arrived = null, built = null;
       while (offset < 120 && !built) {
         const previous = structuredClone(w); stepWorld(w); offset++;
         check(validateWorld(w).ok, `${kind}/${offset}: 実作業の状態検査`);
         const c = w.character;
+        if (c.intent === 'build' && c.carrying) {
+          check(c.target?.x === home.x && c.target?.y === home.y - 1, `${kind}: 新規帰路は北1セル`);
+          if (!c.path.length && c.action === 'build') {
+            check(c.x === home.x && c.y === home.y - 1 && c.facing === 'front', `${kind}: 実到着後に寝床へ向く`);
+            if (arrived === null) arrived = w.tick;
+          }
+        }
         const label = c.action === 'gather' && [6, 11].includes(c.actionTicks) ? `gather-${c.actionTicks}`
           : c.intent === 'build' && c.path.length ? 'carrying'
             : c.action === 'build' && [0, 12, 23].includes(c.actionTicks) ? `build-${c.actionTicks}` : null;
@@ -155,6 +162,7 @@ export async function nestWorkCase(page, output) {
         }
       }
       check(acquired && built && ['gather-6', 'gather-11', 'carrying', 'build-0', 'build-12', 'build-23', 'completed'].every(k => captures.has(k)), `${kind}: 実行程の採取`);
+      check(arrived !== null && built - arrived === 24, `${kind}: 北1到着後に24tick組み込む`);
       for (const label of ['gather-6', 'carrying', 'build-12']) {
         const sample = captures.get(label); if (!sample) continue;
         const loaded = restored(sample.world); if (!loaded) continue;
@@ -166,7 +174,24 @@ export async function nestWorkCase(page, output) {
       check(aborted.character.carrying === null && aborted.character.intent !== 'build' && validateWorld(aborted).ok, `${kind}: 身体必要性の実中断`);
       captures.set('aborted', { offset: null, world: aborted });
       for (const [label, sample] of captures) samples.push({ kind, label, ...sample });
-      episodes.push({ kind, acquired, built, elapsed: offset, states: [...captures.keys()] });
+      // 旧版が保存していた中心計画の形を構築時に残す。保存直前には補正しない。
+      const legacy = structuredClone(captures.get('build-0')?.world ?? w);
+      Object.assign(legacy.character, { ...home, previousX: home.x, previousY: home.y, facing: 'right',
+        target: { ...home }, path: [], action: 'build', intent: 'build', actionTicks: 0 });
+      check(validateWorld(legacy).ok, `${kind}: 旧中心計画も有効`);
+      const legacyBuilds = legacy.stats.nestBuilds;
+      stepWorld(legacy, 12);
+      check(legacy.character.x === home.x && legacy.character.y === home.y && legacy.character.carrying === kind
+        && legacy.character.action === 'build' && legacy.character.actionTicks === 12, `${kind}: 旧中心作業を途中で北へ移さない`);
+      samples.push({ kind, label: 'legacy-center-12', world: structuredClone(legacy) });
+      const legacyLoaded = restored(legacy); stepWorld(legacy, 12);
+      if (legacyLoaded) {
+        stepWorld(legacyLoaded, 12); check(JSON.stringify(legacyLoaded) === JSON.stringify(legacy), `${kind}: 旧中心作業も再開一致`);
+      }
+      check(legacy.stats.nestBuilds === legacyBuilds + 1 && legacy.character.carrying === null
+        && legacy.character.x === home.x && legacy.character.y === home.y, `${kind}: 旧中心でも一度だけ完了`);
+      samples.push({ kind, label: 'legacy-center-completed', world: structuredClone(legacy) });
+      episodes.push({ kind, acquired, arrived, built, elapsed: offset, states: [...captures.keys()], legacyCenterPreserved: true });
     }
 
     const bodyGallery = document.createElement('canvas'); bodyGallery.width = 720; bodyGallery.height = 4 * 126;
@@ -192,7 +217,7 @@ export async function nestWorkCase(page, output) {
           && x.globalCompositeOperation === 'source-over' && !x.imageSmoothingEnabled, `${size}: Canvas状態復元`); }
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       };
-      const frames = [], visibility = [];
+      const frames = [], visibility = [], beddingVisibility = [];
       try {
         for (let i = 0; i < 5; i++) render(samples[0].world);
         for (const sample of samples) {
@@ -204,6 +229,24 @@ export async function nestWorkCase(page, output) {
           const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0 };
           const single = actor(options);
           check(Boolean(single.calls.length) === ['leaf', 'twig'].includes(options.carrying), `${size}/${sample.label}: 実所持と束表示`);
+          // 北の作業では寝床が足元に前描きされる。寝床を外した独立画像で本体/束のRGBを検査し、
+          // 実画像には敷面が残ることを別の画素差分で確かめる。
+          let actorPixels = pixels;
+          if (['build-0', 'build-12', 'build-23', 'completed', 'aborted'].includes(sample.label)) {
+            const noNest = structuredClone(sample.world); noNest.nest = null;
+            actorPixels = render(noNest);
+            const groundWorld = structuredClone(noNest); groundWorld.character = null; const ground = render(groundWorld);
+            const bedWorld = structuredClone(sample.world); bedWorld.character = null; const bed = render(bedWorld);
+            let bedPixels = 0, visible = 0, bodyOutsideBed = 0;
+            for (let p = 0; p < pixels.length; p += 4) {
+              if (!samePixel(bed, ground, p)) {
+                bedPixels++; if (!samePixel(pixels, actorPixels, p)) visible++;
+              } else if (!samePixel(pixels, actorPixels, p)) bodyOutsideBed++;
+            }
+            check(bedPixels > 100 && visible / bedPixels >= .95 && bodyOutsideBed === 0,
+              `${size}/${sample.kind}/${sample.label}: 北1で敷面が見え、寝床外の描画が同じ (${visible}/${bedPixels}/${bodyOutsideBed})`);
+            beddingVisibility.push({ kind: sample.kind, label: sample.label, bedPixels, visible, bodyOutsideBed });
+          }
           // 昼・晴天・植物なしの実工程を、rendererから独立した本体/束の実RGBへ照合する。
           // 世界描画からcarryingやactionTicksの受渡しが抜けても、同じrenderer同士で見逃さない。
           const footX = worldBounds.left + Math.round((options.x + .5) * tile);
@@ -213,15 +256,16 @@ export async function nestWorkCase(page, output) {
             const x = (p - 3) / 4 % aw + footX - ax;
             const y = Math.floor((p - 3) / 4 / aw) + footY - ay, q = (y * canvas.width + x) * 4;
             if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height
-              || [0, 1, 2].some(k => single.pixels[p - 3 + k] !== pixels[q + k])) wrong++;
+              || [0, 1, 2].some(k => single.pixels[p - 3 + k] !== actorPixels[q + k])) wrong++;
             opaqueWorldChecks++;
             if (!samePixel(single.pixels, single.body, p - 3)) bundlePixels++;
           }
           bundleWorldChecks += bundlePixels;
           check(wrong === 0 && (options.carrying ? bundlePixels > 0 : bundlePixels === 0),
             `${size}/${sample.kind}/${sample.label}: 世界内の本体/束が実所持・進捗と不一致 (${wrong}/${bundlePixels})`);
-          if (['gather-6', 'carrying', 'build-12', 'completed'].includes(sample.label)) {
-            frames.push({ pixels, label: `${sample.kind} ${sample.label}`, point: sample.world.character });
+          if (['gather-6', 'carrying', 'build-12', 'completed', 'legacy-center-12', 'legacy-center-completed'].includes(sample.label)) {
+            const label = sample.label.replace('legacy-center-completed', 'center-done').replace('legacy-center-12', 'center-12');
+            frames.push({ pixels, label: `${sample.kind} ${label}`, point: sample.world.character });
           }
         }
         for (const action of ['gather', 'build']) for (const edge of [false, true]) {
@@ -265,7 +309,7 @@ export async function nestWorkCase(page, output) {
           g.drawImage(canvas, sx, sy, 64, 54, x, y + 24, 192, 162);
         }
         scenes.push({ name: `nest-work-world-${size}`, data: gallery.toDataURL() });
-        renderChecks.push({ size, draws, layers: layers.size, opaqueWorldChecks, bundleWorldChecks, visibility });
+        renderChecks.push({ size, draws, layers: layers.size, opaqueWorldChecks, bundleWorldChecks, visibility, beddingVisibility });
       } finally { document.createElement = originalCreate; }
     }
     return { failures, poses, episodes, renderChecks, actorDraws, scenes,

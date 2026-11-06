@@ -69,7 +69,9 @@ test('旧居の葉/枝を実歩行で訪ね、到着後12tickで一束だけ採�
     assert.equal(world.character.intent, 'build'); assert.equal(world.stats.materialsGathered, 1);
     assert.equal(world.diary.filter(event => event.type === 'nest-reuse').length, 1);
     until(world, () => world.character.action === 'build');
-    assert.equal(world.stats.steps, 4); assert.equal(world.character.actionTicks, 0);
+    assert.equal(world.stats.steps, 5, '旧居へ二歩、北の組み込み足場へ三歩');
+    assert.deepEqual({ x: world.character.x, y: world.character.y }, { x: 10, y: 9 });
+    assert.equal(world.character.actionTicks, 0);
     advance(world, 23); assert.equal(world.nest[stockField], 0);
     advance(world); close(world.nest[stockField], .16);
     assert.equal(world.character.carrying, null); assert.equal(world.stats.nestBuilds, 1);
@@ -189,10 +191,10 @@ test('実迂回で6セル超へ離れた間は旧居消失を先読みせず、�
 });
 
 test('旧居回収は出発時の空腹余裕が48に達する境界で見送り、直前の余裕なら実際に組み込みまで終える', () => {
-  // 往路2歩・帰路2歩の場面。判断前の身体更新後46.32は、48tickの見積もりでちょうど48。
-  // 小数リテラル46.285では身体更新の丸めで境界直前になるので、更新後の値から設定する。
+  // 往路2歩・北の足場への帰路3歩。判断前の身体更新後46.215は、51tickの見積もりでちょうど48。
+  // 身体更新の丸めで境界がずれないよう、更新後の値から設定する。
   for (const offset of [-.0001, 0, .0001]) {
-    const world = garden(); world.character.hunger = 46.32 - .035 + offset;
+    const world = garden(); world.character.hunger = 46.215 - .035 + offset;
     const old = structuredClone(world.abandonedNests), beforeGround = structuredClone(world.tiles);
     advance(world);
     if (offset < 0) {
@@ -204,7 +206,7 @@ test('旧居回収は出発時の空腹余裕が48に達する境界で見送り
       close(world.nest.leaves, .16); close(world.abandonedNests[0].leaves, .32);
       assert.equal(tileAt(world, 12, 10).litter, 0, '中断返却ではなく寝床へ運び切った');
     } else {
-      if (offset === 0) assert.equal(world.character.hunger, 46.32);
+      if (offset === 0) assert.equal(world.character.hunger, 46.215);
       assert.notEqual(world.character.intent, 'gather'); assert.equal(world.character.gatherSource, null);
       assert.equal(world.character.lastBuildTick, 0, '見送りでは作業間隔を消費しない');
       assert.equal(world.stats.materialsGathered, 0); assert.equal(world.stats.nestBuilds, 0);
@@ -217,7 +219,7 @@ test('旧居回収は出発時の空腹余裕が48に達する境界で見送り
 
 test('同じ空腹と直線距離でも、実迂回と残った移動待ちを含むと旧居への出発を控える', () => {
   for (const condition of ['direct', 'cooldown', 'detour']) {
-    const world = garden(); world.character.hunger = 46.25;
+    const world = garden(); world.character.hunger = 46.145;
     if (condition === 'cooldown') world.character.moveCooldown = 2;
     if (condition === 'detour') for (let y = 9; y <= 11; y++) tileAt(world, 11, y).terrain = 'water';
     assert.equal(distance(world.character, world.abandonedNests[0]), 2);

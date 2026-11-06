@@ -9,6 +9,7 @@ import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocat
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
+import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 
@@ -75,6 +76,7 @@ function start(world, intent, target, plannedPath) {
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
     : intent === 'carry' ? 'eat' : intent;
+  if (intent === 'build' && !path.length) faceNestTarget(world);
   return true;
 }
 
@@ -194,8 +196,8 @@ function gatherMaterials(world) {
     let plannedPath;
     if (point.source === 'abandonedNest') {
       plannedPath = findPath(world, c, point);
-      const homePath = findPath(world, point, world.nest);
-      if (plannedPath === null || homePath === null) continue;
+      const homePath = nestBuildingPlan(world, point)?.path;
+      if (plannedPath === null || !homePath) continue;
       // 今わかる往復と作業の間に空腹で中断すると見込める回収は始めない。
       // 帰路は採取後に選び直すため、途中の環境変化までは予測しない。
       const workTicks = (plannedPath.length + homePath.length) * 3 + 12 + 24 + c.moveCooldown;
@@ -212,6 +214,13 @@ function gatherMaterials(world) {
 
 function faceCutTarget(character) {
   if (character.cutTarget) character.facing = character.cutTarget.x > character.x ? 'right' : 'left';
+}
+
+function faceNestTarget(world) {
+  const c = world.character;
+  if (isMaterial(c.carrying) && isNestBuildingPoint(world, c) && c.y === world.nest.y - 1) {
+    c.facing = 'front';
+  }
 }
 
 function beginWoodcutting(world) {
@@ -419,7 +428,8 @@ function decide(world) {
     return;
   }
   if (isMaterial(character.carrying)) {
-    if (start(world, 'build', world.nest)) return;
+    const plan = nestBuildingPlan(world);
+    if (plan && start(world, 'build', plan.target, plan.path)) return;
     if (!returnMaterial(world)) return;
   }
   const night = dayInfo(world).phase === '夜';
@@ -489,6 +499,7 @@ function move(world) {
     character.action = character.intent === 'carry' ? 'eat' : character.intent;
     character.actionTicks = 0;
     if (character.intent === 'chop') faceCutTarget(character);
+    if (character.intent === 'build') faceNestTarget(world);
   }
 }
 
@@ -620,8 +631,9 @@ export function stepCharacter(world) {
       }
       finish(character);
     } else if (character.intent === 'build') {
+      faceNestTarget(world);
       if (character.actionTicks < 24) return;
-      if (isMaterial(character.carrying) && distance(character, world.nest) === 0) {
+      if (isMaterial(character.carrying) && isNestBuildingPoint(world, character)) {
         const kind = character.carrying, field = nestField(kind);
         if (!nestHasRoom(world, kind)) {
           if (!returnMaterial(world)) return;

@@ -110,7 +110,8 @@ test('実採取・一束の歩行・24tickの組み込みで1を超え、材料�
     close(world.nest[nestField], 1.3, '採取では寝床へ転送しない');
     close(amount(world, kind), total, '採取元と所持の収支');
     until(world, () => world.character.action === 'build' && world.character.path.length === 0);
-    assert.equal(world.stats.steps, 2, '採取元への一歩と寝床への一歩');
+    assert.equal(world.stats.steps, 3, '採取元への一歩と寝床の北の縁への二歩');
+    assert.deepEqual({ x: world.character.x, y: world.character.y }, { x: HOME.x, y: HOME.y - 1 });
     advance(world, 23); close(world.nest[nestField], 1.3);
     advance(world); close(world.nest[nestField], 1.46);
     assert.equal(world.character.carrying, null); assert.equal(world.character.carryingFrom, null);

@@ -1,6 +1,6 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.63で樹冠形を1描画内で共有。世界40×30・保存外形v1・計算27。原画像は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.64で寝床の北の縁から組み込む。世界40×30・保存外形v1・計算28。原画像は維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
@@ -64,6 +64,8 @@ v0.32の小花観察は `src/character/behavior.js` で北1/左右3セルの候�
 
 v0.31の雨中観察は `src/character/behavior.js` に収める。雨宿り後の身体余裕と実在対象から、木陰と水量の条件を満たす4歩以内の経路を探索する。既存inspectと保存項目を再利用し、描画・原画像・地図・表示範囲は維持する。
 
+v0.64は `src/character/nest-work.js` が北1セル/中心の実足場と帰路を共有し、behaviorとwoodcuttingが作業・旧居回収・伐採の見積りへ使う。storageは計算28へ移行し、旧27の枝と中心作業を保持する。描画・原画像を変更せず、専用単体/保存と既存nest-work画像確認を加える。変更前の自然18世界日・実UI120秒、立ち位置の制御比較、新計算の自然継続と画像はGit対象外の `test-results/lived-garden-audit/` に分ける。
+
 ## 文書・原素材
 
 | パス（ルートからの相対パス） | 内容 |
@@ -113,6 +115,7 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | tests/integration/woodcutting-save.test.js | 旧22/23の主/予備・全既存状態/原文保持、旧1セルと新3セルの移動/作業/運搬/組み込み途中と中断の再開、足場の版境界・破損/未来版の保護 |
 | tests/visual/woodcutting.mjs | 左右の実伐採と運搬・組み込みを通常/compactで描き、全作業tick・44px本体/顔・実所持・歩行時の斧非表示・世界/RNG不変・保存再開・Canvas再利用を確認 |
 | src/character/nest-view.js | 寝床の新しい観察地点とその位置関係。行動選択と描画で共有し、世界・乱数を変更しない |
+| src/character/nest-work.js | 寝床の北1セル/中心の作業足場と実帰路。組み込み・旧居回収・伐採の選択で共有 |
 | src/character/leaf-piles.js | 昼・身体余裕・葉量・水量・実経路から、4歩以内の採取元と2歩以内の集積先を純粋に選ぶ。採取前の量比較で直後の逆送を防ぎ、世界と乱数を変更しない |
 | src/character/sunbath-pose.js | 日光浴の到着状態と現在地の日照・日陰・光量から、正味回復する表示状態を純粋に導く。世界/乱数/履歴を変更せず、姿勢・光粒・文言で共有 |
 | src/character/sunlight.js | 任意の足場の正味受光量を身体更新と同じ丸めで導く。行動の再選択と表示で共有し、世界/乱数を変更しない |
@@ -133,6 +136,8 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | tests/unit/nest-salvage.test.js | 旧居の有限な採取・往復・組込み、採取元分離、生活中断・空腹の見積り、認知範囲・実経路・風化と消失を確認 |
 | tests/integration/nest-salvage-save.test.js | 旧21の主/予備・原文と採集計画を保持し、旧居回収の各途中状態と中断前後の保存再開・破損保護を確認 |
 | tests/unit/nest-view.test.js | 北2/左右5への実歩行・向き・20tick、認知/寄り道範囲・地図端・迂回、植物のある足場・水面化・生活優先・決定性を確認 |
+| tests/unit/nest-work.test.js | 北の縁への実歩行と材料移送、代替・中断・満量・旧中心作業を確認 |
+| tests/integration/nest-work-save.test.js | 旧27の枝と全状態/原文保持、中心計画の継続、北側運搬/作業の再開を確認 |
 | tests/integration/nest-view-save.test.js | 旧19の主/予備・原文・全状態と旧隣接計画の継続、新計画の6途中状態・中断前後の再開、破損/未来版の保護を確認 |
 | tests/unit/garden.test.js | 花の生育条件と休眠・種の上限、季節境界、雨の蓄積と乾燥、材料と寝床の風化 |
 | tests/unit/deadwood.test.js | 元の形の保持、乾湿/寒暖と有限消失、微量・材料上限・死亡順の整理、実枯死と残果/RNG順、水分更新との順序、同根の発芽・経路・日陰、旧サイズ互換を確認 |

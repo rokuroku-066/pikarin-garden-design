@@ -418,7 +418,9 @@ test('伐った場所から実際に帰還し、24tickの組み込み後に寝�
   assert.equal(world.nest.twigs, 0);
   assert.ok(distance(world.character, world.nest) > 0);
   until(world, () => world.character.action === 'build' && world.character.path.length === 0);
-  assert.equal(distance(world.character, world.nest), 0); assert.equal(world.stats.steps, 4);
+  assert.deepEqual(world.character.target, { x: world.nest.x, y: world.nest.y - 1 });
+  assert.equal(world.character.x, world.nest.x); assert.equal(world.character.y, world.nest.y - 1);
+  assert.equal(world.character.facing, 'front'); assert.equal(world.stats.steps, 5);
   advance(world, 23); assert.equal(world.nest.twigs, 0); assert.equal(world.character.carrying, 'twig');
   advance(world); close(world.nest.twigs, BUNDLE);
   assert.equal(world.character.carrying, null); assert.equal(world.character.cutTarget, null);
