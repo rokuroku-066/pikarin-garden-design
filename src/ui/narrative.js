@@ -34,6 +34,13 @@ export function describeAction(world, pose) {
     return subject ? `雨宿りしながら${subject}を眺めています` : '雨宿りしながらあたりを見まわしています';
   }
   if (c.intent === 'inspect') {
+    if (!walking && c.action === 'inspect' && c.inspectKind === 'flower'
+      && Array.isArray(c.path) && c.path.length === 0 && c.target?.x === c.x && c.target?.y === c.y
+      && Number.isInteger(c.inspectFlowerId)) {
+      const flower = Array.isArray(world.flowers) ? world.flowers.find(item => item.id === c.inspectFlowerId) : null;
+      if (flower?.phase === 'bud' && (distance(c, flower) <= 1
+        || (c.y === flower.y && Math.abs(c.x - flower.x) === 3))) return 'つぼみを眺めています';
+    }
     const subject = { flower: '花', bush: '花の茂み', water: '水面', nest: '寝床' }[c.inspectKind];
     if (subject) return walking ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
   }

@@ -63,7 +63,8 @@ export async function flowerViewCase(page, output) {
       require(world.stats.steps === before.stats.steps + 1 && ground.visits > 0 && ground.wear > 0, `${label}: 実際の1歩と通行履歴`);
       stepWorld(world, 7);
       require(world.character.facing === direction.facing && world.character.inspectFlowerId === 0, `${label}: 同じ対象への向き`);
-      require(describeAction(world) === '花を眺めています' && world.stats.inspections === before.stats.inspections, `${label}: 観察中の文言/早期完了`);
+      require(describeAction(world) === (phase === 'bud' ? 'つぼみを眺めています' : '花を眺めています')
+        && world.stats.inspections === before.stats.inspections, `${label}: 観察中の文言/早期完了`);
       const observing = clone(world), resumedObserving = resume(world);
       stepWorld(world, 13); if (resumedObserving) stepWorld(resumedObserving, 13);
       require(world.tick - arrived.tick === 20 && world.stats.inspections === before.stats.inspections + 1

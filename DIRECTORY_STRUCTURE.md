@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-06 / 状態: v0.67で到着済みの背面食事だけ横顔へ向く表示を採用。世界40×30・保存外形v1・計算29は不変。原画像・本体と実の形は維持。Git管理中
+更新日: 2026-11-06 / 状態: v0.68で小花のつぼみを眺める字幕を区別。世界40×30・保存外形v1・計算29・描画・原画像は不変。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+v0.68は `src/ui/narrative.js` だけで、実在する対象IDのつぼみへ到着した時の字幕を区別する。既存の `observation.js` が同じ文を字幕とariaへ渡す。`tests/unit/narrative.test.js` に到着・段階・対象消失・再開の確認を加え、`tests/visual/flower-view.mjs` のつぼみ観察文の期待を同期する。新モジュール・素材・描画・世界状態は追加しない。自然工程と未採用の透過切替2案、正式の確認はGit対象外の `test-results/flower-inspection-audit/` に保持し、結果と限界は仕様書第13節へ記録する。
 
 v0.67は `src/character/meal-pose.js` が実食事の状態と固定地形から横顔を純粋に導き、`renderer.js` が補間終了後だけ本体と遮蔽マスクへ同じ向きを渡す。正式34srcは候補Aと一致し、既存srcはrenderer以外の32ファイルを維持。世界計算・保存・sprite・motion・原画像5点を変更しない。単体5件とChrome回帰1項目を追加し、正式関連14件（新単体5・motion4・narrative5）と、追加項目の再確認後のChrome全44項目が成功、ブラウザエラーは0だった。実UI20秒・14画面と終端81tickの再計算一致も確認した。自然18世界日の30食と5工程30保存、旧/A/Bの240条件・42PNG、隔離sourceと関連診断はGit対象外の `test-results/meal-readability-audit/` に分けて保持する。画像検査の初回差の切分けは仕様書第13節を参照。世界計算が同一のため通常全件と長期は今回再実行していない。
 
