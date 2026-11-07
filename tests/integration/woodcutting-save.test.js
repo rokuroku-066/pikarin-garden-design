@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,7 +84,7 @@ test('旧22の主/予備は旧居採集・所持・全状態と原文を保ち�
     const loaded = loadWorld(storage), expected = structuredClone(previous);
     expected.simulationVersion = SIMULATION_VERSION; expected.character.cutTarget = null; expected.stats.treesFelled = 0;
     assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 22);
-    assert.deepEqual(loaded.world, expected, '正式な22の採取元・倒木順・量・経路・経験・乱数を保つ');
+    assertLegacyFieldsEqual(loaded.world, expected, '正式な22の採取元・倒木順・量・経路・経験・乱数を保つ');
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), raw);
@@ -174,7 +175,7 @@ test('旧22の破損と未対応の伐採行動を移行で隠さず、正常予
     assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 22);
-    assert.deepEqual(old22(loaded.world), previous);
+    assertLegacyFieldsEqual(old22(loaded.world), previous);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true }); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }
   for (const field of ['version', 'simulationVersion']) {
@@ -268,13 +269,13 @@ test('旧23の1セル伐採・運搬・建設は主/予備の全状態と原文�
   for (const stage of ['walking', 'chopping', 'carrying', 'building']) for (const source of ['primary', 'backup']) {
     const previous = old23Stage(stage), raw = JSON.stringify(previous, null, 1);
     const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-    const expected = structuredClone(previous); expected.simulationVersion = SIMULATION_VERSION;
+    const expected = withNeutralGenerations(previous); expected.simulationVersion = SIMULATION_VERSION;
     // 旧23には分枝の履歴がない。fixtureで進めた現行の未知枝だけを中立な期待値へ戻す。
     initializeFixtureBranches(expected);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, source, `${stage}/${source}`);
     assert.equal(loaded.migratedFrom, 23, loaded.error);
-    assert.deepEqual(loaded.world, expected, `${stage}/${source}: 版以外の全状態・対象ID・採取元・量・経路・乱数を保持`);
+    assertLegacyFieldsEqual(loaded.world, expected, `${stage}/${source}: 版以外の全状態・対象ID・採取元・量・経路・乱数を保持`);
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw, '読み込みでは旧原文を変えない');
     assert.equal(loaded.world.stats.treesFelled, previous.stats.treesFelled, '23の実伐採数を0へ戻さない');
     if (stage === 'chopping') assert.equal(loaded.world.character.actionTicks, 47);
@@ -322,7 +323,7 @@ test('旧23は1セルの規則で検査してから移行し、3セル入力を2
     assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null, '旧23の3セルを拒否');
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 23);
-    assert.deepEqual(loaded.world, { ...structuredClone(previous), simulationVersion: SIMULATION_VERSION });
+    assertLegacyFieldsEqual(loaded.world, { ...structuredClone(previous), simulationVersion: SIMULATION_VERSION });
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), backup, '破損主保存で正常な23予備を上書きしない');
@@ -334,9 +335,9 @@ test('23の消失対象と24の3セル歩行・対象消失直後を保存して
     const world = atCuttingStance(span), version = span === 1 ? 23 : 24;
     world.simulationVersion = version; world.stats.treesFelled = 4;
     world.trees = world.trees.filter(tree => tree.id !== world.character.cutTarget.id);
-    const raw = JSON.stringify(world), expected = structuredClone(world); expected.simulationVersion = SIMULATION_VERSION;
+    const raw = JSON.stringify(world), expected = withNeutralGenerations(world); expected.simulationVersion = SIMULATION_VERSION;
     const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: raw }));
-    assert.deepEqual(loaded.world, expected, `${version}: 消失対象と既存実績をそのまま保持`);
+    assertLegacyFieldsEqual(loaded.world, expected, `${version}: 消失対象と既存実績をそのまま保持`);
     stepWorld(expected); stepWorld(loaded.world);
     assert.deepEqual(loaded.world, expected); assert.equal(loaded.world.stats.treesFelled, 4);
     assert.equal(loaded.world.character.cutTarget, null); assert.equal(loaded.world.character.carrying, null);
@@ -356,7 +357,7 @@ test('未来版主保存を保護し、旧23の正常予備から再開しても
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 23);
-    assert.deepEqual(loaded.world, { ...structuredClone(previous), simulationVersion: SIMULATION_VERSION });
+    assertLegacyFieldsEqual(loaded.world, { ...structuredClone(previous), simulationVersion: SIMULATION_VERSION });
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

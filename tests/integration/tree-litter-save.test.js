@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -34,7 +35,7 @@ function workingGarden(stage = 'carrying') {
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
-const upgraded = world => ({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
+const upgraded = world => withNeutralGenerations({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
 
 test('旧28の主/予備は枝・落葉・運搬/作業・RNGと原文を版以外すべて保持する（CHECK-63）', () => {
   for (const stage of ['carrying', 'building']) for (const source of ['primary', 'backup']) {
@@ -61,7 +62,7 @@ test('旧28の不正枝を修復せず正常予備へ戻し、未来版主保存
     const broken = structuredClone(old); broken[field][0].branches[2].direction = 8;
     const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null);
-    assert.equal(loadWorld(storage).source, 'backup'); assert.deepEqual(loadWorld(storage).world, expected);
+    assert.equal(loadWorld(storage).source, 'backup'); assertLegacyFieldsEqual(loadWorld(storage).world, expected);
     assert.equal(storage.getItem(SAVE_KEY), raw);
     assert.deepEqual(saveWorld(expected, storage), { ok: true }); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

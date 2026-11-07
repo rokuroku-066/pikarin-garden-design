@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -7,7 +8,7 @@ import { materialTripGarden, advanceMaterialCharacter as advance } from '../supp
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
 import { memoryStorage } from './memory-storage.js';
 
-const upgraded = world => ({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
+const upgraded = world => withNeutralGenerations({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
 function checkpoints(kind) {
   const world = materialTripGarden({ kind, version: 30, hunger: 44 }), result = [];
   for (let i = 0; i < 90; i++) {
@@ -42,7 +43,9 @@ test('旧30の葉/枝の4工程を版以外保持し、主/予備の原文と計
           projected.tiles[index].litter = newContinuation.tiles[index].litter;
           projected.tiles[index].fertility = newContinuation.tiles[index].fertility;
         }
-        assert.deepEqual(newContinuation, projected, '既存計画へ新しい出発判定をかけ直さない');
+        // 計算36の実補修による縁と居心地は世代試験で検査し、旧計画の継続を比較する。
+        projected.nest.comfort = newContinuation.nest.comfort;
+        assertLegacyFieldsEqual(newContinuation, projected, '既存計画へ新しい出発判定をかけ直さない');
       }
       assert.equal(newContinuation.stats.nestBuilds, previous.stats.nestBuilds + 1);
     }

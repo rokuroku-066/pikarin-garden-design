@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
@@ -44,7 +45,7 @@ test('v3の経験・日光浴途中・旧データを保持し、新しい庭の
   const loaded = loadWorld(storage);
   assert.equal(loaded.migratedFrom, 3);
   assert.equal(loaded.error, null);
-  assert.deepEqual(toVersion3(loaded.world), legacy, '旧フィールドと履歴を変えない');
+  assertLegacyFieldsEqual(toVersion3(loaded.world), legacy, '旧フィールドと履歴を変えない');
   assert.deepEqual(loadWorld(storage).world, loaded.world, '移行で世界乱数を消費しない');
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.equal(saveWorld(loaded.world, storage).ok, true);

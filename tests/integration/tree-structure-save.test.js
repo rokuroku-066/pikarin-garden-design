@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -23,7 +24,7 @@ function neutral(growth) {
 function expectedMigration(previous) {
   const expected = structuredClone(previous); expected.simulationVersion = SIMULATION_VERSION;
   for (const tree of [...expected.trees, ...expected.deadwood]) tree.branches = neutral(tree.growth);
-  return expected;
+  return withNeutralGenerations(expected);
 }
 function garden({ growth = 1, children = true } = {}) {
   const world = createWorld({ seed: 'branch-save-controlled', season: 'spring', climate: 'mild' });

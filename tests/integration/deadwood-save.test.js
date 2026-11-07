@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches, withoutTreeBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -65,7 +66,7 @@ test('版13の主/予備は過去の枯木を推定せず空の倒木だけを�
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 13);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
       assert.deepEqual(loaded.world.deadwood, []);
-      assert.deepEqual(version13(loaded.world), previous, 'tick・経路・植物・地面・履歴・乱数を保持');
+      assertLegacyFieldsEqual(version13(loaded.world), previous, 'tick・経路・植物・地面・履歴・乱数を保持');
       assert.deepEqual(validateWorld(loaded.world), { ok: true });
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(loadWorld(storage).world, loaded.world);
@@ -180,7 +181,7 @@ test('破損した旧13を移行で直さず、未来版の主保存も旧13の�
   const recovered = memoryStorage({ [SAVE_KEY]: brokenRaw, [BACKUP_KEY]: backup });
   const loaded = loadWorld(recovered);
   assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 13);
-  assert.deepEqual(version13(loaded.world), previous);
+  assertLegacyFieldsEqual(version13(loaded.world), previous);
   assert.deepEqual(saveWorld(loaded.world, recovered), { ok: true });
   assert.equal(recovered.getItem(BACKUP_KEY), backup);
   for (const field of ['version', 'simulationVersion']) {
@@ -189,7 +190,7 @@ test('破損した旧13を移行で直さず、未来版の主保存も旧13の�
     const restored = loadWorld(storage);
     assert.equal(restored.source, 'backup'); assert.equal(restored.migratedFrom, 13);
     assert.deepEqual(restored.world.deadwood, []);
-    assert.deepEqual(version13(restored.world), previous);
+    assertLegacyFieldsEqual(version13(restored.world), previous);
     assert.equal(saveWorld(restored.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

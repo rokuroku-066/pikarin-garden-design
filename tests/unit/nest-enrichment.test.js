@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { neutralArchitecture } from '../../src/simulation/homes.js';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
@@ -186,7 +187,8 @@ test('増えた実材料を旧居へ残し、再訪先の材料だけを再利�
   world.abandonedNests = [{ ...DESTINATION, leaves: 1.9, twigs: 1.8 }];
   relocating(world); const before = [amount(world, 'leaf'), amount(world, 'twig')], rng = world.rngState;
   assert.equal(completeRelocation(world), true);
-  assert.deepEqual(world.abandonedNests, [{ ...HOME, leaves: 2.4, twigs: 2.2 }]);
+  assert.deepEqual(world.abandonedNests, [{ ...HOME, leaves: 2.4, twigs: 2.2,
+    architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } }]);
   close(world.nest.leaves, 1.9); close(world.nest.twigs, 1.8);
   close(amount(world, 'leaf'), before[0]); close(amount(world, 'twig'), before[1]);
   assert.equal(world.rngState, rng);
@@ -201,7 +203,8 @@ test('旧居上限の整理は増えた残材も最古の場所へ戻し、余�
   relocating(world); assert.equal(completeRelocation(world), true);
   assert.equal(world.abandonedNests.length, MAX_ABANDONED_NESTS);
   assert.ok(!world.abandonedNests.some(nest => nest.x === 2 && nest.y === 2));
-  assert.deepEqual(world.abandonedNests.at(-1), { ...HOME, leaves: 2.4, twigs: 2.2 });
+  assert.deepEqual(world.abandonedNests.at(-1), { ...HOME, leaves: 2.4, twigs: 2.2,
+    architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } });
   assert.equal(tile.litter, 1); assert.equal(tile.twigs, 1);
   close(tile.fertility, 0.2 + (2.1 + 2.3) * 0.06);
   assert.equal(world.nest.leaves, 0); assert.equal(world.nest.twigs, 0);

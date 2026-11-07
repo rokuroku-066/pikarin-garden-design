@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -8,7 +9,7 @@ import { tramplingGarden, advanceTramplingCharacter as advance } from '../suppor
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
 import { memoryStorage } from './memory-storage.js';
 
-const upgraded = world => ({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
+const upgraded = world => withNeutralGenerations({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≈ ${b}`);
 
 function oldPlan(stage, litter = .17) {
@@ -32,7 +33,7 @@ test('旧31の4工程・通行済み地面・葉0を版以外保持し、主/予
     const previous = oldPlan(stage, litter), raw = JSON.stringify(previous, null, 1);
     const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
     const loaded = loadWorld(storage); assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 31);
-    assert.deepEqual(loaded.world, upgraded(previous), '過去の踏砕きを補完せず、経路・進捗・所持・光・乱数を保持');
+    assertLegacyFieldsEqual(loaded.world, upgraded(previous), '過去の踏砕きを補完せず、経路・進捗・所持・光・乱数を保持');
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true }); assert.equal(storage.getItem(BACKUP_KEY), raw);
     if (stage === 'walk' && litter > 0) {
@@ -46,7 +47,7 @@ test('旧31の4工程・通行済み地面・葉0を版以外保持し、主/予
 test('旧31の光渡し対象・受取光・実績も初期化せず移行する（CHECK-08/73）', () => {
   const previous = arriveToShareLight(flowerLightGarden({ bank: .09 })); previous.simulationVersion = 31; previous.stats.lightGifts = 7;
   const raw = JSON.stringify(previous), storage = memoryStorage({ [SAVE_KEY]: raw });
-  const loaded = loadWorld(storage); assert.equal(loaded.migratedFrom, 31); assert.deepEqual(loaded.world, upgraded(previous));
+  const loaded = loadWorld(storage); assert.equal(loaded.migratedFrom, 31); assertLegacyFieldsEqual(loaded.world, upgraded(previous));
   assert.deepEqual(saveWorld(loaded.world, storage), { ok: true }); assert.equal(storage.getItem(BACKUP_KEY), raw);
 });
 

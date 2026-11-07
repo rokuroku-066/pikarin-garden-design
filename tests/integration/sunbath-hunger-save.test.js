@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepWorld } from '../../src/simulation/world.js';
@@ -17,7 +18,7 @@ test('旧34の日光浴/歩行/所持中と追加項目を版だけ移行し、�
     const raw = JSON.stringify(old), store = memoryStorage([[SAVE_KEY, raw]]);
     const loaded = loadWorld(store);
     assert.ok(loaded.world);
-    assert.deepEqual(loaded.world, { ...old, simulationVersion: SIMULATION_VERSION });
+    assertLegacyFieldsEqual(loaded.world, { ...old, simulationVersion: SIMULATION_VERSION });
     assert.equal(store.data.get(SAVE_KEY), raw);
     assert.ok(saveWorld(loaded.world, store).ok);
     assert.equal(store.data.get(BACKUP_KEY), raw);

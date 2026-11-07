@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -12,7 +13,7 @@ test('旧32の満実・受取光・未知項目を版以外保ち、主/予備�
   const w = garden(); w.simulationVersion = 32; w.rngState = falling.initial;
   w.flowers = [{ id: 0, x: 30, y: 20, kind: 0, phase: 'bud', progress: .2, vitality: .8, reserve: .7, lightReserve: .09 }];
   w.stats.lightGifts = 7; w.extra = { retained: '旧32の未知項目' };
-  const raw = JSON.stringify(w, null, 1), expected = { ...structuredClone(w), simulationVersion: SIMULATION_VERSION };
+  const raw = JSON.stringify(w, null, 1), expected = withNeutralGenerations({ ...structuredClone(w), simulationVersion: SIMULATION_VERSION });
   for (const source of ['primary', 'backup']) {
     const s = memory(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
     const loaded = loadWorld(s); assert.equal(loaded.migratedFrom, 32); assert.equal(loaded.source, source);
@@ -38,7 +39,7 @@ test('旧32の実採取4工程・重複種と年齢・非nullの光渡し対象�
     w.trees = structuredClone(garden().trees); w.nextTreeId = 1;
     w.seeds = [{ x: 2, y: 2, age: 37 }, { x: 2, y: 2, age: 20200 }, { x: 31, y: 20, age: 28780 }];
     w.extra = { stage }; assert.deepEqual(validateWorld({ ...w, simulationVersion: SIMULATION_VERSION }), { ok: true });
-    const raw = JSON.stringify(w, null, 1), expected = { ...structuredClone(w), simulationVersion: SIMULATION_VERSION };
+    const raw = JSON.stringify(w, null, 1), expected = withNeutralGenerations({ ...structuredClone(w), simulationVersion: SIMULATION_VERSION });
     for (const source of ['primary', 'backup']) {
       const s = memory(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
       const loaded = loadWorld(s); assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 32);
@@ -66,7 +67,7 @@ test('旧32の破損と未来版を補正せず、正常予備と元原文を保
   for (const mutate of [x => { x.trees[0].fruit = 4.01; }, x => { x.seeds = [{ x: -1, y: 1, age: 0 }]; }]) {
     const bad = structuredClone(w); mutate(bad); const invalid = JSON.stringify(bad), s = memory({ [SAVE_KEY]: invalid, [BACKUP_KEY]: backup });
     const loaded = loadWorld(s); assert.equal(loaded.source, 'backup'); assert.equal(s.getItem(SAVE_KEY), invalid);
-    assert.deepEqual(loaded.world, { ...w, simulationVersion: SIMULATION_VERSION });
+    assertLegacyFieldsEqual(loaded.world, { ...w, simulationVersion: SIMULATION_VERSION });
   }
   const future = JSON.stringify({ ...w, simulationVersion: SIMULATION_VERSION + 1 }), s = memory({ [SAVE_KEY]: future, [BACKUP_KEY]: backup });
   const loaded = loadWorld(s); assert.ok(loaded.world); assert.equal(saveWorld(loaded.world, s).ok, false); assert.equal(s.getItem(SAVE_KEY), future);

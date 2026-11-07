@@ -1,4 +1,3 @@
-import { clamp } from '../core/config.js';
 import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js';
 import { nestMaterialCapacity } from '../simulation/homes.js';
 import { leaveDeadwood } from '../simulation/deadwood.js';
@@ -6,6 +5,7 @@ import { updateShade } from '../simulation/environment.js';
 import { recordEvent } from '../simulation/events.js';
 import { LEAF_BUNDLE } from './leaf-piles.js';
 import { nestBuildingPlan } from './nest-work.js';
+import { addGroundMaterial, materialProfile } from '../simulation/heritage.js';
 
 export const CUT_TICKS = 48;
 
@@ -105,9 +105,10 @@ export function completeWoodcutting(world) {
   if (!wood) return false;
   world.trees = world.trees.filter(item => item.id !== tree.id);
   const root = tileAt(world, tree.x, tree.y);
-  root.litter = clamp(root.litter + tree.growth * 0.3);
+  addGroundMaterial(world, root, 'leaf', tree.growth * 0.3, tree);
   updateShade(world);
   c.carrying = 'twig'; c.materialKind = 'twig';
+  if (world.simulationVersion >= 36) c.carriedTraits = materialProfile(tree.heritage);
   c.carryingFrom = { x: tree.x, y: tree.y };
   world.stats.materialsGathered += 1;
   world.stats.treesFelled += 1;

@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,7 +76,7 @@ test('旧21の主/予備は全状態・地上採集計画を保持し、未知�
     const loaded = loadWorld(storage), expected = structuredClone(previous);
     expected.simulationVersion = SIMULATION_VERSION; expected.character.gatherSource = null;
     assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 21);
-    assert.deepEqual(loaded.world, expected, '材料2.4・倒木順・経験・統計・乱数・経路を補正しない');
+    assertLegacyFieldsEqual(loaded.world, expected, '材料2.4・倒木順・経験・統計・乱数・経路を補正しない');
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), raw);
@@ -182,7 +183,7 @@ test('22の採取元/行動整合を検証し、旧21の破損を隠さず未来
     assert.equal(loadWorld(alone).world, null); assert.equal(alone.getItem(SAVE_KEY), raw);
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 21);
-    assert.deepEqual(old21(loaded.world), previous);
+    assertLegacyFieldsEqual(old21(loaded.world), previous);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true }); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }
   for (const field of ['version', 'simulationVersion']) {
@@ -190,7 +191,7 @@ test('22の採取元/行動整合を検証し、旧21の破損を隠さず未来
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 21);
-    assert.deepEqual(old21(loaded.world), previous);
+    assertLegacyFieldsEqual(old21(loaded.world), previous);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

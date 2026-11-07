@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { expandWorld } from '../../src/simulation/expansion.js';
-import { updateEnvironment } from '../../src/simulation/environment.js';
+import { updateEnvironment, updateShade } from '../../src/simulation/environment.js';
 import { updateFlowers, updateGarden } from '../../src/simulation/ecology.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
 import { findPath, reachableIndices, tileAt, tileIndex } from '../../src/simulation/spatial.js';
@@ -16,6 +16,17 @@ const oldTiles = world => Array.from({ length: LEGACY_WIDTH * LEGACY_HEIGHT }, (
 const otherFields = ({ width, height, tiles, ...rest }) => rest;
 const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 
+// 世代36の出生形質と派生する日陰を除き、地図拡張そのものの旧地域保持を比較する。
+function withoutGenerationState(world) {
+  const copy = structuredClone(world);
+  for (const entity of [...copy.tiles, ...copy.trees, ...copy.flowers, ...copy.bushes, copy.nest]) {
+    delete entity.heritage; delete entity.materialTraits; delete entity.architecture;
+  }
+  delete copy.character.fruitHeritage; delete copy.character.carriedTraits;
+  updateShade(copy);
+  return copy;
+}
+
 test('新規世界は旧初期地域を保って40×30へ広がり、内部検証だけ旧32×24を作る（CHECK-18）', () => {
   for (const climate of ['mild', 'dry', 'wet']) {
     const config = { seed: `拡張-${climate}`, climate, terrain: 'waterside', richness: 'sparse' };
@@ -25,7 +36,9 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     assert.equal(current.width, WIDTH); assert.equal(current.height, HEIGHT);
     assert.equal(current.simulationVersion, SIMULATION_VERSION);
     assert.equal(current.tiles.length - legacy.tiles.length, 432);
-    assert.deepEqual(oldTiles(current), legacy.tiles);
+    const projected = withoutGenerationState(current);
+    assert.deepEqual(oldTiles(projected), legacy.tiles);
+    assert.ok(current.trees.every(tree => tree.heritage && tree.heritage.generation === 0));
     const expected = structuredClone(otherFields(legacy));
     expected.nest.dampExposure = 0;
     expected.abandonedNests = [];
@@ -39,7 +52,7 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     expected.character.lightTarget = null;
     expected.stats.lightGifts = 0;
     for (const flower of expected.flowers) flower.lightReserve = 0;
-    assert.deepEqual({ ...otherFields(withoutTreeBranches(current)), simulationVersion: 6 }, expected);
+    assert.deepEqual({ ...otherFields(withoutTreeBranches(projected)), simulationVersion: 6 }, expected);
     assert.equal('legacySize' in current.config, false);
     assert.equal('width' in current.config, false);
     assert.deepEqual(createWorld(config), current, '世界と拡張地形がシードから再現する');
@@ -70,7 +83,9 @@ test('追加草地は固定シードで決まり、植物や過去の通行・�
   for (const tile of additions) {
     assert.equal(tile.terrain, 'land');
     for (const key of ['grass', 'moisture', 'fertility']) assert.ok(tile[key] > 0 && tile[key] <= 1);
-    for (const key of ['wear', 'visits', 'shade', 'puddle', 'footprints', 'litter', 'twigs']) assert.equal(tile[key], 0);
+    for (const key of ['wear', 'visits', 'puddle', 'footprints', 'litter', 'twigs']) assert.equal(tile[key], 0);
+    assert.ok(tile.shade >= 0 && tile.shade <= 1, '36は出生形質から既存木の日陰を追加地域にも計算する');
+    assert.deepEqual(tile.materialTraits, { leafWidth: .5, branchSpread: .5 });
   }
   for (const objects of [world.trees, world.flowers, world.bushes, world.seeds]) {
     assert.ok(objects.every(point => !isAdded(point.x, point.y)));

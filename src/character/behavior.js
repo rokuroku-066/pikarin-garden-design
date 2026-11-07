@@ -5,7 +5,8 @@ import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
-  canRelocateTo, completeRelocation, nestMaterialCapacity } from '../simulation/homes.js';
+  canRelocateTo, completeRelocation, nestMaterialCapacity, recordNestRepair } from '../simulation/homes.js';
+import { inheritHeritage, neutralHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
@@ -91,12 +92,15 @@ function returnMaterial(world) {
   const field = materialField(character.carrying);
   const destination = tileAt(world, character.x, character.y);
   const surplus = Math.max(0, destination[field] + MATERIAL_BUNDLE - 1);
+  if (world.simulationVersion >= 36) mixMaterial(destination, character.carrying,
+    Math.min(MATERIAL_BUNDLE, 1 - destination[field]), destination[field], character.carriedTraits);
   destination[field] = clamp(destination[field] + MATERIAL_BUNDLE);
   // 足元が満杯でも生活を優先する。置けない分は同じ場所の土へ還元し、遠くへ移さない。
   destination.fertility = clamp(destination.fertility + surplus * 0.06);
   character.carrying = null;
   character.carryingFrom = null;
   character.materialKind = null;
+  if (world.simulationVersion >= 36) character.carriedTraits = null;
   return true;
 }
 
@@ -568,12 +572,14 @@ function completeMeal(world) {
   character.energy = clamp(character.energy + 4, 0, 100);
   world.stats.meals += 1;
   if (world.seeds.length < MAX_SEEDS) {
-    world.seeds.push({ x: character.x, y: character.y, age: 0 });
+    world.seeds.push({ x: character.x, y: character.y, age: 0,
+      ...(world.simulationVersion >= 36 ? { heritage: inheritHeritage(world, character.fruitHeritage) } : {}) });
     world.stats.seedsDropped += 1;
     recordEvent(world, 'meal', `運んだ実を食べ、種が残った（${character.x + 1}, ${character.y + 1}）。`);
   } else {
     recordEvent(world, 'meal', `運んだ実を食べた（${character.x + 1}, ${character.y + 1}）。`);
   }
+  if (world.simulationVersion >= 36) character.fruitHeritage = null;
   finish(character);
 }
 
@@ -629,6 +635,7 @@ export function stepCharacter(world) {
       const source = { x: character.x, y: character.y };
       // 運び先と実経路を確保してから、足元の一束だけを一度採る。
       if (leafDestination && start(world, 'heap', leafDestination, leafDestination.path)) {
+        if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(tileAt(world, source.x, source.y));
         tileAt(world, source.x, source.y).litter -= LEAF_BUNDLE;
         character.carrying = 'leaf';
         character.carryingFrom = source;
@@ -659,6 +666,7 @@ export function stepCharacter(world) {
       if (character.actionTicks < 12) return;
       const source = character.gatherSource ?? null;
       const stock = materialStock(world, character, character.materialKind, source);
+      if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(stock.store);
       stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
       character.carrying = character.materialKind;
       character.carryingFrom = { x: character.x, y: character.y };
@@ -676,6 +684,11 @@ export function stepCharacter(world) {
         if (!nestHasRoom(world, kind)) {
           if (!returnMaterial(world)) return;
         } else {
+          if (world.simulationVersion >= 36) {
+            const accepted = Math.min(MATERIAL_BUNDLE, nestMaterialCapacity(world) - world.nest[field]);
+            mixMaterial(world.nest, kind, accepted, world.nest[field], character.carriedTraits);
+            recordNestRepair(world, kind, character.carriedTraits, accepted);
+          }
           world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE, 0, nestMaterialCapacity(world));
           world.nest.repairs += 1;
           world.stats.nestBuilds += 1;
@@ -684,6 +697,7 @@ export function stepCharacter(world) {
           recordEvent(world, 'nest-build', `${kind === 'leaf' ? '落ち葉' : '小枝'}を運び、寝床を整えた。`);
           character.carrying = null;
           character.carryingFrom = null;
+          if (world.simulationVersion >= 36) character.carriedTraits = null;
         }
       }
       finish(character);
@@ -711,6 +725,7 @@ export function stepCharacter(world) {
         tree.fruit -= 1;
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';
+        if (world.simulationVersion >= 36) character.fruitHeritage = structuredClone(tree.heritage ?? neutralHeritage());
         character.carryingFrom = { x: tree.x, y: tree.y };
         rememberSuccess(world, 'forage', tree);
       } else rememberFailure(world, 'forage', character);

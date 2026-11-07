@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -90,7 +91,7 @@ test('旧16の主/予備は花ID0・途中経路・所持物を保ち、新実�
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 16);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
       assert.equal(loaded.world.stats.leafHeaps, 0);
-      assert.deepEqual(asVersion16(loaded.world), previous, `${kind}/${walking}: 既存全状態を保持`);
+      assertLegacyFieldsEqual(asVersion16(loaded.world), previous, `${kind}/${walking}: 既存全状態を保持`);
       assert.deepEqual(loadWorld(storage).world, loaded.world, '再読込で再抽選・計画変更をしない');
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });

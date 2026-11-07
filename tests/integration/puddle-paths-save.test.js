@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -52,7 +53,7 @@ test('版10の主/予備を全状態・原文・初回予備を保持して移�
       assert.equal(loaded.source, source);
       assert.equal(loaded.migratedFrom, 10);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(asVersion10(loaded.world), previous, '道・雨・旧居・経路・乱数を含め版以外の全状態を保持');
+      assertLegacyFieldsEqual(asVersion10(loaded.world), previous, '道・雨・旧居・経路・乱数を含め版以外の全状態を保持');
       assert.deepEqual(validateWorld(loaded.world), { ok: true });
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(loadWorld(storage).world, loaded.world, '読み込みのたびに計画を変えない');
@@ -110,7 +111,7 @@ test('旧版と現行版の壊れた水量・経路を補正で隠さず、正�
       assert.equal(saveWorld(broken, storage).ok, false);
       const loaded = loadWorld(storage);
       assert.equal(loaded.source, 'backup');
-      assert.deepEqual(asVersion10(loaded.world), asVersion10(valid));
+      assertLegacyFieldsEqual(asVersion10(loaded.world), asVersion10(valid));
       assert.equal(storage.getItem(SAVE_KEY), raw);
       assert.equal(storage.getItem(BACKUP_KEY), backup);
     }
@@ -125,7 +126,7 @@ test('未来版の主保存を版10の予備で上書きせず、旧版の正常
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup');
     assert.equal(loaded.migratedFrom, 10);
-    assert.deepEqual(asVersion10(loaded.world), previous);
+    assertLegacyFieldsEqual(asVersion10(loaded.world), previous);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw);
     assert.equal(storage.getItem(BACKUP_KEY), backup);

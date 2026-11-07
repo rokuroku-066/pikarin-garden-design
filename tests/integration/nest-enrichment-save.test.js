@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withoutGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY, SIMULATION_VERSION } from '../../src/core/config.js';
@@ -47,7 +48,7 @@ test('旧18の主/予備は材料・旧居・実績・採取計画を版以外�
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 18);
     assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-    assert.deepEqual(as18(loaded.world), previous, '過去の補修回数から材料を足さない');
+    assertLegacyFieldsEqual(as18(loaded.world), previous, '過去の補修回数から材料を足さない');
     assert.deepEqual(validateWorld(loaded.world), { ok: true });
     assert.deepEqual(loadWorld(storage).world, loaded.world);
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
@@ -135,7 +136,7 @@ test('大きい寝床の移転前後と旧居再利用・風化途中を保存�
     assert.deepEqual({ x: world.nest.x, y: world.nest.y }, { x: 18, y: 10 });
     assert.equal(world.nest.leaves, reuse ? 1.8 : 0);
     assert.equal(world.nest.twigs, reuse ? 2.1 : 0);
-    assert.deepEqual(world.abandonedNests.at(-1), { x: 14, y: 10, leaves: 2.2, twigs: 2.4 });
+    assert.deepEqual(withoutGenerations(world).abandonedNests.at(-1), { x: 14, y: 10, leaves: 2.2, twigs: 2.4 });
     assert.equal(tileAt(world, 18, 10).litter, 0, '再利用分を地面へも重複して返さない');
     const afterMove = resume(world);
     stepWorld(world, 39); stepWorld(afterMove, 39);
@@ -168,7 +169,7 @@ test('旧18の偽装過量を新容量で受け入れず、現行の容量/comfo
       const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
       const loaded = loadWorld(storage);
       assert.equal(loaded.source, 'backup');
-      assert.deepEqual(loaded.world, { ...valid, simulationVersion: SIMULATION_VERSION });
+      assertLegacyFieldsEqual(loaded.world, { ...valid, simulationVersion: SIMULATION_VERSION });
       assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
       if (version === SIMULATION_VERSION) assert.equal(saveWorld(broken, storage).ok, false);
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -184,7 +185,7 @@ test('未来版の主保存は旧18予備から復元しても上書きしない
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 18);
-    assert.deepEqual(as18(loaded.world), previous);
+    assertLegacyFieldsEqual(as18(loaded.world), previous);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

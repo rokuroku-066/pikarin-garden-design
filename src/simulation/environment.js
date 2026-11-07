@@ -4,6 +4,7 @@ import { recordEvent } from './events.js';
 import { daylight, seasonInfo } from './time.js';
 import { distance, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
+import { inheritHeritage, heritageWater, traitValue, addGroundMaterial } from './heritage.js';
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
 import { leaveDeadwood, updateDeadwood } from './deadwood.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
@@ -31,7 +32,8 @@ function dropRemainingFruit(world, tree) {
       y: tree.y + randomInt(world, 7) - 3 };
     const tile = tileAt(world, point.x, point.y);
     if (tile?.terrain !== 'land') continue;
-    world.seeds.push({ x: point.x, y: point.y, age: 0 });
+    world.seeds.push({ x: point.x, y: point.y, age: 0,
+      ...(world.simulationVersion >= 36 && tree.heritage ? { heritage: inheritHeritage(world, tree) } : {}) });
     dropped += 1;
   }
   return dropped;
@@ -44,7 +46,8 @@ function dropSurplusFruit(world, tree) {
   const tile = tileAt(world, point.x, point.y);
   const retained = tile?.terrain === 'land' && world.seeds.length < MAX_SEEDS / 2
     && !world.seeds.some(seed => seed.x === point.x && seed.y === point.y);
-  if (retained) world.seeds.push({ x: point.x, y: point.y, age: 0 });
+  if (retained) world.seeds.push({ x: point.x, y: point.y, age: 0,
+      ...(world.simulationVersion >= 36 && tree.heritage ? { heritage: inheritHeritage(world, tree) } : {}) });
   if (retained) recordEvent(world, 'fruit-fall', `熟した実が木から落ちた（${tree.x + 1}, ${tree.y + 1}）。`
     + (retained ? `種が残った（${point.x + 1}, ${point.y + 1}）。` : ''));
 }
@@ -93,9 +96,12 @@ export function updateEnvironment(world) {
     const tile = tileAt(world, tree.x, tree.y);
     const competition = canopies.reduce((sum, other) => other.id === tree.id ? sum
       : sum + Math.max(0, 1 - distance(tree, other) / 5) * other.growth * other.vitality, 0);
-    const water = clamp(1 - Math.abs(tile.moisture - 0.58) * 1.6, 0.1, 1);
+    const inherited = world.simulationVersion >= 36 ? tree.heritage : null;
+    const water = inherited ? heritageWater(inherited, tile.moisture, 0.58, 1.6, 0.1)
+      : clamp(1 - Math.abs(tile.moisture - 0.58) * 1.6, 0.1, 1);
+    const leaf = traitValue(inherited, 'leafWidth') - 0.5;
     const room = 1 / (1 + competition * 0.75);
-    const assimilation = light * water * (0.45 + tile.fertility * 0.7) * room;
+    const assimilation = light * water * (0.45 + tile.fertility * 0.7) * room * (1 + leaf * 0.12);
     // 完全消耗時は光・水・土が最大でも回復目標を0にし、古木の更新余地を残す。
     const capacity = clamp(0.3 + water * 0.45 + tile.fertility * 0.3 + assimilation * 0.5
       - competition * 0.1 - Math.max(0, tree.exhaustion - 0.35) * 2.6);
@@ -117,7 +123,7 @@ export function updateEnvironment(world) {
     }
     // 消耗は成長・結実・代謝の積算。日付に達しただけでは枯れない。
     tree.exhaustion = clamp(tree.exhaustion + 0.00011 * tree.growth * (0.2 + assimilation)
-      + (tree.growth - before) * 0.015);
+      + (tree.growth - before) * 0.015 * (1 + leaf * 0.2));
     if (world.simulationVersion >= 27) growTreeBranches(world, tree, { assimilation, season, canopies: branchCanopies });
     if (tree.vitality < 0.035) withered.push(tree);
   }
@@ -128,7 +134,7 @@ export function updateEnvironment(world) {
     for (const tree of withered) {
       const root = tileAt(world, tree.x, tree.y);
       root.fertility = clamp(root.fertility + 0.04);
-      root.litter = clamp(root.litter + tree.growth * 0.3);
+      addGroundMaterial(world, root, 'leaf', tree.growth * 0.3, tree);
       leaveDeadwood(world, tree);
       const dropped = dropRemainingFruit(world, tree);
       world.stats.withered += 1;
@@ -154,7 +160,8 @@ export function updateEnvironment(world) {
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
       && nextRandom(world) < 0.06 * season.growthFactor) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
-        shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0 });
+        shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0,
+        ...(world.simulationVersion >= 36 && seed.heritage ? { heritage: { ...seed.heritage } } : {}) });
       if (world.simulationVersion >= 27) initializeTreeStructure(world.trees.at(-1));
       world.stats.germinations += 1;
       tile.fertility = clamp(tile.fertility - 0.02);

@@ -33,6 +33,7 @@ import { treeFruitCase } from './tree-fruit.mjs';
 import { shoreGrassCase } from './shore-grass.mjs';
 import { leafTramplingCase } from './leaf-trampling.mjs';
 import { visibleGroundCase } from './visible-ground.mjs';
+import { generationsCase } from './generations.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -437,6 +438,7 @@ async function widerMapCase() {
   try {
     const facts = await page.evaluate(async () => {
       const { createWorld } = await import('/src/simulation/world.js');
+      const { expandWorld } = await import('/src/simulation/expansion.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenViewport } = await import('/src/rendering/viewport.js');
       const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
@@ -444,7 +446,9 @@ async function widerMapCase() {
       const failures = [], checks = [], scenes = [];
       const require = (condition, message) => { if (!condition && failures.length < 30) failures.push(message); };
       const input = { seed: '広がる庭の比較', climate: 'mild' };
-      const oldWorld = createWorld(input, { legacySize: true }), wideWorld = createWorld(input);
+      // 同じ個体の拡張前後を比較する。新規36の形質生成と地図拡張を混同しない。
+      const oldWorld = createWorld(input, { legacySize: true }), wideWorld = structuredClone(oldWorld);
+      expandWorld(wideWorld);
       require(oldWorld.width === 32 && oldWorld.height === 24 && wideWorld.width === 40 && wideWorld.height === 30, '新旧の世界寸法');
       for (const world of [oldWorld, wideWorld]) {
         world.tick = 600; world.weather = 'sunny';
@@ -1859,6 +1863,11 @@ try {
   await check('実歩行の落葉減少・地表の段階差・停止と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1000, height: 750 });
     try { return await leafTramplingCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('世代の植生・材料・寝床の形と保存再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await generationsCase(page, output); }
     finally { await context.close(); }
   });
   await check('可視地表の画素・端数と再入場・全景復元', async () => {

@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -55,7 +56,7 @@ test('旧17の主/予備は草・葉・非ゼロの山実績・運搬計画を�
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 17);
     assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-    assert.deepEqual(as17(loaded.world), previous, '草を遡って減らさず、既存実績と経路も保持');
+    assertLegacyFieldsEqual(as17(loaded.world), previous, '草を遡って減らさず、既存実績と経路も保持');
     assert.equal(loaded.world.stats.leafHeaps, 7);
     assert.deepEqual(validateWorld(loaded.world), { ok: true });
     assert.deepEqual(loadWorld(storage).world, loaded.world);
@@ -140,7 +141,7 @@ test('旧17の草・葉・正式な山実績・経路の不正値を移行で補
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 17);
-    assert.deepEqual(as17(loaded.world), previous);
+    assertLegacyFieldsEqual(as17(loaded.world), previous);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), backup, '破損主保存で正常予備を置換しない');
@@ -154,7 +155,7 @@ test('未来版の主保存は旧17予備から復元できても上書きしな
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 17);
-    assert.deepEqual(as17(loaded.world), previous);
+    assertLegacyFieldsEqual(as17(loaded.world), previous);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

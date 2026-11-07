@@ -1,5 +1,6 @@
 import { clamp } from '../core/config.js';
 import { hashString } from '../core/random.js';
+import { materialProfile, mixMaterial } from './heritage.js';
 
 export const LEAF_DRIFT_RATE = 0.004;
 const DIRECTIONS = Object.freeze([
@@ -46,7 +47,19 @@ export function planLeafDrift(world) {
 /** 全フローを確定してから一括反映する。隣接先へ届いた葉は次回まで再輸送しない。 */
 export function applyLeafDrift(world) {
   const plan = planLeafDrift(world), delta = new Float64Array(world.tiles.length);
+  const profiles = world.simulationVersion >= 36 ? world.tiles.map(materialProfile) : null;
+  const outgoing = profiles ? new Float64Array(world.tiles.length) : null;
   for (const { from, to, amount } of plan.flows) { delta[from] -= amount; if (to !== null) delta[to] += amount; }
+  if (profiles) {
+    for (const { from, amount } of plan.flows) outgoing[from] += amount;
+    // 同時流出後に残る実量へ、更新前の隣接元の特徴を混ぜる。
+    const retained = plan.beforeLitter.map((amount, index) => Math.max(0, amount - outgoing[index]));
+    for (const { from, to, amount } of plan.flows) {
+      if (to === null) continue;
+      mixMaterial(world.tiles[to], 'leaf', amount, retained[to], profiles[from]);
+      retained[to] += amount;
+    }
+  }
   for (let index = 0; index < delta.length; index++) {
     if (delta[index] !== 0) world.tiles[index].litter = clamp(plan.beforeLitter[index] + delta[index]);
   }

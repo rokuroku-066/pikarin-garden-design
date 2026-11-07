@@ -67,13 +67,14 @@ test('実が不明・到達不能なら探索し、果実所持と緊急睡眠�
   assert.equal(night.character.intent, 'sleep');
 });
 
-test('計算34以下では強い空腹時の旧選択を維持し、変更境界以外は旧新が一致する', () => {
+test('計算34以下では強い空腹時の旧選択を維持し、計算35の変更境界以外は旧新が一致する', () => {
   const old = hungrySunbath(); old.simulationVersion = 34;
   advance(old, 8);
   assert.equal(old.character.intent, 'sunbathe');
   assert.equal(old.character.lastDecisionTick, old.tick);
   for (const overrides of [{ hunger: 20 }, { light: 40 }, { hunger: 20, light: 80 }]) {
     const current = fresh(overrides), previous = structuredClone(current);
+    current.simulationVersion = 35;
     previous.simulationVersion = 34;
     advance(current, 40); advance(previous, 40);
     previous.simulationVersion = current.simulationVersion;

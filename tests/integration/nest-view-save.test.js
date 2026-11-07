@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,7 +72,7 @@ test('旧19の主/予備は根元・隣接計画と花ID0を版以外すべて�
       const loaded = loadWorld(storage);
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 19);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(as19(loaded.world), previous, '乱数・経路・経過・材料・経験・倒木順と集計を一切補正しない');
+      assertLegacyFieldsEqual(as19(loaded.world), previous, '乱数・経路・経過・材料・経験・倒木順と集計を一切補正しない');
       assert.deepEqual(loadWorld(storage).world, loaded.world);
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -166,7 +167,7 @@ test('破損旧19の材料・観察・経路を移行で隠さず、未来版と
     assert.equal(loadWorld(alone).world, null); assert.equal(alone.getItem(SAVE_KEY), raw);
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 19);
-    assert.deepEqual(as19(loaded.world), previous);
+    assertLegacyFieldsEqual(as19(loaded.world), previous);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), backup);
@@ -176,7 +177,7 @@ test('破損旧19の材料・観察・経路を移行で隠さず、未来版と
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 19);
-    assert.deepEqual(as19(loaded.world), previous);
+    assertLegacyFieldsEqual(as19(loaded.world), previous);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

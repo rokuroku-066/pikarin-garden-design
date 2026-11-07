@@ -2,6 +2,33 @@ import { clamp, ENVIRONMENT_INTERVAL, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACIT
   FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
 import { distance, tileAt, isWalkable } from './spatial.js';
 import { recordEvent } from './events.js';
+import { materialProfile, mixMaterial } from './heritage.js';
+
+const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
+  weave: 0.5, aspect: 0.5, wet: [0, 0, 0, 0] });
+
+// 過去の補修方向を推測しない。出生・移行だけで初期化する。
+export function initializeNestArchitecture(world, { legacy = false } = {}) {
+  for (const nest of [world.nest, ...(world.abandonedNests ?? [])]) {
+    if (legacy || !nest.architecture) nest.architecture = neutralArchitecture();
+  }
+  return world;
+}
+
+/** 実際に組み込んだ材料と、その場所で経験した濡れから配置を更新する。 */
+export function recordNestRepair(world, kind, profile, amount) {
+  if (world.simulationVersion < 36 || !(amount > 0)) return;
+  const a = world.nest.architecture ??= neutralArchitecture();
+  const material = materialProfile({ materialTraits: profile });
+  const wettest = Math.max(...a.wet);
+  const side = wettest >= 0.08 ? a.wet.indexOf(wettest) : a.rim.indexOf(Math.min(...a.rim));
+  // 有限な補修を各辺へ振り分ける。使われない配置は徐々に弱まり、全辺最大に固定しない。
+  a.rim = a.rim.map((value, index) => clamp(index === side ? value + amount * 0.65 : value * 0.97));
+  const rate = Math.min(0.2, amount * 0.65);
+  if (kind === 'twig') a.weave = clamp(a.weave + (material.branchSpread - a.weave) * rate);
+  if (kind === 'leaf') a.aspect = clamp(a.aspect + (material.leafWidth - a.aspect) * rate);
+}
 
 // 旧保存の検査・初期化では、その版の材料上限を使う。
 export const nestMaterialCapacity = world => world.simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
@@ -16,7 +43,12 @@ export function initializeHomes(world) {
 
 export function updateNestComfort(world) {
   const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
-  world.nest.comfort = clamp(world.nest.leaves * 0.65 + world.nest.twigs * 0.35) * (1 - wet * 0.5);
+  const amount = world.nest.leaves * 0.65 + world.nest.twigs * 0.35;
+  const rim = world.simulationVersion >= 36 && world.nest.architecture
+    ? world.nest.architecture.rim.reduce((sum, value) => sum + value, 0) / 4 : 0;
+  // 縁は濡れの負担を軽減する一方、同じ敷面の快適さに余分な材料が要る。
+  world.nest.comfort = clamp(amount / (1 + rim * 0.25))
+    * (1 - wet * (1 - rim * 0.35 * clamp(amount)) * 0.5);
 }
 
 export const homeObservationRadius = world => world.config.personality === 'curious' ? 7 : 6;
@@ -26,6 +58,15 @@ export function updateHomeExperience(world) {
     || distance(world.character, world.nest) > 2) return;
   const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
   world.nest.dampExposure = clamp(world.nest.dampExposure + (wet - world.nest.dampExposure) * 0.015);
+  if (world.simulationVersion >= 36) {
+    const a = world.nest.architecture ??= neutralArchitecture();
+    for (let side = 0; side < SIDES.length; side++) {
+      const [dx, dy] = SIDES[side];
+      const neighbor = tileAt(world, world.nest.x + dx, world.nest.y + dy);
+      const observed = neighbor?.terrain === 'land' ? neighbor.puddle : wet;
+      a.wet[side] = clamp(a.wet[side] + (observed - a.wet[side]) * 0.015);
+    }
+  }
 }
 
 export function canRelocateTo(world, point) {
@@ -62,6 +103,8 @@ function returnRemains(world, nest) {
   for (const [source, field] of [['leaves', 'litter'], ['twigs', 'twigs']]) {
     const total = tile[field] + nest[source];
     const surplus = Math.max(0, total - 1);
+    if (world.simulationVersion >= 36) mixMaterial(tile, source === 'leaves' ? 'leaf' : 'twig',
+      Math.min(nest[source], 1 - tile[field]), tile[field], materialProfile(nest));
     tile[field] = clamp(total);
     tile.fertility = clamp(tile.fertility + surplus * 0.06);
   }
@@ -76,11 +119,27 @@ export function completeRelocation(world) {
   // 再利用する跡を先に外す。同じ材料を新居と旧居へ二重に残さない。
   world.abandonedNests = world.abandonedNests.filter(nest => nest !== reusable);
   if (previous.leaves > 0 || previous.twigs > 0) {
-    world.abandonedNests.push({ x: previous.x, y: previous.y, leaves: previous.leaves, twigs: previous.twigs });
+    world.abandonedNests.push({ x: previous.x, y: previous.y, leaves: previous.leaves, twigs: previous.twigs,
+      ...(world.simulationVersion >= 36 ? { architecture: structuredClone(previous.architecture ?? neutralArchitecture()),
+        materialTraits: materialProfile(previous) } : {}) });
   }
   while (world.abandonedNests.length > MAX_ABANDONED_NESTS) returnRemains(world, world.abandonedNests.shift());
   world.nest = { x: c.x, y: c.y, leaves: reusable?.leaves ?? 0, twigs: reusable?.twigs ?? 0,
     repairs: 0, comfort: 0, dampExposure: 0 };
+  if (world.simulationVersion >= 36) {
+    const previousDesign = previous.architecture ?? neutralArchitecture();
+    const a = structuredClone(previousDesign);
+    a.generation = Math.min(Number.MAX_SAFE_INTEGER, a.generation + 1);
+    a.wet = [0, 0, 0, 0];
+    // 再利用先の実在する縁も残す。空き地では前居の組み方だけを継承する。
+    if (reusable?.architecture) {
+      const retained = clamp((reusable.leaves + reusable.twigs) / (2 * nestMaterialCapacity(world)));
+      a.rim = a.rim.map((value, side) => value * (1 - retained) + reusable.architecture.rim[side] * retained);
+      for (const key of ['aspect', 'weave']) a[key] = a[key] * (1 - retained) + reusable.architecture[key] * retained;
+    }
+    world.nest.architecture = a;
+    world.nest.materialTraits = materialProfile(reusable);
+  }
   updateNestComfort(world);
   world.stats.nestMoves += 1;
   recordEvent(world, 'nest-move', `寝床を（${previous.x + 1}, ${previous.y + 1}）から（${c.x + 1}, ${c.y + 1}）へ移した。`);

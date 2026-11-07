@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -32,7 +33,7 @@ function neutralExpected(previous) {
   for (const flower of expected.flowers) flower.lightReserve = 0;
   expected.character.lightTarget = null;
   expected.stats.lightGifts = 0;
-  return expected;
+  return withNeutralGenerations(expected);
 }
 
 function oldInspection() {

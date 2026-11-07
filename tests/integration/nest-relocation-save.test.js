@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withoutGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -64,7 +65,7 @@ test('v7の主保存と予備を移行し、旧全状態・乱数・原文と再
       assert.equal(loaded.source, source);
       assert.equal(loaded.migratedFrom, 7);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(version7(loaded.world), previous);
+      assertLegacyFieldsEqual(version7(loaded.world), previous);
       assert.equal(loaded.world.nest.dampExposure, 0);
       assert.deepEqual(loaded.world.abandonedNests, []);
       assert.equal(loaded.world.stats.nestMoves, 0);
@@ -97,7 +98,7 @@ test('旧版の未知の移転フィールドを履歴として信頼せず、�
   assert.equal(loaded.world.nest.dampExposure, 0);
   assert.deepEqual(loaded.world.abandonedNests, []);
   assert.equal(loaded.world.stats.nestMoves, 0);
-  assert.deepEqual(version7(loaded.world), version7(previous));
+  assertLegacyFieldsEqual(version7(loaded.world), version7(previous));
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
   assert.equal(storage.getItem(BACKUP_KEY), raw);
@@ -211,7 +212,7 @@ test('歩行中と到着後の保存から同じtickで一度だけ寝床を移�
   assert.deepEqual({ x: world.nest.x, y: world.nest.y }, { x: 14, y: 10 });
   assert.equal(world.nest.leaves, 0);
   assert.equal(world.nest.twigs, 0);
-  assert.deepEqual(world.abandonedNests, [{ x: 10, y: 10, leaves: 0.64, twigs: 0.48 }]);
+  assert.deepEqual(withoutGenerations(world).abandonedNests, [{ x: 10, y: 10, leaves: 0.64, twigs: 0.48 }]);
   const after = resume(world); stepWorld(world); stepWorld(after);
   assert.deepEqual(after, world);
   assert.equal(after.stats.nestMoves, 1);

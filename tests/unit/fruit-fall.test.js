@@ -81,7 +81,11 @@ test('自然落果で47から48へ達した後も、実採取と食事で49粒�
   w.tick++; stepCharacter(w); assert.equal(w.character.carrying, 'fruit'); assert.equal(w.trees[0].fruit, 2);
   Object.assign(w.character, { action: 'eat', intent: 'carry', target: { x: 18, y: 14 }, path: [], actionTicks: 23 });
   w.tick++; stepCharacter(w); assert.equal(w.stats.meals, 1); assert.equal(w.stats.seedsDropped, 1);
-  assert.equal(w.seeds.length, 49); assert.deepEqual(w.seeds.at(-1), { x: 18, y: 14, age: 0 });
+  assert.equal(w.seeds.length, 49);
+  const { heritage, ...position } = w.seeds.at(-1);
+  assert.deepEqual(position, { x: 18, y: 14, age: 0 });
+  assert.equal(heritage.family, 0, '由来不明の制御用果実から家系を推測しない');
+  assert.equal(heritage.generation, 1);
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 

@@ -22,6 +22,19 @@ const PALETTE = Object.freeze({
 
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// 出生・材料混合で保存された値だけを読み、旧個体は中立の形で描く。
+const inherited = (entity, key) => clamp(finite(entity?.heritage?.[key], 0.5), 0, 1);
+const materialForm = (entity, key) => clamp(finite(entity?.materialTraits?.[key], 0.5), 0, 1);
+const architectureValue = (nest, key) => clamp(finite(nest?.architecture?.[key], 0.5), 0, 1);
+const rimValues = nest => [0, 1, 2, 3].map(i => clamp(finite(nest?.architecture?.rim?.[i]), 0, 1));
+// 混合値の端数を固定片へ配り、隣接する葉幅を同じ敷面に残す。
+// 材料の個別の年代を復元するものではなく、中立値は従来の幅になる。
+function materialLeafWidth(entity, base, h) {
+  const desired = base + (materialForm(entity, 'leafWidth') - 0.5) * 4;
+  const low = Math.floor(desired), fraction = desired - low;
+  return low + ((h >>> 16) / 65536 < fraction ? 1 : 0);
+}
+
 
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_PALETTES = Object.freeze({
@@ -137,7 +150,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     : 1 - Math.max(0, progress - 0.75) * 0.8;
   const leafAmount = leafGrowth * (0.25 + vitality * 0.75);
   const compact = tile <= 8;
-  const leafRadius = Math.max(1, Math.round((compact ? 3 : 5) * leafAmount));
+  const leafRadius = Math.max(1, Math.round((compact ? 3 : 5) * leafAmount * (1 + (inherited(flower, 'leafWidth') - 0.5) * 0.8)));
   const leafColor = vitality < 0.35 ? '#a4a16b' : '#88a967';
   const leaf = (color, x, y, width = 1, height = 1) => rect(ctx, color,
     rootX + (h & 1 ? -x - width + 1 : x), rootY + y, width, height);
@@ -157,7 +170,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     rect(ctx, '#aec683', rootX + 1, rootY - 3, progress > 0.5 ? 2 : 1, 1);
     return;
   }
-  const tall = tile > 8 ? 5 : 4;
+  const tall = (tile > 8 ? 5 : 4) + Math.round((inherited(flower, 'height') - 0.5) * 4);
   const headX = rootX + sway, headY = rootY - tall;
   rect(ctx, stem, rootX, headY + 2, 1, tall - 1);
   rect(ctx, stem, headX, headY + 1, 1, 2);
@@ -205,6 +218,22 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
   }
   rect(ctx, '#ba8b4d', headX, headY, 2, 1);
   rect(ctx, '#f3d87a', headX, headY - 1);
+  // 一株の花序。まとまりの形質が高い株は、同じ開花段階の短い脇花を持つ。
+  // 生存株数・散種数は描画から増やさない。
+  if (flower.phase === 'bloom' && progress >= 0.2 && progress < 0.75) {
+    const cluster = inherited(flower, 'flowerCluster');
+    if (cluster > 0.66) for (const side of [-1, 1]) {
+      const sideX = headX + side * (compact ? 3 : 4), sideY = headY + 2;
+      treeLine((px, py) => rect(ctx, stem, px, py), { x: rootX, y: rootY - 1 }, { x: sideX, y: sideY });
+      rect(ctx, tint, sideX - 1, sideY, 3, 1);
+      rect(ctx, tint, sideX, sideY - 1, 1, 3);
+      rect(ctx, '#f3d87a', sideX, sideY);
+    }
+    else if (cluster < 0.34) {
+      rect(ctx, tint, headX - 3, headY, 1, 2);
+      rect(ctx, tint, headX + 3, headY, 1, 2);
+    }
+  }
 }
 
 function observedFlower(world, pose) {
@@ -628,7 +657,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     const y = py + 1 + (leafHash >>> 8) % Math.max(1, tile - 3);
     const color = mixColor(groundColor, ['#bfa36c', '#b48c5d', '#cfb77b'][leafHash % 3], 0.35 + litter * 0.65);
     for (const [dx, dy] of LEAF_MARKS[(leafHash >>> 20) % LEAF_MARKS.length]) {
-      rect(ctx, color, x + dx, y + dy);
+      rect(ctx, color, clamp(x + Math.round(dx * (1 + (materialForm(cell, 'leafWidth') - 0.5) * 1.2)), px, px + tile - 1), y + dy);
     }
   }
   if (litter >= 0.3) {
@@ -645,7 +674,11 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     };
     for (const run of shape.runs) {
       const dx = pileHash & 1 ? run.mirrorX : run.x;
-      rect(ctx, colors[run.mark], cx - half + dx, cy + 2 - maximumHeight + run.y, run.width, 1);
+      const leafScale = 1 + (materialForm(cell, 'leafWidth') - 0.5) * 0.5;
+      const start = Math.round(cx + (-half + dx) * leafScale);
+      const end = Math.round(cx + (-half + dx + run.width) * leafScale);
+      rect(ctx, colors[run.mark], Math.max(px, start), cy + 2 - maximumHeight + run.y,
+        Math.max(1, Math.min(px + tile, end) - Math.max(px, start)), 1);
     }
   }
   const twigs = clamp(finite(cell.twigs), 0, 1);
@@ -670,7 +703,7 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
     }
     // 同じT字を反復せず、短い枝の形と向きを位置に固定する。
     for (const [dx, dy] of TWIG_MARKS[(twigHash >>> 20) % TWIG_MARKS.length]) {
-      rect(ctx, color, x + dx, y + dy);
+      rect(ctx, color, x + dx, clamp(y + Math.round(dy * (1 + (materialForm(cell, 'branchSpread') - 0.5) * 2)), py, py + tile - 1));
     }
   }
 }
@@ -680,6 +713,9 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
   const leaves = clamp(finite(nest.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(nest.twigs), 0, NEST_MATERIAL_CAPACITY);
   if (leaves === 0 && twigs === 0) return;
   const unit = tile / 12;
+  const aspect = 1 + (architectureValue(nest, 'aspect') - 0.5) * 0.22;
+  const weave = (architectureValue(nest, 'weave') - 0.5) + (materialForm(nest, 'branchSpread') - 0.5) * 0.5;
+  const rims = rimValues(nest);
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
   const extraTwigs = Math.max(0, twigs - 1) / (NEST_MATERIAL_CAPACITY - 1);
   const extraLeaves = Math.max(0, leaves - 1) / (NEST_MATERIAL_CAPACITY - 1);
@@ -693,17 +729,29 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
     const h = hash(i, nest.y, nest.x);
     // 1までの既存の片を保ち、追加された実材は外側へ残す。低い散材のまま風化する。
     const span = i < 11 ? 25 : 45;
-    const lx = x + ((h % span) - Math.floor(span / 2)) * unit;
+    const lx = x + ((h % span) - Math.floor(span / 2)) * unit * aspect;
     const ly = y + (((h >>> 6) % 5) - 2) * unit;
-    rect(ctx, twigColor, lx, ly, 4 * unit, 1);
+    const shift = Math.round(weave * 3);
+    if (shift === 0) rect(ctx, twigColor, lx, ly, 4 * unit, 1);
+    else treeLine((px, py) => rect(ctx, twigColor, px, py), { x: lx, y: ly }, { x: lx + 3 * unit, y: ly + shift });
   }
   for (let i = 0; i < Math.ceil(leaves * 17); i += 1) {
     const h = hash(i, nest.y + 17, nest.x);
     const span = i < 17 ? 25 : 45;
-    const lx = x + ((h % span) - Math.floor(span / 2)) * unit;
+    const lx = x + ((h % span) - Math.floor(span / 2)) * unit * aspect;
     const ly = y + (((h >>> 6) % 6) - 3) * unit;
-    rect(ctx, leafColors[i % 2], lx, ly, 3 * unit, 1);
-    if (unit === 1) rect(ctx, leafLight, lx + 1, ly + 1, 2, 1);
+    const leafWidth = materialLeafWidth(nest, 3, h);
+    rect(ctx, leafColors[i % 2], lx, ly, leafWidth * unit, 1);
+    if (unit === 1) rect(ctx, leafLight, lx + 1, ly + 1, Math.max(1, leafWidth - 1), 1);
+  }
+  // 補修した縁の位置は旧居にも残る。風化した実在量に応じて線を短くする。
+  for (let side = 0; side < 4; side++) {
+    const count = Math.floor(rims[side] * Math.min(1, twigs + leaves) * 5);
+    for (let i = 0; i < count; i++) {
+      const dx = side === 1 ? 13 : side === 3 ? -13 : (i - 2) * 3;
+      const dy = side === 0 ? -4 : side === 2 ? 4 : i - 2;
+      rect(ctx, twigs > leaves ? twigColor : leafColors[0], x + dx * unit * aspect, y + dy * unit, 2, 1);
+    }
   }
 }
 
@@ -715,12 +763,14 @@ function nestGeometry(nest, tile) {
   const extraTwigs = Math.max(0, twigs - 1) / (NEST_MATERIAL_CAPACITY - 1);
   // 本体44pxと同様に両モードで寸法を保つ。根元だけを世界のセルへ合わせる。
   const thickness = Math.round(baseLeaves * 3 + baseTwigs * 2 + extraLeaves * 4);
-  const leafRadius = 7 + Math.round(baseLeaves * 6 + baseTwigs * 3 + extraLeaves * 5 + extraTwigs * 2);
-  const radius = 10 + Math.round(baseLeaves * 3 + baseTwigs * 3 + extraLeaves * 3 + extraTwigs * 5);
-  const depth = 3 + Math.floor(thickness / 2);
+  const aspect = 1 + (architectureValue(nest, 'aspect') - 0.5) * 0.22;
+  const leafRadius = Math.round((7 + Math.round(baseLeaves * 6 + baseTwigs * 3 + extraLeaves * 5 + extraTwigs * 2)) * aspect);
+  const radius = Math.round((10 + Math.round(baseLeaves * 3 + baseTwigs * 3 + extraLeaves * 3 + extraTwigs * 5)) * aspect);
+  const depth = Math.max(1, Math.round((3 + Math.floor(thickness / 2)) / aspect));
+  const rimHeight = Math.ceil(Math.max(...rimValues(nest)) * Math.min(1, leaves + twigs) * 5);
   return { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth,
     left: x - radius - 2, right: x + radius + 3,
-    top: y - thickness - Math.max(depth + 2, 7), bottom: y + depth + 2 };
+    top: y - thickness - Math.max(depth + 2 + rimHeight, 7), bottom: y + depth + 2 };
 }
 
 // 外周の前後を交互に編む。日数や作業回数ではなく、1を越えて残る枝の実量で増える。
@@ -769,15 +819,18 @@ function drawNest(ctx, nest, tile, colors) {
     const h = hash(i, nest.y, nest.x);
     const lx = x - leafRadius + 2 + h % Math.max(1, leafRadius * 2 - 6);
     const ly = y - thickness - 3 + (h >>> 6) % 7;
-    rect(ctx, i % 2 ? colors.leafShade : colors.leaf, lx, ly, 4, 2);
-    rect(ctx, colors.leafLight, lx + 1, ly, 2, 1);
+    const leafWidth = materialLeafWidth(nest, 4, h);
+    rect(ctx, i % 2 ? colors.leafShade : colors.leaf, lx, ly, leafWidth, 2);
+    rect(ctx, colors.leafLight, lx + 1, ly, Math.max(1, leafWidth - 2), 1);
   }
   // 葉量とは独立した枝の縁。枝だけ多ければ中の地面が見える低い枠として残る。
   for (let i = 0; i < Math.round(Math.min(twigs, 1) * 11); i += 1) {
     const side = i % 2 ? -1 : 1;
     const lx = x + side * (radius - 2 - Math.floor(i / 5));
     const ly = y - thickness - 2 + i % 5;
-    rect(ctx, colors.twig, lx - 2, ly, 5, 1);
+    const bend = Math.round(((architectureValue(nest, 'weave') - 0.5) + (materialForm(nest, 'branchSpread') - 0.5)) * 2);
+    if (bend === 0) rect(ctx, colors.twig, lx - 2, ly, 5, 1);
+    else treeLine((px, py) => rect(ctx, colors.twig, px, py), { x: lx - 2, y: ly + bend }, { x: lx + 2, y: ly - bend });
     rect(ctx, colors.twigLight, lx, ly - 1, 3, 1);
   }
   for (let i = 0; i < Math.floor(extraTwigs * NEST_WEAVE_POINTS.length + 1e-9); i++) {
@@ -786,6 +839,27 @@ function drawNest(ctx, nest, tile, colors) {
     rect(ctx, colors.weave, lx - 2, ly, 5, 1);
     rect(ctx, colors.weaveLight, lx - 1, ly - 1, 3, 1);
     rect(ctx, colors.weaveTip, lx + (i % 2 ? 1 : -1), ly - 2, 1, 3);
+  }
+  const rims = rimValues(nest), supply = Math.min(1, (leaves + twigs) / 1.2);
+  for (let side = 0; side < 4; side++) {
+    const lift = Math.round(rims[side] * supply * 5);
+    if (!lift) continue;
+    const width = Math.max(2, Math.round(radius * Math.min(1, (leaves + twigs) / 0.8)));
+    // 敷面の曲線に沿う短い材を積み、横一線の壁を浮かせない。
+    const extent = side % 2 ? Math.max(1, Math.floor(depth / 2)) : Math.floor(width / 2);
+    for (let offset = -extent; offset <= extent; offset++) {
+      const arc = Math.sqrt(Math.max(0, 1 - (offset / (side % 2 ? depth : radius)) ** 2));
+      const px = side === 1 ? x + Math.round(radius * arc) - 1
+        : side === 3 ? x - Math.round(radius * arc) : x + offset;
+      const py = y - thickness + (side % 2 ? offset : Math.round((side === 0 ? -1 : 1) * depth * arc));
+      const top = py - lift + ((offset + extent) % 5 === 0 ? 1 : 0);
+      if (leaves > 0.04) {
+        rect(ctx, colors.layerShade, px, top, side % 2 ? 2 : 1, py - top + 1);
+        rect(ctx, colors.leafLight, px, top, side % 2 ? 2 : 1, 1);
+      }
+      if (twigs > 0.04) for (let row = 1; row < lift; row += 2)
+        rect(ctx, colors.twig, px, top + row, side % 2 ? 2 : 1, 1);
+    }
   }
 }
 
@@ -798,7 +872,7 @@ function drawDeadwood(ctx, wood, world, tile, groundColor) {
   const shape = finite(wood.shape) >>> 0, unit = tile / 12;
   const x = Math.round((wood.x + 0.5) * tile), y = Math.round((wood.y + 0.7) * tile);
   const direction = (shape >>> 6) & 1 ? 1 : -1;
-  const fullLength = Math.round((6 + growth * (8 + shape % 4)) * unit);
+  const fullLength = Math.round((6 + growth * (8 + shape % 4)) * unit * (1 + (inherited(wood, 'height') - 0.5) * 0.3));
   const length = Math.round(fullLength * Math.sqrt(remaining));
   const branchAt = Math.max(3, Math.round(fullLength * (0.48 + ((shape >>> 10) % 3) * 0.08)));
   const thickness = Math.max(1, Math.round((1 + growth * 2) * unit * Math.sqrt(remaining)));
@@ -870,13 +944,13 @@ function treeGeometry(tree, tile, foliage = 1) {
   const vitality = clamp(finite(tree.vitality, 1), 0, 1);
   const unit = tile / 12;
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
-  const height = Math.round((12 + growth * (27 + shape % 7)) * unit);
-  const width = Math.round((7 + growth * (13 + (shape >>> 4) % 5)) * unit);
+  const height = Math.round((12 + growth * (27 + shape % 7)) * unit * (1 + (inherited(tree, 'height') - 0.5) * 0.30));
+  const width = Math.round((7 + growth * (13 + (shape >>> 4) % 5)) * unit * (1 + (inherited(tree, 'branchSpread') - 0.5) * 0.24));
   return {
     x: Math.round((tree.x + 0.5) * tile),
     y: Math.round((tree.y + 0.7) * tile),
     growth, vitality, height, width,
-    leafWidth: Math.max(3, Math.round(width * (0.66 + vitality * 0.34) * (0.18 + clamp(foliage, 0, 1) * 0.82))),
+    leafWidth: Math.max(3, Math.round(width * (0.66 + vitality * 0.34) * (0.18 + clamp(foliage, 0, 1) * 0.82) * (1 + (inherited(tree, 'leafWidth') - 0.5) * 0.16))),
     // 配置の基準幅は保ち、衰弱で減る葉量だけを別に扱う。回復時も同じ枝へ戻る。
     leafScale: Math.sqrt(clamp((vitality - 0.035) / (0.55 - 0.035), 0, 1)),
   };
@@ -1079,10 +1153,12 @@ function drawTree(ctx, tree, tile, visualTime, rainy, palette, foliage, shapeFor
   // 固定shapeから枝先・葉のまとまりを得る。成長しても配置を再抽選しない。
   for (let i = 0; i < 6; i += 1) {
     const { x: lx, y: ly } = tips[i];
-    const markWidth = growth > 0.55 ? 3 : 2;
-    if (i < (3 + vitality * 3) * foliage && (!leavesReduced
-      || (onLeaf(lx, ly) && onLeaf(lx + markWidth - 1, ly)))) {
-      rect(ctx, leafColor(i % 2 ? 'leavesTop' : 'leavesDark'), lx, ly, markWidth, 1);
+    const leafForm = inherited(tree, 'leafWidth');
+    const markWidth = Math.max(1, (growth > 0.55 ? 3 : 2) + Math.round((leafForm - 0.5) * 4));
+    const markHeight = leafForm < 0.34 ? 3 : leafForm > 0.66 ? 2 : 1;
+    if (i < (3 + vitality * 3) * foliage && ((!leavesReduced && leafForm === 0.5)
+      || (onLeaf(lx, ly) && onLeaf(lx + markWidth - 1, ly + markHeight - 1)))) {
+      rect(ctx, leafColor(i % 2 ? 'leavesTop' : 'leavesDark'), lx, ly, markWidth, markHeight);
     }
     const portion = Math.min(1, Math.max(0, finite(tree.fruit) - i));
     if (portion >= 1) {
@@ -1103,8 +1179,8 @@ function bushGeometry(bush, tile, foliage = 1) {
   const growth = clamp(finite(bush.growth), 0, 1);
   const vitality = clamp(finite(bush.vitality, 1), 0, 1);
   const unit = tile / 12;
-  const width = Math.max(8, Math.round((16 + growth * 28) * unit));
-  const height = Math.max(5, Math.round((10 + growth * 18) * unit));
+  const width = Math.max(8, Math.round((16 + growth * 28) * unit * (1 + (inherited(bush, 'branchSpread') - 0.5) * 0.30)));
+  const height = Math.max(5, Math.round((10 + growth * 18) * unit * (1 + (inherited(bush, 'height') - 0.5) * 0.35)));
   const fullness = (0.45 + vitality * 0.55) * (0.55 + clamp(foliage, 0, 1) * 0.45)
     * clamp(vitality / 0.12, 0.18, 1);
   // 小さい再生株も同じ姿にする。根の蓄えや経過時間から葉を推測しない。
@@ -1156,9 +1232,10 @@ function plantOverlapsFlower(object, tile, flower, foliage, shapeForTree) {
   if (!bounds) return false;
   const x = Math.round((flower.x + 0.5) * tile), y = Math.round((flower.y + 0.7) * tile);
   // 根元の固定ずれ・風・頭部・茎・葉を含む。切り抜きには同時刻の実花画素を使う。
-  const reach = tile > 8 ? 7 : 5;
+  const reach = (tile > 8 ? 7 : 5) + (inherited(flower, 'leafWidth') > 0.66 ? 2 : 0);
+  const tall = Math.max(0, Math.round((inherited(flower, 'height') - 0.5) * 4));
   return bounds.right > x - reach && bounds.left < x + reach + 1
-    && bounds.bottom > y - (tile > 8 ? 8 : 7) && bounds.top < y + 1;
+    && bounds.bottom > y - (tile > 8 ? 8 : 7) - tall && bounds.top < y + 1;
 }
 
 const BUSH_FLOWER_POINTS = [[-0.29, -0.3], [0.13, -0.58], [-0.06, -0.7], [0.3, -0.33],
@@ -1245,7 +1322,7 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
     if (development <= 0.08) continue;
     const lx = x + Math.round(lobe.dx * foliageWidth) * mirror + (index === 2 ? lean : 0) + sway;
     const ly = y + Math.round(lobe.dy * foliageHeight);
-    const rx = Math.round(Math.max(2, Math.round(lobe.rx * foliageWidth)) * development);
+    const rx = Math.round(Math.max(2, Math.round(lobe.rx * foliageWidth * (1 + (inherited(bush, 'leafWidth') - 0.5) * 0.4))) * development);
     const ry = Math.round(Math.max(2, Math.round(lobe.ry * foliageHeight)) * development);
     if (rx < 2 || ry < 2) {
       // 幼い葉は短い枝の両側に付く。葉塊を縮小した丸だけにしない。
@@ -1266,8 +1343,9 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   for (const [i, stage] of bushFlowerStages(bush).entries()) {
     const [fx, fy] = BUSH_FLOWER_POINTS[i];
     const h = hash(i, 57, shape);
-    const hx = x + Math.round(fx * foliageWidth) * mirror + sway;
-    const hy = y + Math.round(fy * foliageHeight) + ((h >>> 4) % 2);
+    const clusterScale = 1 - (inherited(bush, 'flowerCluster') - 0.5) * 0.5;
+    const hx = x + Math.round(fx * foliageWidth * clusterScale) * mirror + sway;
+    const hy = y + Math.round((fy + (fy + 0.5) * (clusterScale - 1)) * foliageHeight) + ((h >>> 4) % 2);
     drawBushFlower(ctx, stage, hx, hy, tint, tile <= 8, mirror);
   }
   if (phase === 'dormant' && shoot > 0.6) {

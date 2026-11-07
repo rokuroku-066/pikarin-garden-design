@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -64,7 +65,7 @@ function centerPlan(stage, kind = 'leaf') {
   return world;
 }
 
-const migrated = world => ({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
+const migrated = world => withNeutralGenerations({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
 function resume(world) {
   const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });

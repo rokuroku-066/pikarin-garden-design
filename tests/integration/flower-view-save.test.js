@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,7 +76,7 @@ test('旧15の横・南の観察計画はtargetから対象IDだけを補い、�
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 15);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
       assert.equal(loaded.world.character.inspectFlowerId, 7, 'ID順ではなく旧target周囲の配列先頭');
-      assert.deepEqual(asVersion15(loaded.world), asVersion15(previous), '新項目と版以外の全状態を保持');
+      assertLegacyFieldsEqual(asVersion15(loaded.world), asVersion15(previous), '新項目と版以外の全状態を保持');
       assert.deepEqual(loadWorld(storage).world, loaded.world, '読込で乱数や対象を再抽選しない');
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -108,7 +109,7 @@ test('対象なしの旧計画とnull・消失ID・種期の現計画は保存�
   previous.character.inspectFlowerId = 7;
   const missing = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(previous) }));
   assert.equal(missing.migratedFrom, 15); assert.equal(missing.world.character.inspectFlowerId, null);
-  assert.deepEqual(asVersion15(missing.world), asVersion15(previous));
+  assertLegacyFieldsEqual(asVersion15(missing.world), asVersion15(previous));
   const cases = [['旧対象なし', missing.world]];
   for (const [label, change] of [
     ['未指定', world => { world.character.inspectFlowerId = null; }],
@@ -193,7 +194,7 @@ test('版16の花ID不整合・破損旧15を拒否し、未来版と正常な�
     const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 15);
-    assert.deepEqual(asVersion15(loaded.world), previous);
+    assertLegacyFieldsEqual(asVersion15(loaded.world), previous);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), backup, '破損した主保存で正常な予備を置き換えない');

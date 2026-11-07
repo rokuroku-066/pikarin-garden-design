@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -51,7 +52,7 @@ test('版11の主/予備は過去の水を足さず版以外の全状態を移�
       const loaded = loadWorld(storage);
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 11);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(asVersion11(loaded.world), previous, '植物・水・道・旧居・経路・乱数・履歴を保持');
+      assertLegacyFieldsEqual(asVersion11(loaded.world), previous, '植物・水・道・旧居・経路・乱数・履歴を保持');
       assert.deepEqual(validateWorld(loaded.world), { ok: true });
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(loadWorld(storage).world, loaded.world, '再読込で水や経路を変えない');
@@ -103,7 +104,7 @@ test('壊れた版11の踏圧・水量・経路は移行で補正せず拒否し
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 11);
-    assert.deepEqual(asVersion11(loaded.world), previous);
+    assertLegacyFieldsEqual(asVersion11(loaded.world), previous);
     assert.equal(storage.getItem(SAVE_KEY), raw);
     assert.equal(storage.getItem(BACKUP_KEY), backup);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -118,7 +119,7 @@ test('未来版の主保存は、版11の予備から再開できても上書き
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 11);
-    assert.deepEqual(asVersion11(loaded.world), previous);
+    assertLegacyFieldsEqual(asVersion11(loaded.world), previous);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw);
     assert.equal(storage.getItem(BACKUP_KEY), backup);

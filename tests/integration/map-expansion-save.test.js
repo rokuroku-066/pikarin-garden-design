@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -75,7 +76,7 @@ test('v6の主保存と予備を拡張し、旧全フィールド・原文・途
       assert.equal(loaded.source, source);
       assert.equal(loaded.migratedFrom, 6);
       checkExpansion(loaded.world);
-      assert.deepEqual(oldFields(loaded.world), before, '旧セルの全値と個体・経路・記憶・乱数・統計を保持する');
+      assertLegacyFieldsEqual(oldFields(loaded.world), before, '旧セルの全値と個体・経路・記憶・乱数・統計を保持する');
       assert.deepEqual(loadWorld(storage).world, loaded.world, '追加草地も再読込で再抽選しない');
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -102,7 +103,7 @@ test('旧1〜5の不足項目を旧範囲で補ってから拡張し、元の状
     const loaded = loadWorld(storage);
     assert.equal(loaded.migratedFrom, version);
     checkExpansion(loaded.world);
-    assert.deepEqual(oldFields(loaded.world, version), before);
+    assertLegacyFieldsEqual(oldFields(loaded.world, version), before);
     assert.ok(loaded.world.flowers.length > 0 && loaded.world.bushes.length > 0);
     assert.equal(storage.getItem(SAVE_KEY), raw);
     assert.deepEqual(loadWorld(storage).world, loaded.world);

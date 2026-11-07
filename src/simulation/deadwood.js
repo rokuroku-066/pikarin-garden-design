@@ -2,6 +2,7 @@ import { clamp, MAX_DEADWOOD } from '../core/config.js';
 import { tileAt } from './spatial.js';
 import { seasonInfo } from './time.js';
 import { initializeTreeStructure } from './tree-structure.js';
+import { addGroundMaterial } from './heritage.js';
 
 // 枯死時にまとめて置いていた小枝だけを、残った幹の風化へ振り分ける。
 const TWIG_YIELD = 0.45;
@@ -10,7 +11,7 @@ function releaseWood(world, wood, fraction) {
   const tile = tileAt(world, wood.x, wood.y);
   const amount = TWIG_YIELD * wood.growth * fraction;
   const overflow = Math.max(0, tile.twigs + amount - 1);
-  tile.twigs = clamp(tile.twigs + amount);
+  addGroundMaterial(world, tile, 'twig', amount, wood);
   tile.fertility = clamp(tile.fertility + overflow * 0.06);
 }
 
@@ -30,7 +31,8 @@ export function leaveDeadwood(world, tree, harvestedAmount = 0) {
     releaseWood(world, oldest, oldest.remaining);
   }
   const { id, x, y, shape, growth } = tree;
-  const wood = { id, x, y, shape, growth, remaining: 1 - harvestedAmount / (growth * TWIG_YIELD) };
+  const wood = { id, x, y, shape, growth, remaining: 1 - harvestedAmount / (growth * TWIG_YIELD),
+    ...(world.simulationVersion >= 36 && tree.heritage ? { heritage: { ...tree.heritage } } : {}) };
   if (world.simulationVersion >= 27) {
     if (Array.isArray(tree.branches)) wood.branches = tree.branches.map(branch => ({ ...branch }));
     else initializeTreeStructure(wood);

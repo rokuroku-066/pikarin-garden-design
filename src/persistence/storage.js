@@ -4,9 +4,10 @@ import {
 } from '../core/config.js';
 import { initializeGarden } from '../simulation/ecology.js';
 import { expandWorld } from '../simulation/expansion.js';
-import { initializeHomes } from '../simulation/homes.js';
+import { initializeHomes, initializeNestArchitecture } from '../simulation/homes.js';
 import { initializeTreeStructure } from '../simulation/tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
+import { initializeHeritage } from '../simulation/heritage.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -44,6 +45,33 @@ function text(value, field, maximum = 500) {
 
 function array(value, maximum, field) {
   requireThat(Array.isArray(value) && value.length <= maximum, field);
+}
+
+// 無指定の個体/材料は中立形を表す。記録済みの形質を読込時に再生成・補正しない。
+function heritage(value, field, optional = true) {
+  if (optional && value === undefined) return;
+  requireThat(isRecord(value), field);
+  integer(value.family, `${field}.family`, 0xffffffff);
+  integer(value.generation, `${field}.generation`);
+  for (const key of ['leafWidth', 'branchSpread', 'height', 'flowerCluster']) number(value[key], 0, 1, `${field}.${key}`);
+}
+
+function materialTraits(value, field, optional = true) {
+  if (optional && value === undefined) return;
+  requireThat(isRecord(value), field);
+  for (const key of ['leafWidth', 'branchSpread']) number(value[key], 0, 1, `${field}.${key}`);
+}
+
+function nestArchitecture(value, field, optional = false) {
+  if (optional && value === undefined) return;
+  requireThat(isRecord(value), field);
+  integer(value.generation, `${field}.generation`);
+  for (const key of ['weave', 'aspect']) number(value[key], 0, 1, `${field}.${key}`);
+  for (const key of ['rim', 'wet']) {
+    array(value[key], 4, `${field}.${key}`);
+    requireThat(value[key].length === 4, `${field}.${key}の四辺`);
+    for (const amount of value[key]) number(amount, 0, 1, `${field}.${key}`);
+  }
 }
 
 function treeBranches(branches, growth, field) {
@@ -122,6 +150,7 @@ function validateVersion(world, simulationVersion) {
       if (simulationVersion >= 4) {
         for (const key of ['puddle', 'footprints', 'litter', 'twigs']) number(tile[key], 0, 1, `地形.${key}`);
       }
+      if (simulationVersion >= 36) materialTraits(tile.materialTraits, '地形の材料形質');
       integer(tile.visits, '通行回数');
       requireThat(typeof tile.shore === 'boolean', '岸辺');
     }
@@ -151,6 +180,7 @@ function validateVersion(world, simulationVersion) {
         number(tree.exhaustion, 0, 1, '木の累積消耗');
       }
       if (simulationVersion >= 27) treeBranches(tree.branches, tree.growth, '木の枝');
+      if (simulationVersion >= 36) heritage(tree.heritage, '木の継承形質');
     }
     if (simulationVersion >= 14) {
       array(world.deadwood, MAX_DEADWOOD, '倒木');
@@ -165,6 +195,7 @@ function validateVersion(world, simulationVersion) {
           requireThat(wood[key] > 0, `倒木.${key}の正の量`);
         }
         if (simulationVersion >= 27) treeBranches(wood.branches, wood.growth, '倒木の枝');
+        if (simulationVersion >= 36) heritage(wood.heritage, '倒木の継承形質');
         // 同じ根元で後代の木が育ち、さらに枯れる場合もある。位置は重複してよい。
       }
     }
@@ -172,8 +203,13 @@ function validateVersion(world, simulationVersion) {
     for (const seed of world.seeds) {
       point(seed, '種の位置');
       integer(seed.age, '種の経過時間');
+      if (simulationVersion >= 36) heritage(seed.heritage, '種の継承形質');
     }
     point(world.nest, '寝床');
+    if (simulationVersion >= 36) {
+      nestArchitecture(world.nest.architecture, '寝床の組み方');
+      materialTraits(world.nest.materialTraits, '寝床の材料形質');
+    }
     // 旧保存の過量を、新しい容量で正常扱いしてから移行しない。
     const nestCapacity = simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
     if (simulationVersion >= 4) {
@@ -196,6 +232,7 @@ function validateVersion(world, simulationVersion) {
         for (const key of ['progress', 'vitality']) number(flower[key], 0, 1, `花.${key}`);
         if (simulationVersion >= 5) number(flower.reserve, 0, 1, '花.reserve');
         if (simulationVersion >= 30) number(flower.lightReserve, 0, FLOWER_LIGHT_CAPACITY, '花.lightReserve');
+        if (simulationVersion >= 36) heritage(flower.heritage, '花の継承形質');
       }
     }
     if (simulationVersion >= 6) {
@@ -214,6 +251,7 @@ function validateVersion(world, simulationVersion) {
         choice(bush.kind, [0, 1, 2], '茂みの種類');
         choice(bush.phase, ['sprout', 'bud', 'bloom', 'seed', 'dormant'], '茂みの段階');
         for (const key of ['growth', 'vitality', 'reserve', 'progress']) number(bush[key], 0, 1, `茂み.${key}`);
+        if (simulationVersion >= 36) heritage(bush.heritage, '茂みの継承形質');
       }
     }
     if (simulationVersion >= 8) {
@@ -226,6 +264,10 @@ function validateVersion(world, simulationVersion) {
         requireThat(!nestPositions.has(position), '寝床の重複位置');
         nestPositions.add(position);
         for (const key of ['leaves', 'twigs']) number(nest[key], 0, nestCapacity, `旧寝床.${key}`);
+        if (simulationVersion >= 36) {
+          nestArchitecture(nest.architecture, '旧寝床の組み方', true);
+          materialTraits(nest.materialTraits, '旧寝床の材料形質');
+        }
       }
     }
     point(world.character, 'ぴかりん');
@@ -238,6 +280,16 @@ function validateVersion(world, simulationVersion) {
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
+    if (simulationVersion >= 36) {
+      if (character.fruitHeritage !== null) {
+        heritage(character.fruitHeritage, '運ぶ実の継承形質', false);
+        requireThat(character.carrying === 'fruit', '実の形質と所持品');
+      }
+      if (character.carriedTraits !== null) {
+        materialTraits(character.carriedTraits, '運ぶ材料の形質', false);
+        requireThat(['leaf', 'twig'].includes(character.carrying), '材料形質と所持品');
+      }
+    }
     for (const key of ['hunger', 'energy', 'light']) number(character[key], 0, 100, key);
     integer(character.actionTicks, '行動経過');
     integer(character.moveCooldown, '移動待ち');
@@ -396,7 +448,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -442,6 +494,9 @@ function decode(raw) {
       }
       // 版30の正式な受取光・対象・実績は保ち、それ以前の未知の同名値だけを補う。
       if (previousVersion < 30) initializeFlowerLight(world, { overwrite: true });
+      // 旧版に存在しない家系・補修方向は推測せず、同名の未知値も採用しない。
+      initializeHeritage(world, { legacy: true });
+      initializeNestArchitecture(world, { legacy: true });
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -458,7 +513,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

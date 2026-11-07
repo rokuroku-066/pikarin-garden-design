@@ -1,4 +1,5 @@
 import { clamp } from '../core/config.js';
+import { traitValue } from './heritage.js';
 
 // 根元相対のセル単位。地面の方位は0=東から時計回り、zは地面からの高さ。
 const DIAGONAL = Math.SQRT1_2;
@@ -26,13 +27,15 @@ export function initializeTreeStructure(tree, { overwrite = false } = {}) {
 /** 入力不変。主枝は1セル、子は.75セル。子の付け根は伸び切った親先端。 */
 export function branchSegments(tree) {
   const branches = tree.branches ?? neutralBranches(tree);
-  const segments = [], trunkHeight = 1.6 + 0.4 * clamp(finite(tree.growth));
+  const segments = [], trunkHeight = (1.6 + 0.4 * clamp(finite(tree.growth)))
+    * (1 + (traitValue(tree, 'height') - 0.5) * 0.30);
+  const spread = 1 + (traitValue(tree, 'branchSpread') - 0.5) * 0.24;
   for (let index = 0; index < branches.length; index++) {
     const branch = branches[index], length = clamp(finite(branch.length));
     const parent = branch.parent, depth = parent === -1 ? 1 : 2;
     const from = parent === -1 ? { x: 0, y: 0, z: trunkHeight } : { ...segments[parent].to };
     const [dx, dy] = DIRECTIONS[branch.direction];
-    const span = length * (depth === 1 ? 1 : CHILD_LENGTH);
+    const span = length * (depth === 1 ? 1 : CHILD_LENGTH) * spread;
     segments.push({ index, parent, direction: branch.direction, length, depth, from,
       to: { x: from.x + dx * span, y: from.y + dy * span, z: from.z + length * (depth === 1 ? 0.3 : 0.25) } });
   }
@@ -54,7 +57,7 @@ export function treeCrownLobes(tree, seasonalFoliage = 1) {
     const mainWeight = 0.5 / (1 + total);
     const add = (segment, weight) => {
       if (weight > 0) lobes.push({ index: segment.index, ...segment.to,
-        radius: 2.33 * Math.sqrt(weight) * foliage, weight });
+        radius: 2.33 * Math.sqrt(weight) * foliage * (1 + (traitValue(tree, 'leafWidth') - 0.5) * 0.16), weight });
     };
     add(segments[parent], mainWeight);
     for (const child of children) add(child, mainWeight * child.length);
@@ -90,7 +93,8 @@ export function treeLitterCoefficients(tree) {
 /** 一環境更新だけ共有する派生形。世界や永続キャッシュへ保存しない。 */
 export function prepareTreeCrown(tree, seasonalFoliage = 1) {
   const foliage = clamp(finite(tree.growth)) * Math.sqrt(clamp(finite(tree.vitality, 1))) * clamp(seasonalFoliage);
-  const blend = structureBlend(tree), legacyRadius = foliage * 3.5;
+  const blend = structureBlend(tree), legacyRadius = foliage * 3.5
+    * (1 + (traitValue(tree, 'leafWidth') - 0.5) * 0.16);
   const lobes = blend > 0 ? treeCrownLobes(tree, seasonalFoliage) : [];
   const extent = lobes.reduce((maximum, lobe) => Math.max(maximum, Math.hypot(lobe.x, lobe.y) + legacyRadius), legacyRadius);
   return { x: tree.x, y: tree.y, foliage, blend, legacyRadius, lobes, bounds: Math.ceil(extent) };
@@ -141,11 +145,14 @@ function nextChild(world, tree, segments, canopies, foliage) {
       const [dx, dy] = DIRECTIONS[direction];
       // 幹の内側へ折り返さず、先端から側方または外側へ分かれる。
       if (dx * mx + dy * my < -1e-9) continue;
-      const point = { x: tree.x + main.to.x + dx * CHILD_LENGTH, y: tree.y + main.to.y + dy * CHILD_LENGTH };
+      const span = CHILD_LENGTH * (1 + (traitValue(tree, 'branchSpread') - 0.5) * 0.24);
+      const point = { x: tree.x + main.to.x + dx * span, y: tree.y + main.to.y + dy * span };
       if (point.x < 0 || point.x > world.width - 1 || point.y < 0 || point.y > world.height - 1) continue;
       const condition = otherConditions(tree, point, canopies, foliage);
       if (condition.light < MIN_BIRTH_LIGHT) continue;
-      const score = condition.light * condition.room;
+      // 系統の開き方を弱い選好にし、実際の光と空間を優先する。
+      const affinity = (traitValue(tree, 'branchSpread') - 0.5) * (1 - (dx * mx + dy * my)) * 0.12;
+      const score = condition.light * condition.room * (1 + affinity);
       const tie = tieOrder(tree.shape, segments.length, parent, direction);
       if (!best || score > best.score || (score === best.score && tie > best.tie)) best = { parent, direction, score, tie };
     }

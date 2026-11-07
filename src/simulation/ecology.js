@@ -8,6 +8,7 @@ import { recordEvent } from './events.js';
 import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
 import { applyLeafDrift } from './leaf-drift.js';
+import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -100,17 +101,17 @@ function updateGround(world, light, season) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
       const center = dx === 0 && dy === 0;
-      if (!litter) tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6));
+      if (!litter) addGroundMaterial(world, tile, 'leaf', amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6), tree);
       if (center || (drift === 0 && dx === -1) || (drift === 1 && dx === 1)
         || (drift === 2 && dy === -1) || (drift === 3 && dy === 1)) {
-        tile.twigs = clamp(tile.twigs + amount * (rain ? 0.0005 : 0.00022));
+        addGroundMaterial(world, tile, 'twig', amount * (rain ? 0.0005 : 0.00022), tree);
       }
     }
     // 小枝は旧十字のまま。地図外/水へ落ちる葉は他の陸地へ回さない。
     if (litter) for (const { dx, dy, coefficient } of litter) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
-      tile.litter = clamp(tile.litter + amount * (0.00035 + season.leafFall * 0.0022) * coefficient);
+      addGroundMaterial(world, tile, 'leaf', amount * (0.00035 + season.leafFall * 0.0022) * coefficient, tree);
     }
   }
   if (world.simulationVersion >= 34) applyLeafDrift(world);
@@ -122,12 +123,13 @@ function updateGround(world, light, season) {
 }
 
 // 寒さや夜だけでは地下の蓄えを消耗しない。土地と株の適性を全段階で共有する。
-export function flowerSiteQuality(tile, kind) {
+export function flowerSiteQuality(tile, kind, heritage = null) {
   const idealMoisture = [0.34, 0.52, 0.68][kind];
-  const water = clamp(1 - Math.abs(tile.moisture - idealMoisture) * 2.4) * clamp(tile.moisture / 0.18);
+  const water = heritageWater(heritage, tile.moisture, idealMoisture, 2.4) * clamp(tile.moisture / 0.18);
   return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
     * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55)
-    * (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70));
+    * (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70))
+    * heritageGrowthFactor(heritage, tile.shade);
 }
 
 export function flowerWarmth(kind, season) {
@@ -141,7 +143,8 @@ export function flowerCanUseLight(flower, quality, warmth) {
 
 function spreadFlower(world, flower, occupied, newborn) {
   if (world.flowers.length + newborn.length >= MAX_FLOWERS) return;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  const attempts = world.simulationVersion >= 36 ? 8 + Math.round((traitValue(flower, 'flowerCluster') - 0.5) * 4) : 8;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     const x = flower.x + randomInt(world, 7) - 3;
     const y = flower.y + randomInt(world, 7) - 3;
     const tile = tileAt(world, x, y);
@@ -151,7 +154,8 @@ function spreadFlower(world, flower, occupied, newborn) {
       || distance({ x, y }, world.nest) < 2 || flowerSiteQuality(tile, flower.kind) <= 0.18) continue;
     newborn.push({ id: world.nextFlowerId++, x, y, kind: flower.kind,
       phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4,
-      ...(world.simulationVersion >= 30 ? { lightReserve: 0 } : {}) });
+      ...(world.simulationVersion >= 30 ? { lightReserve: 0 } : {}),
+      ...(world.simulationVersion >= 36 && flower.heritage ? { heritage: inheritHeritage(world, flower) } : {}) });
     occupied.add(key);
     world.stats.flowersSeeded += 1;
     return;
@@ -164,7 +168,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   for (const flower of world.flowers) {
     if (world.simulationVersion >= 30) flower.lightReserve = Math.max(0, flower.lightReserve - FLOWER_LIGHT_DECAY);
     const tile = tileAt(world, flower.x, flower.y);
-    const quality = flowerSiteQuality(tile, flower.kind);
+    const quality = flowerSiteQuality(tile, flower.kind, world.simulationVersion >= 36 ? flower.heritage : null);
     const warmth = flowerWarmth(flower.kind, season);
     const capacity = quality * (0.2 + warmth * 0.8);
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
@@ -178,7 +182,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     world.flowers = growing.map(({ flower }) => flower);
     for (const flower of withered) {
       const tile = tileAt(world, flower.x, flower.y);
-      tile.litter = clamp(tile.litter + 0.04);
+      addGroundMaterial(world, tile, 'leaf', 0.04, flower);
     }
     world.stats.flowersWithered += withered.length;
     const first = withered[0];

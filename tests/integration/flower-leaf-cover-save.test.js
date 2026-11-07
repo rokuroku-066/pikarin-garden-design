@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -59,12 +60,12 @@ test('旧25の厚い葉・5段階の花・採取/運搬途中は主/予備の全
         : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
       const loaded = loadWorld(storage);
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 25);
-      assert.deepEqual(loaded.world, current, '版以外の葉量・株ID/蓄え/進行・経路・所持・履歴・乱数を保持');
+      assertLegacyFieldsEqual(loaded.world, current, '版以外の葉量・株ID/蓄え/進行・経路・所持・履歴・乱数を保持');
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(loadWorld(storage).world, current, '読込だけで適性や花の進行を再計算しない');
+      assertLegacyFieldsEqual(loadWorld(storage).world, current, '読込だけで適性や花の進行を再計算しない');
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
       assert.equal(storage.getItem(BACKUP_KEY), raw, '最初の保存で旧25原文を保持する');
-      const firstCurrent = storage.getItem(SAVE_KEY), expected = structuredClone(current);
+      const firstCurrent = storage.getItem(SAVE_KEY), expected = withNeutralGenerations(current);
       stepWorld(expected, 180); stepWorld(loaded.world, 180);
       assert.deepEqual(loaded.world, expected, '移行後は現行規則で花・採取・運搬の続きが一致');
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
@@ -106,7 +107,7 @@ test('破損した旧25の葉・花の蓄え/進行・運搬経路を補正せ�
     assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null);
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 25);
-    assert.deepEqual(loaded.world, { ...previous, simulationVersion: SIMULATION_VERSION });
+    assertLegacyFieldsEqual(loaded.world, { ...previous, simulationVersion: SIMULATION_VERSION });
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), backup, '破損主保存を正常予備へ写さない');
@@ -120,7 +121,7 @@ test('未来版主保存は旧25の予備へ復旧しても上書きしない', 
     const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 25);
-    assert.deepEqual(loaded.world, { ...previous, simulationVersion: SIMULATION_VERSION });
+    assertLegacyFieldsEqual(loaded.world, { ...previous, simulationVersion: SIMULATION_VERSION });
     assert.equal(saveWorld(loaded.world, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }

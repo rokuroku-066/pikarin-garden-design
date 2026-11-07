@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -39,7 +40,7 @@ test('v4の花・雨・材料・経路を維持して蓄えだけを補い、旧
     assert.equal(loaded.source, source);
     assert.equal(loaded.migratedFrom, 4);
     assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-    assert.deepEqual(version4(loaded.world), legacy);
+    assertLegacyFieldsEqual(version4(loaded.world), legacy);
     assert.ok(loaded.world.flowers.every(flower => flower.reserve === 0.65));
     assert.equal(loaded.world.stats.flowersWithered, 0);
     assert.deepEqual(loadWorld(storage).world, loaded.world);

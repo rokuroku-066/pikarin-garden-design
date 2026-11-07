@@ -3,6 +3,7 @@ import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent } from './events.js';
+import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const INITIAL_PHASES = ['bloom', 'bud', 'sprout', 'dormant', 'seed'];
@@ -21,14 +22,14 @@ function returnLeaves(world, bush, amount) {
     ground = tile;
     break;
   }
-  ground.litter = clamp(ground.litter + amount);
+  addGroundMaterial(world, ground, 'leaf', amount, bush);
 }
 
-function siteQuality(tile, kind) {
-  const water = clamp(1 - Math.abs(tile.moisture - [0.34, 0.52, 0.68][kind]) * 2.4)
+function siteQuality(tile, kind, heritage = null) {
+  const water = heritageWater(heritage, tile.moisture, [0.34, 0.52, 0.68][kind], 2.4)
     * clamp(tile.moisture / 0.18);
   return water * (0.55 + tile.fertility * 0.45) * (1 - tile.shade * 0.7)
-    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.4);
+    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.4) * heritageGrowthFactor(heritage, tile.shade);
 }
 
 function hasRoom(world, point, bushes) {
@@ -96,7 +97,8 @@ export function bushCrowdsPoint(world, point) {
 
 function spreadBush(world, bush, survivors, newborn) {
   if (survivors.length + newborn.length >= MAX_BUSHES || bush.growth < 0.45 || bush.reserve < 0.25) return;
-  for (let attempt = 0; attempt < 16; attempt++) {
+  const attempts = world.simulationVersion >= 36 ? 16 + Math.round((traitValue(bush, 'flowerCluster') - 0.5) * 8) : 16;
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const point = { x: bush.x + randomInt(world, 13) - 6, y: bush.y + randomInt(world, 13) - 6 };
     const range = distance(point, bush);
     if (range < 4 || range > 6 || !hasRoom(world, point, [...survivors, ...newborn])) continue;
@@ -105,7 +107,8 @@ function spreadBush(world, bush, survivors, newborn) {
     const id = world.nextBushId++;
     newborn.push({ id, ...point, kind: bush.kind,
       shape: hashString(`${world.config.seed}:bush-child:${id}:${point.x}:${point.y}`),
-      growth: 0.12, vitality: 0.55, reserve: 0.45, phase: 'sprout', progress: 0 });
+      growth: 0.12, vitality: 0.55, reserve: 0.45, phase: 'sprout', progress: 0,
+      ...(world.simulationVersion >= 36 && bush.heritage ? { heritage: inheritHeritage(world, bush) } : {}) });
     world.stats.bushesSeeded += 1;
     return;
   }
@@ -123,7 +126,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
       + Math.max(0, 1 - distance(bush, tree) / 4) * tree.growth * tree.vitality, 0)
       + previous.reduce((sum, other) => other.id === bush.id ? sum : sum
         + Math.max(0, 1 - distance(bush, other) / 4) * other.growth * other.vitality, 0);
-    const quality = siteQuality(tile, bush.kind) / (1 + pressure * 0.45);
+    const quality = siteQuality(tile, bush.kind, world.simulationVersion >= 36 ? bush.heritage : null) / (1 + pressure * 0.45);
     const warmth = clamp((season.temperature - (5 + bush.kind * 2)) / 9);
     const capacity = quality * (0.3 + warmth * 0.7);
     bush.vitality = clamp(bush.vitality + (capacity - bush.vitality) * 0.01);

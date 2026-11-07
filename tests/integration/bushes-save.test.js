@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -59,7 +60,7 @@ test('v5の主保存と予備を既存状態・乱数・原文を保って決定
       assert.equal(loaded.source, source);
       assert.equal(loaded.migratedFrom, 5);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(version5(loaded.world), legacy, '茂み以外の全フィールドを保持する');
+      assertLegacyFieldsEqual(version5(loaded.world), legacy, '茂み以外の全フィールドを保持する');
       assert.deepEqual(validateWorld(loaded.world), { ok: true });
       assert.ok(loaded.world.bushes.length > 0 && loaded.world.bushes.length <= MAX_BUSHES);
       for (const key of BUSH_STATS) assert.equal(loaded.world.stats[key], 0, '過去の茂みの活動を推測しない');

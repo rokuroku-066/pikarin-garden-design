@@ -6,7 +6,7 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { MAX_ABANDONED_NESTS } from '../../src/core/config.js';
 import { initializeHomes, updateHomeExperience, relocationCandidates, canRelocateTo,
-  completeRelocation, updateAbandonedNests } from '../../src/simulation/homes.js';
+  completeRelocation, updateAbandonedNests, neutralArchitecture } from '../../src/simulation/homes.js';
 
 const HOME = { x: 10, y: 10 };
 const DESTINATION = { x: 14, y: 10 };
@@ -360,7 +360,8 @@ test('旧居の上限超過では最古の材料だけを元の地面へ戻し�
   assert.equal(completeRelocation(world), true);
   assert.equal(world.abandonedNests.length, 4);
   assert.deepEqual(world.abandonedNests.slice(0, 3), surviving);
-  assert.deepEqual(world.abandonedNests[3], { ...HOME, leaves: 0.8, twigs: 0.6 });
+  assert.deepEqual(world.abandonedNests[3], { ...HOME, leaves: 0.8, twigs: 0.6,
+    architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } });
   assert.equal(oldGround.litter, 1); assert.equal(oldGround.twigs, 1);
   close(oldGround.fertility, 0.3 + (0.2 + 0.15) * 0.06);
   assert.equal(tileAt(world, HOME.x, HOME.y).litter, 0);
@@ -384,7 +385,8 @@ test('上限いっぱいでも旧居の再利用を先に除き、その場の�
   assert.equal(world.nest.leaves, 0.4); assert.equal(world.nest.twigs, 0.3);
   close(world.nest.comfort, 0.4 * 0.65 + 0.3 * 0.35);
   assert.deepEqual(world.abandonedNests.slice(0, 3), surviving);
-  assert.deepEqual(world.abandonedNests[3], { ...HOME, leaves: 0.8, twigs: 0.6 });
+  assert.deepEqual(world.abandonedNests[3], { ...HOME, leaves: 0.8, twigs: 0.6,
+    architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } });
   const materialAfter = world.nest.leaves + world.nest.twigs
     + world.abandonedNests.reduce((sum, site) => sum + site.leaves + site.twigs, 0);
   close(materialAfter, materialBefore, '材料の総量を保存する');

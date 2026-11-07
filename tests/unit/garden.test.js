@@ -45,7 +45,7 @@ test('庭の初期化は新項目だけを補い、乱数・tick・旧履歴を�
   assert.deepEqual(migrated.diary, before.diary);
   assert.deepEqual(migrated.character.path, before.character.path);
   for (let index = 0; index < before.tiles.length; index += 1) {
-    for (const [key, value] of Object.entries(before.tiles[index])) assert.equal(migrated.tiles[index][key], value);
+    for (const [key, value] of Object.entries(before.tiles[index])) assert.deepEqual(migrated.tiles[index][key], value);
   }
   assert.equal(migrated.config.season, 'spring');
   assert.ok(migrated.flowers.length >= 16);

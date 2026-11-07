@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -70,7 +71,7 @@ test('版9の主/予備を全状態・原文・初回予備を保持して移行
       assert.equal(loaded.source, source);
       assert.equal(loaded.migratedFrom, 9);
       assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(version9(loaded.world), previous, '材料・葉量・観察・旧居・乱数を含め版以外は同じ');
+      assertLegacyFieldsEqual(version9(loaded.world), previous, '材料・葉量・観察・旧居・乱数を含め版以外は同じ');
       assert.equal(tileAt(loaded.world, 10, 10).litter, 0.23, '低い健全さから過去の落葉を推測しない');
       assert.deepEqual(validateWorld(loaded.world), { ok: true });
       assert.deepEqual(loadWorld(storage).world, loaded.world);
@@ -107,7 +108,7 @@ test('壊れた版9を補完で隠さず、未来版の主保存と旧版の正�
   const loaded = loadWorld(storage);
   assert.equal(loaded.source, 'backup');
   assert.equal(loaded.migratedFrom, 9);
-  assert.deepEqual(version9(loaded.world), previous);
+  assertLegacyFieldsEqual(version9(loaded.world), previous);
   assert.equal(saveWorld(loaded.world, storage).ok, false);
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.equal(storage.getItem(BACKUP_KEY), backup);

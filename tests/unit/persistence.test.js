@@ -1,3 +1,4 @@
+import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -224,7 +225,7 @@ test('検証済みv1保存は履歴を推測せず移行し、初回保存まで
   delete originalFields.stats.withered;
   removeExperienceFields(originalFields);
   removeGardenFields(originalFields);
-  assert.deepEqual(originalFields, legacy, 'tick・乱数・道・ID・経路・記憶・日記を保持');
+  assertLegacyFieldsEqual(originalFields, legacy, 'tick・乱数・道・ID・経路・記憶・日記を保持');
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.equal(storage.getItem(BACKUP_KEY), null);
   assert.equal(saveWorld(loaded.world, storage).ok, true);
@@ -278,7 +279,7 @@ test('v2保存は植物の履歴を保持し、経験を推測せず現行版へ
     originalFields.simulationVersion = 2;
     removeExperienceFields(originalFields);
     removeGardenFields(originalFields);
-    assert.deepEqual(originalFields, legacy, '植物・tick・乱数・経路・記憶・日記は維持');
+    assertLegacyFieldsEqual(originalFields, legacy, '植物・tick・乱数・経路・記憶・日記は維持');
     assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw, '読込で原文を書き換えない');
     assert.equal(saveWorld(loaded.world, storage).ok, true);
     assert.equal(storage.getItem(BACKUP_KEY), raw, '初回の新規則保存でも旧原文を予備へ保持');
