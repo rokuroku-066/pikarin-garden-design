@@ -44,10 +44,11 @@ export function initializeHomes(world) {
 
 export function updateNestComfort(world) {
   const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
-  const f = world.simulationVersion >= 37 ? furnishingsOf(world.nest) : emptyFurnishings();
+  const f = world.simulationVersion >= 37 ? furnishingsOf(world.nest, world.simulationVersion) : emptyFurnishings();
   // 飾りは睡眠を回復させない。葉の手入れと枕は実在量にだけ小さく作用する。
-  const amount = (world.nest.leaves - f.decor) * 0.65 + world.nest.twigs * 0.35
-    + Math.min(world.nest.leaves - f.decor, 0.8) * f.loft * 0.04 + f.pillow * f.order * 0.08;
+  const floorLeaves = world.nest.leaves - f.decor - f.roof;
+  const amount = floorLeaves * 0.65 + world.nest.twigs * 0.35
+    + Math.min(floorLeaves, 0.8) * f.loft * 0.04 + f.pillow * f.order * 0.08;
   const rim = world.simulationVersion >= 36 && world.nest.architecture
     ? world.nest.architecture.rim.reduce((sum, value) => sum + value, 0) / 4 : 0;
   // 縁は濡れの負担を軽減する一方、同じ敷面の快適さに余分な材料が要る。

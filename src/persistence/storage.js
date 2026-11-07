@@ -75,15 +75,17 @@ function nestArchitecture(value, field, optional = false) {
   }
 }
 
-function nestFurnishings(nest, field, optional = false) {
+function nestFurnishings(nest, field, simulationVersion, optional = false) {
   const value = nest.furnishings;
   if (optional && value === undefined) return;
   requireThat(isRecord(value), field);
   for (const [key, maximum] of Object.entries({ ...FURNISHING_CAPACITY, loft: 1, order: 1 })) {
+    if (key === 'roof' && simulationVersion < 38) continue;
     number(value[key], 0, maximum, `${field}.${key}`);
   }
   // 内訳は総量の一部。二重計上を拒否し、加減算の末尾丸めだけを許す。
-  requireThat(value.pillow + value.decor <= nest.leaves + 1e-12, `${field}の葉の内訳`);
+  const roof = simulationVersion >= 38 ? value.roof : 0;
+  requireThat(value.pillow + value.decor + roof <= nest.leaves + 1e-12, `${field}の葉の内訳`);
   requireThat(value.mat + value.frame <= nest.twigs + 1e-12, `${field}の枝の内訳`);
 }
 
@@ -223,7 +225,7 @@ function validateVersion(world, simulationVersion) {
       nestArchitecture(world.nest.architecture, '寝床の組み方');
       materialTraits(world.nest.materialTraits, '寝床の材料形質');
     }
-    if (simulationVersion >= 37) nestFurnishings(world.nest, '寝床の仕立て');
+    if (simulationVersion >= 37) nestFurnishings(world.nest, '寝床の仕立て', simulationVersion);
     // 旧保存の過量を、新しい容量で正常扱いしてから移行しない。
     const nestCapacity = simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
     if (simulationVersion >= 4) {
@@ -282,7 +284,7 @@ function validateVersion(world, simulationVersion) {
           nestArchitecture(nest.architecture, '旧寝床の組み方', true);
           materialTraits(nest.materialTraits, '旧寝床の材料形質');
         }
-        if (simulationVersion >= 37) nestFurnishings(nest, '旧寝床の仕立て', true);
+        if (simulationVersion >= 37) nestFurnishings(nest, '旧寝床の仕立て', simulationVersion, true);
       }
     }
     point(world.character, 'ぴかりん');
@@ -340,7 +342,7 @@ function validateVersion(world, simulationVersion) {
       if (character.intent === 'inspect') requireThat(character.inspectKind !== null, '観察対象の種類');
     }
     if (simulationVersion >= 37) {
-      choice(character.nestTask, [null, ...FURNISHING_TASKS], '寝床を整える作業');
+      choice(character.nestTask, [null, ...FURNISHING_TASKS.filter(task => task !== 'roof' || simulationVersion >= 38)], '寝床を整える作業');
       integer(character.lastNestWorkTick, '寝床を整えた時刻', world.tick);
       if (character.nestTask !== null) {
         requireThat(character.intent === 'nestWork', '寝床作業と目的');
@@ -482,7 +484,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -533,7 +535,12 @@ function decode(raw) {
         initializeHeritage(world, { legacy: true });
         initializeNestArchitecture(world, { legacy: true });
       }
-      initializeFurnishings(world, { legacy: true });
+      if (previousVersion < 37) initializeFurnishings(world, { legacy: true });
+      // 37の実在部位と作業時計は残し、未定義だった屋根だけを中立に補う。
+      // 疎な旧居へ家具を作らず、同名の未信頼値から過去の建築を推測しない。
+      for (const nest of [world.nest, ...world.abandonedNests]) {
+        if (nest.furnishings) nest.furnishings.roof = 0;
+      }
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -550,7 +557,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

@@ -1,10 +1,12 @@
 # ディレクトリ構成
 
-更新日: 2026-11-07 / 状態: Ver1.2.0の寝床の部位/手入れを実装、局所/保存/長期/画像を確認。世界40×30・保存外形v1/計算37、原画像5点・本体と表示範囲を維持。Git管理中
+更新日: 2026-11-08 / 状態: Ver1.3.0の屋根を実装し、局所/保存/自然360日/関連画像を確認。世界40×30・保存外形v1/計算38、原画像5点・本体と表示範囲を維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
 `/reset` と `/reset/` は `scripts/serve.mjs` が既存の `index.html` を配信し、`src/main.js` が通常の復元より先に `src/persistence/storage.js` の `resetWorld` を呼ぶ。保存2キーの削除が成功した場合だけURLを `/` にして初期設定を表示する。削除失敗とbfcache復帰もmainが扱う。`tests/unit/persistence.test.js` と `tests/visual/reset.mjs`（browser-checkから実行）が削除範囲・失敗・初期設定/再開を確認する。新しい原画像・製品モジュール・保存項目は追加しない。
+
+Ver1.3.0は既存のnest-furnishingへ屋根の内訳と防雨、homes/behaviorへ寝床の利用と濡れ、storageへ計算38の検証/移行を追加する。rendererは実材料から開いた葉屋根を描く。専用の `tests/unit/nest-roof.test.js`、`tests/integration/nest-roof-save.test.js`、`tests/visual/nest-roof.mjs` で局所/保存/描画を確認する。自然試走と実行結果はGit対象外の `test-results/nest-roof/` に置く。
 
 Ver1.2.0の `src/simulation/nest-furnishing.js` が寝床の実材料の内訳、部位の作成、ふくらみ/並び、異なる風化、回収を担当する。`src/character/nest-care.js` が生活の余裕・距離・実経路と作業間隔を判定し、behaviorが実歩行と24tick作業・中断、睡眠によるふくらみ低下を進める。homes/ecologyは快適さ・移転・旧居・風化を接続する。storage/worldは計算37の中立補完と保存検証を担い、renderer/pikarin/narrativeは実状態と工程の表示だけを行う。専用の単体・保存・描画検査をtestsへ追加し、自然試走と実行ログはGit対象外の `test-results/nest-furnishing/` に置く。既存の原画像とプレイヤー操作は増やさない。
 

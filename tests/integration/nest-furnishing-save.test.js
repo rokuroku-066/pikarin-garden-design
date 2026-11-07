@@ -7,7 +7,7 @@ import { updateNestComfort } from '../../src/simulation/homes.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
-const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, loft: 0, order: 0 });
+const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
 // 計算36の全フィールドを残す独立した投影。家系・材料・組み方も比較対象とする。
 function withoutFurnishings(world) {
@@ -34,7 +34,7 @@ function furnished() {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .8,
     moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
   Object.assign(world.nest, { x: 14, y: 10, leaves: 2, twigs: 2, repairs: 3, dampExposure: 0,
-    furnishings: { pillow: .16, mat: .12, frame: .24, decor: .08, loft: .2, order: .2 } });
+    furnishings: { pillow: .16, mat: .12, frame: .24, decor: .08, roof: 0, loft: .2, order: .2 } });
   Object.assign(world.character, { x: 14, y: 9, previousX: 14, previousY: 9,
     action: 'nestWork', intent: 'nestWork', target: { x: 14, y: 9 }, path: [], actionTicks: 0, moveCooldown: 0,
     nestTask: 'pillow', lastNestWorkTick: 0, hunger: 10, energy: 90, light: 90, wetness: 0,
@@ -138,12 +138,13 @@ test('作業へ歩く途中・各作業の途中・完了境界から全状態�
     const world = furnished(); world.character.nestTask = task; world.character.actionTicks = actionTicks;
     world.character.lastNestWorkTick = world.tick - actionTicks;
     if (task === 'decor') Object.assign(world.nest.furnishings, { pillow: .24, mat: .2, frame: .32, order: .6 });
+    if (task === 'roof') world.nest.furnishings.frame = .32;
     if (task === 'reclaim') world.nest.furnishings.order = .1;
     const initial = structuredClone(world.nest.furnishings);
     const restarted = roundTrip(world);
     stepWorld(world, 24 - actionTicks); stepWorld(restarted, 24 - actionTicks);
     assert.deepEqual(restarted, world, `${task}/${actionTicks}`);
-    const counted = ['pillow', 'mat', 'frame', 'decor'].includes(task) ? 'nestFurnishings' : 'nestTendings';
+    const counted = ['pillow', 'mat', 'frame', 'decor', 'roof'].includes(task) ? 'nestFurnishings' : 'nestTendings';
     assert.equal(world.stats[counted], 1, `${task}/${actionTicks}は実完了を1回だけ記録`);
     if (task === 'reclaim') assert.ok(world.nest.furnishings.decor < initial.decor);
     else {

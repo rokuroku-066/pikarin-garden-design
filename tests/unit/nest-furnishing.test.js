@@ -7,6 +7,9 @@ import { FURNISHING_CAPACITY, emptyFurnishings, furnishingsOf, baseNestMaterials
   initializeFurnishings, canDoNestTask, nextNestTask, completeNestTask,
   removeNestMaterial, weatherNest, flattenNest } from '../../src/simulation/nest-furnishing.js';
 
+// 計算37の既存契約を固定する。38で追加した屋根は別試験で確認する。
+const LEGACY_CAPACITY = Object.fromEntries(Object.entries(FURNISHING_CAPACITY).filter(([key]) => key !== 'roof'));
+
 const close = (actual, expected, label = '') => assert.ok(Math.abs(actual - expected) < 1e-10,
   `${label}: ${actual} ≈ ${expected}`);
 function garden() {
@@ -24,7 +27,7 @@ function garden() {
   return world;
 }
 function equipped(world) {
-  Object.assign(world.nest.furnishings, FURNISHING_CAPACITY, { loft: 0.8, order: 0.8 });
+  Object.assign(world.nest.furnishings, LEGACY_CAPACITY, { roof: 0, loft: 0.8, order: 0.8 });
   return world.nest;
 }
 function freeze(value) {
@@ -82,7 +85,7 @@ test('CHECK-85: 部位と仕上げは実材料を配分し、有限な完成後�
     assert.ok(base.leaves >= 0.48 && base.twigs >= 0.24);
   }
   assert.deepEqual([...seen].sort(), ['decor', 'frame', 'mat', 'pillow'].sort());
-  for (const [part, capacity] of Object.entries(FURNISHING_CAPACITY)) close(world.nest.furnishings[part], capacity);
+  for (const [part, capacity] of Object.entries(LEGACY_CAPACITY)) close(world.nest.furnishings[part], capacity);
   assert.equal(nextNestTask(world), null);
   assert.equal(world.stats.nestFurnishings, 15);
   assert.equal(world.stats.nestTendings, 0, '使っていない敷面を余分に手入れしない');
@@ -105,7 +108,7 @@ test('CHECK-85: 毎回の睡眠でふくらみが失われても部位を先に�
     tasks.push(task);
   }
   assert.deepEqual([...new Set(tasks)].sort(), ['decor', 'frame', 'mat', 'pillow'].sort());
-  for (const [key, value] of Object.entries(FURNISHING_CAPACITY)) close(world.nest.furnishings[key], value);
+  for (const [key, value] of Object.entries(LEGACY_CAPACITY)) close(world.nest.furnishings[key], value);
   assert.deepEqual([world.nest.leaves, world.nest.twigs], amounts);
   assert.equal(nextNestTask(world), 'fluff');
   assert.equal(completeNestTask(world, 'fluff'), true);

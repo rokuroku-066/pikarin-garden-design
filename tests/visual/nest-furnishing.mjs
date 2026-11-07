@@ -28,7 +28,9 @@ export async function nestFurnishingCase(page, output) {
       const loaded = loadWorld(storage); check(Boolean(loaded.world), `${label}: 読込 ${loaded.error ?? ''}`);
       return loaded.world;
     };
-    const full = () => ({ ...FURNISHING_CAPACITY, loft: .8, order: .8 });
+    // この回帰では既存4部位を独立確認する。屋根はnest-roofの専用画像で扱う。
+    const capacities = Object.fromEntries(Object.entries(FURNISHING_CAPACITY).filter(([part]) => part !== 'roof'));
+    const full = () => ({ ...emptyFurnishings(), ...capacities, loft: .8, order: .8 });
     const fixture = () => {
       const world = structuredClone(initial);
       for (const t of world.tiles) Object.assign(t, { grass: .18, wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
@@ -64,7 +66,7 @@ export async function nestFurnishingCase(page, output) {
       const basic = render(world).pixels, missing = structuredClone(world); delete missing.nest.furnishings;
       check(equal(basic, render(missing).pixels), `${size}: 中立/省略で従来の寝床を保持`);
       const frames = [{ label: '敷面のみ', world: structuredClone(world), pixels: basic }], parts = [];
-      for (const [part, capacity] of Object.entries(FURNISHING_CAPACITY)) {
+      for (const [part, capacity] of Object.entries(capacities)) {
         const w = fixture(); w.nest.furnishings[part] = capacity;
         const pixels = render(w).pixels, count = different(basic, pixels);
         check(count > 0, `${size}/${part}: 実配分が見えない`);
@@ -82,7 +84,7 @@ export async function nestFurnishingCase(page, output) {
       const fullWorld = fixture(); fullWorld.nest.furnishings = full();
       for (const fraction of [.25, .5, 1]) {
         const w = structuredClone(fullWorld);
-        for (const [part, amount] of Object.entries(FURNISHING_CAPACITY)) w.nest.furnishings[part] = amount * fraction;
+        for (const [part, amount] of Object.entries(capacities)) w.nest.furnishings[part] = amount * fraction;
         frames.push({ label: `配分 ${fraction}`, world: w, pixels: render(w).pixels });
       }
       check(different(frames[5].pixels, frames[6].pixels) > 0 && different(frames[6].pixels, frames[7].pixels) > 0,

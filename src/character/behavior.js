@@ -12,7 +12,7 @@ import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } f
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { nestCarePlan, canContinueNestCare } from './nest-care.js';
-import { NEST_WORK_TICKS, completeNestTask, removeNestMaterial, flattenNest } from '../simulation/nest-furnishing.js';
+import { NEST_WORK_TICKS, completeNestTask, removeNestMaterial, flattenNest, nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
@@ -492,6 +492,8 @@ function decide(world) {
   }
   if (character.light < 48 && daylight(world) > 0 && findSun(world)) return;
   if (world.weather === 'rain') {
+    if (nestRoofProtection(world) >= 0.3 && distance(character, world.nest) <= 6
+      && start(world, 'shelter', world.nest)) return;
     const shelter = world.trees.filter(tree => tree.growth >= 0.8 && tree.vitality >= 0.35
       && distance(character, tree) <= 6)
       .sort((a, b) => distance(character, a) - distance(character, b));
@@ -563,8 +565,9 @@ function updateBody(world) {
   const beforeLight = character.light;
   character.light = clamp(character.light + (sunbathing ? sunlight * 0.32 - 0.008
     : sleeping ? -0.005 : sunlight * 0.012 - 0.018), 0, 100);
+  const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world) : 0;
   character.wetness = clamp(character.wetness + (world.weather === 'rain'
-    ? (sheltering || sleeping ? 0.0003 : 0.003) : -0.0015));
+    ? (sheltering || sleeping ? 0.0003 : 0.003) * (1 - roofProtection) : -0.0015));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
     if (character.sunbathGain >= 8) {

@@ -19,6 +19,7 @@ const destinations = { explore: '草地をあちこち、てくてく', forage: 
   shareLight: '小花のそばへ、ひかりを分けに' };
 
 const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています',
+  roof: '枝の骨組みに葉を重ねて、屋根を葺いています',
   mat: '入口の敷物に枝を組んでいます', frame: '寝床の背に枝を組んでいます',
   decor: '寝床の縁に葉を飾っています', fluff: '寝床の葉をふかふかに整えています',
   align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
