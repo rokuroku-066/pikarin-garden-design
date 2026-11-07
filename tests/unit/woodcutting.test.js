@@ -14,6 +14,8 @@ const close = (actual, expected, message = '') => assert.ok(Math.abs(actual - ex
 function clearing(side = 1) {
   const world = createWorld({ seed: '寝床の枝を木から運ぶ', climate: 'dry', season: 'spring' });
   world.tick = 400; world.weather = 'sunny';
+  // 伐採の選択と実工程を隔離し、追加の仕立ては作業間隔中に置く。
+  world.character.lastNestWorkTick = world.tick;
   world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
     fertility: 0.4, moisture: 0.5, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });

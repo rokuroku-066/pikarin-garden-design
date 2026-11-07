@@ -11,6 +11,8 @@ import { memoryStorage } from './memory-storage.js';
 function garden() {
   const world = createWorld({ seed: '寝床観察の途中を引き継ぐ', season: 'spring' });
   world.tick = 601; world.weather = 'sunny';
+  // 現行37の保存契約を使い、観察の工程だけを作業間隔で隔離する。
+  world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .6,
     moisture: .7, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .1,
     footprints: 0, litter: 0, twigs: 0 });

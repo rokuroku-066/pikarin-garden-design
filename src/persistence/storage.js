@@ -8,6 +8,7 @@ import { initializeHomes, initializeNestArchitecture } from '../simulation/homes
 import { initializeTreeStructure } from '../simulation/tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from '../simulation/heritage.js';
+import { initializeFurnishings, FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -72,6 +73,18 @@ function nestArchitecture(value, field, optional = false) {
     requireThat(value[key].length === 4, `${field}.${key}の四辺`);
     for (const amount of value[key]) number(amount, 0, 1, `${field}.${key}`);
   }
+}
+
+function nestFurnishings(nest, field, optional = false) {
+  const value = nest.furnishings;
+  if (optional && value === undefined) return;
+  requireThat(isRecord(value), field);
+  for (const [key, maximum] of Object.entries({ ...FURNISHING_CAPACITY, loft: 1, order: 1 })) {
+    number(value[key], 0, maximum, `${field}.${key}`);
+  }
+  // 内訳は総量の一部。二重計上を拒否し、加減算の末尾丸めだけを許す。
+  requireThat(value.pillow + value.decor <= nest.leaves + 1e-12, `${field}の葉の内訳`);
+  requireThat(value.mat + value.frame <= nest.twigs + 1e-12, `${field}の枝の内訳`);
 }
 
 function treeBranches(branches, growth, field) {
@@ -210,6 +223,7 @@ function validateVersion(world, simulationVersion) {
       nestArchitecture(world.nest.architecture, '寝床の組み方');
       materialTraits(world.nest.materialTraits, '寝床の材料形質');
     }
+    if (simulationVersion >= 37) nestFurnishings(world.nest, '寝床の仕立て');
     // 旧保存の過量を、新しい容量で正常扱いしてから移行しない。
     const nestCapacity = simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
     if (simulationVersion >= 4) {
@@ -268,6 +282,7 @@ function validateVersion(world, simulationVersion) {
           nestArchitecture(nest.architecture, '旧寝床の組み方', true);
           materialTraits(nest.materialTraits, '旧寝床の材料形質');
         }
+        if (simulationVersion >= 37) nestFurnishings(nest, '旧寝床の仕立て', true);
       }
     }
     point(world.character, 'ぴかりん');
@@ -276,7 +291,8 @@ function validateVersion(world, simulationVersion) {
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
     const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
       ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 ? ['rake', 'heap'] : []),
-      ...(simulationVersion >= 23 ? ['chop'] : []), ...(simulationVersion >= 30 ? ['shareLight'] : [])];
+      ...(simulationVersion >= 23 ? ['chop'] : []), ...(simulationVersion >= 30 ? ['shareLight'] : []),
+      ...(simulationVersion >= 37 ? ['nestWork'] : [])];
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
@@ -322,6 +338,23 @@ function validateVersion(world, simulationVersion) {
         && previous.y === character.target.y, '追加行動の目標と経路終点');
       if (character.intent === 'gather') requireThat(character.materialKind !== null, '採集材料の種類');
       if (character.intent === 'inspect') requireThat(character.inspectKind !== null, '観察対象の種類');
+    }
+    if (simulationVersion >= 37) {
+      choice(character.nestTask, [null, ...FURNISHING_TASKS], '寝床を整える作業');
+      integer(character.lastNestWorkTick, '寝床を整えた時刻', world.tick);
+      if (character.nestTask !== null) {
+        requireThat(character.intent === 'nestWork', '寝床作業と目的');
+        requireThat(character.action === (character.path.length ? 'walk' : 'nestWork'), '寝床作業の移動と実作業');
+        requireThat(character.carrying === null && character.carryingFrom === null, '寝床作業の手ぶら状態');
+        requireThat(character.materialKind === null && character.gatherSource === null && character.cutTarget === null
+          && character.lightTarget === null, '寝床作業と他の材料・光作業の分離');
+        requireThat(character.inspectKind === null && character.inspectFlowerId === null, '寝床作業と観察の分離');
+        requireThat(character.target !== null && character.target.x === world.nest.x
+          && [world.nest.y - 1, world.nest.y].includes(character.target.y), '寝床作業の北縁と中心の足場');
+      }
+      if (character.intent === 'nestWork' || character.action === 'nestWork') {
+        requireThat(character.nestTask !== null && character.intent === 'nestWork', '寝床作業の種類と目的');
+      }
     }
     if (simulationVersion >= 22) {
       choice(character.gatherSource, [null, 'abandonedNest'], '材料の採取元');
@@ -433,6 +466,7 @@ function validateVersion(world, simulationVersion) {
     if (simulationVersion >= 17) integer(world.stats.leafHeaps, '統計.leafHeaps');
     if (simulationVersion >= 23) integer(world.stats.treesFelled, '統計.treesFelled');
     if (simulationVersion >= 30) integer(world.stats.lightGifts, '統計.lightGifts');
+    if (simulationVersion >= 37) for (const key of ['nestFurnishings', 'nestTendings']) integer(world.stats[key], `統計.${key}`);
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -448,7 +482,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -495,8 +529,11 @@ function decode(raw) {
       // 版30の正式な受取光・対象・実績は保ち、それ以前の未知の同名値だけを補う。
       if (previousVersion < 30) initializeFlowerLight(world, { overwrite: true });
       // 旧版に存在しない家系・補修方向は推測せず、同名の未知値も採用しない。
-      initializeHeritage(world, { legacy: true });
-      initializeNestArchitecture(world, { legacy: true });
+      if (previousVersion < 36) {
+        initializeHeritage(world, { legacy: true });
+        initializeNestArchitecture(world, { legacy: true });
+      }
+      initializeFurnishings(world, { legacy: true });
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -513,7 +550,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

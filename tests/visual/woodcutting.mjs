@@ -263,7 +263,8 @@ export async function woodcuttingCase(page, output) {
         for (const facing of ['right', 'left']) {
           const w = fixture(facing), c = w.character, fromX = facing === 'right' ? 11 : 29;
           const walkingFacing = facing === 'right' ? 'left' : 'right';
-          Object.assign(c, { x: fromX, previousX: fromX, facing: walkingFacing });
+          // 到着補間を分離して測る。新しい手入れは直前に終えた条件にし、伐採の実選択を使う。
+          Object.assign(c, { x: fromX, previousX: fromX, facing: walkingFacing, lastNestWorkTick: w.tick });
           const motion = createCharacterMotion(); motion.sample(w, 0);
           stepWorld(w); motion.sample(w, 250); stepWorld(w);
           check(c.action === 'chop' && c.facing === facing, `${size}/${facing}: 逆向きの最終歩行から実作業へ到着`);

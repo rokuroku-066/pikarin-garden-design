@@ -15,11 +15,18 @@ const destinations = { explore: '草地をあちこち、てくてく', forage: 
   sleep: '寝床へ帰っています', sunbathe: '日当たりを探して歩いています', shelter: '雨をしのげる場所へ',
   gather: '落ち葉や小枝を拾いに', chop: '寝床の枝を集めに、木のそばへ', build: '材料を運んで、寝床へ', relocate: '乾いた場所へ、寝床のお引っ越し',
   rake: '近くの落ち葉を拾いに', heap: '落ち葉を運んで、ひとところへ',
+  nestWork: '寝床を整えに、縁のそばへ',
   shareLight: '小花のそばへ、ひかりを分けに' };
+
+const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています',
+  mat: '入口の敷物に枝を組んでいます', frame: '寝床の背に枝を組んでいます',
+  decor: '寝床の縁に葉を飾っています', fluff: '寝床の葉をふかふかに整えています',
+  align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
 
 export function describeAction(world, pose) {
   const c = world.character;
   const walking = pose?.moving || c.action === 'walk';
+  if (!walking && c.action === 'nestWork') return nestTasks[c.nestTask] || 'ひと休みしています';
   if (!walking && c.action === 'shareLight') {
     return lightSharingPose(world) ? '小花へひかりを分けています' : 'ひと休みしています';
   }

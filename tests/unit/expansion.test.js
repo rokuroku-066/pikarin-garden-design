@@ -16,13 +16,15 @@ const oldTiles = world => Array.from({ length: LEGACY_WIDTH * LEGACY_HEIGHT }, (
 const otherFields = ({ width, height, tiles, ...rest }) => rest;
 const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 
-// 世代36の出生形質と派生する日陰を除き、地図拡張そのものの旧地域保持を比較する。
+// 世代36の出生形質・派生する日陰と37の中立な仕立てを除き、地図拡張そのものを比較する。
 function withoutGenerationState(world) {
   const copy = structuredClone(world);
   for (const entity of [...copy.tiles, ...copy.trees, ...copy.flowers, ...copy.bushes, copy.nest]) {
-    delete entity.heritage; delete entity.materialTraits; delete entity.architecture;
+    delete entity.heritage; delete entity.materialTraits; delete entity.architecture; delete entity.furnishings;
   }
   delete copy.character.fruitHeritage; delete copy.character.carriedTraits;
+  delete copy.character.nestTask; delete copy.character.lastNestWorkTick;
+  delete copy.stats.nestFurnishings; delete copy.stats.nestTendings;
   updateShade(copy);
   return copy;
 }

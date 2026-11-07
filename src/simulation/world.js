@@ -10,6 +10,7 @@ import { initializeHomes, initializeNestArchitecture } from './homes.js';
 import { initializeTreeStructure } from './tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from './heritage.js';
+import { initializeFurnishings } from './nest-furnishing.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -101,6 +102,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     initializeNestArchitecture(world);
     updateShade(world);
   }
+  if (world.simulationVersion >= 37) initializeFurnishings(world);
   return world;
 }
 

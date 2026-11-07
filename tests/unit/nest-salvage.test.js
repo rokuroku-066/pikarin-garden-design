@@ -14,6 +14,8 @@ const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-1
 function garden(kind = 'leaf', amount = .48) {
   const world = createWorld({ seed: '旧居材の有限な往復', season: 'spring' });
   world.tick = 601; world.weather = 'sunny';
+  // 旧居回収の実行程を検査する間は新しい仕立てを開始しない。
+  world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .8, fertility: .4, shade: 0, grass: .6, wear: 0, visits: 0,
     puddle: 0, footprints: 0, litter: 0, twigs: 0 });

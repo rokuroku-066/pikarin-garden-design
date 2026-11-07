@@ -3,6 +3,7 @@ import { clamp, ENVIRONMENT_INTERVAL, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACIT
 import { distance, tileAt, isWalkable } from './spatial.js';
 import { recordEvent } from './events.js';
 import { materialProfile, mixMaterial } from './heritage.js';
+import { emptyFurnishings, furnishingsOf, weatherNest } from './nest-furnishing.js';
 
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
@@ -43,7 +44,10 @@ export function initializeHomes(world) {
 
 export function updateNestComfort(world) {
   const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
-  const amount = world.nest.leaves * 0.65 + world.nest.twigs * 0.35;
+  const f = world.simulationVersion >= 37 ? furnishingsOf(world.nest) : emptyFurnishings();
+  // 飾りは睡眠を回復させない。葉の手入れと枕は実在量にだけ小さく作用する。
+  const amount = (world.nest.leaves - f.decor) * 0.65 + world.nest.twigs * 0.35
+    + Math.min(world.nest.leaves - f.decor, 0.8) * f.loft * 0.04 + f.pillow * f.order * 0.08;
   const rim = world.simulationVersion >= 36 && world.nest.architecture
     ? world.nest.architecture.rim.reduce((sum, value) => sum + value, 0) / 4 : 0;
   // 縁は濡れの負担を軽減する一方、同じ敷面の快適さに余分な材料が要る。
@@ -121,7 +125,10 @@ export function completeRelocation(world) {
   if (previous.leaves > 0 || previous.twigs > 0) {
     world.abandonedNests.push({ x: previous.x, y: previous.y, leaves: previous.leaves, twigs: previous.twigs,
       ...(world.simulationVersion >= 36 ? { architecture: structuredClone(previous.architecture ?? neutralArchitecture()),
-        materialTraits: materialProfile(previous) } : {}) });
+        materialTraits: materialProfile(previous) } : {}),
+      ...(world.simulationVersion >= 37 && previous.furnishings
+        && Object.values(previous.furnishings).some(value => value > 0)
+        ? { furnishings: structuredClone(previous.furnishings) } : {}) });
   }
   while (world.abandonedNests.length > MAX_ABANDONED_NESTS) returnRemains(world, world.abandonedNests.shift());
   world.nest = { x: c.x, y: c.y, leaves: reusable?.leaves ?? 0, twigs: reusable?.twigs ?? 0,
@@ -140,6 +147,8 @@ export function completeRelocation(world) {
     world.nest.architecture = a;
     world.nest.materialTraits = materialProfile(reusable);
   }
+  if (world.simulationVersion >= 37) world.nest.furnishings = reusable?.furnishings
+    ? structuredClone(reusable.furnishings) : emptyFurnishings();
   updateNestComfort(world);
   world.stats.nestMoves += 1;
   recordEvent(world, 'nest-move', `寝床を（${previous.x + 1}, ${previous.y + 1}）から（${c.x + 1}, ${c.y + 1}）へ移した。`);
@@ -151,6 +160,10 @@ export function updateAbandonedNests(world) {
   const rain = world.weather === 'rain';
   const capacity = nestMaterialCapacity(world);
   for (const nest of world.abandonedNests) {
+    if (world.simulationVersion >= 37) {
+      weatherNest(world, nest, { abandoned: true });
+      continue;
+    }
     const leafLoss = Math.min(nest.leaves, rain ? 0.00055 : 0.00016);
     const twigLoss = Math.min(nest.twigs, rain ? 0.00015 : 0.00005);
     nest.leaves = clamp(nest.leaves - leafLoss, 0, capacity);

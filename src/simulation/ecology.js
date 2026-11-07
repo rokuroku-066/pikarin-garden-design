@@ -9,6 +9,7 @@ import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
 import { applyLeafDrift } from './leaf-drift.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
+import { weatherNest } from './nest-furnishing.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -115,9 +116,12 @@ function updateGround(world, light, season) {
     }
   }
   if (world.simulationVersion >= 34) applyLeafDrift(world);
-  const capacity = nestMaterialCapacity(world);
-  world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016), 0, capacity);
-  world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005), 0, capacity);
+  if (world.simulationVersion >= 37) weatherNest(world, world.nest);
+  else {
+    const capacity = nestMaterialCapacity(world);
+    world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016), 0, capacity);
+    world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005), 0, capacity);
+  }
   updateNestComfort(world);
   updateAbandonedNests(world);
 }

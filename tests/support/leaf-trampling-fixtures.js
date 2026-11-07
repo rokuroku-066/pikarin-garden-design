@@ -7,6 +7,8 @@ import { SIMULATION_VERSION } from '../../src/core/config.js';
 export function tramplingGarden({ litter = .5, fertility = .4, version = SIMULATION_VERSION } = {}) {
   const world = createWorld({ seed: '一歩の落葉と土', season: 'spring' });
   world.simulationVersion = version; world.tick = 601; world.weather = 'sunny';
+  // 採取と一歩の量だけを検査し、仕立ての開始は別試験に分ける。
+  world.character.lastNestWorkTick = world.tick;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .5,
     moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });

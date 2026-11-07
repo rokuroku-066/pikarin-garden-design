@@ -11,6 +11,8 @@ import { describeAction } from '../../src/ui/narrative.js';
 function garden(x = 12, y = 12) {
   const world = createWorld({ seed: '寝床から離れて眺める', season: 'spring' });
   world.tick = 600; world.weather = 'sunny';
+  // 観察の抽選と足場を検査する間は新しい仕立てを開始しない。
+  world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: .6, moisture: .75, shade: 0, wear: 0, visits: 0, puddle: 0,
     footprints: 0, litter: 0, twigs: 0 });

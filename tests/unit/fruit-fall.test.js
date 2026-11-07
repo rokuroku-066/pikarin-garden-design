@@ -9,9 +9,12 @@ import { tileAt as tile } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { fruitFallGarden, findFruitFallRng as findRng, FRUIT_FALL_RNG as falling } from '../support/fruit-fall-fixtures.js';
 
-// このunitは落果だけを旧32と比較する。双方の地表を湿らせて別規則の葉移送を止める。
+// 落果だけを計算36/旧32で比較し、37の寝床分解による土の還元は混ぜない。
+// 双方の地表を湿らせて別規則の葉移送も止める。
+const COMPARISON_VERSION = 36;
 function garden() {
   const world = fruitFallGarden();
+  world.simulationVersion = COMPARISON_VERSION;
   for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = 1;
   return world;
 }
@@ -19,7 +22,7 @@ function garden() {
 // 同じ現行環境の旧32分岐を基準に、落果による有限差だけを組み立てる。
 function oldResult(w) { const old = structuredClone(w); old.simulationVersion = 32; updateEnvironment(old); return old; }
 function expectedFall(w, retained) {
-  const result = oldResult(w), t = result.trees[0]; t.fruit -= 1; result.simulationVersion = SIMULATION_VERSION;
+  const result = oldResult(w), t = result.trees[0]; t.fruit -= 1; result.simulationVersion = COMPARISON_VERSION;
   const p = { x: t.x + falling.dx, y: t.y + falling.dy };
   if (retained) result.seeds.push({ ...p, age: 20 });
   result.rngState = falling.final;
@@ -31,13 +34,13 @@ function expectedFall(w, retained) {
 test('満実の実在1個だけが近隣へ落ち、他の資源・身体・消耗を直接変えない（CHECK-74）', () => {
   const w = garden(); w.rngState = falling.initial; const expected = expectedFall(w, true);
   updateEnvironment(w); assert.deepEqual(w, expected); assert.equal(w.trees[0].fruit, 3);
-  assert.equal(w.stats.seedsDropped, 0); assert.equal(w.stats.meals, 0); assert.deepEqual(validateWorld(w), { ok: true });
+  assert.equal(w.stats.seedsDropped, 0); assert.equal(w.stats.meals, 0); assert.deepEqual(validateWorld({ ...w, simulationVersion: SIMULATION_VERSION }), { ok: true });
 });
 
 test('実4未満・同じ更新で満実・成木未満では旧32の全結果と乱数を保つ（CHECK-74）', () => {
   for (const [growth, fruit] of [[1, 0], [1, 2], [1, 3], [1, 3.999], [.79, 4], [.7999, 4]]) {
     const w = garden(); w.trees[0].growth = growth; w.trees[0].fruit = fruit; w.rngState = falling.initial;
-    const old = oldResult(w); updateEnvironment(w); assert.deepEqual(w, { ...old, simulationVersion: SIMULATION_VERSION });
+    const old = oldResult(w); updateEnvironment(w); assert.deepEqual(w, { ...old, simulationVersion: COMPARISON_VERSION });
   }
 });
 
@@ -86,7 +89,7 @@ test('自然落果で47から48へ達した後も、実採取と食事で49粒�
   assert.deepEqual(position, { x: 18, y: 14, age: 0 });
   assert.equal(heritage.family, 0, '由来不明の制御用果実から家系を推測しない');
   assert.equal(heritage.generation, 1);
-  assert.deepEqual(validateWorld(w), { ok: true });
+  assert.deepEqual(validateWorld({ ...w, simulationVersion: SIMULATION_VERSION }), { ok: true });
 });
 
 test('同更新で期限切れになる重複種を先読みして補充せず、実は落ちても記録を増やさない（CHECK-74）', () => {
@@ -111,7 +114,7 @@ test('複数の満実木が同更新で落ちても種48を超えず、記録し
   w.diary = Array.from({ length: 80 }, (_, i) => ({ tick: i, type: 'existing', text: `既存の事実${i}` }));
   updateEnvironment(w); assert.deepEqual(w.trees.map(t => t.fruit), [3, 3]); assert.equal(w.seeds.length, 48);
   assert.equal(w.rngState, final); assert.equal(w.diary.length, 80); assert.equal(w.diary.filter(e => e.type === 'fruit-fall').length, 1);
-  assert.equal(w.diary[0].tick, 1); assert.match(w.diary.at(-1).text, /種が残った/); assert.deepEqual(validateWorld(w), { ok: true });
+  assert.equal(w.diary[0].tick, 1); assert.match(w.diary.at(-1).text, /種が残った/); assert.deepEqual(validateWorld({ ...w, simulationVersion: SIMULATION_VERSION }), { ok: true });
 });
 
 test('落下先の陰・踏圧・寝床・他木を避けて配送し直さず、既存の発芽条件に任せる（CHECK-74）', () => {
@@ -127,6 +130,6 @@ test('落下先の陰・踏圧・寝床・他木を避けて配送し直さず�
 
 test('枯死時は既存の残実だけが落ち、同じ木から余剰実を二重に落とさない（CHECK-74）', () => {
   const w = garden(); w.rngState = falling.initial; w.trees[0].vitality = 0; w.trees[0].exhaustion = 1;
-  const old = oldResult(w); updateEnvironment(w); assert.deepEqual(w, { ...old, simulationVersion: SIMULATION_VERSION });
+  const old = oldResult(w); updateEnvironment(w); assert.deepEqual(w, { ...old, simulationVersion: COMPARISON_VERSION });
   assert.equal(w.trees.length, 0); assert.equal(w.stats.withered, 1); assert.equal(w.diary.some(x => x.type === 'fruit-fall'), false);
 });

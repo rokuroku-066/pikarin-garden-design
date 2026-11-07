@@ -17,6 +17,7 @@ const HEAP_BUNDLE_Y = Object.freeze([28, 31, 34, 37]);
 const BUILD_BOB = Object.freeze([0, 1, 2, 2, 1, 0]);
 const BUILD_LEAN = Object.freeze([0, 1, 2, 2, 1, 0]);
 const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
+const NEST_SWEEP = Object.freeze([0, -1, -2, 2, 1, 0]);
 const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
 const CHOP_HEAD = Object.freeze([[25, 23], [25, 20], [33, 25], [40, 31], [38, 31], [29, 26]]);
 const sprites = new Map();
@@ -178,7 +179,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const facing = ['front', 'back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const requestedAction = String(options.action ?? 'idle');
   const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
-  const action = moving && ['rake', 'heap', 'gather', 'build', 'chop'].includes(requestedAction)
+  const action = moving && ['rake', 'heap', 'gather', 'build', 'chop', 'nestWork'].includes(requestedAction)
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
@@ -193,15 +194,17 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const collecting = action === 'rake' || action === 'gather';
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
   const building = action === 'build' && material !== null;
+  const tending = action === 'nestWork';
+  const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
   const chopping = action === 'chop' && ['left', 'right'].includes(facing);
-  const progressing = collecting || action === 'heap' || building || chopping;
+  const progressing = collecting || action === 'heap' || building || chopping || tending;
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
   const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting ? Math.min(5, Math.floor(actionTicks / 2))
-    : building ? Math.min(5, Math.floor(actionTicks / 4))
+    : building || tending ? Math.min(5, Math.floor(actionTicks / 4))
     : Math.min(3, Math.floor(actionTicks / 5));
-  const workBob = chopping ? CHOP_BOB[workStage] : collecting ? RAKE_BOB[workStage] : building ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
-  const workLean = chopping || collecting ? workBob : building ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
+  const workBob = chopping ? CHOP_BOB[workStage] : collecting ? RAKE_BOB[workStage] : building || tending ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
+  const workLean = chopping || collecting ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
@@ -210,6 +213,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
     : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : receiving ? -1 : 0;
   const lean = action === 'shake' ? Math.round(Math.sin(time / 65))
+    : sweeping ? NEST_SWEEP[workStage] * (facing === 'left' ? -1 : 1)
     : progressing ? (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * workLean
     : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
   const ox = Math.round(x) - PIKARIN_ANCHOR.x + lean;

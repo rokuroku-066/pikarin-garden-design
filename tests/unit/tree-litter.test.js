@@ -8,6 +8,8 @@ import { initializeTreeStructure, treeLitterCoefficients } from '../../src/simul
 function garden(direction = null, length = 1) {
   // 枝の供給配分を隔離するunit。34の別規則である既存葉の輸送は湿潤条件で止める。
   const world = createWorld({ seed: '枝の下へ落ちる葉' });
+  // 旧28との差は枝の落葉だけ。37の寝床分解による土の還元を混ぜない。
+  world.simulationVersion = 36;
   world.tick = 612; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .65, fertility: .6, grass: .5, shade: 0, wear: 0,

@@ -9,6 +9,7 @@ import { isNestViewingPoint } from '../character/nest-view.js';
 import { bushFlowerStages } from './bush-flowers.js';
 import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
 import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
+import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simulation/nest-furnishing.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -710,8 +711,9 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor) {
 
 function drawAbandonedNest(ctx, nest, tile, groundColor) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
-  const leaves = clamp(finite(nest.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(nest.twigs), 0, NEST_MATERIAL_CAPACITY);
-  if (leaves === 0 && twigs === 0) return;
+  const material = baseNestMaterials(nest);
+  const leaves = clamp(finite(material.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(material.twigs), 0, NEST_MATERIAL_CAPACITY);
+  if (!(nest.leaves > 0 || nest.twigs > 0)) return;
   const unit = tile / 12;
   const aspect = 1 + (architectureValue(nest, 'aspect') - 0.5) * 0.22;
   const weave = (architectureValue(nest, 'weave') - 0.5) + (materialForm(nest, 'branchSpread') - 0.5) * 0.5;
@@ -753,24 +755,34 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
       rect(ctx, twigs > leaves ? twigColor : leafColors[0], x + dx * unit * aspect, y + dy * unit, 2, 1);
     }
   }
+  // 旧居にも実在する部位を残す。散材と同じ量を二重に描かず、地色へ沈める。
+  const faded = Object.fromEntries(Object.entries(NEST_COLORS).map(([part, color]) => [part, mixColor(groundColor, color, 0.52)]));
+  drawNestFurnishings(ctx, nest, { ...nestGeometry(nest, tile), thickness: 0 }, faded, true);
 }
 
 function nestGeometry(nest, tile) {
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-  const leaves = clamp(finite(nest.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(nest.twigs), 0, NEST_MATERIAL_CAPACITY);
+  const material = baseNestMaterials(nest), furnishings = furnishingsOf(nest);
+  const leaves = clamp(finite(material.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(material.twigs), 0, NEST_MATERIAL_CAPACITY);
   const baseLeaves = Math.min(leaves, 1), baseTwigs = Math.min(twigs, 1);
   const extraLeaves = Math.max(0, leaves - 1) / (NEST_MATERIAL_CAPACITY - 1);
   const extraTwigs = Math.max(0, twigs - 1) / (NEST_MATERIAL_CAPACITY - 1);
   // 本体44pxと同様に両モードで寸法を保つ。根元だけを世界のセルへ合わせる。
-  const thickness = Math.round(baseLeaves * 3 + baseTwigs * 2 + extraLeaves * 4);
+  const baseThickness = Math.round(baseLeaves * 3 + baseTwigs * 2 + extraLeaves * 4);
+  const thickness = baseThickness + Math.round(furnishings.loft * Math.min(1, leaves) * 2);
   const aspect = 1 + (architectureValue(nest, 'aspect') - 0.5) * 0.22;
   const leafRadius = Math.round((7 + Math.round(baseLeaves * 6 + baseTwigs * 3 + extraLeaves * 5 + extraTwigs * 2)) * aspect);
   const radius = Math.round((10 + Math.round(baseLeaves * 3 + baseTwigs * 3 + extraLeaves * 3 + extraTwigs * 5)) * aspect);
-  const depth = Math.max(1, Math.round((3 + Math.floor(thickness / 2)) / aspect));
+  // 新部位/手入れの厚みは上へ伸ばす。細い敷面でも足元は共通の下端余白内に納める。
+  const furnished = Object.values(furnishings).some(value => value > 0);
+  const depth = Math.min(furnished ? 7 : Infinity,
+    Math.max(1, Math.round((3 + Math.floor(baseThickness / 2)) / aspect)));
   const rimHeight = Math.ceil(Math.max(...rimValues(nest)) * Math.min(1, leaves + twigs) * 5);
-  return { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth,
-    left: x - radius - 2, right: x + radius + 3,
-    top: y - thickness - Math.max(depth + 2 + rimHeight, 7), bottom: y + depth + 2 };
+  const sideReach = furnishings.decor > 0 || furnishings.frame > 0 || furnishings.pillow > 0 ? 26 : 0;
+  return { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth, furnishings,
+    left: x - Math.max(radius + 2, sideReach), right: x + Math.max(radius + 3, sideReach),
+    top: y - thickness - Math.max(depth + 2 + rimHeight, furnishings.frame > 0 ? 12 : 7),
+    bottom: y + Math.max(depth + 2, furnishings.mat > 0 ? 8 : 0) };
 }
 
 // 外周の前後を交互に編む。日数や作業回数ではなく、1を越えて残る枝の実量で増える。
@@ -795,10 +807,69 @@ function nestColors(puddle) {
   }));
 }
 
+/** 部位は敷面から配分した実材料だけで描く。保存状態から読み、装飾用の抽選をしない。 */
+function drawNestFurnishings(ctx, nest, geometry, colors, abandoned = false) {
+  const { x, y, thickness, furnishings: f } = geometry;
+  const pillow = f.pillow / FURNISHING_CAPACITY.pillow, mat = f.mat / FURNISHING_CAPACITY.mat;
+  const frame = f.frame / FURNISHING_CAPACITY.frame, decor = f.decor / FURNISHING_CAPACITY.decor;
+  const order = abandoned ? f.order * 0.5 : f.order, loft = abandoned ? f.loft * 0.25 : f.loft;
+  // 上側の短い枝は外周から少しずつ組まれる。両寸法とも本体と同じ論理px寸法に保つ。
+  const framePositions = [-20, 20, -15, 15, -10, 10, -5, 5, 0];
+  for (let i = 0; i < Math.ceil(frame * framePositions.length); i++) {
+    const dx = framePositions[i], bend = Math.round((materialForm(nest, 'branchSpread') - 0.5) * 2);
+    const py = y - thickness - (Math.abs(dx) > 15 ? 4 : 5);
+    const height = abandoned ? 2 : 3;
+    rect(ctx, colors.twig, x + dx, py - height + 1, 2, height + 2);
+    rect(ctx, colors.twigLight, x + dx, py - height + 1, 1, height + 1);
+    const tilt = Math.round((1 - order) * ((i % 3) - 1)) + bend;
+    treeLine((px, ly) => rect(ctx, colors.weave, px, ly),
+      { x: x + dx - 3, y: py + tilt }, { x: x + dx + 3, y: py - 1 });
+    rect(ctx, colors.twig, x + dx - 2, py - height + 1, 5, 1);
+    rect(ctx, colors.weaveLight, x + dx - 1, py - 1, 3, 1);
+  }
+  // 足元の敷物は世界下端でも切れない高さに納める。数本ずつ編まれ、欠けも同じ順で現れる。
+  for (let i = 0; i < Math.ceil(mat * 6); i++) {
+    const shift = Math.round((1 - order) * (i % 2 ? 1 : -1));
+    const py = y + 2 + i;
+    rect(ctx, colors.weave, x - 7 + shift, py, 15, 1);
+    rect(ctx, colors.twigLight, x - 5 + shift, py, 11, 1);
+    if (i % 2 === 0) {
+      rect(ctx, colors.twig, x - 4, py, 1, 1);
+      rect(ctx, colors.twig, x + 4, py, 1, 1);
+    }
+  }
+  if (pillow > 0) {
+    const radius = Math.max(1, Math.round(pillow * 8));
+    const height = Math.max(1, Math.round(pillow * (2 + loft * 3)));
+    const px = x - 16, py = y - thickness - 2;
+    ellipse(ctx, colors.layerShade, px, py, radius + 1, 2);
+    ellipse(ctx, colors.leaf, px, py - height, radius, Math.max(1, Math.round(height / 2)));
+    ellipse(ctx, colors.leafLight, px, py - height - 1, Math.max(1, radius - 2), 1);
+    const count = Math.ceil(pillow * 5);
+    for (let i = 0; i < count; i++) {
+      const h = hash(i, nest.x + 83, nest.y), spread = Math.max(1, radius * 2 - 2);
+      const dx = h % spread - Math.floor(spread / 2);
+      const dy = Math.round((1 - order) * (((h >>> 7) % 3) - 1));
+      rect(ctx, colors.leafShade, px + dx, py - height + dy, Math.min(radius, materialLeafWidth(nest, 3, h)), 1);
+    }
+  }
+  // 左右の葉束は敷面より外へ置き、ぴかりんが寝ていても端が見える。飾り0では1枚も出さない。
+  for (let i = 0; i < Math.ceil(decor * 6); i++) {
+    const side = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+    const h = hash(i, nest.y + 71, nest.x), leafWidth = materialLeafWidth(nest, 3, h);
+    const px = x + side * (22 - row), py = y - thickness - 2 - row * 2;
+    const dy = Math.round((1 - order) * ((h >>> 10) % 3 - 1));
+    rect(ctx, colors.leafShade, px - 1, py + dy, leafWidth + 1, 2);
+    rect(ctx, colors.leafLight, px, py - 1 + dy, leafWidth - 1, 1);
+    rect(ctx, colors.layer, px + 1, py + 1 + dy, 1, 2);
+  }
+}
+
 function drawNest(ctx, nest, tile, colors) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
-  const { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth } = nestGeometry(nest, tile);
-  if (leaves === 0 && twigs === 0) return;
+  const geometry = nestGeometry(nest, tile);
+  const { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth, furnishings } = geometry;
+  if (!(nest.leaves > 0 || nest.twigs > 0)) return;
   if (leaves >= 0.04) {
     // 葉がない枝組みへ敷面を補わない。少量は薄く狭く、実際の葉が重なると厚い面になる。
     const spread = Math.min(1, leaves / 0.24), cushionRadius = Math.max(2, Math.round(leafRadius * spread));
@@ -817,8 +888,11 @@ function drawNest(ctx, nest, tile, colors) {
   }
   for (let i = 0; i < Math.round(leaves * 17); i += 1) {
     const h = hash(i, nest.y, nest.x);
-    const lx = x - leafRadius + 2 + h % Math.max(1, leafRadius * 2 - 6);
-    const ly = y - thickness - 3 + (h >>> 6) % 7;
+    const looseX = -leafRadius + 2 + h % Math.max(1, leafRadius * 2 - 6);
+    const neatX = -leafRadius + 3 + (i * 5 % Math.max(1, leafRadius * 2 - 7));
+    const looseY = -3 + (h >>> 6) % 7, neatY = i % 3 - 1;
+    const lx = x + Math.round(looseX + (neatX - looseX) * furnishings.order);
+    const ly = y - thickness + Math.round(looseY + (neatY - looseY) * furnishings.order);
     const leafWidth = materialLeafWidth(nest, 4, h);
     rect(ctx, i % 2 ? colors.leafShade : colors.leaf, lx, ly, leafWidth, 2);
     rect(ctx, colors.leafLight, lx + 1, ly, Math.max(1, leafWidth - 2), 1);
@@ -861,6 +935,7 @@ function drawNest(ctx, nest, tile, colors) {
         rect(ctx, colors.twig, px, top + row, side % 2 ? 2 : 1, 1);
     }
   }
+  drawNestFurnishings(ctx, nest, geometry, colors);
 }
 
 /** 元の根元を残す低い折れ幹。横材は固定方向の先端から短くなる。 */
@@ -1598,6 +1673,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       facing: pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
       action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: character.carrying, actionTicks: character.actionTicks,
+      nestTask: character.nestTask,
       materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: sharing ? 'flower' : shelter?.subject ?? character.inspectKind,
       wetness: character.wetness, visualTime: time, sunbath: sunlight,
       cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,

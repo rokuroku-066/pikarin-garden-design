@@ -124,7 +124,8 @@ test('再選択直前・新計画・実歩行・到着・受光・学習の途�
 test('明所に届かない保存は複数の判定後も経過を保ち、旧20と移行後21・途中再開で同じ休息を続ける', () => {
   const initial = garden();
   initial.flowers = []; initial.deadwood = []; initial.abandonedNests = [];
-  Object.assign(initial.nest, { x: 10, y: 10 });
+  // 同じ株元での寝床分解が37の実と記憶へ作用するため、この日光浴比較だけ空床にする。
+  Object.assign(initial.nest, { x: 10, y: 10, leaves: 0, twigs: 0, comfort: 0 });
   for (const tile of initial.tiles) Object.assign(tile, { terrain: 'water', grass: 0, moisture: 1, puddle: 0 });
   for (const tree of initial.trees) Object.assign(tileAt(initial, tree.x, tree.y), { terrain: 'land', grass: .6, moisture: .7 });
   updateShade(initial);

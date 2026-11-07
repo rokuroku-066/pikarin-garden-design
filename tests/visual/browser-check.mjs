@@ -34,6 +34,7 @@ import { shoreGrassCase } from './shore-grass.mjs';
 import { leafTramplingCase } from './leaf-trampling.mjs';
 import { visibleGroundCase } from './visible-ground.mjs';
 import { generationsCase } from './generations.mjs';
+import { nestFurnishingCase } from './nest-furnishing.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1818,6 +1819,11 @@ try {
   await check('寝床に蓄えた材料・厚みと編み込み・睡眠と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await nestEnrichmentCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('寝床の部位・手入れ・実工程と保存再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await nestFurnishingCase(page, output); }
     finally { await context.close(); }
   });
   await check('地図端の実本体画素・足元・寝床・補間と外縁', async () => {

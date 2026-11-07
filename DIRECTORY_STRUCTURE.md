@@ -1,8 +1,10 @@
 # ディレクトリ構成
 
-更新日: 2026-11-07 / 状態: Ver1.1.0。世界40×30・保存外形v1/計算36、原画像5点・本体と表示範囲を維持。Git管理中
+更新日: 2026-11-07 / 状態: Ver1.2.0の寝床の部位/手入れを実装、局所/保存/長期/画像を確認。世界40×30・保存外形v1/計算37、原画像5点・本体と表示範囲を維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
+
+Ver1.2.0の `src/simulation/nest-furnishing.js` が寝床の実材料の内訳、部位の作成、ふくらみ/並び、異なる風化、回収を担当する。`src/character/nest-care.js` が生活の余裕・距離・実経路と作業間隔を判定し、behaviorが実歩行と24tick作業・中断、睡眠によるふくらみ低下を進める。homes/ecologyは快適さ・移転・旧居・風化を接続する。storage/worldは計算37の中立補完と保存検証を担い、renderer/pikarin/narrativeは実状態と工程の表示だけを行う。専用の単体・保存・描画検査をtestsへ追加し、自然試走と実行ログはGit対象外の `test-results/nest-furnishing/` に置く。既存の原画像とプレイヤー操作は増やさない。
 
 Ver1.1.0の `src/simulation/heritage.js` は出生時の系統/形質継承・中立移行・材料の混合平均を担当する。worldが初期化し、environment/ecology/bushes/tree-structureが生育・散種・形と日陰へ、deadwood/leaf-driftが実材の供給/移送へ接続する。behavior/woodcuttingは採集時の特徴を一束や実へ保持し、返却・補修・食事の種へ渡す。homesは四辺の濡れと補修配置・次の寝床/旧居の形、storageは旧1〜35の検証と中立補完・現行の値域を担当する。rendererが状態に対応する形だけを描く。世代専用の単体/保存/画像確認と旧保存の既存項目比較用helperをtestsへ追加する。自然試走・比較画像・実行ログはGit対象外の `test-results/generations/` に置く。
 
@@ -145,6 +147,7 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | src/simulation/ecology.js | 花の段階・種の拡散・休眠、受取光の減衰と適地での有限吸収、厚い落葉を含む土地適性と根の蓄えreserve・枯死・空いた適地への再定着、枯死数flowersWitheredと事実の記録。旧領域の排水特性を保つ座標規則、踏圧に応じた雨水の加算、樹冠の遮雨/日射蒸発と従来の排水、足跡の減衰、落葉・小枝の供給と分解、寝床材料の風化と居心地。木の葉だけを枝の落葉係数で供給し、水域/地図外は除外して再配分せず、各セル上限1を維持。計算34は木の供給後にleaf-driftの有限移送を呼び、小枝は従来の十字とshapeによる位置を保持。旧保存にも使う追加状態の決定的な初期化 |
 | src/simulation/leaf-drift.js | seed固定の4方向、乾き/水たまり/草/木陰から既存葉の流量を計画。更新前の在庫/受容量で一段同時反映し、水/満杯は元に残す。地図外の流出だけを地上量差とする。新しい世界乱数や永続状態を持たない |
 | src/simulation/homes.js | 保存版に対応する材料容量、寝床周辺だけで更新する濡れ経験、視界内の移転候補、実際の到着後の切替、最大4か所の旧居・同じ場所での材料再利用・風化と局所還元、居心地、新状態の初期化 |
+| src/simulation/nest-furnishing.js | 枕/入口/骨組み/飾りの実配分量、作業の材料条件、ふくらみ/並び、部位ごとの風化と回収、旧保存への中立補完 |
 | src/simulation/bushes.js | 茂みの決定的な初期配置と形、成長・健全さ・蓄え・5段階の生育と散種、成長と健全さから導く葉量の実減少・枯死残量を固定された株の南縁へ還元。最大8株と次ID、開花/散種/枯死の集計、木・株間の空間競合と下草の被覆量を管理 |
 | src/character/shelter-pose.js | 到着済みの雨宿りから休息・近傍対象への注視・見回し・濡れた時の身震いを純粋に導出。種類内では本体の前/横を優先し、代替なしなら旧最寄り。描画と行動文で共有し、世界・乱数・記録を変更しない |
 | src/character/meal-pose.js | 実所持の到着済み背面食事0〜23tickだけ、左右2セルの連続陸地と中央側の同点規則から横顔を純粋に導出。未対象はnull。世界の向き・経路・所持物・乱数を変更しない |
@@ -164,6 +167,7 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | tests/visual/woodcutting.mjs | 左右の実伐採と運搬・組み込みを通常/compactで描き、全作業tick・44px本体/顔・実所持・歩行時の斧非表示・世界/RNG不変・保存再開・Canvas再利用を確認 |
 | src/character/nest-view.js | 寝床の新しい観察地点とその位置関係。行動選択と描画で共有し、世界・乱数を変更しない |
 | src/character/nest-work.js | 寝床の北1セル/中心の作業足場と実帰路。組み込み・旧居回収・伐採の選択で共有 |
+| src/character/nest-care.js | 改装の生活条件・近隣・実経路・空腹見積り・作業間隔と継続可否。材料更新や描画は行わない |
 | src/character/leaf-piles.js | 昼・身体余裕・葉量・水量・実経路から、4歩以内の採取元と2歩以内の集積先を純粋に選ぶ。採取前の量比較で直後の逆送を防ぎ、世界と乱数を変更しない。計算32の新規rakeでは到着の一歩後も一束残る地上葉を選ぶ |
 | src/character/sunbath-pose.js | 日光浴の到着状態と現在地の日照・日陰・光量から、正味回復する表示状態を純粋に導く。世界/乱数/履歴を変更せず、姿勢・光粒・文言で共有 |
 | src/character/sunlight.js | 任意の足場の正味受光量を身体更新と同じ丸めで導く。行動の再選択と表示で共有し、世界/乱数を変更しない |
@@ -238,6 +242,11 @@ v0.30の木の衰弱表現は `src/rendering/renderer.js` に収める。健全�
 | tests/unit/leaf-piles.test.js | 葉の有限な採取・実運搬・集積、近い浅い足場、身体優先と局所返却、即逆送の防止を確認 |
 | tests/unit/leaf-cover.test.js | 葉の少量域・厚い被覆への遅れた応答、実分解/採取後の回復、局所性と水域除外 |
 | tests/unit/nest-enrichment.test.js | 寝床への複数回の実組み込み・新旧容量境界・満杯と生活優先の返却・大きな旧居の再利用と局所還元・睡眠回復上限 |
+| tests/unit/nest-furnishing.test.js | 部位の有限配分、睡眠ごとにふくらみが落ちても全種を作る選択順、手入れ/飾りの回収、異なる風化・旧居移転/回収・快適さ上限 |
+| tests/unit/nest-care.test.js | 近隣・余裕・到達可能性・間隔、実歩行から24tickの作業、全7工程と文言、生活/雨/夜/材料/足場による中断、寝床での実睡眠 |
+| tests/support/nest-furnishing-fixtures.js | 自然発生頻度と区別する、材料と身体に余裕のある改装の制御世界と実作業の共通ヘルパー |
+| tests/integration/nest-furnishing-save.test.js | 旧36の全状態/経路/原文/予備を保持する中立移行、新状態の破損拒否、全工程の途中/歩行/完了/完了後の保存再開一致 |
+| tests/visual/nest-furnishing.mjs | 通常/compactの部位・仕上がり・実工程・寝姿・旧居・端・遮蔽、原形/世界/RNG保持と保存再開画素を確認する。結果は仕様書第13節 |
 | tests/integration/nest-enrichment-save.test.js | 旧18の主/予備と全状態保持・新容量の作業途中と移転再開・旧版の過量拒否・破損/未来版保護 |
 | tests/visual/nest-enrichment.mjs | 葉/枝の各量から育つ低い寝床・材料種別の独立性・減量/再建の画素復元・睡眠/作業画像・保存再開を通常/compactで比較 |
 | tests/visual/nest-work.mjs | 葉/枝の実採取・運搬・組み込みと中断、全作業tickの本体原形と束の下降・実所持、保存再開、通常/compact・端・植物遮蔽とCanvas再利用を確認する。単独本体の抽出でも所持状態を保つ |

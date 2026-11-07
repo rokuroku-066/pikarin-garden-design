@@ -11,6 +11,8 @@ import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
+import { nestCarePlan, canContinueNestCare } from './nest-care.js';
+import { NEST_WORK_TICKS, completeNestTask, removeNestMaterial, flattenNest } from '../simulation/nest-furnishing.js';
 import { sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
@@ -58,6 +60,7 @@ function finish(character) {
   if ('gatherSource' in character) character.gatherSource = null;
   if ('cutTarget' in character) character.cutTarget = null;
   if ('lightTarget' in character) character.lightTarget = null;
+  if ('nestTask' in character) character.nestTask = null;
   character.inspectKind = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
@@ -77,11 +80,12 @@ function start(world, intent, target, plannedPath) {
   if ('gatherSource' in character) character.gatherSource = null;
   if ('cutTarget' in character) character.cutTarget = null;
   if ('lightTarget' in character) character.lightTarget = null;
+  if ('nestTask' in character) character.nestTask = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
     : intent === 'carry' ? 'eat' : intent;
-  if (intent === 'build' && !path.length) faceNestTarget(world);
+  if ((intent === 'build' || intent === 'nestWork') && !path.length) faceNestTarget(world);
   return true;
 }
 
@@ -232,7 +236,8 @@ function faceLightTarget(character) {
 
 function faceNestTarget(world) {
   const c = world.character;
-  if (isMaterial(c.carrying) && isNestBuildingPoint(world, c) && c.y === world.nest.y - 1) {
+  if ((isMaterial(c.carrying) || c.intent === 'nestWork')
+    && isNestBuildingPoint(world, c) && c.y === world.nest.y - 1) {
     c.facing = 'front';
   }
 }
@@ -243,6 +248,14 @@ function beginWoodcutting(world) {
   const c = world.character;
   c.cutTarget = plan.tree; c.materialKind = 'twig'; c.lastBuildTick = world.tick;
   if (!c.path.length) faceCutTarget(c);
+  return true;
+}
+
+function beginNestCare(world) {
+  const plan = nestCarePlan(world);
+  if (!plan || !start(world, 'nestWork', plan.target, plan.path)) return false;
+  world.character.nestTask = plan.task;
+  world.character.lastNestWorkTick = world.tick;
   return true;
 }
 
@@ -491,7 +504,7 @@ function decide(world) {
   if (!needsCare(world)) {
     for (const candidate of relocationCandidates(world)) if (start(world, 'relocate', candidate)) return;
   }
-  if (leisure(world) || beginWoodcutting(world) || gatherMaterials(world)) return;
+  if (beginNestCare(world) || leisure(world) || beginWoodcutting(world) || gatherMaterials(world)) return;
   explore(world);
 }
 
@@ -530,7 +543,7 @@ function move(world) {
     character.action = character.intent === 'carry' ? 'eat' : character.intent;
     character.actionTicks = 0;
     if (character.intent === 'chop') faceCutTarget(character);
-    if (character.intent === 'build') faceNestTarget(world);
+    if (character.intent === 'build' || character.intent === 'nestWork') faceNestTarget(world);
     if (character.intent === 'shareLight') faceLightTarget(character);
   }
 }
@@ -559,7 +572,10 @@ function updateBody(world) {
       character.sunbathRecorded = true;
     }
   }
-  if (sleeping) world.stats.sleptTicks += 1;
+  if (sleeping) {
+    world.stats.sleptTicks += 1;
+    if (world.simulationVersion >= 37 && distance(character, world.nest) === 0) flattenNest(world);
+  }
   if (sunbathing) world.stats.sunbathedTicks += 1;
   if (sheltering) world.stats.rainShelteredTicks += 1;
 }
@@ -595,8 +611,13 @@ export function stepCharacter(world) {
     decide(world);
     return;
   }
-  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap', 'chop'].includes(character.intent);
+  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap', 'chop', 'nestWork'].includes(character.intent);
   if (optional && needsCare(world) && !canContinueRainInspection(world) && returnMaterial(world)) {
+    finish(character);
+    decide(world);
+    return;
+  }
+  if (character.intent === 'nestWork' && !canContinueNestCare(world)) {
     finish(character);
     decide(world);
     return;
@@ -625,7 +646,13 @@ export function stepCharacter(world) {
     return;
   }
   if (character.target) {
-    if (character.intent === 'shareLight') {
+    if (character.intent === 'nestWork') {
+      faceNestTarget(world);
+      if (character.actionTicks < NEST_WORK_TICKS) return;
+      completeNestTask(world, character.nestTask);
+      updateNestComfort(world);
+      finish(character);
+    } else if (character.intent === 'shareLight') {
       faceLightTarget(character);
       if (character.actionTicks < SHARE_LIGHT_TICKS) return;
       completeLightSharing(world);
@@ -667,7 +694,9 @@ export function stepCharacter(world) {
       const source = character.gatherSource ?? null;
       const stock = materialStock(world, character, character.materialKind, source);
       if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(stock.store);
-      stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
+      if (world.simulationVersion >= 37 && source === 'abandonedNest') {
+        removeNestMaterial(stock.store, character.materialKind, MATERIAL_BUNDLE);
+      } else stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
       character.carrying = character.materialKind;
       character.carryingFrom = { x: character.x, y: character.y };
       world.stats.materialsGathered += 1;

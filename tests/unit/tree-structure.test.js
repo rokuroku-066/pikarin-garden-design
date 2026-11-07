@@ -49,6 +49,8 @@ function legacyState(world) {
 
 test('中立な2主枝は乱数と日陰を変えず、若木の実成長と旧状態を保つ（CHECK-60）', () => {
   const world = clearing({ growth: .3 }), tree = subject(world);
+  // 旧26との分枝比較に37の寝床分解による土の還元を混ぜない。
+  world.simulationVersion = 36;
   // 中立枝の旧経路との比較に、34の葉輸送だけを混ぜない。
   for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = 1;
   const initial = structuredClone(world);
