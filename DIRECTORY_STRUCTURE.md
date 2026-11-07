@@ -4,6 +4,8 @@
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。
 
+`/reset` と `/reset/` は `scripts/serve.mjs` が既存の `index.html` を配信し、`src/main.js` が通常の復元より先に `src/persistence/storage.js` の `resetWorld` を呼ぶ。保存2キーの削除が成功した場合だけURLを `/` にして初期設定を表示する。削除失敗とbfcache復帰もmainが扱う。`tests/unit/persistence.test.js` と `tests/visual/reset.mjs`（browser-checkから実行）が削除範囲・失敗・初期設定/再開を確認する。新しい原画像・製品モジュール・保存項目は追加しない。
+
 Ver1.2.0の `src/simulation/nest-furnishing.js` が寝床の実材料の内訳、部位の作成、ふくらみ/並び、異なる風化、回収を担当する。`src/character/nest-care.js` が生活の余裕・距離・実経路と作業間隔を判定し、behaviorが実歩行と24tick作業・中断、睡眠によるふくらみ低下を進める。homes/ecologyは快適さ・移転・旧居・風化を接続する。storage/worldは計算37の中立補完と保存検証を担い、renderer/pikarin/narrativeは実状態と工程の表示だけを行う。専用の単体・保存・描画検査をtestsへ追加し、自然試走と実行ログはGit対象外の `test-results/nest-furnishing/` に置く。既存の原画像とプレイヤー操作は増やさない。
 
 Ver1.1.0の `src/simulation/heritage.js` は出生時の系統/形質継承・中立移行・材料の混合平均を担当する。worldが初期化し、environment/ecology/bushes/tree-structureが生育・散種・形と日陰へ、deadwood/leaf-driftが実材の供給/移送へ接続する。behavior/woodcuttingは採集時の特徴を一束や実へ保持し、返却・補修・食事の種へ渡す。homesは四辺の濡れと補修配置・次の寝床/旧居の形、storageは旧1〜35の検証と中立補完・現行の値域を担当する。rendererが状態に対応する形だけを描く。世代専用の単体/保存/画像確認と旧保存の既存項目比較用helperをtestsへ追加する。自然試走・比較画像・実行ログはGit対象外の `test-results/generations/` に置く。

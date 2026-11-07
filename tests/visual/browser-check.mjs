@@ -35,6 +35,7 @@ import { leafTramplingCase } from './leaf-trampling.mjs';
 import { visibleGroundCase } from './visible-ground.mjs';
 import { generationsCase } from './generations.mjs';
 import { nestFurnishingCase } from './nest-furnishing.mjs';
+import { resetNavigationCase, resetFailureCase } from './reset.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1884,6 +1885,8 @@ try {
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
   await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
+  await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));
+  await check('リセット・保存領域と削除の失敗時に開始を止める', () => resetFailureCase(browser, origin));
 } catch (error) {
   results.push({ name: '検証環境', ok: false, error: error.stack || String(error) });
   console.error(error.message);

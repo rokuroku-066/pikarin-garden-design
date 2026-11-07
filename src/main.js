@@ -5,7 +5,7 @@ import { createRenderer } from './rendering/renderer.js';
 import { createCharacterMotion } from './rendering/motion.js';
 import { gardenSceneLayout, gardenSceneViewport } from './rendering/scene-layout.js';
 import { loadPikarinSprites } from './rendering/pikarin.js';
-import { saveWorld, loadWorld } from './persistence/storage.js';
+import { saveWorld, loadWorld, resetWorld } from './persistence/storage.js';
 import { createObservationUI } from './ui/observation.js';
 
 const form = document.getElementById('setup-form');
@@ -14,6 +14,22 @@ const container = document.getElementById('canvas-wrap');
 const ui = createObservationUI(document);
 const startButton = document.getElementById('start-button');
 startButton.disabled = true;
+let storage;
+let resetError = null;
+const resetRequested = ['/reset', '/reset/'].includes(window.location.pathname);
+try {
+  storage = window.localStorage;
+} catch {
+  ui.notice('ブラウザの保存領域を利用できません。このまま観察できますが、ページを閉じると続きは保存されません。');
+}
+if (resetRequested) {
+  const result = resetWorld(storage);
+  if (result.ok) window.history.replaceState(null, '', '/');
+  else {
+    resetError = result.error;
+    ui.notice(resetError);
+  }
+}
 try {
   await loadPikarinSprites();
 } catch (error) {
@@ -26,7 +42,6 @@ const clock = new FixedClock(TICK_MS);
 const motion = createCharacterMotion();
 let started = false;
 let world;
-let storage;
 let lastSave = 0;
 let lastDisplayTick = -1;
 let lastDisplayMoving = false;
@@ -102,13 +117,8 @@ function begin(nextWorld) {
   persist();
 }
 
-try {
-  storage = window.localStorage;
-} catch {
-  ui.notice('ブラウザの保存領域を利用できません。このまま観察できますが、ページを閉じると続きは保存されません。');
-}
-
-const loaded = storage ? loadWorld(storage) : { world: null, error: null };
+const loaded = resetError ? { world: null, error: resetError }
+  : storage ? loadWorld(storage) : { world: null, error: null };
 if (loaded.world) {
   begin(loaded.world);
   const notices = [];
@@ -117,7 +127,7 @@ if (loaded.world) {
 } else {
   preview();
   if (loaded.error) {
-    ui.notice(`保存データを読み込めませんでした。既存のデータを保護するため、新しい世界の開始を止めています。${loaded.error}`);
+    ui.notice(resetError || `保存データを読み込めませんでした。既存のデータを保護するため、新しい世界の開始を止めています。${loaded.error}`);
     document.getElementById('start-button').disabled = true;
   }
 }
@@ -140,6 +150,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) persist();
 });
 window.addEventListener('pagehide', persist);
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  // 戻る操作で古い世界を再保存せず、リセット後を含む最新の保存先から再開する。
+  started = false;
+  window.location.reload();
+});
 
 function frame(now) {
   if (!document.hidden) {

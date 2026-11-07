@@ -14,7 +14,7 @@ const server = http.createServer(async (request, response) => {
   }
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    const relative = pathname === '/' ? 'index.html' : pathname.slice(1);
+    const relative = ['/', '/reset', '/reset/'].includes(pathname) ? 'index.html' : pathname.slice(1);
     const allowed = relative === 'index.html' || relative.startsWith('src/') || relative.startsWith('assets/');
     const filename = resolve(root, relative);
     if (!allowed || !filename.startsWith(root.endsWith(sep) ? root : root + sep) || relative.split(/[\\/]/).some(part => part.startsWith('.'))) {

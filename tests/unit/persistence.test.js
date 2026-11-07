@@ -2,7 +2,7 @@ import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { saveWorld, loadWorld, resetWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../integration/memory-storage.js';
 import { legacyArea } from '../integration/legacy-world.js';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -11,6 +11,56 @@ const worldForTest = () => createWorld({ seed: '保存の検証' });
 
 test('初回の空の保存先はエラーなく判別する', () => {
   assert.deepEqual(loadWorld(memoryStorage()), { world: null, source: null, error: null });
+});
+
+test('明示リセットは主保存と予備だけを削除し、空・破損・未来版にも使える', () => {
+  const raw = JSON.stringify(worldForTest());
+  for (const initial of [
+    {}, { [SAVE_KEY]: raw, [BACKUP_KEY]: raw }, { [BACKUP_KEY]: raw },
+    { [SAVE_KEY]: '{broken', [BACKUP_KEY]: '{broken' },
+    { [SAVE_KEY]: JSON.stringify({ version: 999 }), [BACKUP_KEY]: raw },
+  ]) {
+    const storage = memoryStorage({ ...initial, unrelated: 'keep' });
+    assert.deepEqual(resetWorld(storage), { ok: true });
+    assert.equal(storage.getItem(SAVE_KEY), null);
+    assert.equal(storage.getItem(BACKUP_KEY), null);
+    assert.equal(storage.getItem('unrelated'), 'keep');
+    assert.deepEqual(loadWorld(storage), { world: null, source: null, error: null });
+    assert.deepEqual(resetWorld(storage), { ok: true }, '繰り返しても空のまま');
+    const fresh = createWorld({ seed: 'リセット後' });
+    assert.equal(saveWorld(fresh, storage).ok, true);
+    assert.deepEqual(loadWorld(storage).world, fresh);
+    assert.equal(storage.getItem(BACKUP_KEY), null, '古い予備を引き継がない');
+  }
+});
+
+test('リセットの途中で削除に失敗したら成功扱いせず再試行できる', () => {
+  for (const failureKey of [SAVE_KEY, BACKUP_KEY]) {
+    const storage = memoryStorage({ [SAVE_KEY]: 'primary', [BACKUP_KEY]: 'backup', unrelated: 'keep' });
+    const remove = storage.removeItem;
+    storage.removeItem = key => {
+      if (key === failureKey) throw new Error('SecurityError');
+      remove(key);
+    };
+    const result = resetWorld(storage);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /リセットできませんでした/);
+    assert.equal(storage.getItem(SAVE_KEY), 'primary');
+    assert.equal(storage.getItem('unrelated'), 'keep');
+    storage.removeItem = remove;
+    assert.deepEqual(resetWorld(storage), { ok: true });
+    assert.equal(loadWorld(storage).world, null);
+  }
+});
+
+test('リセットは保存先が使えない・削除されない・結果を読めない場合も失敗を返す', () => {
+  const remaining = memoryStorage({ [SAVE_KEY]: 'primary', [BACKUP_KEY]: 'backup' });
+  remaining.removeItem = () => {};
+  const unreadable = memoryStorage();
+  unreadable.failRead = true;
+  for (const storage of [undefined, remaining, unreadable]) {
+    assert.equal(resetWorld(storage).ok, false);
+  }
 });
 
 test('初期状態を損失なく保存し、別オブジェクトとして読む', () => {

@@ -576,6 +576,20 @@ export function saveWorld(world, storage) {
   }
 }
 
+/** 明示的なリセット用。無関係なキーを残し、復元元になる予備も削除する。 */
+export function resetWorld(storage) {
+  try {
+    storage.removeItem(BACKUP_KEY);
+    storage.removeItem(SAVE_KEY);
+    if (storage.getItem(SAVE_KEY) !== null || storage.getItem(BACKUP_KEY) !== null) {
+      throw new Error('保存データが残っています。');
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'リセットできませんでした。ブラウザの保存の許可を確認して、ページを再読み込みしてください。' };
+  }
+}
+
 /** 主保存に問題があれば予備を検証する。読み込みで既存データを書き換えない。 */
 export function loadWorld(storage) {
   let primary;
