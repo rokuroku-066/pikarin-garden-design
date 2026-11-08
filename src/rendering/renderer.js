@@ -12,6 +12,7 @@ import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
 import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simulation/nest-furnishing.js';
 import { snowfallFraction, surfaceWater } from '../simulation/hydrology.js';
 import { drawShallow, drawSnow, drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
+import { drawFirefly } from './fireflies.js';
 
 const PALETTE = Object.freeze({
   grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
@@ -1782,6 +1783,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (world.simulationVersion >= 40) for (const butterfly of world.butterflies ?? []) {
       objects.push({ kind: 'butterfly', y: butterfly.y + 0.6, index: butterfly.id, item: butterfly });
     }
+    if (world.simulationVersion >= 42) for (const firefly of world.fireflies ?? []) {
+      objects.push({ kind: 'firefly', y: firefly.y + 0.6, index: firefly.id, item: firefly });
+    }
     if (world.simulationVersion >= 40) for (const seed of world.flowerSeeds ?? []) if (seed.flight > 0) {
       objects.push({ kind: 'windSeed', y: seed.y + 0.6, index: seed.id, item: seed });
     }
@@ -1894,6 +1898,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
         drawWindSeed(ctx, object.item, tile, time);
       } else if (object.kind === 'butterfly') {
         drawButterfly(ctx, object.item, world, tile, time);
+      } else if (object.kind === 'firefly') {
+        drawFirefly(ctx, object.item, world, tile);
       } else if (object.kind === 'sharedLight') {
         drawSharedLight(ctx, sharing, characterPoint, tile, character.actionTicks, time);
       } else if (object.kind === 'roof') {

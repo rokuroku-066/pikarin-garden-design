@@ -14,6 +14,8 @@ import { initializeDispersal } from '../simulation/dispersal.js';
 import { initializeButterflyTraffic } from '../simulation/pollinators.js';
 import { initializeFoodCaches } from '../character/food-cache.js';
 import { validateEmergence } from './emergence.js';
+import { initializeFireflies } from '../simulation/fireflies.js';
+import { validateFireflies } from './fireflies.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -306,6 +308,8 @@ function validateVersion(world, simulationVersion) {
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     if (simulationVersion >= 40) validateEmergence(world,
       { requireThat, number, integer, array, point, heritage, isRecord });
+    if (simulationVersion >= 42) validateFireflies(world,
+      { requireThat, number, integer, array, point, isRecord });
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
     if (simulationVersion >= 36) {
       if (character.fruitHeritage !== null) {
@@ -598,7 +602,9 @@ function decode(raw) {
         world.stats.butterflyVisits = 0;
       }
       // 旧40の実位置と訪花途中を保持し、新しい出入りの期限だけを補う。
-      initializeButterflyTraffic(world, { preserveExisting: previousVersion === 40 });
+      if (previousVersion < 41) initializeButterflyTraffic(world, { preserveExisting: previousVersion === 40 });
+      // 旧41の蝶を含め既存状態は保ち、蛍の過去の出現だけは推測しない。
+      if (previousVersion < 42) initializeFireflies(world, { overwrite: true });
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }

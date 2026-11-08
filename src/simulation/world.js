@@ -14,6 +14,7 @@ import { initializeFurnishings } from './nest-furnishing.js';
 import { initializeHydrology } from './hydrology.js';
 import { initializeDispersal } from './dispersal.js';
 import { initializePollinators, updatePollinators } from './pollinators.js';
+import { initializeFireflies, updateFireflies } from './fireflies.js';
 import { initializeFoodCaches, updateFoodCaches } from '../character/food-cache.js';
 export { dayInfo, seasonInfo } from './time.js';
 
@@ -114,6 +115,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     initializePollinators(world);
     initializeFoodCaches(world);
   }
+  if (world.simulationVersion >= 42) initializeFireflies(world);
   return world;
 }
 
@@ -127,6 +129,7 @@ export function stepWorld(world, count = 1) {
       if (world.simulationVersion >= 40) updateFoodCaches(world);
     }
     if (world.simulationVersion >= 40) updatePollinators(world);
+    if (world.simulationVersion >= 42) updateFireflies(world);
     stepCharacter(world);
   }
   return world;

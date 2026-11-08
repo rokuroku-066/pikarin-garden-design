@@ -68,10 +68,12 @@ test('CHECK-98/100: 登場待ち・外縁・徘徊・訪花・退出と無人期
   }
 });
 
-/** 41だけの項目を独立に除き、旧40の既存状態を丸ごと比較する。 */
+/** 41以降の項目を独立に除き、旧40の既存状態を丸ごと比較する。 */
 function withoutVisitorState(world) {
   const result = structuredClone(world);
   delete result.butterflyTraffic;
+  delete result.fireflies;
+  delete result.fireflyTraffic;
   for (const butterfly of result.butterflies) {
     for (const key of ['phase', 'remainingTicks', 'roamTicks', 'destination']) delete butterfly[key];
   }

@@ -1,6 +1,10 @@
 # ディレクトリ構成
 
-Ver1.5.1 / 2026-11-08: 蝶の飛来・徘徊・退出を追加。保存v1/計算41、原画像5点を維持。以下の前版記載は導入時の履歴。
+Ver1.6.0 / 2026-11-08: 夜の蛍を実装し、単体・保存・自然経過・両寸法の描画を確認。保存v1/計算42、原画像5点を維持。以下の前版記載は導入時の履歴。
+
+`src/simulation/fireflies.js`が夜/環境条件、有限個体の発生・移動・消灯を固定tickで更新し、`world.js`が蝶の後へ接続する。`src/rendering/fireflies.js`が実位置と保存時間から明滅する整数ドットを描き、`renderer.js`の深度順へ接続する。`src/persistence/fireflies.js`が範囲・寿命・ID・段階の整合性を検証し、`storage.js`が旧1〜41の既存状態を保って蛍だけを中立補完する。専用確認は`tests/unit/fireflies.test.js`、`tests/integration/fireflies-save.test.js`、`tests/visual/fireflies.mjs`。証跡はGit対象外の`test-results/fireflies/`と`test-results/visual/`へ保存する。
+
+`tests/visual/fireflies-check.mjs`は専用Chromeで蛍の描画検査を実行する入口。共通`browser-check.mjs`にも同じcaseを登録する。自然経過の監査用runnerと保存JSONは製品コードへ含めず、Git対象外の証跡に置く。
 
 `src/simulation/pollinators.js`が出現待ち・移動目標・有限滞在・実訪花・退出を固定tickで更新し、`src/rendering/emergence.js`は移動段階を描く。`src/persistence/emergence.js`が41の交通/段階/範囲を検証し、`storage.js`は旧40の全既存状態を保持して蝶の期限だけ補う。専用試験は`tests/unit/butterfly-visitors.test.js`、`tests/integration/butterfly-visitors-save.test.js`、`tests/visual/butterfly-visitors.mjs`。従来の40の単体契約も保持する。確認ログはGit対象外の`test-results/butterfly-visitors/`と`test-results/visual/`へ置く。
 
