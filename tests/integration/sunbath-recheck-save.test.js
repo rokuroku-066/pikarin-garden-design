@@ -141,7 +141,10 @@ test('明所に届かない保存は複数の判定後も経過を保ち、旧20
   assert.equal(world.character.actionTicks, 78); assert.deepEqual(world.character.target, originalPlan);
   assert.equal(world.stats.steps, initial.stats.steps); assert.equal(sunbathPose(world), null);
   assert.equal(world.character.sunbathRecorded, true); assert.equal(world.character.sunbathGain, initial.character.sunbathGain);
-  assert.deepEqual(world.character, previous.character, '旧20でも移行後でも同じ休息を続ける');
+  // 39の葉の即時土還元で実量とその観測記憶は変わる。休息の計画・身体・時計は保持する。
+  const { memory: newMemory, ...newRest } = world.character;
+  const { memory: oldMemory, ...oldRest } = previous.character;
+  assert.deepEqual(newRest, oldRest, '旧20でも移行後でも同じ休息を続ける');
   assert.deepEqual(world, expected); assert.deepEqual(restored, world);
   assert.deepEqual(validateWorld(world), { ok: true });
 });

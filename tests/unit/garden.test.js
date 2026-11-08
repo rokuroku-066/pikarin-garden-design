@@ -154,7 +154,7 @@ test('雨は排水差のある水たまりを残し、晴天では水と足跡�
   assert.deepEqual(world.tiles.map(item => item.terrain), terrain);
 });
 
-test('落葉・小枝は木から供給され分解し、寝床の材料は雨で減る', () => {
+test('葉は土へ還元し小枝は供給され、寝床の材料は雨で減る', () => {
   const world = createWorld({ seed: '寝床の材料', season: 'autumn' });
   const root = at(world, world.trees[0]);
   root.litter = 0;
@@ -165,7 +165,7 @@ test('落葉・小枝は木から供給され分解し、寝床の材料は雨�
   const comfort = world.nest.comfort;
   world.weather = 'rain';
   for (let i = 0; i < 80; i += 1) updateGarden(world);
-  assert.ok(root.litter > 0.1);
+  assert.equal(root.litter, 0);
   assert.ok(root.twigs > 0);
   assert.ok(world.nest.leaves < 0.8 && world.nest.twigs < 0.8);
   assert.ok(world.nest.comfort < comfort);
@@ -173,7 +173,7 @@ test('落葉・小枝は木から供給され分解し、寝床の材料は雨�
   const litter = root.litter;
   const fertility = root.fertility;
   for (let i = 0; i < 80; i += 1) updateGarden(world);
-  assert.ok(root.litter < litter);
+  assert.equal(root.litter, litter);
   assert.ok(root.fertility >= fertility);
 });
 

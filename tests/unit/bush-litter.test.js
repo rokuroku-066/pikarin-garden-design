@@ -14,6 +14,7 @@ const fallenAt = world => tileAt(world, 11, 11); // fixture の shape=431 は南
 
 function nursery() {
   const world = createWorld({ seed: 'bush-litter-balance', season: 'winter' });
+  world.simulationVersion = 38; // 地上葉の廃止前の計算を明示版で検証する。
   world.trees = []; world.flowers = []; world.seeds = [];
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', moisture: 0.34,

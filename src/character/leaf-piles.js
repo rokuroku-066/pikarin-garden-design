@@ -5,11 +5,12 @@ export const LEAF_BUNDLE = 0.16;
 
 export function leafGatheringReady(world) {
   const c = world.character;
-  return world.simulationVersion >= 17 && world.weather !== 'rain' && dayInfo(world).phase !== '夜'
+  return world.simulationVersion >= 17 && world.simulationVersion < 39 && world.weather !== 'rain' && dayInfo(world).phase !== '夜'
     && c.carrying === null && c.hunger < 38 && c.energy >= 70 && c.light >= 50;
 }
 
 export function canHeapAt(world, point) {
+  if (world.simulationVersion >= 39) return false;
   if (!point || !isWalkable(world, point.x, point.y)) return false;
   const tile = tileAt(world, point.x, point.y);
   return tile.puddle <= 0.15 && tile.litter <= 1 - LEAF_BUNDLE
@@ -21,6 +22,7 @@ export function canHeapAt(world, point) {
 
 // 葉を増やさず、多い側へ集める。採取前の量で比べ、直後の逆送を防ぐ。
 export function leafPileDestination(world, source) {
+  if (world.simulationVersion >= 39) return null;
   if (!source || !isWalkable(world, source.x, source.y)) return null;
   const from = tileAt(world, source.x, source.y);
   if (from.litter < LEAF_BUNDLE || from.puddle > 0.15) return null;

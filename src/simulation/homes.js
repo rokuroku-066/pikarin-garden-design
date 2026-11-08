@@ -106,6 +106,10 @@ export function relocationCandidates(world) {
 function returnRemains(world, nest) {
   const tile = tileAt(world, nest.x, nest.y);
   for (const [source, field] of [['leaves', 'litter'], ['twigs', 'twigs']]) {
+    if (world.simulationVersion >= 39 && source === 'leaves') {
+      tile.fertility = clamp(tile.fertility + nest.leaves * 0.06);
+      continue;
+    }
     const total = tile[field] + nest[source];
     const surplus = Math.max(0, total - 1);
     if (world.simulationVersion >= 36) mixMaterial(tile, source === 'leaves' ? 'leaf' : 'twig',

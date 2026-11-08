@@ -289,7 +289,7 @@ export async function woodcuttingCase(page, output) {
         }
         const hit = samples.find(s => s.facing === 'right' && s.label === 'chop-6');
         if (hit) {
-          // 旧1セルや失効した対象は長い斧へ変えない。比較側は同じ描画状態を旧版扱いにする。
+          // 旧1セルや失効した対象は長い斧へ変えない。比較側だけ対象を解除し、現行の木の輪郭は揃える。
           const invalidTargets = [
             ['old-adjacent', w => { const c = w.character; c.x = c.cutTarget.x - 1; c.target.x = c.x; }],
             ['missing-tree', w => { w.trees = w.trees.filter(t => t.id !== w.character.cutTarget.id); }],
@@ -303,7 +303,7 @@ export async function woodcuttingCase(page, output) {
           ];
           for (const [label, change] of invalidTargets) {
             const w = structuredClone(hit.world); change(w);
-            const previous = structuredClone(w); previous.simulationVersion = 23;
+            const previous = structuredClone(w); previous.character.cutTarget = null;
             check(equal(render(w), render(previous)), `${size}/${label}: 新斧の適用条件外は旧描画`); gateChecks++;
           }
           // 木と足場を上下左右の端へ配置する制御診断。実原画と斧の全画素でclipを検出する。
@@ -328,7 +328,8 @@ export async function woodcuttingCase(page, output) {
           for (const facing of ['left', 'right']) {
             const w = structuredClone(samples.find(s => s.facing === facing && s.label === 'chop-6').world), c = w.character;
             const target = w.trees.find(t => t.id === c.cutTarget.id), direction = facing === 'right' ? 1 : -1;
-            const foreground = { ...target, id: 99, x: c.x + direction * 2, y: c.y + 1, growth: 1, vitality: 1, fruit: 0, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
+            // compactでは44pxの本体外へ出る斧先に合わせ、前景の木も1セル外へ置く。
+            const foreground = { ...target, id: 99, x: c.x + direction * (compact ? 3 : 2), y: c.y + 1, growth: 1, vitality: 1, fruit: 0, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
             w.trees = [target, foreground]; w.bushes = []; w.flowers = []; w.seeds = []; w.nest = null;
             const full = render(w), bare = structuredClone(w); bare.character = null;
             const plants = render(bare), noFront = structuredClone(w); noFront.trees = [target];

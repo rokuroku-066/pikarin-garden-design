@@ -12,7 +12,8 @@ import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
 import { sunbathExpressionCase } from './sunbath-expression.mjs';
-import { bushLitterCase } from './bush-litter.mjs';
+import { gardenClearingsCase } from './garden-clearings.mjs';
+import { plantLeafGatheringCase } from './plant-leaf-gathering.mjs';
 import { puddlePathsCase } from './puddle-paths.mjs';
 import { puddleReadabilityCase } from './puddle-readability.mjs';
 import { bushGrowthCase } from './bush-growth.mjs';
@@ -21,7 +22,6 @@ import { treeDeclineCase } from './tree-decline.mjs';
 import { rainInspectionCase } from './rain-inspection.mjs';
 import { flowerViewCase } from './flower-view.mjs';
 import { flowerFocusCase } from './flower-focus.mjs';
-import { leafPilesCase } from './leaf-piles.mjs';
 import { nestEnrichmentCase } from './nest-enrichment.mjs';
 import { worldEdgeCase } from './world-edge.mjs';
 import { nestWorkCase } from './nest-work.mjs';
@@ -31,7 +31,6 @@ import { mealPoseCase } from './meal-pose.mjs';
 import { flowerLightCase } from './flower-light.mjs';
 import { treeFruitCase } from './tree-fruit.mjs';
 import { shoreGrassCase } from './shore-grass.mjs';
-import { leafTramplingCase } from './leaf-trampling.mjs';
 import { visibleGroundCase } from './visible-ground.mjs';
 import { generationsCase } from './generations.mjs';
 import { nestFurnishingCase } from './nest-furnishing.mjs';
@@ -1213,9 +1212,9 @@ async function canopyVisibilityCase() {
       const samePixel = (a, b, offset) => a[offset] === b[offset] && a[offset + 1] === b[offset + 1]
         && a[offset + 2] === b[offset + 2] && a[offset + 3] === b[offset + 3];
       const cases = [
-        { name: 'front-spring', facing: 'front', season: 'spring' },
+        { name: 'front-spring', facing: 'front', season: 'spring', offsetX: 2 },
         { name: 'right-summer-three', facing: 'right', season: 'summer', count: 3, carrying: 'twig', action: 'carry' },
-        { name: 'left-autumn-walk', facing: 'left', season: 'autumn', action: 'walk',
+        { name: 'left-autumn-walk', facing: 'left', season: 'autumn', action: 'walk', offsetX: 2,
           pose: { x: 15.3, y: 12.2, moving: true } },
         { name: 'back-winter-sleep', facing: 'back', season: 'winter', action: 'sleep', time: 2700 },
         { name: 'front-spring-sapling', facing: 'front', season: 'spring', growth: 0.15 },
@@ -1270,7 +1269,8 @@ async function canopyVisibilityCase() {
               action: fixture.action ?? 'explore', carrying: fixture.carrying ?? null,
               wetness: fixture.wetness ?? 0, materialKind: null });
             world.trees = Array.from({ length: fixture.count ?? 1 }, (_, i) => ({ id: i,
-              x: fixture.count ? 14 + i : 15, y: fixture.behind ? 11 : 13,
+              // 幅44pxの主役に全樹冠が隠れないよう、単木の外側保持ケースは2セルずらす。
+              x: fixture.count ? 14 + i : 15 + (fixture.offsetX ?? 0), y: fixture.behind ? 11 : 13,
               growth: fixture.growth ?? 1, vitality: fixture.vitality ?? 1, exhaustion: 0,
               shape: 5417 + i * 881, fruit: 3, branches: [4, 0].map(direction => ({ parent: -1, direction, length: fixture.growth ?? 1 })) }));
             const character = world.character, trees = world.trees, time = fixture.time ?? 520;
@@ -1423,7 +1423,7 @@ async function groundMaterialsCase() {
         render();
         for (const season of ['spring', 'summer', 'autumn', 'winter']) {
           world.config.season = season;
-          for (const kind of ['litter', 'twigs', 'both']) {
+          for (const kind of ['twigs']) {
             for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
             const baseline = render();
             let fullMask, lightMask, pileMask, lightPixels;
@@ -1484,7 +1484,7 @@ async function groundMaterialsCase() {
               scenes.push({ name: `ground-material-${kind}-${size}`, data: gallery.toDataURL() });
             }
           }
-          for (const cell of world.tiles) { cell.litter = 0.7; cell.twigs = 0.7; }
+          for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0.7; }
           render(); scenes.push({ name: `ground-material-${season}-${size}`, data: canvas.toDataURL() });
         }
       }
@@ -1492,7 +1492,7 @@ async function groundMaterialsCase() {
     });
     for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
     assert.deepEqual(facts.invalid, [], '落材は整数座標と正の矩形で描く');
-    assert.equal(facts.checks.length, 24);
+    assert.equal(facts.checks.length, 8);
     return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
   } finally { await context.close(); }
 }
@@ -1767,12 +1767,17 @@ try {
     try { return await sunbathExpressionCase(page, output); }
     finally { await context.close(); }
   });
-  await check('茂みの実落葉・採集・運搬・寝床補修の描画', async () => {
+  await check('木の輪郭差・地上葉の廃止・採葉姿勢と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
-    try { return await bushLitterCase(page, output); }
+    try { return await gardenClearingsCase(page, output); }
     finally { await context.close(); }
   });
-  await check('落材の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
+  await check('小枝の量・採集可能地点・固定配置・四季の描画', groundMaterialsCase);
+  await check('木と茂みの四方向から実採葉・運搬・寝床への組込み', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await plantLeafGatheringCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('見える水たまりを回る実歩行・道の変化・乾燥と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await puddlePathsCase(page, output); }
@@ -1811,11 +1816,6 @@ try {
   await check('観察中の小花の局所透過・他株と主役と寝床の保持', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await flowerFocusCase(page, output); }
-    finally { await context.close(); }
-  });
-  await check('落ち葉の実採取・運搬・集積と量による小山の描画', async () => {
-    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
-    try { return await leafPilesCase(page, output); }
     finally { await context.close(); }
   });
   await check('寝床に蓄えた材料・厚みと編み込み・睡眠と保存再開', async () => {
@@ -1871,11 +1871,6 @@ try {
   await check('木の未熟実・完熟整数・採取後の再結実と遮蔽再開', async () => {
     const { context, page } = await isolatedPage({ width: 1000, height: 750 });
     try { return await treeFruitCase(page, output); }
-    finally { await context.close(); }
-  });
-  await check('実歩行の落葉減少・地表の段階差・停止と保存再開', async () => {
-    const { context, page } = await isolatedPage({ width: 1000, height: 750 });
-    try { return await leafTramplingCase(page, output); }
     finally { await context.close(); }
   });
   await check('世代の植生・材料・寝床の形と保存再開', async () => {

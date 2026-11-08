@@ -10,6 +10,8 @@ export async function nestWorkCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { drawPikarin, loadPikarinSprites, PIKARIN_SIZE, PIKARIN_ANCHOR } = await import('/src/rendering/pikarin.js');
     const { updateNestComfort } = await import('/src/simulation/homes.js');
+    const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
+    const { plantLeafStock } = await import('/src/character/plant-leaves.js');
     const { validateWorld, saveWorld, loadWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], scenes = [], poses = [], episodes = [], renderChecks = [];
@@ -77,9 +79,10 @@ export async function nestWorkCase(page, output) {
         const duration = action === 'gather' ? 12 : 24, progress = [];
         for (let tick = 0; tick < duration; tick++) {
           const options = { action, facing, actionTicks: tick, materialKind: kind, carrying: action === 'build' ? kind : null,
-            moving: false, visualTime: 0 };
+            gatheringPlant: action === 'gather' && kind === 'leaf', moving: false, visualTime: 0 };
           const frame = actor(options), b = bounds(frame.body), dx = b.left - rb.left, dy = b.top - rb.top;
-          check(Number.isInteger(dx) && Number.isInteger(dy) && Math.abs(dx) <= 2 && dy >= 0 && dy <= 2,
+          check(Number.isInteger(dx) && Number.isInteger(dy) && Math.abs(dx) <= 2
+            && (options.gatheringPlant ? dy >= -2 && dy <= 0 : dy >= 0 && dy <= 2),
             `${action}/${facing}/${kind}/${tick}: 最大2pxの整数移動`);
           check(equal(frame.body, translated(rest.body, dx, dy)), `${action}/${facing}/${kind}/${tick}: 原形/色/寸法`);
           check((facing === 'front' || facing === 'back') ? dx === 0 : facing === 'left' ? dx <= 0 : dx >= 0,
@@ -95,10 +98,10 @@ export async function nestWorkCase(page, output) {
             bodyFrames.push({ label: `${facing} ${action} ${tick}`, pixels: frame.pixels });
           }
         }
-        const peak = progress.findIndex(p => p.dy === Math.max(...progress.map(p => p.dy)));
+        const peak = progress.findIndex(p => Math.abs(p.dy) === Math.max(...progress.map(p => Math.abs(p.dy))));
         check(progress[0].dx === 0 && progress[0].dy === 0 && progress.at(-1).dx === 0 && progress.at(-1).dy === 0
-          && progress.some(p => p.dy > 0) && progress.every((p, i) => !i || (i <= peak ? p.dy >= progress[i - 1].dy : p.dy <= progress[i - 1].dy)),
-        `${action}/${facing}/${kind}: 屈みから戻る一往復`);
+          && progress.some(p => p.dy !== 0) && progress.every((p, i) => !i || (i <= peak ? Math.abs(p.dy) >= Math.abs(progress[i - 1].dy) : Math.abs(p.dy) <= Math.abs(progress[i - 1].dy))),
+        `${action}/${facing}/${kind}: 採葉/屈みから戻る一往復`);
         if (action === 'build') check(progress.at(-1).bundleTop > progress[0].bundleTop
           && progress.every((p, i) => !i || p.bundleTop >= progress[i - 1].bundleTop)
           && new Set(progress.map(p => p.bundleTop)).size >= 3
@@ -124,7 +127,12 @@ export async function nestWorkCase(page, output) {
         target: { ...source }, path: [], actionTicks: 0, moveCooldown: 0, carrying: null, carryingFrom: null, materialKind: kind,
         inspectKind: null, inspectFlowerId: null, hunger: 10, energy: 90, light: 90, wetness: 0,
         memory: [], experiences: [], lastDecisionTick: 601, lastLeisureTick: 601, lastBuildTick: 601 });
-      w.tiles[source.y * w.width + source.x][kind === 'leaf' ? 'litter' : 'twigs'] = .32;
+      if (kind === 'leaf') {
+        const tree = { id: 0, x: source.x, y: source.y - 1, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
+        initializeTreeStructure(tree); w.trees = [tree]; w.nextTreeId = 1;
+        w.character.gatherSource = 'tree'; w.character.gatherTarget = { id: 0, x: tree.x, y: tree.y };
+        w.character.facing = 'back';
+      } else w.tiles[source.y * w.width + source.x].twigs = .32;
       return w;
     }
     const samples = [];
@@ -148,10 +156,12 @@ export async function nestWorkCase(page, output) {
         if (label && !captures.has(label)) captures.set(label, { offset, world: structuredClone(w) });
         if (w.stats.materialsGathered > previous.stats.materialsGathered) {
           acquired = w.tick; check(c.carrying === kind && previous.character.carrying === null, `${kind}: 実採取時の所持切替`);
-          const loss = previous.tiles[source.y * w.width + source.x][kind === 'leaf' ? 'litter' : 'twigs']
-            - w.tiles[source.y * w.width + source.x][kind === 'leaf' ? 'litter' : 'twigs'];
+          const loss = kind === 'leaf' ? (previous.trees[0].vitality - w.trees[0].vitality)
+            // 実採葉tickの季節葉量を使う。春の葉量もtickごとに少しずつ変わる。
+            * plantLeafStock({ ...previous, tick: w.tick }, 'tree', previous.character.gatherTarget).capacity
+            : previous.tiles[source.y * w.width + source.x].twigs - w.tiles[source.y * w.width + source.x].twigs;
           check(loss >= .16 - 1e-10 && loss <= .1604 && w.stats.materialsGathered === previous.stats.materialsGathered + 1,
-            `${kind}: 一束だけの実採取（同tickの自然分解を含む）`);
+            `${kind}: 一束だけの実採取（小枝は同tickの自然分解を含む）`);
         }
         if (w.stats.nestBuilds > previous.stats.nestBuilds) {
           built = w.tick; const field = kind === 'leaf' ? 'leaves' : 'twigs';
@@ -226,7 +236,9 @@ export async function nestWorkCase(page, output) {
             const loaded = restored(sample.world);
             if (loaded) check(equal(pixels, render(loaded)), `${size}/${sample.kind}: 実保存再開後の全画面一致`);
           }
-          const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0 };
+          const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0,
+            gatheringPlant: sample.world.character.gatherSource === 'tree' && sample.world.character.action === 'gather'
+              && !sample.world.character.carrying && sample.world.character.path.length === 0 };
           const single = actor(options);
           check(Boolean(single.calls.length) === ['leaf', 'twig'].includes(options.carrying), `${size}/${sample.label}: 実所持と束表示`);
           // 北の作業では寝床が足元に前描きされる。寝床を外した独立画像で本体/束のRGBを検査し、

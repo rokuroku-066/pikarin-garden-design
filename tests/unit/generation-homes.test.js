@@ -58,12 +58,13 @@ test('CHECK-83: 縁の利点には材料の負担があり、材料0では快適
 });
 
 test('CHECK-83: 実地採取した葉の特徴が一束へ移り、組み込みで実受入量を混合する', () => {
-  const w = garden(), source = tileAt(w, 10, 9);
-  source.litter = .32; source.materialTraits = { leafWidth: 1, branchSpread: .2 };
+  const w = garden(), source = { x: 10, y: 9, leaves: .32, twigs: 0 };
+  w.abandonedNests = [source];
+  w.character.gatherSource = 'abandonedNest'; source.materialTraits = { leafWidth: 1, branchSpread: .2 };
   w.character.materialKind = 'leaf';
   act(w, 'gather', { x: 10, y: 9 }, 11);
   assert.equal(w.character.carrying, 'leaf');
-  close(source.litter, .16);
+  close(source.leaves, .16);
   assert.deepEqual(w.character.carriedTraits, source.materialTraits);
   source.materialTraits.leafWidth = 0;
   assert.equal(w.character.carriedTraits.leafWidth, 1, '運搬は採取時の値を保存する');
@@ -77,16 +78,16 @@ test('CHECK-83: 実地採取した葉の特徴が一束へ移り、組み込み�
   assert.ok(w.nest.architecture.rim.some(value => value > 0));
 });
 
-test('CHECK-83: 中断した材料は足元の空き分だけ混合し、満杯分は増殖しない', () => {
+test('CHECK-83: 中断した葉は足元の土へ還元し、地上の特徴を混合しない', () => {
   const w = garden(), ground = tileAt(w, 10, 9);
-  ground.litter = .94; ground.materialTraits.leafWidth = 0;
+  ground.litter = 0; ground.materialTraits.leafWidth = 0;
   Object.assign(w.character, { carrying: 'leaf', materialKind: 'leaf', carryingFrom: { x: 12, y: 10 },
     carriedTraits: { leafWidth: 1, branchSpread: .5 }, hunger: 60 });
   act(w, 'build', { x: 10, y: 9 }, 23);
-  close(ground.litter, 1); close(ground.materialTraits.leafWidth, .06);
+  close(ground.litter, 0); close(ground.materialTraits.leafWidth, 0);
   assert.equal(w.character.carriedTraits, null);
   assert.equal(w.nest.leaves, .4);
-  close(ground.fertility, .4 + .10 * .06);
+  close(ground.fertility, .4 + .16 * .06);
 });
 
 test('CHECK-83: 移転は形の雛型を継承し、材料と以前の形は旧居へ残す', () => {

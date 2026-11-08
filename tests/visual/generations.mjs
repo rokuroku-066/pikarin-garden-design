@@ -40,7 +40,7 @@ export async function generationsCase(page, output) {
         architecture: { ...architecture(.5), rim: [0, 0, 0, 0] }, materialTraits: { leafWidth: .5, branchSpread: .5 } });
       world.abandonedNests.push({ x: 9, y: 20, leaves: 1.6, twigs: 1.6,
         architecture: structuredClone(world.nest.architecture), materialTraits: { leafWidth: .5, branchSpread: .5 } });
-      Object.assign(world.tiles[20 * world.width + 26], { litter: .85, twigs: .9 });
+      Object.assign(world.tiles[20 * world.width + 26], { litter: 0, twigs: .9 });
       Object.assign(world.character, { x: 35, y: 25, previousX: 35, previousY: 25,
         action: 'rest', intent: 'explore', target: null, path: [], carrying: null, carryingFrom: null,
         carriedTraits: null, fruitHeritage: null, materialKind: null });

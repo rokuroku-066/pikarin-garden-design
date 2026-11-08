@@ -149,9 +149,10 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     }
     world.stats.bushesWithered += withered.length;
     const first = withered[0];
+    const remains = world.simulationVersion >= 39 ? '土へ還った' : '落ち葉が残った';
     recordEvent(world, 'bush-wither', withered.length === 1
-      ? `花の茂みが枯れ、落ち葉が残った（${first.x + 1}, ${first.y + 1}）。`
-      : `${withered.length}株の花の茂みが枯れ、落ち葉が残った。`);
+      ? `花の茂みが枯れ、${remains}（${first.x + 1}, ${first.y + 1}）。`
+      : `${withered.length}株の花の茂みが枯れ、${remains}。`);
   }
   const newborn = [];
   const blossomed = [];

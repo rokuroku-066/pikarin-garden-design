@@ -5,6 +5,7 @@ import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
+import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
@@ -130,7 +131,10 @@ test('旧27の壊れた正式枝を中立化で救済せず、正常予備と未
 test('実採取から北1セルへ運び、到着・組込み直前/完了の再開が連続進行と一致する（CHECK-61）', () => {
   for (const kind of ['leaf', 'twig']) {
     const initial = garden(kind), field = kind === 'leaf' ? 'litter' : 'twigs';
-    tileAt(initial, SOURCE.x, SOURCE.y)[field] = .8;
+    if (kind === 'leaf') {
+      const tree = { id: initial.nextTreeId++, x: SOURCE.x + 1, y: SOURCE.y, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
+      initializeTreeStructure(tree); initial.trees.push(tree);
+    } else tileAt(initial, SOURCE.x, SOURCE.y)[field] = .8;
     const world = structuredClone(initial), checkpoints = new Map();
     const remember = (stage, offset) => {
       if (!checkpoints.has(stage)) checkpoints.set(stage, { offset, world: structuredClone(world) });
@@ -173,11 +177,12 @@ test('北での作業中断と満量時の足元返却は保存再開後も一�
     if (reason === 'hungry') c.hunger = 60;
     else world.nest[kind === 'leaf' ? 'leaves' : 'twigs'] = 2.4;
     const foot = tileAt(world, NORTH.x, NORTH.y), field = kind === 'leaf' ? 'litter' : 'twigs';
-    foot[field] = .95;
+    foot[field] = kind === 'leaf' ? 0 : .95;
     const before = foot.fertility, builds = world.stats.nestBuilds, restored = resume(world);
     stepWorld(world); stepWorld(restored);
     assert.deepEqual(restored, world); assert.equal(world.character.carrying, null);
-    assert.equal(foot[field], 1); assert.ok(Math.abs(foot.fertility - before - .11 * .06) < 1e-10);
+    assert.equal(foot[field], kind === 'leaf' ? 0 : 1);
+    assert.ok(Math.abs(foot.fertility - before - (kind === 'leaf' ? .16 : .11) * .06) < 1e-10);
     assert.equal(world.stats.nestBuilds, builds);
     const returned = resume(world); stepWorld(world, 30); stepWorld(returned, 30);
     assert.deepEqual(returned, world); assert.equal(world.stats.nestBuilds, builds);

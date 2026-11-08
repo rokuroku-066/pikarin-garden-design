@@ -6,6 +6,7 @@ import { FURNISHING_TASKS } from '../../src/simulation/nest-furnishing.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { withRetiredGroundLeaves } from '../support/generation-fixtures.js';
 
 const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
@@ -71,7 +72,7 @@ test('旧36の主/予備から家系・材料・組み方・進行中の全状�
     previous.character.nestTask = '旧作業'; previous.character.lastNestWorkTick = 9000;
     previous.stats.nestFurnishings = -2; previous.stats.nestTendings = 800;
     previous.extra = { retained: [36, carrying] };
-    const raw = JSON.stringify(previous, null, 1), expected = withoutFurnishings(previous);
+    const raw = JSON.stringify(previous, null, 1), expected = withRetiredGroundLeaves(withoutFurnishings(previous));
     expected.simulationVersion = SIMULATION_VERSION;
     expected.nest.furnishings = empty();
     expected.character.nestTask = null; expected.character.lastNestWorkTick = 0;
@@ -81,7 +82,7 @@ test('旧36の主/予備から家系・材料・組み方・進行中の全状�
       const loaded = loadWorld(store);
       assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 36);
       assert.deepEqual(loaded.world, expected);
-      assert.deepEqual(withoutFurnishings(loaded.world), { ...withoutFurnishings(previous), simulationVersion: SIMULATION_VERSION });
+      assert.deepEqual(withoutFurnishings(loaded.world), { ...withRetiredGroundLeaves(withoutFurnishings(previous)), simulationVersion: SIMULATION_VERSION });
       assert.equal(store.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(saveWorld(loaded.world, store), { ok: true });
       assert.equal(store.getItem(BACKUP_KEY), raw);

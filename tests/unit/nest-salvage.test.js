@@ -84,18 +84,18 @@ test('旧居の葉/枝を実歩行で訪ね、到着後12tickで一束だけ採�
 });
 
 test('同セルの地上材は同点で先に選ばれ、旧居指定では旧居だけを減らす。不足分は合算しない', () => {
-  const groundFirst = garden(); tileAt(groundFirst, 12, 10).litter = .48;
+  const groundFirst = garden('twig'); tileAt(groundFirst, 12, 10).twigs = .48;
   advance(groundFirst); assert.equal(groundFirst.character.gatherSource, null);
-  until(groundFirst, () => groundFirst.character.carrying === 'leaf');
-  close(tileAt(groundFirst, 12, 10).litter, .30); assert.equal(groundFirst.abandonedNests[0].leaves, .48);
+  until(groundFirst, () => groundFirst.character.carrying === 'twig');
+  close(tileAt(groundFirst, 12, 10).twigs, .32); assert.equal(groundFirst.abandonedNests[0].twigs, .48);
 
-  const oldOnly = garden(); tileAt(oldOnly, 12, 10).litter = .48; arrived(oldOnly);
-  advance(oldOnly); close(oldOnly.abandonedNests[0].leaves, .32);
-  assert.equal(tileAt(oldOnly, 12, 10).litter, .48);
+  const oldOnly = garden('twig'); tileAt(oldOnly, 12, 10).twigs = .48; arrived(oldOnly);
+  advance(oldOnly); close(oldOnly.abandonedNests[0].twigs, .32);
+  assert.equal(tileAt(oldOnly, 12, 10).twigs, .48);
 
-  const partial = garden('leaf', .08); tileAt(partial, 12, 10).litter = .08;
+  const partial = garden('twig', .08); tileAt(partial, 12, 10).twigs = .08;
   advance(partial); assert.notEqual(partial.character.intent, 'gather');
-  assert.equal(partial.stats.materialsGathered, 0); assert.equal(partial.abandonedNests[0].leaves, .08);
+  assert.equal(partial.stats.materialsGathered, 0); assert.equal(partial.abandonedNests[0].twigs, .08);
 });
 
 test('選択後の実風化・消失・満床は地上材へ替えず中断し、最後の一束を取った空の旧居だけを除く', () => {
@@ -126,15 +126,15 @@ test('空腹・疲労・光不足・雨は採取前も所持後も優先され�
     const world = garden(); arrived(world);
     if (carrying) advance(world);
     const old = world.abandonedNests[0].leaves, foot = tileAt(world, 12, 10);
-    foot.litter = carrying ? .95 : 0;
+    foot.litter = 0;
     if (reason === 'rain') world.weather = 'rain';
     else world.character[reason] = reason === 'hunger' ? 60 : 10;
     advance(world);
     assert.equal(world.character.carrying, null); assert.equal(world.character.gatherSource, null);
     assert.equal(world.abandonedNests[0].leaves, old); assert.equal(world.stats.nestBuilds, 0);
     assert.equal(world.stats.materialsGathered, carrying ? 1 : 0);
-    assert.equal(foot.litter, carrying ? 1 : 0);
-    close(foot.fertility, .4 + (carrying ? .11 * .06 : 0));
+    assert.equal(foot.litter, 0);
+    close(foot.fertility, .4 + (carrying ? .16 * .06 : 0));
     const fertility = foot.fertility; advance(world);
     assert.equal(foot.fertility, fertility, '既に返した束を二重返却しない');
   }
@@ -286,6 +286,6 @@ test('上位旧居を見送って次候補へ進み、地上材の出発境界�
   assert.equal(underway.character.gatherSource, null, '保存済み等の採取途中は従来の必要性判定で継続する');
   until(underway, () => underway.character.carrying === null);
   assert.equal(underway.stats.nestBuilds, 0); assert.equal(underway.stats.materialsGathered, 1);
-  close(underway.tiles.reduce((sum, tile) => sum + tile.litter, 0), .16);
+  close(underway.tiles.reduce((sum, tile) => sum + tile.litter, 0), 0);
   assert.deepEqual(validateWorld(underway), { ok: true });
 });

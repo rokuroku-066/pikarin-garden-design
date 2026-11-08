@@ -192,6 +192,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const piling = action === 'rake' || action === 'heap';
   const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying : null;
   const collecting = action === 'rake' || action === 'gather';
+  const picking = !moving && action === 'gather' && options.gatheringPlant === true;
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
   const building = action === 'build' && material !== null;
   const tending = action === 'nestWork';
@@ -203,8 +204,11 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting ? Math.min(5, Math.floor(actionTicks / 2))
     : building || tending ? Math.min(5, Math.floor(actionTicks / 4))
     : Math.min(3, Math.floor(actionTicks / 5));
-  const workBob = chopping ? CHOP_BOB[workStage] : collecting ? RAKE_BOB[workStage] : building || tending ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
-  const workLean = chopping || collecting ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
+  // 植物の採葉では地面へかがまず、既存の全身を対象へ寄せて少し持ち上げる。
+  const workBob = picking ? [0, -1, -2, -2, -1, 0][workStage]
+    : chopping ? CHOP_BOB[workStage] : collecting ? RAKE_BOB[workStage] : building || tending ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
+  const workLean = picking ? [0, 1, 2, 2, 1, 0][workStage]
+    : chopping || collecting ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)

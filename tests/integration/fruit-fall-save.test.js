@@ -1,4 +1,4 @@
-import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
+import { assertLegacyFieldsEqual, withNeutralGenerations, withRetiredGroundLeaves } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
@@ -38,7 +38,8 @@ test('旧32の実採取4工程・重複種と年齢・非nullの光渡し対象�
   for (const [stage, w] of stages) {
     w.trees = structuredClone(garden().trees); w.nextTreeId = 1;
     w.seeds = [{ x: 2, y: 2, age: 37 }, { x: 2, y: 2, age: 20200 }, { x: 31, y: 20, age: 28780 }];
-    w.extra = { stage }; assert.deepEqual(validateWorld({ ...w, simulationVersion: SIMULATION_VERSION }), { ok: true });
+    w.extra = { stage };
+    assert.deepEqual(validateWorld(withRetiredGroundLeaves({ ...w, simulationVersion: SIMULATION_VERSION })), { ok: true });
     const raw = JSON.stringify(w, null, 1), expected = withNeutralGenerations({ ...structuredClone(w), simulationVersion: SIMULATION_VERSION });
     for (const source of ['primary', 'backup']) {
       const s = memory(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
@@ -51,7 +52,7 @@ test('旧32の実採取4工程・重複種と年齢・非nullの光渡し対象�
 });
 
 test('落下の前/直後/種の待ちから保存再開し、実環境と生活が全状態一致する（CHECK-08/74）', () => {
-  const w = garden(); w.rngState = falling.initial; w.tick = 619;
+  const w = withRetiredGroundLeaves(garden()); w.rngState = falling.initial; w.tick = 619;
   const states = [structuredClone(w)]; stepWorld(w); states.push(structuredClone(w));
   stepWorld(w, 119); states.push(structuredClone(w));
   for (const state of states) {

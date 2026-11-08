@@ -34,6 +34,11 @@ test('旧30の葉/枝の4工程を版以外保持し、主/予備の原文と計
       assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
       assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
       assert.equal(storage.getItem(BACKUP_KEY), raw);
+      if (kind === 'leaf' && ['往路', '採取'].includes(label)) {
+        assert.equal(loaded.world.character.intent, 'explore', '廃止した地上葉採取だけ解除');
+        assert.equal(loaded.world.character.carrying, null);
+        continue;
+      }
       const oldContinuation = structuredClone(previous), newContinuation = structuredClone(loaded.world);
       for (let i = 0; i < 90 && newContinuation.stats.nestBuilds === previous.stats.nestBuilds; i++) {
         advance(oldContinuation); advance(newContinuation);
@@ -45,6 +50,9 @@ test('旧30の葉/枝の4工程を版以外保持し、主/予備の原文と計
         }
         // 計算36の実補修による縁と居心地は世代試験で検査し、旧計画の継続を比較する。
         projected.nest.comfort = newContinuation.nest.comfort;
+        for (const entry of projected.diary) if (entry.tick > previous.tick && entry.type === 'nest-build') {
+          entry.text = entry.text.replace('落ち葉を運び', '葉を運び');
+        }
         assertLegacyFieldsEqual(newContinuation, projected, '既存計画へ新しい出発判定をかけ直さない');
       }
       assert.equal(newContinuation.stats.nestBuilds, previous.stats.nestBuilds + 1);

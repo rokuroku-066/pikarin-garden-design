@@ -223,7 +223,7 @@ test('旧居の再利用と5か所目の還元直前の保存でも材料を二�
     const world = relocating(true); remnants(world, reuse);
     const source = { ...world.abandonedNests[0] };
     const ground = tileAt(world, source.x, source.y);
-    Object.assign(ground, { litter: 0.95, twigs: 0.97, fertility: 0.2 });
+    Object.assign(ground, { litter: 0, twigs: 0.97, fertility: 0.2 });
     const restored = resume(world);
     stepWorld(world); stepWorld(restored);
     assert.deepEqual(restored, world);
@@ -232,15 +232,15 @@ test('旧居の再利用と5か所目の還元直前の保存でも材料を二�
     if (reuse) {
       assert.equal(world.nest.leaves, source.leaves);
       assert.equal(world.nest.twigs, source.twigs);
-      assert.equal(ground.litter, 0.95, '再利用分を地面へも重複還元しない');
+      assert.equal(ground.litter, 0, '再利用分を地面へも重複還元しない');
       assert.equal(ground.twigs, 0.97);
       assert.equal(ground.fertility, 0.2);
     } else {
       assert.equal(world.nest.leaves, 0);
       assert.equal(world.nest.twigs, 0);
-      assert.equal(ground.litter, 1);
+      assert.equal(ground.litter, 0);
       assert.equal(ground.twigs, 1);
-      assert.ok(Math.abs(ground.fertility - (0.2 + (0.25 + 0.37) * 0.06)) < 1e-12);
+      assert.ok(Math.abs(ground.fertility - (0.2 + (source.leaves + 0.37) * 0.06)) < 1e-12);
     }
     assert.deepEqual(validateWorld(world), { ok: true });
   }

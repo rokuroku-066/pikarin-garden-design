@@ -14,6 +14,7 @@ const materialFields = kind => kind === 'leaf' ? ['leaves', 'litter'] : ['twigs'
 
 function clearing() {
   const world = createWorld({ seed: '寝床を積み重ねる', climate: 'dry', season: 'spring' });
+  world.simulationVersion = 38; // 旧地上採材と容量拡張の回帰。現行採葉はplant-leavesで確認。
   world.tick = 120; world.weather = 'sunny';
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,

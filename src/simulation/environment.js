@@ -8,6 +8,7 @@ import { inheritHeritage, heritageWater, traitValue, addGroundMaterial } from '.
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
 import { leaveDeadwood, updateDeadwood } from './deadwood.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
+import { prepareTreeSpace, treeGrowthSpace, seedHasTreeSpace } from './tree-spacing.js';
 
 export function updateShade(world) {
   const seasonalFoliage = seasonInfo(world).foliage;
@@ -74,9 +75,10 @@ export function updateEnvironment(world) {
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
     tile.wear = clamp(tile.wear - 0.0008 * (0.4 + tile.moisture));
     const cover = bushCoverAt(world, index % world.width, Math.floor(index / world.width));
-    // 厚く積もった葉の下では草が戻りにくい。草の現在量は既存の速度で徐々に変える。
+    // 39では地上葉を廃止。旧保存の検証用世界だけ従来の被覆を評価する。
+    const leafCover = world.simulationVersion >= 39 ? 1 : 1 - clamp((tile.litter - 0.16) / 0.84) * 0.55;
     const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear)
-      * (1 - cover * 0.35) * (1 - clamp((tile.litter - 0.16) / 0.84) * 0.55));
+      * (1 - cover * 0.35) * leafCover);
     tile.grass = clamp(tile.grass + (capacity * (0.65 + season.foliage * 0.35) - tile.grass)
       * 0.012 * tile.moisture * season.growthFactor);
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);
@@ -89,6 +91,7 @@ export function updateEnvironment(world) {
   const canopies = world.trees.map(tree => ({ ...tree,
     ...(tree.branches ? { branches: tree.branches.map(branch => ({ ...branch })) } : {}) }));
   const branchCanopies = canopies.map(tree => ({ tree, crown: prepareTreeCrown(tree, season.foliage) }));
+  const treeSpace = world.simulationVersion >= 39 ? prepareTreeSpace(canopies) : null;
   const fullAtStart = world.simulationVersion >= 33
     ? new Set(world.trees.filter(tree => tree.growth >= 0.8 && tree.fruit === MAX_FRUIT).map(tree => tree.id)) : null;
   const withered = [];
@@ -107,8 +110,12 @@ export function updateEnvironment(world) {
       - competition * 0.1 - Math.max(0, tree.exhaustion - 0.35) * 2.6);
     tree.vitality = clamp(tree.vitality + (capacity - tree.vitality) * 0.003);
     const before = tree.growth;
-    tree.growth = clamp(tree.growth + 0.0016 * water * (0.4 + tile.fertility) * room
-      * (0.25 + light) * tree.vitality * season.growthFactor);
+    const space = treeSpace ? treeGrowthSpace(tree, treeSpace) : null;
+    const growth = 0.0016 * water * (0.4 + tile.fertility) * room
+      * (0.25 + light) * tree.vitality * season.growthFactor;
+    // 既存の木部は縮めず、若木の今後の成長だけを実際に空いている広さへ制限する。
+    tree.growth = space ? tree.growth + Math.min(Math.max(0, space.limit - tree.growth), growth * space.rate)
+      : clamp(tree.growth + growth);
     if (before < 0.8 && tree.growth >= 0.8) {
       world.stats.matured += 1;
       recordEvent(world, 'growth', `若木が育ち、実をつけられる大きさになった（${tree.x + 1}, ${tree.y + 1}）。`);
@@ -124,7 +131,8 @@ export function updateEnvironment(world) {
     // 消耗は成長・結実・代謝の積算。日付に達しただけでは枯れない。
     tree.exhaustion = clamp(tree.exhaustion + 0.00011 * tree.growth * (0.2 + assimilation)
       + (tree.growth - before) * 0.015 * (1 + leaf * 0.2));
-    if (world.simulationVersion >= 27) growTreeBranches(world, tree, { assimilation, season, canopies: branchCanopies });
+    if (world.simulationVersion >= 27) growTreeBranches(world, tree,
+      { assimilation: space ? assimilation * space.branchRate : assimilation, season, canopies: branchCanopies });
     if (tree.vitality < 0.035) withered.push(tree);
   }
 
@@ -149,6 +157,8 @@ export function updateEnvironment(world) {
   }
 
   const survivors = [];
+  // 枯死で空いた空間を含む。新しい芽の占有も後続の候補へ反映する。
+  let seedSpace = treeSpace ? prepareTreeSpace(world.trees) : null;
   for (const seed of world.seeds) {
     seed.age += ENVIRONMENT_INTERVAL;
     const tile = world.tiles[tileIndex(world, seed.x, seed.y)];
@@ -156,13 +166,15 @@ export function updateEnvironment(world) {
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
       && distance(seed, world.nest) > 1
       && !bushCrowdsPoint(world, seed)
-      && world.trees.every(tree => distance(tree, seed) >= 4);
+      && world.trees.every(tree => distance(tree, seed) >= 4)
+      && (!seedSpace || seedHasTreeSpace(seed, tile, seedSpace));
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
       && nextRandom(world) < 0.06 * season.growthFactor) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
         shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0,
         ...(world.simulationVersion >= 36 && seed.heritage ? { heritage: { ...seed.heritage } } : {}) });
       if (world.simulationVersion >= 27) initializeTreeStructure(world.trees.at(-1));
+      if (seedSpace) seedSpace = prepareTreeSpace(world.trees);
       world.stats.germinations += 1;
       tile.fertility = clamp(tile.fertility - 0.02);
       recordEvent(world, 'sprout', `種から芽が出た（${seed.x + 1}, ${seed.y + 1}）。`);

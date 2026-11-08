@@ -354,7 +354,7 @@ test('旧居の上限超過では最古の材料だけを元の地面へ戻し�
     { x: 4, y: 1, leaves: 0.6, twigs: 0.5 },
   ];
   const oldGround = tileAt(world, 1, 1);
-  Object.assign(oldGround, { litter: 0.9, twigs: 0.95, fertility: 0.3 });
+  Object.assign(oldGround, { litter: 0, twigs: 0.95, fertility: 0.3 });
   const surviving = structuredClone(world.abandonedNests.slice(1));
   arrived(world);
   assert.equal(completeRelocation(world), true);
@@ -362,8 +362,8 @@ test('旧居の上限超過では最古の材料だけを元の地面へ戻し�
   assert.deepEqual(world.abandonedNests.slice(0, 3), surviving);
   assert.deepEqual(world.abandonedNests[3], { ...HOME, leaves: 0.8, twigs: 0.6,
     architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } });
-  assert.equal(oldGround.litter, 1); assert.equal(oldGround.twigs, 1);
-  close(oldGround.fertility, 0.3 + (0.2 + 0.15) * 0.06);
+  assert.equal(oldGround.litter, 0); assert.equal(oldGround.twigs, 1);
+  close(oldGround.fertility, 0.3 + (0.3 + 0.15) * 0.06);
   assert.equal(tileAt(world, HOME.x, HOME.y).litter, 0);
   assert.equal(tileAt(world, DESTINATION.x, DESTINATION.y).litter, 0);
 });

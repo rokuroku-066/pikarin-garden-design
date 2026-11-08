@@ -49,7 +49,8 @@ function planned(stage, kind = 'leaf', source = 'abandonedNest') {
   if (stage === 'building') Object.assign(c, { action: 'walk', intent: 'build', x: 11, y: 10,
     previousX: 12, previousY: 10, target: { x: 10, y: 10 }, path: [{ x: 10, y: 10 }],
     carrying: kind, carryingFrom: { x: 12, y: 10 }, gatherSource: null });
-  assert.deepEqual(validateWorld(world), { ok: true });
+  // source=nullの旧地上葉計画は直後に旧21へ投影して移行だけを検査する。
+  if (!(kind === 'leaf' && source === null)) assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
 
@@ -66,7 +67,7 @@ function resume(world) {
   return loaded.world;
 }
 
-test('旧21の主/予備は全状態・地上採集計画を保持し、未知の採取元をnullへ置換して初回原文を残す（CHECK-08/49）', () => {
+test('旧21の主/予備は地上葉計画を解除し、他状態と運搬葉・初回原文を残す（CHECK-08/49）', () => {
   for (const stage of ['walking', 'gathering', 'building']) for (const source of ['primary', 'backup']) {
     const previous = old21(planned(stage, 'leaf', null));
     tileAt(previous, 12, 10).litter = .48;
@@ -85,9 +86,9 @@ test('旧21の主/予備は全状態・地上採集計画を保持し、未知�
     const currentRaw = storage.getItem(SAVE_KEY);
     stepWorld(loaded.world);
     if (stage === 'gathering') {
-      assert.ok(Math.abs(tileAt(loaded.world, 12, 10).litter - .32) < 1e-10);
+      assert.equal(tileAt(loaded.world, 12, 10).litter, 0);
       assert.equal(loaded.world.abandonedNests[0].leaves, .8, '旧採集は同セルの旧居へ切り替わらない');
-      assert.equal(loaded.world.character.carrying, 'leaf');
+      assert.equal(loaded.world.character.carrying, null, '廃止した採取を実行しない');
     }
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
     assert.equal(storage.getItem(BACKUP_KEY), currentRaw);
@@ -131,22 +132,23 @@ test('旧居の残量不足/消失直後も保存でき、次の更新の中断�
   for (const missing of [false, true]) {
     const world = planned('gathering');
     if (missing) world.abandonedNests.shift(); else world.abandonedNests[0].leaves = .159;
-    tileAt(world, 12, 10).litter = .48;
+    tileAt(world, 12, 10).twigs = .48;
     assert.deepEqual(validateWorld(world), { ok: true });
     const restored = resume(world); stepWorld(world); stepWorld(restored);
     assert.deepEqual(restored, world); assert.equal(world.character.gatherSource, null);
     assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
-    assert.equal(tileAt(world, 12, 10).litter, .48);
+    assert.equal(tileAt(world, 12, 10).twigs, .48);
+    assert.equal(tileAt(world, 12, 10).litter, 0);
   }
   for (const kind of ['leaf', 'twig']) {
     const world = planned('gathering', kind); stepWorld(world);
     assert.equal(world.character.carrying, kind); assert.equal(world.character.gatherSource, null);
     const field = kind === 'leaf' ? 'litter' : 'twigs', foot = tileAt(world, 12, 10);
-    foot[field] = .95; world.character.hunger = 60;
+    foot[field] = kind === 'leaf' ? 0 : .95; world.character.hunger = 60;
     const before = foot.fertility, restored = resume(world);
     stepWorld(world); stepWorld(restored);
-    assert.deepEqual(restored, world); assert.equal(foot[field], 1);
-    assert.ok(Math.abs(foot.fertility - before - .11 * .06) < 1e-10);
+    assert.deepEqual(restored, world); assert.equal(foot[field], kind === 'leaf' ? 0 : 1);
+    assert.ok(Math.abs(foot.fertility - before - (kind === 'leaf' ? .16 : .11) * .06) < 1e-10);
     assert.equal(world.character.carrying, null); assert.equal(world.stats.nestBuilds, 0);
     const afterReturn = resume(world); stepWorld(world, 30); stepWorld(afterReturn, 30);
     assert.deepEqual(afterReturn, world); assert.equal(world.stats.materialsGathered, 1);

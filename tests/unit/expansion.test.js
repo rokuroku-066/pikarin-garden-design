@@ -24,6 +24,7 @@ function withoutGenerationState(world) {
   }
   delete copy.character.fruitHeritage; delete copy.character.carriedTraits;
   delete copy.character.nestTask; delete copy.character.lastNestWorkTick;
+  delete copy.character.gatherTarget;
   delete copy.stats.nestFurnishings; delete copy.stats.nestTendings;
   updateShade(copy);
   return copy;
@@ -39,7 +40,10 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     assert.equal(current.simulationVersion, SIMULATION_VERSION);
     assert.equal(current.tiles.length - legacy.tiles.length, 432);
     const projected = withoutGenerationState(current);
-    assert.deepEqual(oldTiles(projected), legacy.tiles);
+    // 計算39の新規世界だけ地上葉を廃止した。他の地形・初期量と拡張は保つ。
+    const withoutLitter = tiles => tiles.map(({ litter, ...tile }) => tile);
+    assert.deepEqual(withoutLitter(oldTiles(projected)), withoutLitter(legacy.tiles));
+    assert.ok(current.tiles.every(tile => tile.litter === 0));
     assert.ok(current.trees.every(tree => tree.heritage && tree.heritage.generation === 0));
     const expected = structuredClone(otherFields(legacy));
     expected.nest.dampExposure = 0;

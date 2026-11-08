@@ -53,6 +53,11 @@ export function mixMaterial(target, kind, added, before, profile) {
 
 /** 生態系の供給点用。量と特徴を同じ受入量で更新する。 */
 export function addGroundMaterial(world, tile, kind, amount, source) {
+  // 計算39では地上葉を保持しない。実際の供給分だけ同じ土へ還元する。
+  if (world.simulationVersion >= 39 && kind === 'leaf') {
+    tile.fertility = clamp(tile.fertility + amount * 0.06);
+    return;
+  }
   const field = kind === 'leaf' ? 'litter' : 'twigs', before = tile[field];
   tile[field] = clamp(before + amount);
   if (world.simulationVersion >= 36) mixMaterial(tile, kind, tile[field] - before, before, source?.heritage);

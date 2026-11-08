@@ -24,7 +24,7 @@ function suitableFlower(world, flower) {
   if (!flower) return false;
   const tile = tileAt(world, flower.x, flower.y);
   return tile?.terrain === 'land' && flowerCanUseLight(flower,
-    flowerSiteQuality(tile, flower.kind), flowerWarmth(flower.kind, seasonInfo(world)));
+    flowerSiteQuality(tile, flower.kind, null, world.simulationVersion), flowerWarmth(flower.kind, seasonInfo(world)));
 }
 
 export function canStartLightSharing(world) {

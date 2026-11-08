@@ -34,6 +34,13 @@ export function describeAction(world, pose) {
   if (c.intent === 'gather' && c.gatherSource === 'abandonedNest') {
     return walking ? '古い寝床の材料を拾いに' : '古い寝床から材料を取り出しています';
   }
+  if (world.simulationVersion >= 39 && c.intent === 'gather') {
+    if (c.gatherSource === 'tree' || c.gatherSource === 'bush') {
+      const plant = c.gatherSource === 'tree' ? '木' : '花の茂み';
+      return walking ? `${plant}のそばへ、寝床の葉を集めに` : `${plant}から葉を集めています`;
+    }
+    return walking ? '寝床の小枝を拾いに' : '寝床の小枝を集めています';
+  }
   if (!walking && c.action === 'sunbathe') {
     const sunlight = sunbathPose(world);
     if (!sunlight) return 'ひと休みしています';

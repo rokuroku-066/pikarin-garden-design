@@ -165,6 +165,7 @@ function validateVersion(world, simulationVersion) {
       if (simulationVersion >= 4) {
         for (const key of ['puddle', 'footprints', 'litter', 'twigs']) number(tile[key], 0, 1, `地形.${key}`);
       }
+      if (simulationVersion >= 39) requireThat(tile.litter === 0, '廃止した地上葉の在庫');
       if (simulationVersion >= 36) materialTraits(tile.materialTraits, '地形の材料形質');
       integer(tile.visits, '通行回数');
       requireThat(typeof tile.shore === 'boolean', '岸辺');
@@ -292,7 +293,7 @@ function validateVersion(world, simulationVersion) {
     point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
     const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
-      ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 ? ['rake', 'heap'] : []),
+      ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 && simulationVersion < 39 ? ['rake', 'heap'] : []),
       ...(simulationVersion >= 23 ? ['chop'] : []), ...(simulationVersion >= 30 ? ['shareLight'] : []),
       ...(simulationVersion >= 37 ? ['nestWork'] : [])];
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
@@ -359,12 +360,32 @@ function validateVersion(world, simulationVersion) {
       }
     }
     if (simulationVersion >= 22) {
-      choice(character.gatherSource, [null, 'abandonedNest'], '材料の採取元');
+      choice(character.gatherSource, [null, 'abandonedNest', ...(simulationVersion >= 39 ? ['tree', 'bush'] : [])], '材料の採取元');
       if (character.gatherSource === 'abandonedNest') {
         requireThat(character.intent === 'gather', '旧居材を採る目的');
         requireThat(character.carrying === null && character.carryingFrom === null, '旧居材を採る前の手ぶら状態');
         requireThat(character.action === (character.path.length ? 'walk' : 'gather'), '旧居材採集の移動と作業');
         // 旧居の風化・消失直後も保存できる。在庫と実在は次の行動更新で再確認する。
+      }
+    }
+    if (simulationVersion >= 39) {
+      const plantSource = ['tree', 'bush'].includes(character.gatherSource);
+      if (plantSource) {
+        const plant = character.gatherTarget;
+        point(plant, '葉を採る植物の位置');
+        integer(plant.id, '葉を採る植物ID');
+        requireThat(plant.id < (character.gatherSource === 'tree' ? world.nextTreeId : world.nextBushId), '採葉対象IDの範囲');
+        requireThat(character.intent === 'gather' && character.materialKind === 'leaf', '植物から葉を採る目的');
+        requireThat(character.carrying === null && character.carryingFrom === null, '採葉前の手ぶら状態');
+        requireThat(character.action === (character.path.length ? 'walk' : 'gather'), '採葉の移動と作業');
+        requireThat(character.target !== null && Math.abs(character.target.x - plant.x)
+          + Math.abs(character.target.y - plant.y) === 1, '採葉対象と隣接する足場');
+        requireThat(character.cutTarget === null && character.lightTarget === null && character.nestTask === null
+          && character.inspectKind === null && character.inspectFlowerId === null, '採葉と他作業の分離');
+        // 消失した直後も保存可能。対象の実在・葉量は行動更新で再確認する。
+      } else requireThat(character.gatherTarget === null, '採葉以外の対象');
+      if (character.intent === 'gather' && character.materialKind === 'leaf') {
+        requireThat(plantSource || character.gatherSource === 'abandonedNest', '廃止した地上葉の採取');
       }
     }
     if (simulationVersion >= 23) {
@@ -484,7 +505,7 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(world.simulationVersion)) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -495,6 +516,8 @@ function decode(raw) {
         world.stats.withered = 0;
       }
       if (previousVersion < 3) Object.assign(world.character, { experiences: [], sunbathGain: 0, sunbathRecorded: false });
+      // 地上葉が未定義だった1〜3へ過去の在庫を生成せず、架空の葉を肥料にも変えない。
+      if (previousVersion < 4) for (const tile of world.tiles) tile.litter = 0;
       // 旧サイズの範囲で補完を終えてから広げ、追加領域への植物の補充を防ぐ。
       if (previousVersion < 6) initializeGarden(world);
       expandWorld(world);
@@ -538,8 +561,22 @@ function decode(raw) {
       if (previousVersion < 37) initializeFurnishings(world, { legacy: true });
       // 37の実在部位と作業時計は残し、未定義だった屋根だけを中立に補う。
       // 疎な旧居へ家具を作らず、同名の未信頼値から過去の建築を推測しない。
-      for (const nest of [world.nest, ...world.abandonedNests]) {
+      if (previousVersion < 38) for (const nest of [world.nest, ...world.abandonedNests]) {
         if (nest.furnishings) nest.furnishings.roof = 0;
+      }
+      // 地上葉の廃止。実在した葉だけを同地点の土へ戻し、寝床/屋根と運搬中の一束は保つ。
+      for (const tile of world.tiles) {
+        if (tile.terrain === 'land') tile.fertility = Math.min(1, tile.fertility + tile.litter * 0.06);
+        tile.litter = 0;
+      }
+      const c = world.character;
+      c.gatherTarget = null;
+      if (['rake', 'heap'].includes(c.intent) || ['rake', 'heap'].includes(c.action)
+        || (c.intent === 'gather' && c.materialKind === 'leaf' && c.gatherSource === null)) {
+        Object.assign(c, { intent: 'explore', action: 'explore', target: null, path: [], actionTicks: 0,
+          moveCooldown: 0, previousX: c.x, previousY: c.y, gatherSource: null, cutTarget: null,
+          lightTarget: null, nestTask: null, inspectKind: null, inspectFlowerId: null,
+          materialKind: ['leaf', 'twig'].includes(c.carrying) ? c.carrying : null });
       }
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
@@ -557,7 +594,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

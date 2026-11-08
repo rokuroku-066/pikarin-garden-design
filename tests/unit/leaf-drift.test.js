@@ -9,7 +9,7 @@ const directions = [
   { name: 'north', dx: 0, dy: -1 }, { name: 'south', dx: 0, dy: 1 },
 ];
 function grid(width = 3, height = 3, direction = 0) {
-  return { width, height, config: { seed: `independent-leaf-qa-${direction}` },
+  return { simulationVersion: 34, width, height, config: { seed: `independent-leaf-qa-${direction}` },
     weather: 'sunny', tick: 379, rngState: 12345, extra: { retained: true },
     tiles: Array.from({ length: width * height }, () => ({ terrain: 'land', litter: 0,
       moisture: .2, puddle: 0, grass: 0, shade: 0, fertility: .5, twigs: .4 })) };
@@ -76,7 +76,7 @@ test('草と木陰は移送を弱め、計画/再描画相当の参照は状態�
 });
 
 test('環境更新は旧33へ移送を後付けせず、34以降だけ既存葉を動かす（CHECK-78）', () => {
-  const legacy = leafDriftGarden({ version: 33 }), current = leafDriftGarden();
+  const legacy = leafDriftGarden({ version: 33 }), current = leafDriftGarden({ version: 38 });
   updateEnvironment(legacy); updateEnvironment(current);
   const source = 4 * current.width + 8, destination = source + 1;
   assert.equal(legacy.tiles[destination].litter, 0);

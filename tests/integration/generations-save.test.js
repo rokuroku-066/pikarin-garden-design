@@ -31,9 +31,9 @@ function controlled() {
   Object.assign(world.character, { x: 12, y: 10, previousX: 12, previousY: 10,
     action: 'gather', intent: 'gather', target: { x: 12, y: 10 }, path: [], actionTicks: 7, moveCooldown: 0,
     hunger: 10, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
-    fruitHeritage: null, carriedTraits: null, materialKind: 'leaf', inspectKind: null, inspectFlowerId: null,
+    fruitHeritage: null, carriedTraits: null, materialKind: 'twig', inspectKind: null, inspectFlowerId: null,
     lastDecisionTick: 601, lastBuildTick: 601, lastLeisureTick: 601, memory: [], experiences: [] });
-  Object.assign(tileAt(world, 12, 10), { litter: .48, twigs: .48,
+  Object.assign(tileAt(world, 12, 10), { litter: 0, twigs: .48,
     materialTraits: { leafWidth: .9, branchSpread: .1 } });
   updateNestComfort(world);
   return world;
@@ -107,6 +107,12 @@ test('実材料の採取・運搬・補修・旧居回収を途中再開して�
       world.abandonedNests = [{ x: 12, y: 10, leaves: .48, twigs: .48,
         materialTraits: { leafWidth: .9, branchSpread: .1 }, architecture: structuredClone(world.nest.architecture) }];
       world.character.gatherSource = 'abandonedNest';
+    } else if (kind === 'leaf') {
+      const tree = { id: 0, x: 13, y: 10, growth: 1, vitality: 1, exhaustion: .1, shape: 123, fruit: 0,
+        heritage: { ...neutralHeritage(), leafWidth: .9, branchSpread: .1 } };
+      initializeTreeStructure(tree); world.trees = [tree];
+      world.character.gatherSource = 'tree';
+      world.character.gatherTarget = { id: 0, x: 13, y: 10 };
     }
     const snapshots = new Map([['採取中', structuredClone(world)]]);
     for (let i = 0; i < 110; i++) {
@@ -179,7 +185,7 @@ test('旧35の植物と在庫の未知項目を供給元の形質と混同せず
   assert.equal(storage.getItem(SAVE_KEY), raw);
 
   const ground = structuredClone(migrated); updateEnvironment(ground);
-  assert.ok(tileAt(ground, 15, 10).litter > 0);
+  assert.equal(tileAt(ground, 15, 10).litter, 0);
   assert.ok(tileAt(ground, 15, 10).twigs > 0);
   assert.deepEqual(materialProfile(tileAt(ground, 15, 10)), { leafWidth: .5, branchSpread: .5 });
 
@@ -194,9 +200,10 @@ test('旧35の植物と在庫の未知項目を供給元の形質と混同せず
   for (const source of ['ground', 'abandonedNest']) {
     const gathering = structuredClone(migrated), point = source === 'ground' ? { x: 12, y: 10 } : { x: 20, y: 20 };
     Object.assign(gathering.character, point, { previousX: point.x, previousY: point.y,
-      target: point, gatherSource: source === 'ground' ? null : source, actionTicks: 11 });
+      action: 'gather', intent: 'gather', target: point, materialKind: source === 'ground' ? 'twig' : 'leaf',
+      gatherSource: source === 'ground' ? null : source, actionTicks: 11 });
     stepWorld(gathering);
-    assert.equal(gathering.character.carrying, 'leaf');
+    assert.equal(gathering.character.carrying, source === 'ground' ? 'twig' : 'leaf');
     assert.deepEqual(gathering.character.carriedTraits, { leafWidth: .5, branchSpread: .5 });
   }
   // 省略を中立と解釈する場合も、在庫にあった未知のheritageを代用品にしない。

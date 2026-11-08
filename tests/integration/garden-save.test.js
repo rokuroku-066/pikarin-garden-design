@@ -93,10 +93,10 @@ test('材料運搬・補修・寄り道・水滴振払の途中再開が通し�
     const world = createWorld({ seed: '途中再開', season: 'autumn' });
     world.tick = 601;
     Object.assign(world.character, { action: intent, intent, target: { x: world.nest.x, y: world.nest.y },
-      path: [], actionTicks: 5, materialKind: intent === 'gather' || intent === 'build' ? 'leaf' : null,
+      path: [], actionTicks: 5, materialKind: intent === 'gather' ? 'twig' : intent === 'build' ? 'leaf' : null,
       carrying: intent === 'build' ? 'leaf' : null, inspectKind: intent === 'inspect' ? 'nest' : null,
       wetness: 0.7, hunger: 25, energy: 80, light: 75 });
-    world.tiles[world.nest.y * world.width + world.nest.x].litter = 0.5;
+    world.tiles[world.nest.y * world.width + world.nest.x].twigs = 0.5;
     const storage = memoryStorage();
     assert.equal(saveWorld(world, storage).ok, true);
     const resumed = loadWorld(storage).world;

@@ -319,13 +319,15 @@ test('伐採の一束と倒木残量を保存し、木陰・根元の葉・実�
   const original = structuredClone(tree(world)), food = structuredClone(world.trees.filter(t => t.id !== CUT_ID));
   const shadeBefore = tileAt(world, original.x, original.y).shade, withered = world.stats.withered;
   const gathered = world.stats.materialsGathered, seeds = structuredClone(world.seeds);
+  const fertilityBefore = tileAt(world, original.x, original.y).fertility;
   advance(world, 48);
   const wood = world.deadwood.find(item => item.id === CUT_ID);
   assert.deepEqual({ id: wood.id, x: wood.x, y: wood.y, shape: wood.shape, growth: wood.growth },
     { id: original.id, x: original.x, y: original.y, shape: original.shape, growth: original.growth });
   close(0.45 * wood.growth * wood.remaining + BUNDLE, 0.45 * original.growth, '元の木材から一束を取り出す');
   close(woodMass(world), 0.45 * original.growth, '地上・所持・寝床・倒木の収支');
-  close(tileAt(world, original.x, original.y).litter, original.growth * 0.3);
+  close(tileAt(world, original.x, original.y).litter, 0);
+  close(tileAt(world, original.x, original.y).fertility, Math.min(1, fertilityBefore + original.growth * 0.3 * 0.06));
   assert.ok(tileAt(world, original.x, original.y).shade < shadeBefore);
   assert.deepEqual(world.trees, food, '残した食料木を消費しない'); assert.deepEqual(world.seeds, seeds);
   assert.equal(world.stats.withered, withered); assert.equal(world.stats.materialsGathered, gathered + 1);

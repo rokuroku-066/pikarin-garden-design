@@ -13,6 +13,7 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
 
 function garden(source = SOURCE, heap = HEAP) {
   const w = createWorld({ seed: '近くの落ち葉を寄せる', season: 'spring' });
+  w.simulationVersion = 38; // 地上葉の廃止前の計算を明示版で検証する。
   w.tick = 600; w.weather = 'sunny';
   w.trees = []; w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
   for (const tile of w.tiles) Object.assign(tile, { terrain: 'land', shore: false,

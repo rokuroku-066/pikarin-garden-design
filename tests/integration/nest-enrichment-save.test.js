@@ -5,6 +5,7 @@ import { NEST_MATERIAL_CAPACITY, SIMULATION_VERSION } from '../../src/core/confi
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
+import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
@@ -21,9 +22,9 @@ function garden() {
   Object.assign(world.character, { x: 12, y: 10, previousX: 11, previousY: 10, facing: 'right',
     action: 'gather', intent: 'gather', target: { x: 12, y: 10 }, path: [], actionTicks: 7, moveCooldown: 0,
     hunger: 10, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
-    materialKind: 'leaf', inspectKind: null, inspectFlowerId: null,
+    materialKind: 'twig', inspectKind: null, inspectFlowerId: null,
     lastDecisionTick: 601, lastLeisureTick: 601, lastBuildTick: 601, memory: [], experiences: [] });
-  Object.assign(tileAt(world, 12, 10), { litter: 0.32, twigs: 0.32 });
+  Object.assign(tileAt(world, 12, 10), { litter: 0, twigs: 0.32 });
   updateNestComfort(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
@@ -67,6 +68,11 @@ test('1を越えた寝床への実採取・運搬・組込みを途中再開し�
   for (const kind of ['leaf', 'twig']) {
     const world = garden(), field = kind === 'leaf' ? 'leaves' : 'twigs', groundField = kind === 'leaf' ? 'litter' : 'twigs';
     world.nest.leaves = 1.7; world.nest.twigs = 1.8; world.character.materialKind = kind;
+    if (kind === 'leaf') {
+      const tree = { id: 0, x: 13, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
+      initializeTreeStructure(tree); world.trees = [tree]; world.nextTreeId = 1;
+      world.character.gatherSource = 'tree'; world.character.gatherTarget = { id: 0, x: 13, y: 10 };
+    }
     updateNestComfort(world);
     const initial = structuredClone(world), checkpoints = new Map([['gathering', { offset: 0, world: structuredClone(world) }]]);
     for (let offset = 1; offset <= 100; offset++) {
@@ -81,7 +87,10 @@ test('1を越えた寝床への実採取・運搬・組込みを途中再開し�
     assert.equal(world.stats.materialsGathered, initial.stats.materialsGathered + 1);
     assert.equal(world.stats.nestBuilds, initial.stats.nestBuilds + 1);
     assert.ok(world.nest[field] > initial.nest[field] + 0.15);
-    assert.ok(tileAt(world, 12, 10)[groundField] < 0.17);
+    if (kind === 'leaf') {
+      assert.ok(world.trees[0].vitality < initial.trees[0].vitality);
+      assert.equal(tileAt(world, 12, 10).litter, 0);
+    } else assert.ok(tileAt(world, 12, 10)[groundField] < 0.17);
     for (const [stage, checkpoint] of checkpoints) {
       const restarted = resume(checkpoint.world);
       stepWorld(restarted, 100 - checkpoint.offset);
@@ -107,13 +116,14 @@ test('容量直前の組込み/満杯での返却と材料0/2.4の境界を保�
       target: { x: 14, y: 10 }, path: [], actionTicks: 23, materialKind: kind,
       carrying: kind, carryingFrom: { x: 12, y: 10 } });
     updateNestComfort(world);
-    const beforeBuilds = world.stats.nestBuilds, beforeAmount = world.nest[field], restarted = resume(world);
+    const beforeBuilds = world.stats.nestBuilds, beforeAmount = world.nest[field], beforeSoil = tileAt(world, 14, 10).fertility, restarted = resume(world);
     stepWorld(world); stepWorld(restarted);
     assert.deepEqual(restarted, world);
     assert.equal(world.character.carrying, null);
     assert.equal(world.stats.nestBuilds, beforeBuilds + (room === 0.16 ? 1 : 0));
     assert.equal(world.nest[field], room === 0.16 ? NEST_MATERIAL_CAPACITY : beforeAmount);
-    assert.equal(tileAt(world, 14, 10)[groundField], room === 0.16 ? 0 : 0.16);
+    assert.equal(tileAt(world, 14, 10)[groundField], kind === 'leaf' || room === 0.16 ? 0 : 0.16);
+    if (kind === 'leaf' && room !== .16) assert.ok(Math.abs(tileAt(world, 14, 10).fertility - beforeSoil - .16 * .06) < 1e-10);
     const after = resume(world);
     stepWorld(world, 12); stepWorld(after, 12);
     assert.deepEqual(after, world, '組込み/返却後の再開で同じ束を再処理しない');

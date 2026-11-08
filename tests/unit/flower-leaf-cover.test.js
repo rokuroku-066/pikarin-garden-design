@@ -16,6 +16,7 @@ const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected)
 // 実際の花更新を調べる局所条件。木の追加落葉と自律歩行は混ぜない。
 function nursery(litter = 0, phase = 'bloom') {
   const world = createWorld({ seed: 'flower-leaf-cover-regression', climate: 'mild', season: 'spring' });
+  world.simulationVersion = 38; // 地上葉の廃止前の計算を明示版で検証する。
   world.tick = 600; world.weather = 'sunny';
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,

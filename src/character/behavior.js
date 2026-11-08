@@ -9,6 +9,7 @@ import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocat
 import { inheritHeritage, neutralHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
+import { plantLeafCandidates, canGatherPlantLeaves, harvestPlantLeaves, faceGatherTarget } from './plant-leaves.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { nestCarePlan, canContinueNestCare } from './nest-care.js';
@@ -58,6 +59,7 @@ function finish(character) {
   character.path = [];
   character.actionTicks = 0;
   if ('gatherSource' in character) character.gatherSource = null;
+  if ('gatherTarget' in character) character.gatherTarget = null;
   if ('cutTarget' in character) character.cutTarget = null;
   if ('lightTarget' in character) character.lightTarget = null;
   if ('nestTask' in character) character.nestTask = null;
@@ -78,6 +80,7 @@ function start(world, intent, target, plannedPath) {
   character.sunbathGain = 0;
   character.sunbathRecorded = false;
   if ('gatherSource' in character) character.gatherSource = null;
+  if ('gatherTarget' in character) character.gatherTarget = null;
   if ('cutTarget' in character) character.cutTarget = null;
   if ('lightTarget' in character) character.lightTarget = null;
   if ('nestTask' in character) character.nestTask = null;
@@ -95,10 +98,13 @@ function returnMaterial(world) {
   if (!isMaterial(character.carrying)) return true;
   const field = materialField(character.carrying);
   const destination = tileAt(world, character.x, character.y);
-  const surplus = Math.max(0, destination[field] + MATERIAL_BUNDLE - 1);
-  if (world.simulationVersion >= 36) mixMaterial(destination, character.carrying,
-    Math.min(MATERIAL_BUNDLE, 1 - destination[field]), destination[field], character.carriedTraits);
-  destination[field] = clamp(destination[field] + MATERIAL_BUNDLE);
+  const compostLeaf = world.simulationVersion >= 39 && character.carrying === 'leaf';
+  const surplus = compostLeaf ? MATERIAL_BUNDLE : Math.max(0, destination[field] + MATERIAL_BUNDLE - 1);
+  if (!compostLeaf) {
+    if (world.simulationVersion >= 36) mixMaterial(destination, character.carrying,
+      Math.min(MATERIAL_BUNDLE, 1 - destination[field]), destination[field], character.carriedTraits);
+    destination[field] = clamp(destination[field] + MATERIAL_BUNDLE);
+  }
   // 足元が満杯でも生活を優先する。置けない分は同じ場所の土へ還元し、遠くへ移さない。
   destination.fertility = clamp(destination.fertility + surplus * 0.06);
   character.carrying = null;
@@ -165,10 +171,13 @@ function materialStock(world, point, kind, source = null) {
     const store = world.abandonedNests.find(nest => distance(nest, point) === 0);
     return store ? { store, field: nestField(kind) } : null;
   }
+  if (world.simulationVersion >= 39 && kind === 'leaf') return null;
   return source === null ? { store: tileAt(world, point.x, point.y), field: materialField(kind) } : null;
 }
 
-function materialAvailable(world, point, kind, source = null) {
+function materialAvailable(world, point, kind, source = null, plantTarget = null) {
+  if (source === 'tree' || source === 'bush') return kind === 'leaf' && nestHasRoom(world, kind)
+    && canGatherPlantLeaves(world, source, plantTarget, point);
   const stock = materialStock(world, point, kind, source);
   return stock !== null && stock.store[stock.field] >= MATERIAL_BUNDLE && nestHasRoom(world, kind);
 }
@@ -177,7 +186,7 @@ function gatheringAvailable(world) {
   const c = world.character, source = c.gatherSource ?? null;
   // 迂回で見えなくなった旧居の在庫を先読みしない。近づいてから再確認する。
   if (source === 'abandonedNest' && distance(c, c.target) > 6) return nestHasRoom(world, c.materialKind);
-  return materialAvailable(world, c.target, c.materialKind, source);
+  return materialAvailable(world, c.target, c.materialKind, source, c.gatherTarget);
 }
 
 function gatherMaterials(world) {
@@ -185,11 +194,11 @@ function gatherMaterials(world) {
   if (world.tick - c.lastBuildTick < BUILD_INTERVAL || distance(c, world.nest) > 12) return false;
   const capacity = nestMaterialCapacity(world);
   const candidates = [];
-  const consider = (point, kind, source = null) => {
-    if (!materialAvailable(world, point, kind, source)) return;
+  const consider = (point, kind, source = null, plantTarget = null) => {
+    if (!materialAvailable(world, point, kind, source, plantTarget)) return;
     if (world.simulationVersion >= 32 && kind === 'leaf' && source === null && distance(c, point) > 0
       && tileAt(world, point.x, point.y).litter - 0.02 < MATERIAL_BUNDLE) return;
-    candidates.push({ x: point.x, y: point.y, kind, source,
+    candidates.push({ x: point.x, y: point.y, kind, source, plantTarget,
       score: (capacity - world.nest[nestField(kind)]) / capacity * 3
         - distance(c, point) * 0.35 - distance(world.nest, point) * 0.08 });
   };
@@ -200,6 +209,7 @@ function gatherMaterials(world) {
       for (const kind of ['leaf', 'twig']) consider(point, kind);
     }
   }
+  for (const point of plantLeafCandidates(world)) consider(point, 'leaf', point.source, point.plantTarget);
   // 同点では従来の地上材が先。旧居の量は座標ごとの別在庫として扱う。
   if (world.simulationVersion >= 22) for (const nest of world.abandonedNests) {
     if (distance(c, nest) > 6) continue;
@@ -220,6 +230,10 @@ function gatherMaterials(world) {
     if (!start(world, 'gather', point, plannedPath)) continue;
     c.materialKind = point.kind;
     if ('gatherSource' in c) c.gatherSource = point.source;
+    if (world.simulationVersion >= 39) {
+      c.gatherTarget = point.plantTarget;
+      if (!c.path.length) faceGatherTarget(c);
+    }
     c.lastBuildTick = world.tick;
     return true;
   }
@@ -533,7 +547,7 @@ function move(world) {
   tile.visits += 1;
   tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
   tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
-  if (world.simulationVersion >= 32) {
+  if (world.simulationVersion >= 32 && world.simulationVersion < 39) {
     const crushed = Math.min(0.02, tile.litter);
     tile.litter = Math.max(0, tile.litter - crushed);
     tile.fertility = clamp(tile.fertility + crushed * 0.06);
@@ -547,6 +561,7 @@ function move(world) {
     if (character.intent === 'chop') faceCutTarget(character);
     if (character.intent === 'build' || character.intent === 'nestWork') faceNestTarget(world);
     if (character.intent === 'shareLight') faceLightTarget(character);
+    if (character.intent === 'gather') faceGatherTarget(character);
   }
 }
 
@@ -693,19 +708,30 @@ export function stepCharacter(world) {
       completeRelocation(world);
       finish(character);
     } else if (character.intent === 'gather') {
+      faceGatherTarget(character);
       if (character.actionTicks < 12) return;
       const source = character.gatherSource ?? null;
-      const stock = materialStock(world, character, character.materialKind, source);
-      if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(stock.store);
-      if (world.simulationVersion >= 37 && source === 'abandonedNest') {
-        removeNestMaterial(stock.store, character.materialKind, MATERIAL_BUNDLE);
-      } else stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
+      const plant = source === 'tree' || source === 'bush';
+      const origin = plant ? { x: character.gatherTarget.x, y: character.gatherTarget.y }
+        : { x: character.x, y: character.y };
+      if (plant) {
+        const harvested = harvestPlantLeaves(world, source, character.gatherTarget, character);
+        if (!harvested) { finish(character); return; }
+        character.carriedTraits = harvested.traits;
+      } else {
+        const stock = materialStock(world, character, character.materialKind, source);
+        if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(stock.store);
+        if (world.simulationVersion >= 37 && source === 'abandonedNest') {
+          removeNestMaterial(stock.store, character.materialKind, MATERIAL_BUNDLE);
+        } else stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
+      }
       character.carrying = character.materialKind;
-      character.carryingFrom = { x: character.x, y: character.y };
+      character.carryingFrom = origin;
       world.stats.materialsGathered += 1;
+      if (plant) recordEvent(world, 'leaf-harvest', `${source === 'tree' ? '木' : '花の茂み'}から葉を一束採った（${origin.x + 1}, ${origin.y + 1}）。`);
       if (source === 'abandonedNest') {
         world.abandonedNests = world.abandonedNests.filter(nest => nest.leaves > 0 || nest.twigs > 0);
-        recordEvent(world, 'nest-reuse', `古い寝床（${character.x + 1}, ${character.y + 1}）から${character.materialKind === 'leaf' ? '落ち葉' : '小枝'}を一束取り出した。`);
+        recordEvent(world, 'nest-reuse', `古い寝床（${character.x + 1}, ${character.y + 1}）から${character.materialKind === 'leaf' ? (world.simulationVersion >= 39 ? '葉' : '落ち葉') : '小枝'}を一束取り出した。`);
       }
       finish(character);
     } else if (character.intent === 'build') {
@@ -726,7 +752,7 @@ export function stepCharacter(world) {
           world.stats.nestBuilds += 1;
           character.lastBuildTick = world.tick;
           updateNestComfort(world);
-          recordEvent(world, 'nest-build', `${kind === 'leaf' ? '落ち葉' : '小枝'}を運び、寝床を整えた。`);
+          recordEvent(world, 'nest-build', `${kind === 'leaf' ? (world.simulationVersion >= 39 ? '葉' : '落ち葉') : '小枝'}を運び、寝床を整えた。`);
           character.carrying = null;
           character.carryingFrom = null;
           if (world.simulationVersion >= 36) character.carriedTraits = null;

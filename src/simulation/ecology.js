@@ -49,7 +49,7 @@ export function initializeGarden(world) {
       ? Math.max(0, ...world.trees.map(tree => 1 - distance(point, tree) / 3)) : 0;
     tile.puddle ??= 0;
     tile.footprints ??= 0;
-    tile.litter ??= proximity * 0.42;
+    tile.litter ??= world.simulationVersion >= 39 ? 0 : proximity * 0.42;
     tile.twigs ??= proximity * 0.33;
   }
   world.flowers ??= placeInitialFlowers(world);
@@ -88,7 +88,7 @@ function updateGround(world, light, season) {
       + light * 0.004 * (0.5 + season.temperature / 28) * (1 - 0.7 * shade);
     tile.puddle = clamp(tile.puddle + added - drainage);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
-    const decomposed = Math.min(tile.litter, 0.00012 + tile.moisture * 0.00018);
+    const decomposed = world.simulationVersion >= 39 ? 0 : Math.min(tile.litter, 0.00012 + tile.moisture * 0.00018);
     tile.litter = clamp(tile.litter - decomposed);
     tile.twigs = clamp(tile.twigs - 0.00004 - tile.moisture * 0.00004);
     tile.fertility = clamp(tile.fertility + decomposed * 0.06);
@@ -115,7 +115,7 @@ function updateGround(world, light, season) {
       addGroundMaterial(world, tile, 'leaf', amount * (0.00035 + season.leafFall * 0.0022) * coefficient, tree);
     }
   }
-  if (world.simulationVersion >= 34) applyLeafDrift(world);
+  if (world.simulationVersion >= 34 && world.simulationVersion < 39) applyLeafDrift(world);
   if (world.simulationVersion >= 37) weatherNest(world, world.nest);
   else {
     const capacity = nestMaterialCapacity(world);
@@ -127,12 +127,12 @@ function updateGround(world, light, season) {
 }
 
 // 寒さや夜だけでは地下の蓄えを消耗しない。土地と株の適性を全段階で共有する。
-export function flowerSiteQuality(tile, kind, heritage = null) {
+export function flowerSiteQuality(tile, kind, heritage = null, simulationVersion = 38) {
   const idealMoisture = [0.34, 0.52, 0.68][kind];
   const water = heritageWater(heritage, tile.moisture, idealMoisture, 2.4) * clamp(tile.moisture / 0.18);
   return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
     * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55)
-    * (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70))
+    * (simulationVersion >= 39 ? 1 : (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70)))
     * heritageGrowthFactor(heritage, tile.shade);
 }
 
@@ -155,7 +155,7 @@ function spreadFlower(world, flower, occupied, newborn) {
     const key = y * world.width + x;
     if (tile?.terrain !== 'land' || occupied.has(key) || tile.wear >= 0.5
       || tile.fertility < 0.2 || tile.shade > 0.75 || tile.moisture < 0.18
-      || distance({ x, y }, world.nest) < 2 || flowerSiteQuality(tile, flower.kind) <= 0.18) continue;
+      || distance({ x, y }, world.nest) < 2 || flowerSiteQuality(tile, flower.kind, null, world.simulationVersion) <= 0.18) continue;
     newborn.push({ id: world.nextFlowerId++, x, y, kind: flower.kind,
       phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4,
       ...(world.simulationVersion >= 30 ? { lightReserve: 0 } : {}),
@@ -172,7 +172,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   for (const flower of world.flowers) {
     if (world.simulationVersion >= 30) flower.lightReserve = Math.max(0, flower.lightReserve - FLOWER_LIGHT_DECAY);
     const tile = tileAt(world, flower.x, flower.y);
-    const quality = flowerSiteQuality(tile, flower.kind, world.simulationVersion >= 36 ? flower.heritage : null);
+    const quality = flowerSiteQuality(tile, flower.kind, world.simulationVersion >= 36 ? flower.heritage : null, world.simulationVersion);
     const warmth = flowerWarmth(flower.kind, season);
     const capacity = quality * (0.2 + warmth * 0.8);
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
@@ -190,9 +190,10 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     }
     world.stats.flowersWithered += withered.length;
     const first = withered[0];
+    const remains = world.simulationVersion >= 39 ? '土へ還った' : '落ち葉が残った';
     recordEvent(world, 'flower-wither', withered.length === 1
-      ? `花が枯れ、落ち葉が残った（${first.x + 1}, ${first.y + 1}）。`
-      : `${withered.length}株の花が枯れ、落ち葉が残った。`);
+      ? `花が枯れ、${remains}（${first.x + 1}, ${first.y + 1}）。`
+      : `${withered.length}株の花が枯れ、${remains}。`);
   }
 
   const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));

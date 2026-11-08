@@ -34,6 +34,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   };
 
   if (world.simulationVersion >= 22) world.character.gatherSource = null;
+  if (world.simulationVersion >= 39) world.character.gatherTarget = null;
   if (world.simulationVersion >= 23) {
     world.character.cutTarget = null;
     world.stats.treesFelled = 0;

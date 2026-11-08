@@ -17,6 +17,7 @@ const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected)
 function garden(litter = 0) {
   const world = createWorld({ seed: 'leaf-cover-local-control', climate: 'mild',
     season: 'spring', terrain: 'meadow' });
+  world.simulationVersion = 38; // 地上葉の廃止前の計算を明示版で検証する。
   world.tick = 600; world.weather = 'sunny';
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = [];
   world.deadwood = []; world.abandonedNests = [];

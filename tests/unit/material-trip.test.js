@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { nestBuildingPlan } from '../../src/character/nest-work.js';
-import { validateWorld } from '../../src/persistence/storage.js';
-import { materialTripGarden, advanceMaterialCharacter as advance, materialFields,
+import { loadWorld, SAVE_KEY } from '../../src/persistence/storage.js';
+import { materialTripGarden as originalGarden, advanceMaterialCharacter as advance, materialFields,
   MATERIAL_HOME, MATERIAL_SOURCE } from '../support/material-trip-fixtures.js';
 
+// 地上葉の廃止前の計算を明示版で検証する。
+const materialTripGarden = (options = {}) => originalGarden({ version: options.kind === 'twig' ? SIMULATION_VERSION : 38, ...options });
+const loadLegacy = raw => loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≈ ${expected}`);
 function complete(world) {
   for (let i = 0; i < 180 && world.stats.nestBuilds === 0; i++) advance(world);
@@ -15,7 +18,7 @@ function complete(world) {
 }
 
 test('計算31以降の地上葉/枝は完了できない空腹では採らず、旧30の新規選択は維持する（CHECK-70）', () => {
-  for (const kind of ['leaf', 'twig']) for (const version of [30, 31, SIMULATION_VERSION]) {
+  for (const kind of ['leaf', 'twig']) for (const version of [30, 31, kind === 'leaf' ? 38 : SIMULATION_VERSION]) {
     const world = materialTripGarden({ kind, version, hunger: 47 });
     const beforeGround = structuredClone(world.tiles), rng = world.rngState;
     advance(world);
@@ -27,7 +30,7 @@ test('計算31以降の地上葉/枝は完了できない空腹では採らず�
       assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
       assert.deepEqual(world.tiles, beforeGround, '見送りでは材や通行跡を変更しない');
       assert.notEqual(world.rngState, rng, '次の探索選択を妨げない');
-      if (version === SIMULATION_VERSION) assert.deepEqual(validateWorld(world), { ok: true });
+      if (version === SIMULATION_VERSION) assert.equal(loadLegacy(JSON.stringify(world)).error, null);
     }
   }
 });
@@ -58,7 +61,7 @@ test('葉/枝の往復・足元採取・帰路なし・残cooldownの空腹境�
         assert.notEqual(world.character.intent, 'gather'); assert.equal(world.stats.materialsGathered, 0);
         close(tileAt(world, source.x, source.y)[materialFields(kind)[1]], .48);
       }
-      assert.deepEqual(validateWorld(world), { ok: true });
+      assert.equal(loadLegacy(JSON.stringify(world)).error, null);
     }
   }
 });

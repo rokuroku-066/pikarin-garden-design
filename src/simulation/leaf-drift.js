@@ -22,7 +22,7 @@ export function planLeafDrift(world) {
   const snapshot = world.tiles.map(tile => ({ terrain: tile.terrain, litter: tile.litter,
     mobility: clamp((0.7 - tile.moisture) / 0.5) * (1 - clamp(tile.puddle / 0.15))
       * (1 - 0.9 * tile.grass) ** 2 * (1 - 0.7 * tile.shade) }));
-  if (world.weather !== 'rain') for (let from = 0; from < snapshot.length; from++) {
+  if (world.simulationVersion < 39 && world.weather !== 'rain') for (let from = 0; from < snapshot.length; from++) {
     const source = snapshot[from];
     if (source.terrain !== 'land' || source.litter <= 0 || source.mobility <= 0) continue;
     const x = from % world.width, y = Math.floor(from / world.width);
@@ -46,6 +46,7 @@ export function planLeafDrift(world) {
 
 /** 全フローを確定してから一括反映する。隣接先へ届いた葉は次回まで再輸送しない。 */
 export function applyLeafDrift(world) {
+  if (world.simulationVersion >= 39) return planLeafDrift(world);
   const plan = planLeafDrift(world), delta = new Float64Array(world.tiles.length);
   const profiles = world.simulationVersion >= 36 ? world.tiles.map(materialProfile) : null;
   const outgoing = profiles ? new Float64Array(world.tiles.length) : null;

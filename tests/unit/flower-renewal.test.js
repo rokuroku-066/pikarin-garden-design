@@ -46,6 +46,7 @@ test('一時的な踏圧の後には蓄えが回復し、長く続いた踏圧�
   const harmed = nursery();
   tileAt(recovered, 10, 10).wear = 1;
   tileAt(harmed, 10, 10).wear = 1;
+  const beforeFertility = tileAt(harmed, 10, 10).fertility;
   for (let update = 0; update < 600; update++) {
     updateFlowers(recovered, 1, spring);
     updateFlowers(harmed, 1, spring);
@@ -60,12 +61,14 @@ test('一時的な踏圧の後には蓄えが回復し、長く続いた踏圧�
   assert.ok(recovered.flowers.find(flower => flower.id === 0).reserve > depleted);
   assert.equal(harmed.flowers.length, 0);
   assert.equal(harmed.stats.flowersWithered, 1);
-  assert.equal(tileAt(harmed, 10, 10).litter, 0.04);
+  assert.equal(tileAt(harmed, 10, 10).litter, 0);
+  assert.equal(tileAt(harmed, 10, 10).fertility, Math.min(1, beforeFertility + 0.04 * 0.06));
   assert.equal(harmed.diary.filter(event => event.type === 'flower-wither').length, 1);
   assert.match(harmed.diary.at(-1).text, /11, 11/);
   updateFlowers(harmed, 1, spring);
   assert.equal(harmed.stats.flowersWithered, 1, '同じ株の枯死を二重計上しない');
-  assert.equal(tileAt(harmed, 10, 10).litter, 0.04);
+  assert.equal(tileAt(harmed, 10, 10).litter, 0);
+  assert.equal(tileAt(harmed, 10, 10).fertility, Math.min(1, beforeFertility + 0.04 * 0.06));
 });
 
 test('乾燥・濃い木陰・冠水の不適性が継続すると蓄えを消耗する', () => {
