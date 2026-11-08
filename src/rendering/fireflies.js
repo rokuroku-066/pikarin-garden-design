@@ -13,22 +13,28 @@ export function drawFirefly(ctx, firefly, world, tile) {
   const phase = ((world.tick + firefly.id * 11) % (32 + firefly.id % 13))
     / (32 + firefly.id % 13) * Math.PI * 2;
   const pulse = (1 + Math.sin(phase)) / 2;
-  const glow = (0.12 + 0.88 * pulse * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
+  const glow = (0.16 + 0.84 * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
+  const compact = tile <= 8;
   const x = Math.round((firefly.x + 0.5) * tile);
   const y = Math.round((firefly.y + 0.5) * tile) - (tile <= 8 ? 5 : 7);
   const mark = (color, alpha, dx, dy, width = 1, height = 1) => {
     ctx.fillStyle = `rgba(${color},${alpha.toFixed(3)})`;
     ctx.fillRect(x + dx, y + dy, width, height);
   };
-  // ぼかしや円形gradientを使わず、小さな格子状の光でドット絵を保つ。
-  if (tile > 8) {
-    mark('177,215,103', glow * 0.1, -3, 0, 7);
-    mark('177,215,103', glow * 0.1, 0, -3, 1, 7);
+  // 夜の暗転後も光を読めるよう、整数ドットの芯と段階的な光を広げる。
+  const radius = compact ? 3 : 4;
+  for (let row = -radius; row <= radius; row++) {
+    const span = radius - Math.abs(row);
+    mark('204,240,111', glow * 0.22, -span, row, span * 2 + 1);
   }
-  mark('194,230,116', glow * 0.2, -2, -1, 5, 3);
-  mark('194,230,116', glow * 0.2, -1, -2, 3, 1);
-  mark('194,230,116', glow * 0.2, -1, 2, 3, 1);
-  mark('72,88,57', appearance * 0.8, 0, -1);
-  mark('213,245,128', glow * 0.75, -1, 0, 3);
-  mark('249,255,181', glow, 0, 0);
+  mark('222,249,137', glow * 0.48, -2, -1, 5, 3);
+  mark('222,249,137', glow * 0.48, -1, -2, 3, 1);
+  mark('222,249,137', glow * 0.48, -1, 2, 3, 1);
+  mark('72,88,57', appearance * 0.8, 0, -2);
+  mark('238,255,166', glow * 0.8, -1, -1, 3, 3);
+  mark('255,255,216', glow, -1, 0, 3);
+  if (!compact) {
+    mark('255,255,216', glow, 0, -1);
+    mark('255,255,216', glow, 0, 1);
+  }
 }
