@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { initializeHeritage } from '../../src/simulation/heritage.js';
 import { initializeNestArchitecture } from '../../src/simulation/homes.js';
 import { initializeFurnishings } from '../../src/simulation/nest-furnishing.js';
+import { withoutEmergence, withNeutralEmergence } from './emergence-fixtures.js';
 
 /** 旧契約との比較でも、39で明示的に廃止した葉と計画だけは新しい期待へ変換する。 */
 export function withRetiredGroundLeaves(world) {
@@ -28,7 +29,7 @@ export function withRetiredGroundLeaves(world) {
 
 /** 計算36以降の項目を除き、計算35までの全既存フィールドを比較する。入力は変更しない。 */
 export function withoutGenerations(world) {
-  const copy = structuredClone(world);
+  const copy = withoutEmergence(world);
   for (const key of ['trees', 'flowers', 'bushes', 'seeds', 'deadwood']) {
     for (const entity of copy[key] ?? []) delete entity.heritage;
   }
@@ -52,7 +53,7 @@ export function withNeutralGenerations(world) {
   initializeHeritage(copy, { legacy: true });
   initializeNestArchitecture(copy, { legacy: true });
   initializeFurnishings(copy, { legacy: true });
-  return withRetiredGroundLeaves(copy);
+  return withNeutralEmergence(withRetiredGroundLeaves(copy));
 }
 
 /** 旧版の保存契約は計算35までの全状態で比較し、新項目は世代保存試験で別に検査する。 */

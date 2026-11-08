@@ -2,9 +2,10 @@ import { createWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { stepCharacter } from '../../src/character/behavior.js';
+import { SIMULATION_VERSION } from '../../src/core/config.js';
 
 /** 採葉と実運搬を、天候/生育更新から分離して検査する。 */
-export function plantLeafGarden({ source = 'tree', version = 39 } = {}) {
+export function plantLeafGarden({ source = 'tree', version = SIMULATION_VERSION } = {}) {
   const world = createWorld({ seed: '植物からの有限な採葉', season: 'spring' });
   world.simulationVersion = version;
   world.tick = 601; world.weather = 'sunny';

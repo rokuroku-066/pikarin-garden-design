@@ -179,7 +179,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const facing = ['front', 'back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const requestedAction = String(options.action ?? 'idle');
   const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
-  const action = moving && ['rake', 'heap', 'gather', 'build', 'chop', 'nestWork'].includes(requestedAction)
+  const action = moving && ['rake', 'heap', 'gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
@@ -196,19 +196,20 @@ export function drawPikarin(ctx, x, y, options = {}) {
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
   const building = action === 'build' && material !== null;
   const tending = action === 'nestWork';
+  const caching = action === 'storeFruit' || action === 'retrieveFruit' || action === 'stockForage';
   const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
   const chopping = action === 'chop' && ['left', 'right'].includes(facing);
-  const progressing = collecting || action === 'heap' || building || chopping || tending;
+  const progressing = collecting || action === 'heap' || building || chopping || tending || caching;
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
-  const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting ? Math.min(5, Math.floor(actionTicks / 2))
+  const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting || caching ? Math.min(5, Math.floor(actionTicks / 2))
     : building || tending ? Math.min(5, Math.floor(actionTicks / 4))
     : Math.min(3, Math.floor(actionTicks / 5));
   // 植物の採葉では地面へかがまず、既存の全身を対象へ寄せて少し持ち上げる。
   const workBob = picking ? [0, -1, -2, -2, -1, 0][workStage]
-    : chopping ? CHOP_BOB[workStage] : collecting ? RAKE_BOB[workStage] : building || tending ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
+    : chopping ? CHOP_BOB[workStage] : collecting || caching ? RAKE_BOB[workStage] : building || tending ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
   const workLean = picking ? [0, 1, 2, 2, 1, 0][workStage]
-    : chopping || collecting ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
+    : chopping || collecting || caching ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
@@ -262,7 +263,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
 
   if (options.carrying === 'fruit' && facing !== 'back') {
     const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);
-    const fy = oy + 28;
+    const fy = oy + 28 + (action === 'storeFruit' ? Math.min(8, actionTicks) : 0);
     ctx.fillStyle = '#934c35'; ctx.fillRect(fx, fy, 5, 5);
     ctx.fillStyle = '#e99a65'; ctx.fillRect(fx + 1, fy, 3, 3);
     ctx.fillStyle = '#46683e'; ctx.fillRect(fx + 2, fy - 2, 3, 2);

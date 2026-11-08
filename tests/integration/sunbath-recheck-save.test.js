@@ -9,6 +9,7 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { sunbathPose } from '../../src/character/sunbath-pose.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { withoutEmergence } from '../support/emergence-fixtures.js';
 
 function garden() {
   const world = createWorld({ seed: '陰になった日光浴の保存再開', season: 'spring' });
@@ -142,8 +143,8 @@ test('明所に届かない保存は複数の判定後も経過を保ち、旧20
   assert.equal(world.stats.steps, initial.stats.steps); assert.equal(sunbathPose(world), null);
   assert.equal(world.character.sunbathRecorded, true); assert.equal(world.character.sunbathGain, initial.character.sunbathGain);
   // 39の葉の即時土還元で実量とその観測記憶は変わる。休息の計画・身体・時計は保持する。
-  const { memory: newMemory, ...newRest } = world.character;
-  const { memory: oldMemory, ...oldRest } = previous.character;
+  const { memory: newMemory, ...newRest } = withoutEmergence(world).character;
+  const { memory: oldMemory, ...oldRest } = withoutEmergence(previous).character;
   assert.deepEqual(newRest, oldRest, '旧20でも移行後でも同じ休息を続ける');
   assert.deepEqual(world, expected); assert.deepEqual(restored, world);
   assert.deepEqual(validateWorld(world), { ok: true });

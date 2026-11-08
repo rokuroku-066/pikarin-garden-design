@@ -1,4 +1,5 @@
 import { withoutTreeBranches } from '../support/tree-fixtures.js';
+import { withoutEmergence } from '../support/emergence-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -6,6 +7,7 @@ import { expandWorld } from '../../src/simulation/expansion.js';
 import { updateEnvironment, updateShade } from '../../src/simulation/environment.js';
 import { updateFlowers, updateGarden } from '../../src/simulation/ecology.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
+import { windAt } from '../../src/simulation/dispersal.js';
 import { findPath, reachableIndices, tileAt, tileIndex } from '../../src/simulation/spatial.js';
 import { WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, SIMULATION_VERSION, ENVIRONMENT_INTERVAL } from '../../src/core/config.js';
 
@@ -18,7 +20,7 @@ const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 
 // 世代36の出生形質・派生する日陰と37の中立な仕立てを除き、地図拡張そのものを比較する。
 function withoutGenerationState(world) {
-  const copy = structuredClone(world);
+  const copy = withoutEmergence(world);
   for (const entity of [...copy.tiles, ...copy.trees, ...copy.flowers, ...copy.bushes, copy.nest]) {
     delete entity.heritage; delete entity.materialTraits; delete entity.architecture; delete entity.furnishings;
   }
@@ -195,13 +197,23 @@ test('境界に実在する花と茂みから、追加した適地へ子株が�
       Object.assign(tile, { terrain: 'land', wear: 1, shade: 0, moisture: 0.52, fertility: 0.9, puddle: 0 });
     }
     const parent = { id: 0, x: kind === 'flower' ? 31 : 29, y: 21, kind: 1,
-      phase: 'seed', progress: 1, vitality: 0.9, reserve: 0.8, ...(kind === 'bush' ? { growth: 0.8, shape: 1 } : {}) };
+      phase: 'seed', progress: 1, vitality: 0.9, reserve: 0.8, lightReserve: 0, pollination: 0,
+      ...(kind === 'bush' ? { growth: 0.8, shape: 1 } : {}) };
     tileAt(world, parent.x, parent.y).wear = 0;
     world.rngState = 1;
     if (kind === 'flower') {
       world.flowers = [parent]; world.nextFlowerId = 1;
+      // 計算40は実際の種が飛んだ後に出生する。境界を越える風向の区間から実更新する。
+      for (let attempt = 0; attempt < 32 && windAt(world, parent).dx !== 1; attempt++) world.tick += 400;
+      assert.equal(windAt(world, parent).dx, 1, '有限の区間内に境界へ向かう風を得る');
       updateFlowers(world, 1, spring);
-      assert.equal(world.stats.flowersSeeded, 1);
+      assert.equal(world.stats.windSeedsReleased, 2);
+      assert.equal(world.stats.flowersSeeded, 0, '散種した瞬間に子株を作らない');
+      for (let i = 0; i < 20 && world.stats.flowersSeeded === 0; i++) {
+        world.tick += ENVIRONMENT_INTERVAL;
+        updateFlowers(world, 1, spring);
+      }
+      assert.ok(world.stats.flowersSeeded >= 1);
     } else {
       world.bushes = [parent]; world.nextBushId = 1;
       updateBushes(world, 1, spring);

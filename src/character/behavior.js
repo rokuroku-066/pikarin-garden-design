@@ -18,6 +18,9 @@ import { sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
+import { trampleSnow, surfaceWater } from '../simulation/hydrology.js';
+import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
+  canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
 
 const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
@@ -55,6 +58,11 @@ export function observe(world) {
 }
 
 function finish(character) {
+  // 新しい在庫工程は完了/中断の同tickで無効な対象参照を残さない。
+  if (['stockForage', 'storeFruit', 'retrieveFruit'].includes(character.intent)) {
+    character.intent = 'explore';
+    character.action = 'rest';
+  }
   character.target = null;
   character.path = [];
   character.actionTicks = 0;
@@ -63,6 +71,7 @@ function finish(character) {
   if ('cutTarget' in character) character.cutTarget = null;
   if ('lightTarget' in character) character.lightTarget = null;
   if ('nestTask' in character) character.nestTask = null;
+  if ('cacheTarget' in character) character.cacheTarget = null;
   character.inspectKind = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
@@ -84,6 +93,7 @@ function start(world, intent, target, plannedPath) {
   if ('cutTarget' in character) character.cutTarget = null;
   if ('lightTarget' in character) character.lightTarget = null;
   if ('nestTask' in character) character.nestTask = null;
+  if ('cacheTarget' in character) character.cacheTarget = null;
   if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
@@ -493,6 +503,8 @@ function decide(world) {
   if (character.light < 28 && (world.simulationVersion < 35 || character.hunger < 83)
     && daylight(world) > 0 && findSun(world)) return;
   if (character.hunger >= 48) {
+    const cachePlan = foodRetrievalPlan(world);
+    if (cachePlan && start(world, 'retrieveFruit', cachePlan.target, cachePlan.path)) return;
     const foodCost = point => distance(character, point)
       - (character.hunger < 80 ? familiarity(world, 'forage', point) * 3 : 0);
     const knownFood = character.memory.filter(memory => memory.fruit >= 1)
@@ -521,6 +533,12 @@ function decide(world) {
     for (const candidate of relocationCandidates(world)) if (start(world, 'relocate', candidate)) return;
   }
   if (beginNestCare(world) || leisure(world) || beginWoodcutting(world) || gatherMaterials(world)) return;
+  const stockPlan = foodStockPlan(world);
+  if (stockPlan && start(world, 'stockForage', stockPlan.tree, stockPlan.path)) {
+    character.cacheTarget = stockPlan.target;
+    character.lastCacheTick = world.tick;
+    return;
+  }
   explore(world);
 }
 
@@ -552,7 +570,8 @@ function move(world) {
     tile.litter = Math.max(0, tile.litter - crushed);
     tile.fertility = clamp(tile.fertility + crushed * 0.06);
   }
-  if (tile.moisture >= 0.7 || tile.puddle > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
+  if (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
+  trampleSnow(world, tile);
   world.stats.steps += 1;
   observe(world);
   if (!character.path.length) {
@@ -583,6 +602,8 @@ function updateBody(world) {
   const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world) : 0;
   character.wetness = clamp(character.wetness + (world.weather === 'rain'
     ? (sheltering || sleeping ? 0.0003 : 0.003) * (1 - roofProtection) : -0.0015));
+  if (world.simulationVersion >= 40) character.wetness = clamp(character.wetness
+    + (tile.shallow ?? 0) * (sheltering || sleeping ? 0.0005 : 0.002));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
     if (character.sunbathGain >= 8) {
@@ -624,6 +645,19 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  if (world.simulationVersion >= 40 && ['stockForage', 'storeFruit', 'retrieveFruit'].includes(character.intent)) {
+    const stocking = character.intent !== 'retrieveFruit';
+    const validTarget = character.intent === 'stockForage'
+      ? canStoreFruitAt(world, character.cacheTarget) && world.trees.some(tree => tree.x === character.target?.x
+        && tree.y === character.target?.y && tree.fruit >= 1)
+      : character.intent === 'storeFruit' ? canStoreFruitAt(world, character.target) && character.carrying === 'fruit'
+        : foodCacheAt(world, character.target)?.fruits.length > 0;
+    if (!validTarget || (stocking && (needsCare(world) || character.energy < 55))) {
+      finish(character);
+      decide(world);
+      return;
+    }
+  }
   if (character.intent === 'shareLight' && !canContinueLightSharing(world)) {
     finish(character);
     decide(world);
@@ -664,7 +698,30 @@ export function stepCharacter(world) {
     return;
   }
   if (character.target) {
-    if (character.intent === 'nestWork') {
+    if (character.intent === 'stockForage') {
+      if (character.actionTicks < CACHE_WORK_TICKS) return;
+      const tree = world.trees.find(item => item.x === character.x && item.y === character.y);
+      const destination = character.cacheTarget;
+      if (tree?.fruit >= 1 && canStoreFruitAt(world, destination) && start(world, 'storeFruit', destination)) {
+        tree.fruit -= 1;
+        world.stats.fruitHarvested += 1;
+        character.carrying = 'fruit';
+        character.fruitHeritage = structuredClone(tree.heritage ?? neutralHeritage());
+        character.carryingFrom = { x: tree.x, y: tree.y };
+        rememberSuccess(world, 'forage', tree);
+        observe(world);
+        return;
+      }
+      finish(character);
+    } else if (character.intent === 'storeFruit') {
+      if (character.actionTicks < CACHE_WORK_TICKS) return;
+      storeCarriedFruit(world);
+      finish(character);
+    } else if (character.intent === 'retrieveFruit') {
+      if (character.actionTicks < CACHE_WORK_TICKS) return;
+      retrieveCachedFruit(world);
+      finish(character);
+    } else if (character.intent === 'nestWork') {
       faceNestTarget(world);
       if (character.actionTicks < NEST_WORK_TICKS) return;
       completeNestTask(world, character.nestTask);

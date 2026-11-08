@@ -27,6 +27,8 @@ test('未通行の地面は昼の雨・晴天・冬の夜で版11の既知水量
   ];
   for (const [options, expected] of cases) {
     const world = ground(options);
+    // 固定実測値は雪のない39までの液体降水。40の雪/雨配分はhydrology/canopy-rainで検証する。
+    world.simulationVersion = 39;
     updateGarden(world);
     assert.deepEqual(points.map(([x, y]) => tileAt(world, x, y).puddle), expected);
   }

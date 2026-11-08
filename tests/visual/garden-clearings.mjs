@@ -10,6 +10,7 @@ export async function gardenClearingsCase(page, output, natural = []) {
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
     const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { SIMULATION_VERSION } = await import('/src/core/config.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
@@ -26,10 +27,13 @@ export async function gardenClearingsCase(page, output, natural = []) {
     };
     const fixture = () => {
       const w = createWorld({ seed: '木立の輪郭と採葉', season: 'spring' });
-      w.simulationVersion = 39; w.tick = 600; w.weather = 'sunny';
+      // 保存再開は現行版で確認し、下の旧38/39の描画比較は導入時の契約として保つ。
+      w.simulationVersion = SIMULATION_VERSION; w.tick = 600; w.weather = 'sunny';
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: .2,
         moisture: .5, fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
       w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
+      // 輪郭と地表の対照に、新しい移動物体の有無による画素差を混ぜない。
+      w.butterflies = []; w.flowerSeeds = []; w.foodCaches = [];
       w.trees = [{ ...w.trees[0], x: 16, y: 15, growth: 1, vitality: 1, fruit: 2,
         heritage: { family: 4, generation: 1, height: .5, branchSpread: .5, leafWidth: .5, flowerCluster: .5 } }];
       initializeTreeStructure(w.trees[0], { overwrite: true });

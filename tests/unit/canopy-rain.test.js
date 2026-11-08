@@ -6,14 +6,18 @@ import { updateShade } from '../../src/simulation/environment.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { daylight } from '../../src/simulation/time.js';
 import { completeWoodcutting } from '../../src/character/woodcutting.js';
+import { liquidPrecipitation, snowfallFraction } from '../../src/simulation/hydrology.js';
 
 const POINT = { x: 10, y: 12 }, SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const initial = createWorld({ seed: '樹冠と雨の回帰' });
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-12,
   `${message}: ${actual} / ${expected}`);
 
-function ground({ season = 'spring', weather = 'sunny', night = false, shade = 0, wear = 0.5, puddle = 0.4 } = {}) {
+function ground({ season = 'spring', weather = 'sunny', night = false, shade = 0, wear = 0.5, puddle = 0.4,
+  simulationVersion = 39 } = {}) {
   const world = structuredClone(initial);
+  // 計算39の遮雨・日射係数を回帰として保持。40の液体/雪配分は末尾で同時刻対照と比べる。
+  world.simulationVersion = simulationVersion;
   world.config.season = season; world.tick = night ? 1800 : 600; world.weather = weather;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
@@ -155,4 +159,31 @@ test('最大の日陰でも水量の上限・水域を保ち、無雨で乾き�
     assert.equal(land.puddle, 0);
     assert.deepEqual(world.tiles[0], waterBefore, '木陰があっても水域は陸地として更新しない');
   }
+});
+
+test('現行の四季・昼夜では液体の降水だけが水たまりへ入り、雪は雨と二重計上しない', () => {
+  let snowy = 0, rainy = 0;
+  for (const season of SEASONS) for (const night of [false, true]) for (const shade of [0, 0.5, 1]) {
+    const options = { season, night, shade };
+    const oldDry = waterAfter({ ...options, simulationVersion: 39 });
+    const oldRain = waterAfter({ ...options, weather: 'rain', simulationVersion: 39 });
+    const current = ground({ ...options, weather: 'rain', simulationVersion: 40 });
+    const liquid = liquidPrecipitation(current);
+    // 雨天の弱い日射による排水をそのまま揃えるため、旧版の雨と現行の雨を比較する。
+    const rainWithoutInflow = ground({ ...options, weather: 'rain', simulationVersion: 39 });
+    const sunny = ground({ ...options, simulationVersion: 39 });
+    const rainLight = daylight(rainWithoutInflow), sunLight = daylight(sunny);
+    const nightDry = waterAfter({ ...options, night: true, simulationVersion: 39 });
+    const evaporation = nightDry - oldDry;
+    // 日射がない夜は排水だけ。昼は既存試験で確認した日射比を用いる。
+    const dryAtRainLight = night ? oldDry : nightDry - evaporation * rainLight / sunLight;
+    const oldInflow = oldRain - dryAtRainLight;
+    updateGarden(current);
+    const actual = tileAt(current, POINT.x, POINT.y).puddle;
+    close(actual, dryAtRainLight + oldInflow * liquid, '同じ時刻・地面の降水を液体割合で配分');
+    close(snowfallFraction(current) + liquid, 1, '降水の配分を増やさない');
+    if (liquid < 1) { snowy++; assert.ok(actual < oldRain); }
+    else { rainy++; assert.equal(actual, oldRain); }
+  }
+  assert.ok(snowy > 0 && rainy > 0, '降雪する冬と温かい雨の両方を確認する');
 });

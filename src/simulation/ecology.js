@@ -10,6 +10,8 @@ import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from '.
 import { applyLeafDrift } from './leaf-drift.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 import { weatherNest } from './nest-furnishing.js';
+import { releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
+import { liquidPrecipitation, snowGrowthFactor } from './hydrology.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -71,6 +73,7 @@ export function initializeGarden(world) {
 
 function updateGround(world, light, season) {
   const rain = world.weather === 'rain';
+  const liquid = world.simulationVersion >= 40 ? liquidPrecipitation(world) : 1;
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
     if (tile.terrain !== 'land') continue;
@@ -83,7 +86,7 @@ function updateGround(world, light, season) {
     const rainRetention = retention + 0.20 * tile.wear * (1 - retention);
     // 樹冠が雨と日射を遮る。地面固有の排水は保ち、木陰でも無雨なら乾く。
     const shade = clamp(tile.shade);
-    const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) * (1 - 0.65 * shade) : 0;
+    const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) * (1 - 0.65 * shade) * liquid : 0;
     const drainage = 0.0025 * (1.25 - retention)
       + light * 0.004 * (0.5 + season.temperature / 28) * (1 - 0.7 * shade);
     tile.puddle = clamp(tile.puddle + added - drainage);
@@ -133,6 +136,7 @@ export function flowerSiteQuality(tile, kind, heritage = null, simulationVersion
   return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
     * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55)
     * (simulationVersion >= 39 ? 1 : (1 - 0.30 * clamp(((tile.litter ?? 0) - 0.30) / 0.70)))
+    * (simulationVersion >= 40 ? 1 - (tile.shallow ?? 0) * 0.35 : 1)
     * heritageGrowthFactor(heritage, tile.shade);
 }
 
@@ -146,6 +150,10 @@ export function flowerCanUseLight(flower, quality, warmth) {
 }
 
 function spreadFlower(world, flower, occupied, newborn) {
+  if (world.simulationVersion >= 40) {
+    releaseFlowerSeeds(world, flower);
+    return;
+  }
   if (world.flowers.length + newborn.length >= MAX_FLOWERS) return;
   const attempts = world.simulationVersion >= 36 ? 8 + Math.round((traitValue(flower, 'flowerCluster') - 0.5) * 4) : 8;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -167,6 +175,8 @@ function spreadFlower(world, flower, occupied, newborn) {
 }
 
 export function updateFlowers(world, light = daylight(world), season = seasonInfo(world)) {
+  // 今回成熟する種は次の環境更新から飛ぶ。既存の種から生まれた株も今回は二重更新しない。
+  const windBorn = world.simulationVersion >= 40 ? updateFlowerSeeds(world, flowerSiteQuality, season) : [];
   const growing = [];
   const withered = [];
   for (const flower of world.flowers) {
@@ -197,12 +207,13 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   }
 
   const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));
-  const newborn = [];
+  const newborn = windBorn;
   const blossomed = [];
   for (const { flower, quality, warmth } of growing) {
+    const snow = world.simulationVersion >= 40 ? snowGrowthFactor(tileAt(world, flower.x, flower.y)) : 1;
     if (flower.phase === 'dormant') {
       if (warmth > 0.35 && quality > 0.18 && flower.vitality > 0.14) {
-        flower.progress = clamp(flower.progress + 0.018 * quality * season.growthFactor);
+        flower.progress = clamp(flower.progress + 0.018 * quality * season.growthFactor * snow);
         if (flower.progress >= 1) {
           flower.phase = 'sprout';
           flower.progress = 0;
@@ -217,11 +228,11 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     }
     const pace = flower.phase === 'bloom' ? 0.018 : flower.phase === 'seed' ? 0.025 : 0.052;
     const illumination = flower.phase === 'seed' ? 0.35 + light * 0.65 : light;
-    flower.progress = clamp(flower.progress + pace * quality * warmth * season.growthFactor * illumination);
+    flower.progress = clamp(flower.progress + pace * quality * warmth * season.growthFactor * illumination * snow);
     // 通常成長の残りだけへ、実際に受け取った光を土地・季節に応じて使う。
     if (world.simulationVersion >= 30 && light > 0 && flower.lightReserve > 0
       && tileAt(world, flower.x, flower.y)?.terrain === 'land' && flowerCanUseLight(flower, quality, warmth)) {
-      const factor = FLOWER_LIGHT_GAIN * quality * warmth * season.growthFactor;
+      const factor = FLOWER_LIGHT_GAIN * quality * warmth * season.growthFactor * snow;
       const consumed = factor > 0
         ? Math.min(flower.lightReserve, FLOWER_LIGHT_USE * light, (1 - flower.progress) / factor) : 0;
       if (consumed > 0) {
@@ -237,6 +248,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     if (flower.phase === 'sprout') flower.phase = 'bud';
     else if (flower.phase === 'bud') {
       flower.phase = 'bloom';
+      if (world.simulationVersion >= 40) flower.pollination = 0;
       world.stats.flowersBloomed += 1;
       blossomed.push(flower);
     } else if (flower.phase === 'bloom') flower.phase = 'seed';

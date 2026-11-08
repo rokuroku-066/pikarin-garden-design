@@ -11,6 +11,10 @@ import { initializeTreeStructure } from './tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from './heritage.js';
 import { initializeFurnishings } from './nest-furnishing.js';
+import { initializeHydrology } from './hydrology.js';
+import { initializeDispersal } from './dispersal.js';
+import { initializePollinators, updatePollinators } from './pollinators.js';
+import { initializeFoodCaches, updateFoodCaches } from '../character/food-cache.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -104,6 +108,12 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     updateShade(world);
   }
   if (world.simulationVersion >= 37) initializeFurnishings(world);
+  if (world.simulationVersion >= 40) {
+    initializeHydrology(world);
+    initializeDispersal(world);
+    initializePollinators(world);
+    initializeFoodCaches(world);
+  }
   return world;
 }
 
@@ -112,7 +122,11 @@ export function stepWorld(world, count = 1) {
   for (let index = 0; index < count; index += 1) {
     world.tick += 1;
     if (world.tick % 400 === 0) changeWeather(world);
-    if (world.tick % ENVIRONMENT_INTERVAL === 0) updateEnvironment(world);
+    if (world.tick % ENVIRONMENT_INTERVAL === 0) {
+      updateEnvironment(world);
+      if (world.simulationVersion >= 40) updateFoodCaches(world);
+    }
+    if (world.simulationVersion >= 40) updatePollinators(world);
     stepCharacter(world);
   }
   return world;

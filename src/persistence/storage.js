@@ -9,6 +9,11 @@ import { initializeTreeStructure } from '../simulation/tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from '../simulation/heritage.js';
 import { initializeFurnishings, FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
+import { initializeHydrology } from '../simulation/hydrology.js';
+import { initializeDispersal } from '../simulation/dispersal.js';
+import { initializePollinators } from '../simulation/pollinators.js';
+import { initializeFoodCaches } from '../character/food-cache.js';
+import { validateEmergence } from './emergence.js';
 
 export const SAVE_KEY = 'pikarin-garden.v1.world';
 export const BACKUP_KEY = 'pikarin-garden.v1.backup';
@@ -295,9 +300,12 @@ function validateVersion(world, simulationVersion) {
     const additionalActions = [...(simulationVersion >= 4 ? GARDEN_ACTIONS : []),
       ...(simulationVersion >= 8 ? ['relocate'] : []), ...(simulationVersion >= 17 && simulationVersion < 39 ? ['rake', 'heap'] : []),
       ...(simulationVersion >= 23 ? ['chop'] : []), ...(simulationVersion >= 30 ? ['shareLight'] : []),
-      ...(simulationVersion >= 37 ? ['nestWork'] : [])];
+      ...(simulationVersion >= 37 ? ['nestWork'] : []),
+      ...(simulationVersion >= 40 ? ['stockForage', 'storeFruit', 'retrieveFruit'] : [])];
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
+    if (simulationVersion >= 40) validateEmergence(world,
+      { requireThat, number, integer, array, point, heritage, isRecord });
     choice(character.carrying, simulationVersion >= 4 ? [null, 'fruit', 'leaf', 'twig'] : [null, 'fruit'], '運んでいる物');
     if (simulationVersion >= 36) {
       if (character.fruitHeritage !== null) {
@@ -505,7 +513,8 @@ function decode(raw) {
   }
   try {
     let migratedFrom;
-    if (isRecord(world) && world.version === SAVE_VERSION && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(world.simulationVersion)) {
+    if (isRecord(world) && world.version === SAVE_VERSION && Number.isInteger(world.simulationVersion)
+      && world.simulationVersion >= 1 && world.simulationVersion < SIMULATION_VERSION) {
       const previousVersion = world.simulationVersion;
       const legacy = validateVersion(world, previousVersion);
       if (!legacy.ok) return { world: null, error: legacy.error };
@@ -564,20 +573,27 @@ function decode(raw) {
       if (previousVersion < 38) for (const nest of [world.nest, ...world.abandonedNests]) {
         if (nest.furnishings) nest.furnishings.roof = 0;
       }
-      // 地上葉の廃止。実在した葉だけを同地点の土へ戻し、寝床/屋根と運搬中の一束は保つ。
-      for (const tile of world.tiles) {
-        if (tile.terrain === 'land') tile.fertility = Math.min(1, tile.fertility + tile.litter * 0.06);
-        tile.litter = 0;
+      // 39の採葉対象や作業途中を消さず、地上葉の廃止は38以前だけに適用する。
+      if (previousVersion < 39) {
+        // 実在した葉だけを同地点の土へ戻し、寝床/屋根と運搬中の一束は保つ。
+        for (const tile of world.tiles) {
+          if (tile.terrain === 'land') tile.fertility = Math.min(1, tile.fertility + tile.litter * 0.06);
+          tile.litter = 0;
+        }
+        const c = world.character;
+        c.gatherTarget = null;
+        if (['rake', 'heap'].includes(c.intent) || ['rake', 'heap'].includes(c.action)
+          || (c.intent === 'gather' && c.materialKind === 'leaf' && c.gatherSource === null)) {
+          Object.assign(c, { intent: 'explore', action: 'explore', target: null, path: [], actionTicks: 0,
+            moveCooldown: 0, previousX: c.x, previousY: c.y, gatherSource: null, cutTarget: null,
+            lightTarget: null, nestTask: null, inspectKind: null, inspectFlowerId: null,
+            materialKind: ['leaf', 'twig'].includes(c.carrying) ? c.carrying : null });
+        }
       }
-      const c = world.character;
-      c.gatherTarget = null;
-      if (['rake', 'heap'].includes(c.intent) || ['rake', 'heap'].includes(c.action)
-        || (c.intent === 'gather' && c.materialKind === 'leaf' && c.gatherSource === null)) {
-        Object.assign(c, { intent: 'explore', action: 'explore', target: null, path: [], actionTicks: 0,
-          moveCooldown: 0, previousX: c.x, previousY: c.y, gatherSource: null, cutTarget: null,
-          lightTarget: null, nestTask: null, inspectKind: null, inspectFlowerId: null,
-          materialKind: ['leaf', 'twig'].includes(c.carrying) ? c.carrying : null });
-      }
+      initializeHydrology(world);
+      initializeDispersal(world, { overwrite: true });
+      initializePollinators(world, { overwrite: true });
+      initializeFoodCaches(world);
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
@@ -594,7 +610,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && (value.simulationVersion < 1 || value.simulationVersion > SIMULATION_VERSION)));
   } catch {
     return false;
   }

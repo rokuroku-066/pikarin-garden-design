@@ -41,7 +41,8 @@ export function findPath(world, start, goal) {
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     if (Math.abs(dx) + Math.abs(dy) > radius) continue;
     const tile = tileAt(world, start.x + dx, start.y + dy);
-    if (tile?.terrain === 'land') shallowest = Math.min(shallowest, tile.puddle ?? 0);
+    if (tile?.terrain === 'land') shallowest = Math.min(shallowest,
+      Math.max(tile.puddle ?? 0, world.simulationVersion >= 40 ? tile.shallow ?? 0 : 0));
   }
   const puddleFloor = Math.max(0.2, shallowest);
   const size = world.width * world.height;
@@ -99,9 +100,13 @@ export function findPath(world, start, goal) {
       // 一様に濡れた地面では従来の費用を保ち、見える浅い足場には回り込める。
       // 水たまりは通行禁止にせず、計画済み経路もここでは変更しない。
       const groundCost = 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
-      const waterCost = distance(start, point) <= radius ? Math.max(0, (tile.puddle ?? 0) - puddleFloor) : 0;
+      const visible = distance(start, point) <= radius;
+      const surface = Math.max(tile.puddle ?? 0, world.simulationVersion >= 40 ? tile.shallow ?? 0 : 0);
+      const waterCost = visible ? Math.max(0, surface - puddleFloor) : 0;
+      const snowCost = world.simulationVersion >= 40 && visible
+        ? (tile.snow ?? 0) * (1 - (tile.footprints ?? 0) * 0.6) * 0.45 : 0;
       // 水量差がない場合は旧式の演算順も保ち、丸め誤差で同点経路を入れ替えない。
-      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost;
+      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost + snowCost;
       if (cost >= costs[index]) continue;
       costs[index] = cost;
       previous[index] = current.index;

@@ -1,5 +1,11 @@
 # ディレクトリ構成
 
+Ver1.5.0 / 2026-11-08: 風散種・貯蔵・浅瀬・受粉・積雪を追加。保存v1/計算40、原画像5点を維持。以下の1.4以前の記載は導入時の履歴。
+
+新しい責務は`src/simulation/hydrology.js`が水位/浅瀬/雪/融雪、`dispersal.js`が有限花種と風/定着、`pollinators.js`が蝶の実移動/受粉、`src/character/food-cache.js`が有限の食料在庫と作業候補、`src/persistence/emergence.js`が新状態の検証、`src/rendering/emergence.js`がその状態を描く処理を担う。`world.js`が初期化と固定更新順、既存environment/ecology/bushesが水と生育、behavior/homesが暮らしへ接続する。`storage.js`で旧1〜39を検証後に中立補完し、旧39の採葉計画を保持する。
+
+専用確認は`tests/unit/hydrology.test.js`、`wind-seeds.test.js`、`pollinators.test.js`、`food-cache.test.js`、`tests/integration/emergence-save.test.js`、`food-cache-save.test.js`へ分ける。旧項目投影と中立補完の期待は`tests/support/emergence-fixtures.js`に置き、製品の保存を試験用に修復しない。`tests/visual/emergence.mjs`は実更新を使った両寸法の描画/保存/世界不変と3気候24日の自然発生を確認し、`browser-check.mjs`から呼ぶ。観測結果/ログはGit対象外の`test-results/emergent-garden/`、`test-results/emergence/`、`test-results/visual/`へ置く。確認結果は仕様書第13節へ記録する。
+
 更新日: 2026-11-08 / 状態: Ver1.4.0の木立の余白・輪郭・地上葉廃止と植物採葉を実装。局所/保存/専用画像/UIを確認、最終回帰は仕様書へ記録。世界40×30・保存v1/計算39、原画像5点・本体と表示範囲を維持。Git管理中
 
 pikarin-garden-design/ をルートとする。元の仕様と画像5点を保持し、製品の依存ライブラリを追加せずJavaScriptとNode.jsで配信・計算する。ブラウザ検証用のPlaywrightだけは、Git対象外の `test-results/browser/` に別途導入する。

@@ -4,6 +4,9 @@ import { distance, tileAt, isWalkable } from './spatial.js';
 import { recordEvent } from './events.js';
 import { materialProfile, mixMaterial } from './heritage.js';
 import { emptyFurnishings, furnishingsOf, weatherNest } from './nest-furnishing.js';
+import { surfaceWater } from './hydrology.js';
+
+const homeWater = (world, tile) => world.simulationVersion >= 40 ? surfaceWater(tile) : tile?.puddle ?? 0;
 
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
@@ -43,7 +46,7 @@ export function initializeHomes(world) {
 }
 
 export function updateNestComfort(world) {
-  const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
+  const wet = homeWater(world, tileAt(world, world.nest.x, world.nest.y));
   const f = world.simulationVersion >= 37 ? furnishingsOf(world.nest, world.simulationVersion) : emptyFurnishings();
   // 飾りは睡眠を回復させない。葉の手入れと枕は実在量にだけ小さく作用する。
   const floorLeaves = world.nest.leaves - f.decor - f.roof;
@@ -61,14 +64,14 @@ export const homeObservationRadius = world => world.config.personality === 'curi
 export function updateHomeExperience(world) {
   if (!Number.isFinite(world.nest.dampExposure) || world.tick % ENVIRONMENT_INTERVAL !== 0
     || distance(world.character, world.nest) > 2) return;
-  const wet = tileAt(world, world.nest.x, world.nest.y).puddle;
+  const wet = homeWater(world, tileAt(world, world.nest.x, world.nest.y));
   world.nest.dampExposure = clamp(world.nest.dampExposure + (wet - world.nest.dampExposure) * 0.015);
   if (world.simulationVersion >= 36) {
     const a = world.nest.architecture ??= neutralArchitecture();
     for (let side = 0; side < SIDES.length; side++) {
       const [dx, dy] = SIDES[side];
       const neighbor = tileAt(world, world.nest.x + dx, world.nest.y + dy);
-      const observed = neighbor?.terrain === 'land' ? neighbor.puddle : wet;
+      const observed = neighbor?.terrain === 'land' ? homeWater(world, neighbor) : wet;
       a.wet[side] = clamp(a.wet[side] + (observed - a.wet[side]) * 0.015);
     }
   }
@@ -78,7 +81,7 @@ export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
     || distance(point, world.nest) < 4) return false;
   const tile = tileAt(world, point.x, point.y);
-  if (tile.puddle > 0.22 || world.nest.dampExposure - tile.puddle < 0.35
+  if (homeWater(world, tile) > 0.22 || world.nest.dampExposure - homeWater(world, tile) < 0.35
     || tile.grass <= 0.15 || tile.wear >= 0.55) return false;
   return ![...world.trees, ...world.flowers, ...world.bushes].some(plant => distance(plant, point) === 0);
 }
@@ -96,7 +99,7 @@ export function relocationCandidates(world) {
     if (distance(c, point) > 0 && (tile.grass - FOOTSTEP_GRASS_LOSS <= 0.15
       || tile.wear + FOOTSTEP_WEAR >= 0.55)) continue;
     const foodDistance = Math.min(12, ...food.map(memory => distance(point, memory)));
-    candidates.push({ ...point, score: -tile.puddle * 3 + tile.grass * 0.15
+    candidates.push({ ...point, score: -homeWater(world, tile) * 3 + tile.grass * 0.15
       - distance(c, point) * 0.045 - foodDistance * 0.012 });
   }
   return candidates.sort((a, b) => b.score - a.score || a.y - b.y || a.x - b.x);

@@ -73,14 +73,24 @@ test('種からの発芽は出生済み形質をそのまま引き継ぎ二重�
 });
 
 test('小花と茂みは散種先へ親の系統を残し、季節の段階で親の形質を変更しない（CHECK-82）', () => {
-  for (const type of ['flower', 'bush']) {
+  for (const version of [39, 40]) for (const type of ['flower', 'bush']) {
     const w = clearing(), collection = type === 'flower' ? w.flowers : w.bushes;
+    w.simulationVersion = version;
     const parent = { id: 0, x: 25, y: 20, kind: 1, shape: 3, growth: 1, vitality: .9,
       reserve: .9, phase: 'seed', progress: .999999, lightReserve: 0, heritage: traits() };
     collection.push(parent);
     const original = structuredClone(parent.heritage);
     if (type === 'flower') { w.nextFlowerId = 1; updateFlowers(w, 1, summer); }
     else { w.nextBushId = 1; updateBushes(w, 1, summer); }
+    if (type === 'flower' && version >= 40) {
+      assert.equal(w.flowers.length, 1, '種から即時には新株を作らない');
+      assert.ok(w.flowerSeeds.every(seed => seed.heritage.family === parent.heritage.family
+        && seed.heritage.generation === 4));
+      for (let step = 0; step < 30 && w.flowers.length === 1; step++) {
+        w.tick += 20;
+        updateFlowers(w, 1, summer);
+      }
+    }
     const child = (type === 'flower' ? w.flowers : w.bushes).find(p => p.id !== parent.id);
     assert.ok(child, `${type}が実際に散種する`);
     assert.equal(child.heritage.family, parent.heritage.family);

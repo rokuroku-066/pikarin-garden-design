@@ -183,11 +183,23 @@ test('生育不能時は減衰だけで、新株の蓄え0と枯死時の既存�
   const initial = createWorld();
   assert.ok(initial.flowers.every(flower => flower.lightReserve === 0));
   assert.equal(initial.character.lightTarget, null); assert.equal(initial.stats.lightGifts, 0);
-  const seeded = flowerLightGarden({ phase: 'seed', bank: .16, progress: .999 });
-  const uncharged = structuredClone(seeded); uncharged.flowers[0].lightReserve = 0;
-  updateFlowers(seeded, 1, spring); updateFlowers(uncharged, 1, spring);
-  assert.equal(seeded.flowers.length, 2); assert.equal(seeded.flowers[1].lightReserve, 0);
-  assert.deepEqual(withoutBank(seeded), withoutBank(uncharged), '親の残光は子や乱数を変えない');
+  for (const version of [39, 40]) {
+    const seeded = flowerLightGarden({ phase: 'seed', bank: .16, progress: .999 });
+    seeded.simulationVersion = version;
+    const uncharged = structuredClone(seeded); uncharged.flowers[0].lightReserve = 0;
+    updateFlowers(seeded, 1, spring); updateFlowers(uncharged, 1, spring);
+    if (version >= 40) {
+      assert.equal(seeded.flowers.length, 1, '現行は種の飛行と着地を経てから生まれる');
+      assert.equal(seeded.flowerSeeds.length, 2);
+      for (let step = 0; step < 30 && seeded.flowers.length === 1; step++) {
+        seeded.tick += 20; uncharged.tick += 20;
+        updateFlowers(seeded, 1, spring); updateFlowers(uncharged, 1, spring);
+      }
+      assert.ok(seeded.flowers.length > 1);
+    } else assert.equal(seeded.flowers.length, 2);
+    assert.ok(seeded.flowers.slice(1).every(flower => flower.lightReserve === 0));
+    assert.deepEqual(withoutBank(seeded), withoutBank(uncharged), '親の残光は種・子・乱数を変えない');
+  }
   const dying = flowerLightGarden({ bank: .16 }); tileAt(dying, 14, 10).moisture = 0; dying.flowers[0].reserve = .00001;
   const control = structuredClone(dying); control.flowers[0].lightReserve = 0;
   updateFlowers(dying, 1, spring); updateFlowers(control, 1, spring);

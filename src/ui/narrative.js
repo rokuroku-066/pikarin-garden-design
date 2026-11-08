@@ -3,14 +3,19 @@ import { familiarity } from '../character/experience.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
+import { snowfallFraction } from '../simulation/hydrology.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
+  stockForage: '蓄えるための実を採っています', storeFruit: '食料置き場に実を置いています',
+  retrieveFruit: '蓄えた実を取り出しています',
   carry: '実を運んで、お食事の場所へ', eat: '木の実をいただきます', sleep: 'すやすや眠っています',
   sunbathe: 'ひかりを集めています', shelter: '雨宿りしながらひと休みしています', rest: 'ひと休みしています',
   gather: '寝床の材料を集めています', chop: '寝床の材料にする木を伐っています', build: '寝床に材料を重ねています', relocate: '新しい寝床の場所を整えています',
   rake: '落ち葉を拾い集めています', heap: '落ち葉を重ねて寄せています',
   shake: '体の水滴を振り払っています' };
 const destinations = { explore: '草地をあちこち、てくてく', forage: '覚えている実の木へ',
+  stockForage: '実を蓄えに、近くの木へ', storeFruit: '実を運んで、食料置き場へ',
+  retrieveFruit: '蓄えた実を取りに、食料置き場へ',
   carry: actions.carry,
   sleep: '寝床へ帰っています', sunbathe: '日当たりを探して歩いています', shelter: '雨をしのげる場所へ',
   gather: '落ち葉や小枝を拾いに', chop: '寝床の枝を集めに、木のそばへ', build: '材料を運んで、寝床へ', relocate: '乾いた場所へ、寝床のお引っ越し',
@@ -24,7 +29,7 @@ const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています
   decor: '寝床の縁に葉を飾っています', fluff: '寝床の葉をふかふかに整えています',
   align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
 
-export function describeAction(world, pose) {
+function describeCurrentAction(world, pose) {
   const c = world.character;
   const walking = pose?.moving || c.action === 'walk';
   if (!walking && c.action === 'nestWork') return nestTasks[c.nestTask] || 'ひと休みしています';
@@ -70,6 +75,13 @@ export function describeAction(world, pose) {
   }
   return walking ? destinations[c.intent] || 'てくてく歩いています'
     : actions[c.action] || 'ひと休みしています';
+}
+
+export function describeAction(world, pose) {
+  const description = describeCurrentAction(world, pose);
+  if (world.simulationVersion < 40 || snowfallFraction(world) < 0.5) return description;
+  return description.replaceAll('雨宿りしながら', '雪をしのぎながら')
+    .replaceAll('雨をしのげる', '雪をしのげる').replaceAll('雨空', '雪空');
 }
 
 export function describePlace(world, point = world.character) {

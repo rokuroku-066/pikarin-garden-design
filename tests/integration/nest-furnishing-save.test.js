@@ -7,12 +7,13 @@ import { updateNestComfort } from '../../src/simulation/homes.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 import { withRetiredGroundLeaves } from '../support/generation-fixtures.js';
+import { withoutEmergence, withNeutralEmergence } from '../support/emergence-fixtures.js';
 
 const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
 // 計算36の全フィールドを残す独立した投影。家系・材料・組み方も比較対象とする。
 function withoutFurnishings(world) {
-  const result = structuredClone(world);
+  const result = withoutEmergence(world);
   for (const nest of [result.nest, ...result.abandonedNests]) delete nest.furnishings;
   delete result.character.nestTask; delete result.character.lastNestWorkTick;
   delete result.stats.nestFurnishings; delete result.stats.nestTendings;
@@ -72,7 +73,7 @@ test('旧36の主/予備から家系・材料・組み方・進行中の全状�
     previous.character.nestTask = '旧作業'; previous.character.lastNestWorkTick = 9000;
     previous.stats.nestFurnishings = -2; previous.stats.nestTendings = 800;
     previous.extra = { retained: [36, carrying] };
-    const raw = JSON.stringify(previous, null, 1), expected = withRetiredGroundLeaves(withoutFurnishings(previous));
+    const raw = JSON.stringify(previous, null, 1), expected = withNeutralEmergence(withRetiredGroundLeaves(withoutFurnishings(previous)));
     expected.simulationVersion = SIMULATION_VERSION;
     expected.nest.furnishings = empty();
     expected.character.nestTask = null; expected.character.lastNestWorkTick = 0;

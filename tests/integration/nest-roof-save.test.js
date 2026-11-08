@@ -5,6 +5,7 @@ import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { furnishingWorld, atNestWork } from '../support/nest-furnishing-fixtures.js';
 import { memoryStorage } from './memory-storage.js';
+import { withNeutralEmergence } from '../support/emergence-fixtures.js';
 
 function roofWorld() {
   const world = furnishingWorld();
@@ -46,7 +47,7 @@ test('CHECK-90: 旧37の全7工程と歩行を主/予備から保ち、屋根だ
         path: [{ x: 9, y: 9 }, { x: 10, y: 9 }] });
       else delete old.nest.furnishings.roof;
       old.extra = { retained: ['37の付加情報', task, walking] };
-      const raw = JSON.stringify(old, null, 1), expected = structuredClone(old);
+      const raw = JSON.stringify(old, null, 1), expected = withNeutralEmergence(old);
       expected.simulationVersion = SIMULATION_VERSION;
       expected.nest.furnishings.roof = expected.abandonedNests[0].furnishings.roof = 0;
       for (const source of ['primary', 'backup']) {

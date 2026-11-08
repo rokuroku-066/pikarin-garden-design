@@ -83,8 +83,9 @@ test('乾燥・濃い木陰・冠水の不適性が継続すると蓄えを消�
   }
 });
 
-test('上限でも後方の枯株を先に除き、生きた親の種が空いた適地へ定着する', () => {
+for (const version of [39, 40]) test(`計算${version}: 上限の枯株が空けた適地へ有限な種が定着する`, () => {
   const world = nursery();
+  world.simulationVersion = version;
   const parent = world.flowers[0];
   Object.assign(parent, { phase: 'seed', progress: 0.99999 });
   let landing;
@@ -108,10 +109,22 @@ test('上限でも後方の枯株を先に除き、生きた親の種が空い�
   const doomedId = world.nextFlowerId++;
   world.flowers.push({ lightReserve: 0, id: doomedId, ...landing, kind: 2,
     phase: 'dormant', progress: 0, vitality: 0.1, reserve: 0.000001 });
+  if (version >= 40) {
+    // 現行は先に飛行を終えた種が空席を待つ。新しく成熟する種は即時出生しない。
+    world.flowerSeeds = [{ id: 0, ...landing, kind: 0, age: 240, flight: 0 }];
+    world.nextFlowerSeedId = 1;
+  }
   const reversed = structuredClone(world);
   reversed.flowers.reverse();
   updateFlowers(world, 1, spring);
   updateFlowers(reversed, 1, spring);
+  if (version >= 40) {
+    assert.equal(world.flowers.length, MAX_FLOWERS - 1, '枯死を確認した次の更新から着地種が空間を使う');
+    assert.equal(world.stats.flowersSeeded, 0);
+    assert.equal(world.stats.windSeedsReleased, 2, '成熟した親からの種は別に飛びはじめる');
+    updateFlowers(world, 1, spring);
+    updateFlowers(reversed, 1, spring);
+  }
   assert.equal(world.flowers.length, MAX_FLOWERS);
   assert.equal(world.stats.flowersWithered, 1);
   assert.equal(world.stats.flowersSeeded, 1);
@@ -127,10 +140,11 @@ test('上限でも後方の枯株を先に除き、生きた親の種が空い�
   assert.equal(world.rngState, reversed.rngState);
 });
 
-test('種は種類ごとの土地適性が不足する場所へ定着しない', () => {
+for (const version of [39, 40]) test(`計算${version}: 種は種類ごとの土地適性が不足する場所へ定着しない`, () => {
   const dryKind = nursery();
   const wetKind = nursery();
   for (const world of [dryKind, wetKind]) {
+    world.simulationVersion = version;
     for (const tile of world.tiles) if (tile.terrain === 'land') tile.moisture = 0.9;
     Object.assign(world.flowers[0], { phase: 'seed', progress: 0.99999 });
   }
@@ -138,10 +152,21 @@ test('種は種類ごとの土地適性が不足する場所へ定着しない',
   wetKind.flowers[0].kind = 2;
   updateFlowers(dryKind, 1, spring);
   updateFlowers(wetKind, 1, spring);
+  if (version >= 40) {
+    assert.equal(dryKind.flowerSeeds.length, 2);
+    assert.equal(wetKind.flowerSeeds.length, 2);
+    assert.equal(wetKind.flowers.length, 1);
+    for (let step = 0; step < 20; step++) {
+      dryKind.tick += 20; wetKind.tick += 20;
+      updateFlowers(dryKind, 1, spring);
+      updateFlowers(wetKind, 1, spring);
+    }
+  }
   assert.equal(dryKind.flowers[0].phase, 'dormant', '親の結実は完了している');
   assert.equal(dryKind.flowers.length, 1);
   assert.equal(dryKind.stats.flowersSeeded, 0);
-  assert.equal(wetKind.flowers.length, 2);
+  if (version < 40) assert.equal(wetKind.flowers.length, 2);
+  else assert.ok(wetKind.flowers.length >= 2 && wetKind.flowers.length <= 3);
   assert.equal(wetKind.flowers[1].kind, 2);
 });
 

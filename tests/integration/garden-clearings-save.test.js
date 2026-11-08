@@ -6,6 +6,7 @@ import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { furnishingWorld } from '../support/nest-furnishing-fixtures.js';
 import { memoryStorage } from './memory-storage.js';
+import { withNeutralEmergence } from '../support/emergence-fixtures.js';
 
 function oldWorld() {
   const world = furnishingWorld();
@@ -29,7 +30,7 @@ function expectedMigration(old) {
     if (tile.terrain === 'land') tile.fertility = Math.min(1, tile.fertility + tile.litter * .06);
     tile.litter = 0;
   }
-  return expected;
+  return withNeutralEmergence(expected);
 }
 
 function plantWork({ ticks = 0, walking = false } = {}) {

@@ -105,8 +105,10 @@ test('乾燥型の花は痩せた土と部分的な木陰でも回復し、冬�
   assert.ok(harmed.flowers[0].progress < 0.6, '実際に強い踏圧を受ける土地では蓄積が弱まる');
 });
 
-test('花の種は隣接陸地へ一度だけ増え、株の上限と一セル一株を守る', () => {
+// 旧39の即時散種は移行前の契約として保持。現行の飛行/着地/上限はwind-seedsで検査する。
+test('旧39の花の種は隣接陸地へ一度だけ増え、株の上限と一セル一株を守る', () => {
   const world = flowerWorld();
+  world.simulationVersion = 39;
   const flower = world.flowers[0];
   Object.assign(flower, { phase: 'seed', progress: 0.9999 });
   for (const tile of world.tiles) if (tile.terrain === 'land') {
