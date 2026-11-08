@@ -18,7 +18,7 @@ function meadow() {
   return world;
 }
 
-test('到着後の実滞在だけで受粉し、花から離れている移動では加算しない', () => {
+test('旧40: 到着後の実滞在だけで受粉し、花から離れている移動では加算しない', () => {
   const world = meadow();
   const butterfly = world.butterflies[0], flower = world.flowers[0];
   butterfly.x = 8;
@@ -40,7 +40,7 @@ test('到着後の実滞在だけで受粉し、花から離れている移動�
   assert.equal(butterfly.targetFlowerId, world.flowers[1].id);
 });
 
-test('雨・曇り・夜・寒さでは受粉せず、途中対象の消失も位置を飛ばさず再選択する', () => {
+test('旧40: 雨・曇り・夜・寒さでは受粉せず、途中対象の消失も位置を飛ばさず再選択する', () => {
   for (const change of [world => { world.weather = 'rain'; }, world => { world.weather = 'cloudy'; },
     world => { world.tick = 1800; }, world => { world.config.season = 'winter'; world.tick = 600; }]) {
     const world = meadow(); change(world);
@@ -62,7 +62,7 @@ test('雨・曇り・夜・寒さでは受粉せず、途中対象の消失も�
   assert.equal(world.stats.butterflyVisits, 0);
 });
 
-test('訪花の効果は一種房の上限内で、受粉しない花も種を作れる', () => {
+test('旧40: 訪花の効果は一種房の上限内で、受粉しない花も種を作れる', () => {
   const world = meadow(); world.flowers.length = 1;
   for (let tick = 0; tick < 400; tick++) updatePollinators(world);
   assert.equal(world.flowers[0].pollination, 1);
@@ -72,7 +72,7 @@ test('訪花の効果は一種房の上限内で、受粉しない花も種を�
   assert.equal(releaseFlowerSeeds(world, world.flowers[0]), 2);
 });
 
-test('飛行と滞在途中の再開は一致し、初期化や描画用活動判定は乱数を進めない', () => {
+test('旧40: 飛行と滞在途中の再開は一致し、初期化や描画用活動判定は乱数を進めない', () => {
   const world = meadow();
   world.butterflies[0].x = 8;
   const rng = world.rngState;

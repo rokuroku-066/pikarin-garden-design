@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld, loadWorld, SAVE_KEY } from '../../src/persistence/storage.js';
+import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 
 /** 制御した見た目と実更新の工程。自然な発生頻度は下の別観察へ分ける。 */
@@ -27,6 +28,8 @@ async function controlled(page) {
       return positions;
     };
     const fruit = freshness => ({ freshness, heritage: neutralHeritage() });
+    const visitor = overrides => ({ id: 0, x: 10, y: 10, targetFlowerId: 0, lastFlowerId: null,
+      visitTicks: 0, phase: 'flower', remainingTicks: 840, roamTicks: 0, destination: null, ...overrides });
     const fixture = () => {
       const world = createWorld({ seed: '創発の形を読む庭', season: 'spring' });
       world.tick = 600; world.weather = 'sunny';
@@ -35,6 +38,7 @@ async function controlled(page) {
         phase: 'bloom', progress: .2, vitality: .8, reserve: .8, lightReserve: 0, pollination: 0 }];
       world.nextFlowerId = 1;
       world.flowerSeeds = []; world.nextFlowerSeedId = 1; world.butterflies = []; world.foodCaches = [];
+      world.butterflyTraffic = { nextArrivalTick: world.tick + 960, nextId: 3 };
       for (let y = 0; y < world.height; y++) for (let x = 0; x < world.width; x++) {
         const cell = world.tiles[y * world.width + x], water = x >= 27 && y >= 4 && y <= 24;
         Object.assign(cell, { terrain: water ? 'water' : 'land', shore: false,
@@ -147,7 +151,7 @@ async function controlled(page) {
       capture('seed germinated', wind, { x: 12, y: 10 });
 
       const butterfly = fixture();
-      butterfly.butterflies = [{ id: 0, x: 10, y: 10, targetFlowerId: null, lastFlowerId: null, visitTicks: 0 }];
+      butterfly.butterflies = [visitor()];
       updatePollinators(butterfly);
       const flying = capture('butterfly flying', butterfly, { x: 11, y: 10 });
       for (let i = 0; i < 60 && butterfly.butterflies[0].x !== 12; i++) updatePollinators(butterfly);
@@ -164,7 +168,7 @@ async function controlled(page) {
         const edge = fixture(); edge.character = null;
         edge.foodCaches = [{ x, y, fruits: [fruit(1), fruit(.5), fruit(.1)] }];
         edge.flowerSeeds = [{ id: 0, x, y, age: 0, flight: 200, kind: 1 }];
-        edge.butterflies = [{ id: 1, x, y, targetFlowerId: 0, lastFlowerId: null, visitTicks: 0 }];
+        edge.butterflies = [visitor({ id: 1, x, y })];
         const blank = structuredClone(edge); blank.foodCaches = []; blank.flowerSeeds = []; blank.butterflies = [];
         const changes = difference(render(blank), render(edge));
         check(changes.length > 20 && changes.every(p => p % canvas.width > 0 && p % canvas.width < canvas.width - 1
@@ -173,7 +177,7 @@ async function controlled(page) {
       const overlap = fixture();
       overlap.foodCaches = [{ x: 8, y: 20, fruits: [fruit(1), fruit(1), fruit(1)] }];
       overlap.flowerSeeds = [{ id: 0, x: 8, y: 20, age: 0, flight: 200, kind: 1 }];
-      overlap.butterflies = [{ id: 0, x: 8, y: 20, targetFlowerId: 0, lastFlowerId: null, visitTicks: 0 }];
+      overlap.butterflies = [visitor({ x: 8, y: 20 })];
       const added = capture('near Pikarin', overlap, { x: 8, y: 20 });
       const bodyCanvas = document.createElement('canvas'); bodyCanvas.width = 104; bodyCanvas.height = 94;
       const bodyCtx = bodyCanvas.getContext('2d', { willReadFrequently: true });
@@ -190,7 +194,7 @@ async function controlled(page) {
       check(bodyPixels > 400 && bodyPixels === preserved, `${size}: 新地物が顔を上書き ${preserved}/${bodyPixels}`);
       const treeSource = createWorld({ seed: '創発の前景' });
       const covered = fixture(); covered.trees = [{ ...treeSource.trees[0], x: 12, y: 11 }];
-      covered.butterflies = [{ id: 0, x: 12, y: 10, targetFlowerId: 0, lastFlowerId: null, visitTicks: 10 }];
+      covered.butterflies = [visitor({ x: 12, y: 10, visitTicks: 10 })];
       covered.flowerSeeds = [{ id: 0, x: 12, y: 10, age: 0, flight: 200, kind: 1 }];
       capture('under canopy', covered, { x: 12, y: 10 });
       const moving = structuredClone(butterfly), resumed = resume(moving);
@@ -231,12 +235,19 @@ async function naturalSnapshots(output) {
     const recorded = JSON.parse(await readFile(resolve(folder, 'observations.json'), 'utf8'));
     for (const observation of recorded) for (const label of observation.captured) {
       const name = `${observation.climate}-${label}`;
-      const world = JSON.parse(await readFile(resolve(folder, `${name}.json`), 'utf8'));
+      const raw = await readFile(resolve(folder, `${name}.json`), 'utf8');
+      let world = JSON.parse(raw);
+      if (world.simulationVersion !== SIMULATION_VERSION) {
+        const migrated = loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
+        assert.ok(migrated.world, `${name}: 旧自然保存の移行 ${migrated.error}`);
+        world = migrated.world;
+      }
       const result = validateWorld(world);
       assert.equal(result.ok, true, `${name}: ${result.error}`);
       snapshots.push({ name, world });
     }
-    return { observations: recorded, snapshots, source: 'saved-natural-states' };
+    return { observations: recorded, snapshots, source: 'saved-natural-states-migrated-for-rendering',
+      note: '記録された頻度は収録当時の計算版。現行の自然頻度とは扱わない。' };
   }
   for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed: 'ぴかりんの庭', climate, terrain: 'waterside' });
@@ -252,7 +263,8 @@ async function naturalSnapshots(output) {
       assert.equal(result.ok, true, `${climate}/${world.tick}: ${result.error}`);
       const sample = { tick: world.tick, day: world.tick / TICKS_PER_DAY,
         seeds: world.flowerSeeds.length, flyingSeeds: world.flowerSeeds.filter(seed => seed.flight > 0).length,
-        flyingButterflies: world.butterflies.filter(b => b.targetFlowerId !== null && b.visitTicks === 0).length,
+        flyingButterflies: world.butterflies.filter(b => b.phase === 'wander' || b.phase === 'leave'
+          || (b.targetFlowerId !== null && b.visitTicks === 0)).length,
         food: world.foodCaches.reduce((sum, cache) => sum + cache.fruits.length, 0),
         snow: Math.max(...world.tiles.map(tile => tile.snow)), shallow: Math.max(...world.tiles.map(tile => tile.shallow)),
         meals: world.stats.meals, released: world.stats.windSeedsReleased, visits: world.stats.butterflyVisits,
@@ -301,7 +313,7 @@ export async function emergenceCase(page, output) {
   const images = await naturalImages(page, natural.snapshots);
   for (const scene of images.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
   const result = { failures: [...facts.failures, ...images.failures], controlled: facts.checks,
-    naturalSource: natural.source,
+    naturalSource: natural.source, naturalNote: natural.note,
     natural: natural.observations.map(({ samples, ...summary }) => summary),
     scenes: [...facts.scenes, ...images.scenes].map(scene => scene.name) };
   await writeFile(resolve(output, 'emergence-results.json'), JSON.stringify(result, null, 2));

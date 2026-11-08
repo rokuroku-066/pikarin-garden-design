@@ -11,8 +11,14 @@ function activeWorld() {
   world.tick = 601;
   const flower = world.flowers[0];
   flower.phase = 'bloom'; flower.pollination = .7;
-  world.butterflies[0] = { id: 0, x: flower.x, y: flower.y,
-    targetFlowerId: flower.id, lastFlowerId: null, visitTicks: 39 };
+  world.butterflyTraffic = { nextArrivalTick: world.tick + 500, nextId: 2 };
+  world.butterflies = [
+    { id: 0, x: flower.x, y: flower.y, targetFlowerId: flower.id, lastFlowerId: null,
+      visitTicks: 39, phase: 'flower', remainingTicks: 600, roamTicks: 0, destination: null },
+    { id: 1, x: world.nest.x, y: world.nest.y, targetFlowerId: null, lastFlowerId: null,
+      visitTicks: 0, phase: 'wander', remainingTicks: 600, roamTicks: 80,
+      destination: { x: flower.x, y: flower.y } },
+  ];
   const seedParent = world.flowers[1]; seedParent.phase = 'seed';
   releaseFlowerSeeds(world, seedParent);
   assert(world.flowerSeeds.length > 0);
@@ -44,6 +50,7 @@ test('CHECK-100: 旧39の採葉途中・屋根・乱数・原文を保持し、�
   // 同名の旧未知値は今回の正式状態として引き継がない。
   const poisoned = structuredClone(old);
   poisoned.hydrology = { level: 999 }; poisoned.butterflies = 'unknown'; poisoned.foodCaches = 'unknown';
+  poisoned.butterflyTraffic = { nextArrivalTick: 'unknown', nextId: -1 };
   poisoned.flowerSeeds = [{ madeUp: true }]; poisoned.tiles[0].snow = 99;
   poisoned.character.cacheTarget = 'unknown'; poisoned.stats.fruitStored = 999;
   for (const key of [SAVE_KEY, BACKUP_KEY]) {
@@ -53,6 +60,10 @@ test('CHECK-100: 旧39の採葉途中・屋根・乱数・原文を保持し、�
     assert.deepEqual(projected, old);
     assert(loaded.world.tiles.every(tile => tile.snow === 0 && tile.shallow === 0));
     assert.deepEqual(loaded.world.foodCaches, []); assert.deepEqual(loaded.world.flowerSeeds, []);
+    assert.deepEqual(loaded.world.butterflies, []);
+    assert.equal(loaded.world.butterflyTraffic.nextId, 0);
+    assert(loaded.world.butterflyTraffic.nextArrivalTick >= old.tick + 480);
+    assert(loaded.world.butterflyTraffic.nextArrivalTick <= old.tick + 960);
     assert.equal(loaded.world.stats.butterflyVisits, 0); assert.equal(loaded.world.stats.fruitStored, 0);
     assert.equal(loaded.world.character.lastCacheTick, old.tick);
     assert.equal(storage.getItem(key), raw); assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });

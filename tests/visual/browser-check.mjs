@@ -37,6 +37,7 @@ import { nestFurnishingCase } from './nest-furnishing.mjs';
 import { nestRoofCase } from './nest-roof.mjs';
 import { resetNavigationCase, resetFailureCase } from './reset.mjs';
 import { emergenceCase } from './emergence.mjs';
+import { butterflyVisitorsCase } from './butterfly-visitors.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1882,6 +1883,11 @@ try {
   await check('創発の風種・蝶・食料・浅瀬・積雪と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await emergenceCase(page, output); }
+    finally { await context.close(); }
+  });
+  await check('創発の蝶が訪れて徘徊し花を巡って去る', async () => {
+    const { context, page } = await isolatedPage({ width: 1440, height: 900 });
+    try { return await butterflyVisitorsCase(page, output); }
     finally { await context.close(); }
   });
   await check('可視地表の画素・端数と再入場・全景復元', async () => {

@@ -1,12 +1,12 @@
 import { initializeHydrology } from '../../src/simulation/hydrology.js';
 import { initializeDispersal } from '../../src/simulation/dispersal.js';
-import { initializePollinators } from '../../src/simulation/pollinators.js';
+import { initializeButterflyTraffic } from '../../src/simulation/pollinators.js';
 import { initializeFoodCaches } from '../../src/character/food-cache.js';
 
 /** 旧1〜39の比較から今回の追加フィールドだけを除く。既存の全状態は残す。 */
 export function withoutEmergence(world) {
   const result = structuredClone(world);
-  for (const key of ['hydrology', 'flowerSeeds', 'nextFlowerSeedId', 'butterflies', 'foodCaches']) delete result[key];
+  for (const key of ['hydrology', 'flowerSeeds', 'nextFlowerSeedId', 'butterflies', 'butterflyTraffic', 'foodCaches']) delete result[key];
   for (const tile of result.tiles ?? []) { delete tile.snow; delete tile.shallow; }
   for (const flower of result.flowers ?? []) delete flower.pollination;
   if (result.character) { delete result.character.cacheTarget; delete result.character.lastCacheTick; }
@@ -14,12 +14,13 @@ export function withoutEmergence(world) {
   return result;
 }
 
-/** 旧版の期待世界へ、履歴を持たない40の新状態だけを明示的に補う。 */
+/** 旧1〜39の期待世界へ、40/41の新状態だけを明示的に補う。 */
 export function withNeutralEmergence(world) {
   const result = structuredClone(world);
   initializeHydrology(result);
   initializeDispersal(result, { overwrite: true });
-  initializePollinators(result, { overwrite: true });
+  result.stats.butterflyVisits = 0;
+  initializeButterflyTraffic(result);
   initializeFoodCaches(result);
   return result;
 }

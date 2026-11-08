@@ -82,10 +82,13 @@ export function drawWindSeed(ctx, seed, tile, time) {
 
 export function drawButterfly(ctx, butterfly, world, tile, time) {
   const active = butterfliesActive(world);
-  const flying = active && butterfly.targetFlowerId !== null && butterfly.visitTicks === 0;
+  const flying = world.simulationVersion >= 41
+    ? butterfly.phase === 'wander' || butterfly.phase === 'leave'
+      || (butterfly.phase === 'flower' && butterfly.visitTicks === 0)
+    : active && butterfly.targetFlowerId !== null && butterfly.visitTicks === 0;
   const x = Math.round((butterfly.x + 0.5) * tile);
   const y = Math.round((butterfly.y + 0.5) * tile) - (flying ? 8 : 4);
-  const open = active && Math.floor(time / 140 + butterfly.id) % 2 === 0;
+  const open = (active || flying) && Math.floor(time / 140 + butterfly.id) % 2 === 0;
   const wing = ['#f4d68f', '#e7b6be', '#d4dcf2'][butterfly.id % 3];
   if (open) {
     mark(ctx, '#8b765b', x - 3, y - 2, 3, 3); mark(ctx, '#8b765b', x + 1, y - 2, 3, 3);

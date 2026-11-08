@@ -1,7 +1,8 @@
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME, FLOWER_SEED_FLIGHT } from '../simulation/dispersal.js';
-import { MAX_BUTTERFLIES, POLLINATION_TICKS } from '../simulation/pollinators.js';
+import { MAX_BUTTERFLIES, POLLINATION_TICKS, BUTTERFLY_MAX_STAY, BUTTERFLY_MAX_ROAM,
+  BUTTERFLY_MAX_GAP, BUTTERFLY_MARGIN } from '../simulation/pollinators.js';
 
-/** 計算40の状態だけを検証する。旧版の補完と現行の破損修復を混同しない。 */
+/** 計算40以降の状態を版ごとに検証し、旧版補完と現行の破損修復を混同しない。 */
 export function validateEmergence(world, checks) {
   const { requireThat, number, integer, array, point, heritage, isRecord } = checks;
   requireThat(isRecord(world.hydrology), '水と雪');
@@ -36,12 +37,45 @@ export function validateEmergence(world, checks) {
     if (flower.pollination !== undefined) number(flower.pollination, 0, 1, '花の受粉');
   }
   array(world.butterflies, MAX_BUTTERFLIES, '蝶');
+  const visitors = world.simulationVersion >= 41;
+  if (visitors) {
+    requireThat(isRecord(world.butterflyTraffic), '蝶の出入り');
+    integer(world.butterflyTraffic.nextArrivalTick, '蝶の次回出現時刻', world.tick + BUTTERFLY_MAX_GAP);
+    integer(world.butterflyTraffic.nextId, '次の蝶ID');
+  }
+  const visitorPoint = (value, field) => {
+    requireThat(isRecord(value), field);
+    number(value.x, -BUTTERFLY_MARGIN, world.width - 1 + BUTTERFLY_MARGIN, `${field}.x`);
+    number(value.y, -BUTTERFLY_MARGIN, world.height - 1 + BUTTERFLY_MARGIN, `${field}.y`);
+  };
   const butterflyIds = new Set();
   for (const butterfly of world.butterflies) {
-    floatingPoint(butterfly, '蝶の位置');
-    integer(butterfly.id, '蝶ID', MAX_BUTTERFLIES - 1);
+    (visitors ? visitorPoint : floatingPoint)(butterfly, '蝶の位置');
+    integer(butterfly.id, '蝶ID', visitors ? Number.MAX_SAFE_INTEGER : MAX_BUTTERFLIES - 1);
     requireThat(!butterflyIds.has(butterfly.id), '蝶IDの一意性');
     butterflyIds.add(butterfly.id);
+    if (visitors) {
+      requireThat(butterfly.id < world.butterflyTraffic.nextId, '蝶IDと次のID');
+      requireThat(['wander', 'flower', 'leave'].includes(butterfly.phase), '蝶の訪問段階');
+      integer(butterfly.remainingTicks, '蝶の残り滞在時間', BUTTERFLY_MAX_STAY);
+      integer(butterfly.roamTicks, '蝶の徘徊時間', BUTTERFLY_MAX_ROAM);
+      if (butterfly.phase === 'flower') {
+        requireThat(butterfly.destination === null && butterfly.targetFlowerId !== null
+          && butterfly.remainingTicks > 0 && butterfly.roamTicks === 0, '訪花の対象と期限');
+      } else {
+        requireThat(butterfly.targetFlowerId === null && butterfly.visitTicks === 0, '徘徊/退出の非受粉');
+        visitorPoint(butterfly.destination, '蝶の移動先');
+        if (butterfly.phase === 'wander') {
+          floatingPoint(butterfly.destination, '蝶の徘徊先');
+          requireThat(butterfly.remainingTicks > 0 && butterfly.roamTicks > 0, '蝶の徘徊期限');
+        } else {
+          requireThat(butterfly.remainingTicks === 0 && butterfly.roamTicks === 0, '蝶の退出期限');
+          const d = butterfly.destination;
+          requireThat(d.x === -BUTTERFLY_MARGIN || d.x === world.width - 1 + BUTTERFLY_MARGIN
+            || d.y === -BUTTERFLY_MARGIN || d.y === world.height - 1 + BUTTERFLY_MARGIN, '蝶の退出先は外縁');
+        }
+      }
+    }
     for (const key of ['targetFlowerId', 'lastFlowerId']) if (butterfly[key] !== null) {
       integer(butterfly[key], `蝶.${key}`);
       // 花の消失直後も保存でき、次のtickで選び直す。

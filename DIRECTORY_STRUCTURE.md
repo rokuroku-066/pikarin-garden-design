@@ -1,6 +1,8 @@
 # ディレクトリ構成
 
-Ver1.5.0 / 2026-11-08: 風散種・貯蔵・浅瀬・受粉・積雪を追加。保存v1/計算40、原画像5点を維持。以下の1.4以前の記載は導入時の履歴。
+Ver1.5.1 / 2026-11-08: 蝶の飛来・徘徊・退出を追加。保存v1/計算41、原画像5点を維持。以下の前版記載は導入時の履歴。
+
+`src/simulation/pollinators.js`が出現待ち・移動目標・有限滞在・実訪花・退出を固定tickで更新し、`src/rendering/emergence.js`は移動段階を描く。`src/persistence/emergence.js`が41の交通/段階/範囲を検証し、`storage.js`は旧40の全既存状態を保持して蝶の期限だけ補う。専用試験は`tests/unit/butterfly-visitors.test.js`、`tests/integration/butterfly-visitors-save.test.js`、`tests/visual/butterfly-visitors.mjs`。従来の40の単体契約も保持する。確認ログはGit対象外の`test-results/butterfly-visitors/`と`test-results/visual/`へ置く。
 
 新しい責務は`src/simulation/hydrology.js`が水位/浅瀬/雪/融雪、`dispersal.js`が有限花種と風/定着、`pollinators.js`が蝶の実移動/受粉、`src/character/food-cache.js`が有限の食料在庫と作業候補、`src/persistence/emergence.js`が新状態の検証、`src/rendering/emergence.js`がその状態を描く処理を担う。`world.js`が初期化と固定更新順、既存environment/ecology/bushesが水と生育、behavior/homesが暮らしへ接続する。`storage.js`で旧1〜39を検証後に中立補完し、旧39の採葉計画を保持する。
 

@@ -11,7 +11,7 @@ import { initializeHeritage } from '../simulation/heritage.js';
 import { initializeFurnishings, FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { initializeHydrology } from '../simulation/hydrology.js';
 import { initializeDispersal } from '../simulation/dispersal.js';
-import { initializePollinators } from '../simulation/pollinators.js';
+import { initializeButterflyTraffic } from '../simulation/pollinators.js';
 import { initializeFoodCaches } from '../character/food-cache.js';
 import { validateEmergence } from './emergence.js';
 
@@ -590,10 +590,15 @@ function decode(raw) {
             materialKind: ['leaf', 'twig'].includes(c.carrying) ? c.carrying : null });
         }
       }
-      initializeHydrology(world);
-      initializeDispersal(world, { overwrite: true });
-      initializePollinators(world, { overwrite: true });
-      initializeFoodCaches(world);
+      // 計算40で保存された水/雪・風種・受粉・貯蔵はそのまま残す。
+      if (previousVersion < 40) {
+        initializeHydrology(world);
+        initializeDispersal(world, { overwrite: true });
+        initializeFoodCaches(world);
+        world.stats.butterflyVisits = 0;
+      }
+      // 旧40の実位置と訪花途中を保持し、新しい出入りの期限だけを補う。
+      initializeButterflyTraffic(world, { preserveExisting: previousVersion === 40 });
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }
