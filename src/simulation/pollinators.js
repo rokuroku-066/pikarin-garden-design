@@ -37,7 +37,7 @@ export function butterfliesActive(world) {
 function visitable(world, flower) {
   const tile = tileAt(world, flower.x, flower.y);
   return flower.phase === 'bloom' && flower.vitality > 0.14 && flower.reserve > 0
-    && tile?.terrain === 'land' && (tile.snow ?? 0) < 0.35;
+    && tile?.terrain === 'land';
 }
 
 const visitorHash = (world, id, purpose) => hashString(`${world.config.seed}:butterfly:${world.tick}:${id}:${purpose}`);

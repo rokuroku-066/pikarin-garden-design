@@ -10,8 +10,8 @@ import { bushFlowerStages } from './bush-flowers.js';
 import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
 import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
 import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simulation/nest-furnishing.js';
-import { snowfallFraction, surfaceWater } from '../simulation/hydrology.js';
-import { drawShallow, drawSnow, drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
+import { surfaceWater } from '../simulation/hydrology.js';
+import { drawShallow, drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
 import { drawFirefly } from './fireflies.js';
 
 const PALETTE = Object.freeze({
@@ -467,7 +467,7 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
 
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
-  const raining = world.weather === 'rain' && snowfallFraction(world) < 0.5;
+  const raining = world.weather === 'rain';
   const wetColor = mixColor(seasonPalette.grass[2], '#7caaa9', 0.56);
   const wetReflection = mixColor(wetColor, '#c7d7ce', 0.35);
   const firstX = visibleRange ? clamp(visibleRange.firstX, 0, width) : 0;
@@ -593,7 +593,6 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
       }
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor, !(world.simulationVersion >= 39));
-      if (world.simulationVersion >= 40) drawSnow(ctx, cell, x, y, tile);
     }
   }
 }
@@ -979,17 +978,6 @@ function drawNest(ctx, nest, tile, colors) {
     }
   }
   drawNestFurnishings(ctx, nest, geometry, colors);
-  // 屋根下を含む実際のセル積雪だけを敷面へ反映し、顔や寝姿の層には重ねない。
-  const snow = colors.snow ?? 0;
-  if (snow > 0.04 && leaves >= 0.04) {
-    const spread = Math.max(2, Math.round(leafRadius * Math.min(1, leaves / .24)));
-    for (let dx = -spread + 1; dx < spread; dx += 2) {
-      if (hash(dx, nest.x, nest.y) % 100 / 100 < snow) {
-        rect(ctx, '#e6eeea', x + dx, y - thickness - 1, 2, 1);
-        if (snow > .5) rect(ctx, '#cbdfe0', x + dx, y - thickness, 2, 1);
-      }
-    }
-  }
 }
 
 /** 元の根元を残す低い折れ幹。横材は固定方向の先端から短くなる。 */
@@ -1568,16 +1556,8 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
   if (world.weather === 'cloudy') wash('rgba(78,103,109,0.07)');
   if (world.weather === 'rain') {
     wash('rgba(66,103,112,0.12)');
-    const snow = world.simulationVersion >= 40 ? snowfallFraction(world) : 0;
     for (let i = 0; i < rainCount; i += 1) {
       const h = hash(i, 17, seed);
-      if ((h % 100) / 100 < snow) {
-        const x = (h % width + Math.floor(visualTime / 450)) % width;
-        const y = ((h >>> 8) % height + Math.floor(visualTime / 180)) % height;
-        rect(ctx, '#e7eee7', x, y, 2, 1);
-        if (i % 3 === 0) rect(ctx, '#e7eee7', x + 1, y - 1, 1, 3);
-        continue;
-      }
       const x = (h % width + Math.floor(visualTime / 100)) % width;
       const y = ((h >>> 8) % height + Math.floor(visualTime / 35)) % height;
       rect(ctx, 'rgba(221,237,225,0.6)', x, y, 1, 3);
@@ -1587,12 +1567,6 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
     const edgeRainCount = Math.round(rainCount * (atmosphereWidth * atmosphereHeight / (width * height) - 1));
     for (let i = 0; i < edgeRainCount; i += 1) {
       const h = hash(i, 83, seed);
-      if ((h % 100) / 100 < snow) {
-        const x = (h % atmosphereWidth + Math.floor(visualTime / 450)) % atmosphereWidth - margin.left;
-        const y = ((h >>> 8) % atmosphereHeight + Math.floor(visualTime / 180)) % atmosphereHeight - margin.top;
-        if (x < 0 || x >= width || y < 0 || y >= height) rect(ctx, '#e7eee7', x, y, 2, 1);
-        continue;
-      }
       const x = (h % atmosphereWidth + Math.floor(visualTime / 100)) % atmosphereWidth - margin.left;
       const y = ((h >>> 8) % atmosphereHeight + Math.floor(visualTime / 35)) % atmosphereHeight - margin.top;
       for (let dy = 0; dy < 5; dy += 1) {
@@ -1762,8 +1736,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const nest = world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
     // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
     const beddingCell = nest ? world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)] : null;
-    const beddingColors = { ...nestColors(world.simulationVersion >= 40 ? surfaceWater(beddingCell) : beddingCell?.puddle ?? 0),
-      snow: world.simulationVersion >= 40 ? beddingCell?.snow ?? 0 : 0 };
+    const beddingColors = nestColors(world.simulationVersion >= 40 ? surfaceWater(beddingCell) : beddingCell?.puddle ?? 0);
     const watchingNest = nest && !pose?.moving && character?.action === 'inspect'
       && character.intent === 'inspect' && character.inspectKind === 'nest'
       && Array.isArray(character.path) && character.path.length === 0

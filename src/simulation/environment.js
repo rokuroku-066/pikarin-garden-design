@@ -9,7 +9,7 @@ import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
 import { leaveDeadwood, updateDeadwood } from './deadwood.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
 import { prepareTreeSpace, treeGrowthSpace, seedHasTreeSpace } from './tree-spacing.js';
-import { updateHydrology, liquidPrecipitation, snowGrowthFactor, snowfallFraction } from './hydrology.js';
+import { updateHydrology } from './hydrology.js';
 
 export function updateShade(world) {
   const seasonalFoliage = seasonInfo(world).foliage;
@@ -61,7 +61,7 @@ export function changeWeather(world) {
   const weather = chance < rain ? 'rain' : chance < rain + sun ? 'sunny' : 'cloudy';
   if (world.weather !== weather) {
     world.weather = weather;
-    recordEvent(world, 'weather', { rain: snowfallFraction(world) > 0.5 ? '雪が降りはじめた。' : '雨が降りはじめた。',
+    recordEvent(world, 'weather', { rain: '雨が降りはじめた。',
       sunny: '空が晴れた。', cloudy: '雲が広がった。' }[weather]);
   }
 }
@@ -70,12 +70,11 @@ export function updateEnvironment(world) {
   if (world.simulationVersion >= 40) updateHydrology(world);
   const light = daylight(world);
   const season = seasonInfo(world);
-  const liquidRain = world.simulationVersion >= 40 ? liquidPrecipitation(world) : 1;
   for (const [index, tile] of world.tiles.entries()) {
     if (tile.terrain === 'water') continue;
     const baseline = { mild: 0.42, dry: 0.23, wet: 0.59 }[world.config.climate];
     const target = clamp(baseline + (tile.shore ? 0.22 : 0) + (world.weather === 'rain'
-      ? 0.29 * liquidRain : 0)
+      ? 0.29 : 0)
       + (world.simulationVersion >= 40 ? tile.shallow * 0.2 : 0)
       + tile.shade * 0.06 + tile.puddle * 0.08 - light * 0.07 - (season.temperature - 17) * 0.002);
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
@@ -86,7 +85,7 @@ export function updateEnvironment(world) {
     const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear)
       * (1 - cover * 0.35) * leafCover * (world.simulationVersion >= 40 ? 1 - tile.shallow * 0.75 : 1));
     tile.grass = clamp(tile.grass + (capacity * (0.65 + season.foliage * 0.35) - tile.grass)
-      * 0.012 * tile.moisture * season.growthFactor * (world.simulationVersion >= 40 ? snowGrowthFactor(tile) : 1));
+      * 0.012 * tile.moisture * season.growthFactor);
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);
   }
 
@@ -119,7 +118,7 @@ export function updateEnvironment(world) {
     const space = treeSpace ? treeGrowthSpace(tree, treeSpace) : null;
     const growth = 0.0016 * water * (0.4 + tile.fertility) * room
       * (0.25 + light) * tree.vitality * season.growthFactor
-      * (world.simulationVersion >= 40 ? snowGrowthFactor(tile) * (1 - tile.shallow * 0.8) : 1);
+      * (world.simulationVersion >= 40 ? (1 - tile.shallow * 0.8) : 1);
     // 既存の木部は縮めず、若木の今後の成長だけを実際に空いている広さへ制限する。
     tree.growth = space ? tree.growth + Math.min(Math.max(0, space.limit - tree.growth), growth * space.rate)
       : clamp(tree.growth + growth);
@@ -171,7 +170,7 @@ export function updateEnvironment(world) {
     const tile = world.tiles[tileIndex(world, seed.x, seed.y)];
     const suitable = tile.terrain === 'land' && tile.moisture >= 0.24 && tile.moisture <= 0.88
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
-      && (world.simulationVersion < 40 || (tile.snow < 0.2 && tile.shallow < 0.55))
+      && (world.simulationVersion < 40 || tile.shallow < 0.55)
       && distance(seed, world.nest) > 1
       && !bushCrowdsPoint(world, seed)
       && world.trees.every(tree => distance(tree, seed) >= 4)

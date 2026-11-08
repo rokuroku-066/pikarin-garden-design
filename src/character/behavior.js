@@ -18,7 +18,7 @@ import { sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
-import { trampleSnow, surfaceWater } from '../simulation/hydrology.js';
+import { surfaceWater } from '../simulation/hydrology.js';
 import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
   canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
 
@@ -571,7 +571,6 @@ function move(world) {
     tile.fertility = clamp(tile.fertility + crushed * 0.06);
   }
   if (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
-  trampleSnow(world, tile);
   world.stats.steps += 1;
   observe(world);
   if (!character.path.length) {

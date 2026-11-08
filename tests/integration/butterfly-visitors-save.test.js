@@ -5,6 +5,7 @@ import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
 import { updatePollinators } from '../../src/simulation/pollinators.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { withoutSnow, withLegacySnow } from '../support/snow-fixtures.js';
 
 function visitorGarden() {
   const world = createWorld({ seed: '蝶の訪問保存', season: 'summer', terrain: 'waterside' });
@@ -68,7 +69,7 @@ test('CHECK-98/100: 登場待ち・外縁・徘徊・訪花・退出と無人期
   }
 });
 
-/** 41以降の項目を独立に除き、旧40の既存状態を丸ごと比較する。 */
+/** 訪問状態の追加前へ投影する。雪の廃止だけは別途除いて比較する。 */
 function withoutVisitorState(world) {
   const result = structuredClone(world);
   delete result.butterflyTraffic;
@@ -113,10 +114,10 @@ function oldFortyWorld() {
   Object.assign(world.stats, { butterflyVisits: 7, fruitStored: 3, fruitRecovered: 1,
     fruitSpoiled: 1, fruitHarvested: 4 });
   world.nest.furnishings.roof = .08;
-  return withoutVisitorState(world);
+  return withoutVisitorState(withLegacySnow(world));
 }
 
-test('CHECK-100: 旧40の訪花/収納途中・風種・雪・浅瀬・在庫・乱数を保持し、未知の訪問状態だけ置き換える', () => {
+test('CHECK-100/105: 旧40の雪を除き、訪花/収納途中・風種・浅瀬・在庫・乱数を保持する', () => {
   const old = oldFortyWorld();
   const poisoned = structuredClone(old);
   poisoned.butterflyTraffic = { nextArrivalTick: 'unknown', nextId: -9 };
@@ -126,7 +127,7 @@ test('CHECK-100: 旧40の訪花/収納途中・風種・雪・浅瀬・在庫・
     const raw = JSON.stringify(poisoned); const storage = memoryStorage({ [key]: raw });
     const loaded = loadWorld(storage);
     assert(loaded.world, loaded.error); assert.equal(loaded.migratedFrom, 40);
-    assert.deepEqual(withoutVisitorState(loaded.world), old);
+    assert.deepEqual(withoutVisitorState(loaded.world), withoutSnow(old));
     assert.deepEqual(validateWorld(loaded.world), { ok: true });
     assert.equal(loaded.world.butterflyTraffic.nextId, 3);
     assert(loaded.world.butterflyTraffic.nextArrivalTick >= old.tick + 480);

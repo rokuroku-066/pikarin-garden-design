@@ -78,7 +78,7 @@ export function updateFlowerSeeds(world, siteQuality, season) {
     const warm = clamp((season.temperature - (5 + seed.kind * 2)) / 9);
     const suitable = !occupied.has(key) && distance(seed, world.nest) >= 2
       && tile.wear < 0.5 && tile.fertility >= 0.2 && tile.shade <= 0.75 && tile.moisture >= 0.18
-      && (tile.snow ?? 0) < 0.12 && (tile.shallow ?? 0) < 0.35
+      && (tile.shallow ?? 0) < 0.35
       && warm > 0.35 && siteQuality(tile, seed.kind, seed.heritage, world.simulationVersion) > 0.18;
     if (seed.age >= 240 && suitable && world.flowers.length + newborn.length < MAX_FLOWERS) {
       newborn.push({ id: world.nextFlowerId++, x: seed.x, y: seed.y, kind: seed.kind,

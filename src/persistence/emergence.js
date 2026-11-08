@@ -5,12 +5,15 @@ import { MAX_BUTTERFLIES, POLLINATION_TICKS, BUTTERFLY_MAX_STAY, BUTTERFLY_MAX_R
 /** 計算40以降の状態を版ごとに検証し、旧版補完と現行の破損修復を混同しない。 */
 export function validateEmergence(world, checks) {
   const { requireThat, number, integer, array, point, heritage, isRecord } = checks;
-  requireThat(isRecord(world.hydrology), '水と雪');
+  requireThat(isRecord(world.hydrology), '水位');
   number(world.hydrology.level, 0, 1, '池の水位');
   for (const tile of world.tiles) {
-    number(tile.snow, 0, 1, '積雪');
+    // 旧40〜42の雪は移行前に検証し、現行保存には廃止項目を残さない。
+    if (world.simulationVersion < 43) number(tile.snow, 0, 1, '旧版の積雪');
+    else requireThat(!Object.hasOwn(tile, 'snow'), '廃止した積雪項目');
     number(tile.shallow, 0, 1, '浅瀬');
-    if (tile.terrain === 'water') requireThat(tile.snow === 0 && tile.shallow === 0, '池と陸岸の区別');
+    if (tile.terrain === 'water') requireThat(tile.shallow === 0
+      && (world.simulationVersion >= 43 || tile.snow === 0), '池と陸岸の区別');
     if (!tile.shore) requireThat(tile.shallow === 0, '岸以外の浅瀬');
   }
   const floatingPoint = (value, field) => {

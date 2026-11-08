@@ -1,6 +1,10 @@
 # ディレクトリ構成
 
-Ver1.6.0 / 2026-11-08: 夜の蛍を実装し、単体・保存・自然経過・両寸法の描画を確認。保存v1/計算42、原画像5点を維持。以下の前版記載は導入時の履歴。
+Ver1.7.0 / 2026-11-08: 雪の計算・表示・保存項目を廃止し、通常・長期・保存・両寸法の描画を確認。保存v1/計算43、原画像5点を維持。以下の前版記載は導入時の履歴。
+
+`src/simulation/hydrology.js`は池水位・浅瀬と地面の水分を担当し、雪の生成/融雪/成長補正/踏雪の関数は持たない。生態・食品・経路からも雪の効果を除く。`src/rendering/emergence.js`・`renderer.js`は地表/寝床/降水の雪描画を廃止し、`src/ui/narrative.js`は雨の文言を使う。`src/persistence/emergence.js`は旧40〜42だけ雪を旧規則で検証し、`storage.js`が移行時に削除する。43では残存する雪項目を拒否する。旧仕様を動かす雪シミュレーションは残さない。
+
+`tests/integration/snow-removal-save.test.js`が旧1〜42の移行と旧42の非雪状態/原文保持・破損/未来版保護・途中再開を確認する。`tests/support/snow-fixtures.js`は旧版を組み立てる試験だけに雪項目を補い、非雪状態の比較を助ける。製品の保存を試験用に修復しない。`tests/unit/hydrology.test.js`などの既存試験と`tests/visual/emergence.mjs`を雨と雪廃止の契約へ同期し、証跡はGit対象外の`test-results/remove-snow/`へ置く。
 
 `src/simulation/fireflies.js`が夜/環境条件、有限個体の発生・移動・消灯を固定tickで更新し、`world.js`が蝶の後へ接続する。`src/rendering/fireflies.js`が実位置と保存時間から明滅する整数ドットを描き、`renderer.js`の深度順へ接続する。`src/persistence/fireflies.js`が範囲・寿命・ID・段階の整合性を検証し、`storage.js`が旧1〜41の既存状態を保って蛍だけを中立補完する。専用確認は`tests/unit/fireflies.test.js`、`tests/integration/fireflies-save.test.js`、`tests/visual/fireflies.mjs`。証跡はGit対象外の`test-results/fireflies/`と`test-results/visual/`へ保存する。
 

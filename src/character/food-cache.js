@@ -26,7 +26,7 @@ export function canStoreFruitAt(world, point) {
   if (world.simulationVersion < 40 || !point) return false;
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || tile.puddle > 0.18 || (tile.shallow ?? 0) > 0.08
-    || (tile.snow ?? 0) > 0.18 || tile.moisture > 0.78 || distance(point, world.nest) < 2) return false;
+    || tile.moisture > 0.78 || distance(point, world.nest) < 2) return false;
   if (world.trees.some(tree => distance(tree, point) < 2)
     || world.bushes.some(bush => distance(bush, point) < 2)
     || world.flowers.some(flower => distance(flower, point) === 0)) return false;
@@ -125,7 +125,7 @@ export function updateFoodCaches(world) {
     const tile = tileAt(world, cache.x, cache.y), fruits = [];
     for (const fruit of cache.fruits) {
       fruit.freshness = clamp(fruit.freshness - (0.00065 + tile.moisture * 0.0006
-        + tile.puddle * 0.0015 + (tile.shallow ?? 0) * 0.002) * (1 - (tile.snow ?? 0) * 0.55));
+        + tile.puddle * 0.0015 + (tile.shallow ?? 0) * 0.002));
       if (fruit.freshness > 0) { fruits.push(fruit); continue; }
       tile.fertility = clamp(tile.fertility + 0.015);
       if (world.seeds.length < MAX_SEEDS && tile.terrain === 'land') {

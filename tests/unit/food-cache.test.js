@@ -16,7 +16,7 @@ function garden() {
   world.tick = 600;
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
-    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, snow: 0, litter: 0, twigs: 0 });
+    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, litter: 0, twigs: 0 });
   const tree = { ...world.trees[0], x: 12, y: 10, fruit: 3, growth: 1, vitality: 1 };
   world.trees = [tree]; world.flowers = []; world.bushes = []; world.seeds = [];
   Object.assign(world.nest, { x: 10, y: 10, leaves: 0, twigs: 0, comfort: 0 });
@@ -163,12 +163,12 @@ test('傷む一実だけを種と土へ返し、上限でも増殖せず、湿�
   assert.ok(wet.foodCaches[0].fruits[0].freshness < dry.foodCaches[0].fruits[0].freshness);
 });
 
-test('置き場所は雪と水・植物を避け、遠方の在庫は回収候補にしない', () => {
+test('置き場所は水・植物を避け、遠方の在庫は回収候補にしない', () => {
   const world = garden(), point = { x: 8, y: 10 };
   assert.equal(canStoreFruitAt(world, point), true);
-  tileAt(world, 8, 10).snow = 0.4;
+  tileAt(world, 8, 10).shallow = 0.4;
   assert.equal(canStoreFruitAt(world, point), false);
-  tileAt(world, 8, 10).snow = 0;
+  tileAt(world, 8, 10).shallow = 0;
   world.foodCaches = [{ x: 25, y: 25, fruits: [fruit()] }];
   assert.equal(foodRetrievalPlan(world), null);
   world.foodCaches[0] = { x: 8, y: 10, fruits: [fruit()] };
@@ -206,13 +206,13 @@ test('旧39では備蓄を選ばず在庫更新もしない。移行初期化は
   assert.equal(world.character.lastCacheTick, world.tick);
 });
 
-test('降雪主体の雨宿りは雪をしのぐ文で伝え、描画用の読み取りで状態を変えない', () => {
+test('CHECK-106: 冬の雨宿りも雨の文で伝え、描画用の読み取りで状態を変えない', () => {
   const world = garden();
   world.config.season = 'winter'; world.tick = 1600; world.weather = 'rain';
   Object.assign(world.character, { action: 'shelter', intent: 'shelter', target: { x: 10, y: 10 }, path: [] });
   const snapshot = structuredClone(world);
-  assert.match(describeAction(world), /雪/);
-  assert.doesNotMatch(describeAction(world), /雨/);
+  assert.match(describeAction(world), /雨/);
+  assert.doesNotMatch(describeAction(world), /雪/);
   assert.deepEqual(world, snapshot);
   world.simulationVersion = 39;
   assert.match(describeAction(world), /雨/);

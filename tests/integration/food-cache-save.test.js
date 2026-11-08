@@ -10,7 +10,7 @@ function garden() {
   world.tick = 600;
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
-    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, snow: 0, litter: 0, twigs: 0 });
+    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, litter: 0, twigs: 0 });
   const tree = world.trees[0];
   Object.assign(tree, { x: 12, y: 10, fruit: 3, vitality: 1 });
   world.trees = [tree]; world.flowers = []; world.bushes = []; world.seeds = []; world.flowerSeeds = [];

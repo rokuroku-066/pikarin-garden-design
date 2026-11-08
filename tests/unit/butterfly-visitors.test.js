@@ -8,7 +8,7 @@ import { initializePollinators, initializeButterflyTraffic, updatePollinators,
 function garden() {
   const world = createWorld({ seed: 'たまに訪れる蝶', season: 'spring' });
   world.simulationVersion = 41; world.weather = 'sunny'; world.tick = 600;
-  for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', snow: 0 });
+  for (const tile of world.tiles) Object.assign(tile, { terrain: 'land' });
   world.flowers = [{ id: 0, x: 10, y: 10, kind: 1, phase: 'bloom', progress: .1,
     vitality: .8, reserve: .7, pollination: 0, lightReserve: 0 }];
   world.nextFlowerId = 1;

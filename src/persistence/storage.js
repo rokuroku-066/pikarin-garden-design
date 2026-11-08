@@ -594,7 +594,7 @@ function decode(raw) {
             materialKind: ['leaf', 'twig'].includes(c.carrying) ? c.carrying : null });
         }
       }
-      // 計算40で保存された水/雪・風種・受粉・貯蔵はそのまま残す。
+      // 計算40で保存された水・風種・受粉・貯蔵はそのまま残す。
       if (previousVersion < 40) {
         initializeHydrology(world);
         initializeDispersal(world, { overwrite: true });
@@ -605,6 +605,8 @@ function decode(raw) {
       if (previousVersion < 41) initializeButterflyTraffic(world, { preserveExisting: previousVersion === 40 });
       // 旧41の蝶を含め既存状態は保ち、蛍の過去の出現だけは推測しない。
       if (previousVersion < 42) initializeFireflies(world, { overwrite: true });
+      // 廃止する雪だけを除く。既存の水や足跡・日記に換算/修正を加えない。
+      if (previousVersion < 43) for (const tile of world.tiles) delete tile.snow;
       world.simulationVersion = SIMULATION_VERSION;
       migratedFrom = previousVersion;
     }

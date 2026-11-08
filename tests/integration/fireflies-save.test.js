@@ -7,13 +7,14 @@ import { initializeFireflies, updateFireflies, MAX_FIREFLIES, FIREFLY_MAX_GAP,
 import { SIMULATION_VERSION, TICKS_PER_DAY } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
+import { withLegacySnow } from '../support/snow-fixtures.js';
 
 function withoutFireflies(world) {
   const result = structuredClone(world);
   delete result.fireflies;
   delete result.fireflyTraffic;
   result.simulationVersion = 41;
-  return result;
+  return withLegacySnow(result);
 }
 
 // 出現・飛行・消灯は実更新から採取する。保存後の未来は環境/暮らしを含めて通常更新する。
@@ -93,6 +94,7 @@ test('CHECK-102: 旧1〜40の各版で中立な蛍と待ち時間を補い、移
   for (let version = 1; version <= 40; version++) {
     const old = createWorld({ seed: `旧${version}の蛍移行` }, { legacySize: version <= 6 });
     old.simulationVersion = version;
+    if (version >= 40) withLegacySnow(old);
     old.tick = 123;
     delete old.fireflies; delete old.fireflyTraffic;
     const raw = JSON.stringify(old);

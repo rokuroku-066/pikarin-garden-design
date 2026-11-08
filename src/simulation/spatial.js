@@ -103,10 +103,8 @@ export function findPath(world, start, goal) {
       const visible = distance(start, point) <= radius;
       const surface = Math.max(tile.puddle ?? 0, world.simulationVersion >= 40 ? tile.shallow ?? 0 : 0);
       const waterCost = visible ? Math.max(0, surface - puddleFloor) : 0;
-      const snowCost = world.simulationVersion >= 40 && visible
-        ? (tile.snow ?? 0) * (1 - (tile.footprints ?? 0) * 0.6) * 0.45 : 0;
       // 水量差がない場合は旧式の演算順も保ち、丸め誤差で同点経路を入れ替えない。
-      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost + snowCost;
+      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost;
       if (cost >= costs[index]) continue;
       costs[index] = cost;
       previous[index] = current.index;

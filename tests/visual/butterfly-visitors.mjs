@@ -22,7 +22,7 @@ function controlledJourney() {
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   world.flowerSeeds = []; world.foodCaches = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, shade: 0,
-    grass: .2, moisture: .5, fertility: .7, wear: 0, snow: 0, shallow: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    grass: .2, moisture: .5, fertility: .7, wear: 0, shallow: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
   const original = world.flowers[0];
   world.flowers = [];
   for (const y of [3, 10, 18, 26]) for (const x of [3, 12, 22, 36]) {

@@ -1,4 +1,3 @@
-import { clamp } from '../core/config.js';
 import { butterfliesActive } from '../simulation/pollinators.js';
 
 const mark = (ctx, color, x, y, width = 1, height = 1) => {
@@ -6,17 +5,6 @@ const mark = (ctx, color, x, y, width = 1, height = 1) => {
   ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
 };
 const hash = (x, y) => (Math.imul(x + 53, 374761393) ^ Math.imul(y + 71, 668265263)) >>> 0;
-
-// 雪の境界はセルをまたぐ広い斑にする。画素ごとの抽選で白い点を散らさない。
-function snowField(x, y) {
-  const gx = x / 1.7, gy = y / 1.7, ix = Math.floor(gx), iy = Math.floor(gy);
-  const fx = gx - ix, fy = gy - iy;
-  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-  const value = (dx, dy) => hash(ix + dx, iy + dy) % 997 / 997;
-  const top = value(0, 0) * (1 - sx) + value(1, 0) * sx;
-  const bottom = value(0, 1) * (1 - sx) + value(1, 1) * sx;
-  return top * (1 - sy) + bottom * sy;
-}
 
 /** 固定した岸の低さから生じた実水量を、池につながる帯として描く。 */
 export function drawShallow(ctx, world, cell, x, y, tile, time) {
@@ -47,28 +35,6 @@ export function drawShallow(ctx, world, cell, x, y, tile, time) {
     const xx = x * tile + (west ? 1 : east ? tile - extent : 2);
     const yy = y * tile + (north ? 1 : south ? tile - extent : tile >> 1);
     mark(ctx, '#c2ddd4', xx, yy + shift, Math.min(extent - 1, 3));
-  }
-}
-
-/** 保存された積雪量から固定した雪の斑を育てる。通行した跡は雪の上にも残る。 */
-export function drawSnow(ctx, cell, x, y, tile) {
-  const snow = cell.snow ?? 0;
-  if (!(snow > 0.02)) return;
-  const amount = clamp(snow * 1.25);
-  const color = (cell.shade ?? 0) > 0.35 ? '#cddfe2' : '#e8efea';
-  const px = x * tile, py = y * tile;
-  for (let row = 0; row < tile; row += 2) {
-    let start = -1;
-    for (let column = 0; column <= tile; column += 2) {
-      const covered = column < tile && snowField(x + column / tile, y + row / tile) < amount;
-      if (covered && start < 0) start = column;
-      if (!covered && start >= 0) { mark(ctx, color, px + start, py + row, column - start, 2); start = -1; }
-    }
-  }
-  if (cell.footprints > 0.06) {
-    const depth = cell.footprints > 0.25 ? '#8da5a5' : '#b2c8cc';
-    mark(ctx, depth, px + Math.floor(tile / 2) - 2, py + Math.floor(tile / 2) - 1, 1, 2);
-    mark(ctx, depth, px + Math.floor(tile / 2) + 1, py + Math.floor(tile / 2) + 1, 1, 2);
   }
 }
 

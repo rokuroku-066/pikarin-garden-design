@@ -1881,7 +1881,7 @@ try {
     try { return await generationsCase(page, output); }
     finally { await context.close(); }
   });
-  await check('創発の風種・蝶・食料・浅瀬・積雪と保存再開', async () => {
+  await check('創発の風種・蝶・食料・浅瀬と雪廃止・保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await emergenceCase(page, output); }
     finally { await context.close(); }

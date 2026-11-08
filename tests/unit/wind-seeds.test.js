@@ -14,7 +14,7 @@ function nursery() {
   world.simulationVersion = 40;
   world.trees = []; world.bushes = [];
   for (const tile of world.tiles) Object.assign(tile, {
-    terrain: 'land', moisture: 0.52, fertility: 0.9, wear: 0, shade: 0, puddle: 0, snow: 0, shallow: 0,
+    terrain: 'land', moisture: 0.52, fertility: 0.9, wear: 0, shade: 0, puddle: 0, shallow: 0,
   });
   world.flowers = [{ id: 0, x: 12, y: 12, kind: 1, phase: 'seed', progress: 0.99999,
     vitality: 0.8, reserve: 0.6, lightReserve: 0, heritage: neutralHeritage() }];
@@ -92,14 +92,12 @@ test('風下へ移り、風上の木立で弱まる。水面と地図外へ失�
   assert.equal(lost.flowerSeeds.length, 0);
 });
 
-test('着地した種は雪解けと浅瀬の後退を待ち、定着時に種を消費して由来を維持する', () => {
+test('着地した種は浅瀬の後退を待ち、定着時に種を消費して由来を維持する', () => {
   const world = nursery();
   const heritage = { ...neutralHeritage(), family: 88, generation: 3 };
   world.flowerSeeds = [{ id: 0, x: 8, y: 8, kind: 1, age: 240, flight: 0, heritage }];
   const tile = tileAt(world, 8, 8);
-  tile.snow = 0.4;
-  assert.deepEqual(updateFlowerSeeds(world, flowerSiteQuality, spring), []);
-  tile.snow = 0; tile.shallow = 0.5;
+  tile.shallow = 0.5;
   assert.deepEqual(updateFlowerSeeds(world, flowerSiteQuality, spring), []);
   tile.shallow = 0;
   const rng = world.rngState;

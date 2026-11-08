@@ -7,7 +7,7 @@ import { withoutEmergence } from '../support/emergence-fixtures.js';
 import { memoryStorage } from './memory-storage.js';
 
 function activeWorld() {
-  const world = createWorld({ seed: '風と雪の途中再開', season: 'winter', terrain: 'waterside' });
+  const world = createWorld({ seed: '風と冬の雨の途中再開', season: 'winter', terrain: 'waterside' });
   world.tick = 601;
   const flower = world.flowers[0];
   flower.phase = 'bloom'; flower.pollination = .7;
@@ -24,13 +24,12 @@ function activeWorld() {
   assert(world.flowerSeeds.length > 0);
   world.hydrology.level = .6;
   for (const tile of world.tiles) if (tile.terrain === 'land') {
-    tile.snow = tile.shade > .2 ? .5 : .2;
     if (tile.shore) tile.shallow = .4;
   }
   return world;
 }
 
-test('CHECK-100: 飛行種/着地種/蝶の到着直前/積雪と浅瀬を実保存し、固定tickの未来が一致する', () => {
+test('CHECK-100/105: 飛行種/着地種/蝶の到着直前/冬の雨と浅瀬を実保存し、固定tickの未来が一致する', () => {
   for (const elapsed of [0, 39, 240, 1200]) {
     const world = activeWorld(); stepWorld(world, elapsed);
     const storage = memoryStorage(); assert.deepEqual(saveWorld(world, storage), { ok: true });
@@ -58,7 +57,7 @@ test('CHECK-100: 旧39の採葉途中・屋根・乱数・原文を保持し、�
     const loaded = loadWorld(storage); assert(loaded.world, loaded.error); assert.equal(loaded.migratedFrom, 39);
     const projected = withoutEmergence(loaded.world); projected.simulationVersion = 39;
     assert.deepEqual(projected, old);
-    assert(loaded.world.tiles.every(tile => tile.snow === 0 && tile.shallow === 0));
+    assert(loaded.world.tiles.every(tile => !Object.hasOwn(tile, 'snow') && tile.shallow === 0));
     assert.deepEqual(loaded.world.foodCaches, []); assert.deepEqual(loaded.world.flowerSeeds, []);
     assert.deepEqual(loaded.world.butterflies, []);
     assert.equal(loaded.world.butterflyTraffic.nextId, 0);
@@ -74,7 +73,7 @@ test('CHECK-100: 旧39の採葉途中・屋根・乱数・原文を保持し、�
 test('CHECK-100: 新状態の欠損・範囲外・ID重複・不整合を拒否し主保存と予備を保護する', () => {
   for (const mutate of [
     w => { delete w.hydrology; }, w => { w.hydrology.level = 1.1; },
-    w => { delete w.tiles[0].snow; }, w => { w.tiles[0].snow = NaN; },
+    w => { w.tiles[0].snow = 0; }, w => { w.tiles[0].snow = NaN; },
     w => { w.tiles.find(t => !t.shore).shallow = .2; },
     w => { w.flowerSeeds.push(structuredClone(w.flowerSeeds[0])); },
     w => { w.flowerSeeds[0].x = -1; }, w => { w.flowerSeeds[0].flight = 241; },

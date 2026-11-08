@@ -3,7 +3,6 @@ import { familiarity } from '../character/experience.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
-import { snowfallFraction } from '../simulation/hydrology.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   stockForage: '蓄えるための実を採っています', storeFruit: '食料置き場に実を置いています',
@@ -29,7 +28,7 @@ const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています
   decor: '寝床の縁に葉を飾っています', fluff: '寝床の葉をふかふかに整えています',
   align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
 
-function describeCurrentAction(world, pose) {
+export function describeAction(world, pose) {
   const c = world.character;
   const walking = pose?.moving || c.action === 'walk';
   if (!walking && c.action === 'nestWork') return nestTasks[c.nestTask] || 'ひと休みしています';
@@ -75,13 +74,6 @@ function describeCurrentAction(world, pose) {
   }
   return walking ? destinations[c.intent] || 'てくてく歩いています'
     : actions[c.action] || 'ひと休みしています';
-}
-
-export function describeAction(world, pose) {
-  const description = describeCurrentAction(world, pose);
-  if (world.simulationVersion < 40 || snowfallFraction(world) < 0.5) return description;
-  return description.replaceAll('雨宿りしながら', '雪をしのぎながら')
-    .replaceAll('雨をしのげる', '雪をしのげる').replaceAll('雨空', '雪空');
 }
 
 export function describePlace(world, point = world.character) {

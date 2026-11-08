@@ -28,7 +28,7 @@ export async function firefliesCase(page, output, natural = []) {
         && Math.abs(y - world.character.y) <= 2;
       Object.assign(world.tiles[i], { terrain: 'land', shore: false, shade: 0,
         grass: habitat ? .55 : .1, moisture: .5, fertility: .7, wear: 0,
-        snow: 0, shallow: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        shallow: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
     }
     const snapshots = [{ label: 'waiting', world: structuredClone(world) }], found = new Set();
     const capture = label => {

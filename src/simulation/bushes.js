@@ -4,7 +4,6 @@ import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent } from './events.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
-import { snowGrowthFactor } from './hydrology.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const INITIAL_PHASES = ['bloom', 'bud', 'sprout', 'dormant', 'seed'];
@@ -105,7 +104,7 @@ function spreadBush(world, bush, survivors, newborn) {
     const range = distance(point, bush);
     if (range < 4 || range > 6 || !hasRoom(world, point, [...survivors, ...newborn])) continue;
     const tile = tileAt(world, point.x, point.y);
-    if (world.simulationVersion >= 40 && ((tile.snow ?? 0) >= 0.12 || (tile.shallow ?? 0) >= 0.35)) continue;
+    if (world.simulationVersion >= 40 && (tile.shallow ?? 0) >= 0.35) continue;
     if (tile.wear >= 0.4 || siteQuality(tile, bush.kind) <= 0.16) continue;
     const id = world.nextBushId++;
     newborn.push({ id, ...point, kind: bush.kind,
@@ -131,7 +130,6 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
         + Math.max(0, 1 - distance(bush, other) / 4) * other.growth * other.vitality, 0);
     const quality = siteQuality(tile, bush.kind, world.simulationVersion >= 36 ? bush.heritage : null,
       world.simulationVersion) / (1 + pressure * 0.45);
-    const snow = world.simulationVersion >= 40 ? snowGrowthFactor(tile) : 1;
     const warmth = clamp((season.temperature - (5 + bush.kind * 2)) / 9);
     const capacity = quality * (0.3 + warmth * 0.7);
     bush.vitality = clamp(bush.vitality + (capacity - bush.vitality) * 0.01);
@@ -140,11 +138,11 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
       ? 0.0012 * (quality - 0.16) * season.growthFactor * (0.25 + light * 0.75)
         * (1 - bush.growth) * bush.vitality
       : -(0.16 - quality) * 0.0008;
-    bush.growth = clamp(bush.growth + (change > 0 ? change * snow : change));
+    bush.growth = clamp(bush.growth + change);
     // 成長量だけでなく、季節や土地条件で薄くなった葉も実減少分だけ返す。
     returnLeaves(world, bush, Math.max(0, leavesBefore - leafMass(bush)));
     if (bush.reserve === 0) withered.push(bush);
-    else growing.push({ bush, quality, warmth, snow });
+    else growing.push({ bush, quality, warmth });
   }
 
   if (withered.length) {
@@ -161,10 +159,10 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
   }
   const newborn = [];
   const blossomed = [];
-  for (const { bush, quality, warmth, snow } of growing) {
+  for (const { bush, quality, warmth } of growing) {
     if (bush.phase === 'dormant') {
       if (warmth > 0.3 && quality > 0.16 && bush.vitality > 0.16 && bush.reserve > 0.25) {
-        bush.progress = clamp(bush.progress + 0.004 * quality * season.growthFactor * snow);
+        bush.progress = clamp(bush.progress + 0.004 * quality * season.growthFactor);
         if (bush.progress >= 1) {
           bush.phase = 'sprout';
           bush.progress = 0;
@@ -181,7 +179,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     if ((bush.phase === 'sprout' || bush.phase === 'bud') && (bush.growth < 0.45 || bush.reserve < 0.25)) continue;
     const pace = bush.phase === 'bloom' ? 0.006 : bush.phase === 'seed' ? 0.008 : 0.018;
     const illumination = bush.phase === 'seed' ? 0.35 + light * 0.65 : light;
-    bush.progress = clamp(bush.progress + pace * quality * warmth * season.growthFactor * illumination * snow);
+    bush.progress = clamp(bush.progress + pace * quality * warmth * season.growthFactor * illumination);
     if (bush.progress < 1) continue;
     bush.progress = 0;
     if (bush.phase === 'sprout') bush.phase = 'bud';

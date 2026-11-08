@@ -43,7 +43,7 @@ async function controlled(page) {
         const cell = world.tiles[y * world.width + x], water = x >= 27 && y >= 4 && y <= 24;
         Object.assign(cell, { terrain: water ? 'water' : 'land', shore: false,
           grass: water ? 0 : .15, moisture: water ? 1 : .52, fertility: .8, shade: 0,
-          wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0, snow: 0, shallow: 0 });
+          wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0, shallow: 0 });
       }
       for (let y = 4; y <= 24; y++) world.tiles[y * world.width + 26].shore = true;
       Object.assign(world.nest, { x: 18, y: 20 });
@@ -67,9 +67,10 @@ async function controlled(page) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
       const renderer = createRenderer(canvas, { compact });
-      let draws = 0, integerErrors = 0, geometry;
+      let draws = 0, integerErrors = 0, rainStrokes = 0, geometry;
       const fill = ctx.fillRect.bind(ctx);
       ctx.fillRect = (x, y, width, height) => {
+        if (ctx.fillStyle === 'rgba(221, 237, 225, 0.6)' && width === 1 && height === 3) rainStrokes++;
         if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) integerErrors++;
         return fill(x, y, width, height);
       };
@@ -117,27 +118,21 @@ async function controlled(page) {
         if (previous) check(difference(previous, pixels).length > 30, `${size}: 浅瀬${shallow}の幅`);
         previous = pixels;
       }
-      previous = null;
-      for (const snow of [0, .3, .8]) {
-        const w = fixture();
-        for (let y = 9; y <= 14; y++) for (let x = 8; x <= 13; x++) w.tiles[y * w.width + x].snow = snow;
-        w.tiles[12 * w.width + 10].footprints = .7;
-        const pixels = capture(`snow ${snow}`, w, { x: 10, y: 12 });
-        if (previous) check(difference(previous, pixels).length > 30, `${size}: 積雪${snow}の広がり`);
-        previous = pixels;
-      }
-      const thaw = fixture();
-      for (const cell of thaw.tiles) if (cell.terrain === 'land') cell.snow = .8;
-      const snowy = render(thaw);
-      for (let i = 0; i < 80; i++) updateHydrology(thaw);
-      check(thaw.tiles.some(cell => cell.terrain === 'land' && cell.snow < .8), `${size}: 実融雪`);
-      const melted = capture('actual thaw', thaw, { x: 10, y: 12 });
-      check(difference(snowy, melted).length > 100, `${size}: 実融雪の画素`);
-      const bed = fixture(); bed.nest.leaves = 1.8; bed.nest.twigs = 1.2;
-      const dryBed = capture('nest snow 0', bed, bed.nest);
-      bed.tiles[bed.nest.y * bed.width + bed.nest.x].snow = .7;
-      const snowyBed = capture('nest snow .7', bed, bed.nest);
-      check(difference(dryBed, snowyBed).length > 5, `${size}: 寝床セルの積雪の差`);
+      const winter = fixture(); winter.config.season = 'winter'; winter.weather = 'rain';
+      winter.nest.leaves = 1.8; winter.nest.twigs = 1.2;
+      winter.tiles[12 * winter.width + 10].footprints = .7;
+      for (let i = 0; i < 80; i++) updateHydrology(winter);
+      check(winter.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${size}: 冬の雨でも雪項目を作らない`);
+      check(winter.hydrology.level > .4 && winter.tiles.some(cell => cell.shallow > 0), `${size}: 冬の雨も池と浅瀬へ届く`);
+      rainStrokes = 0;
+      const winterPixels = capture('winter rain without snow', winter, winter.nest);
+      check(rainStrokes > 0, `${size}: 冬にも雨線を描く`);
+      // 旧値を渡す描画単独の診断。現行保存では拒否され、表示へも作用しない。
+      const obsolete = structuredClone(winter);
+      for (const cell of obsolete.tiles) cell.snow = cell.terrain === 'land' ? .8 : 0;
+      check(equal(winterPixels, render(obsolete)), `${size}: 旧雪値が地面/足跡/寝床を再表示しない`);
+      const restoredWinter = resume(winter);
+      if (restoredWinter) check(equal(winterPixels, render(restoredWinter)), `${size}: 冬の雨の保存再開一致`);
 
       const wind = fixture(); wind.flowers[0].phase = 'seed';
       releaseFlowerSeeds(wind, wind.flowers[0]); wind.flowers[0].phase = 'dormant';
@@ -261,23 +256,24 @@ async function naturalSnapshots(output) {
       stepWorld(world, 400);
       const result = validateWorld(world);
       assert.equal(result.ok, true, `${climate}/${world.tick}: ${result.error}`);
+      assert.ok(world.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${climate}: 雪のない自然経過`);
       const sample = { tick: world.tick, day: world.tick / TICKS_PER_DAY,
         seeds: world.flowerSeeds.length, flyingSeeds: world.flowerSeeds.filter(seed => seed.flight > 0).length,
         flyingButterflies: world.butterflies.filter(b => b.phase === 'wander' || b.phase === 'leave'
           || (b.targetFlowerId !== null && b.visitTicks === 0)).length,
         food: world.foodCaches.reduce((sum, cache) => sum + cache.fruits.length, 0),
-        snow: Math.max(...world.tiles.map(tile => tile.snow)), shallow: Math.max(...world.tiles.map(tile => tile.shallow)),
+        shallow: Math.max(...world.tiles.map(tile => tile.shallow)),
         meals: world.stats.meals, released: world.stats.windSeedsReleased, visits: world.stats.butterflyVisits,
         stored: world.stats.fruitStored, recovered: world.stats.fruitRecovered, spoiled: world.stats.fruitSpoiled };
       samples.push(sample);
       for (const [label, seen] of [['wind-seeds', sample.flyingSeeds > 0], ['butterflies', sample.flyingButterflies > 0],
-        ['food-cache', sample.food > 0], ['snow', sample.snow > .08], ['shallow', sample.shallow > .08]]) if (seen) capture(label);
+        ['food-cache', sample.food > 0], ['shallow', sample.shallow > .08]]) if (seen) capture(label);
     }
     capture('day24');
     assert.ok(world.stats.meals > 0, `${climate}: 自然経過に食事がある`);
     observations.push({ climate, days: 24, observations: samples.length, captured: [...captured],
       maxSeeds: Math.max(...samples.map(sample => sample.seeds)), maxFood: Math.max(...samples.map(sample => sample.food)),
-      maxSnow: Math.max(...samples.map(sample => sample.snow)), maxShallow: Math.max(...samples.map(sample => sample.shallow)),
+      maxShallow: Math.max(...samples.map(sample => sample.shallow)),
       stats: world.stats, samples });
   }
   for (const snapshot of snapshots) await writeFile(resolve(folder, `${snapshot.name}.json`), JSON.stringify(snapshot.world));

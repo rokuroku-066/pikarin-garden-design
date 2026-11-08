@@ -15,7 +15,7 @@ export function withoutEmergence(world) {
   return result;
 }
 
-/** 旧1〜39の期待世界へ、40〜42の新状態だけを明示的に補う。 */
+/** 旧1〜39の期待世界へ現行の新状態を補い、廃止した雪は残さない。 */
 export function withNeutralEmergence(world) {
   const result = structuredClone(world);
   initializeHydrology(result);
@@ -24,5 +24,6 @@ export function withNeutralEmergence(world) {
   initializeButterflyTraffic(result);
   initializeFoodCaches(result);
   initializeFireflies(result, { overwrite: true });
+  for (const tile of result.tiles) delete tile.snow;
   return result;
 }

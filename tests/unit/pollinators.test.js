@@ -8,7 +8,7 @@ import { initializeDispersal, releaseFlowerSeeds } from '../../src/simulation/di
 function meadow() {
   const world = createWorld({ seed: '花を巡る蝶', season: 'spring' });
   world.simulationVersion = 40; world.weather = 'sunny'; world.tick = 600;
-  for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', snow: 0 });
+  for (const tile of world.tiles) Object.assign(tile, { terrain: 'land' });
   world.flowers = [0, 1].map(id => ({ id, x: 10 + id * 4, y: 10, kind: 1,
     phase: 'bloom', progress: 0.1, vitality: 0.8, reserve: 0.7, lightReserve: 0 }));
   world.nextFlowerId = 2;
