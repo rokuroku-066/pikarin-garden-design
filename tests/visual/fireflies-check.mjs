@@ -16,7 +16,7 @@ for (const climate of ['mild', 'dry', 'wet']) {
   try {
     const raw = await readFile(resolve(output, `natural-${climate}-first-glow.json`), 'utf8');
     const restored = loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
-    assert.ok(restored.world, `${climate}: 自然保存の移行 ${restored.error}`);
+    assert.ok(restored.world, `${climate}: 自然保存の読込 ${restored.error}`);
     natural.push({ name: climate, world: restored.world });
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }

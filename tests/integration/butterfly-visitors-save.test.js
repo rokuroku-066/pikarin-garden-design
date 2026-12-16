@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
+
 import { updatePollinators } from '../../src/simulation/pollinators.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
-import { withoutSnow, withLegacySnow } from '../support/snow-fixtures.js';
 
 function visitorGarden() {
   const world = createWorld({ seed: '蝶の訪問保存', season: 'summer', terrain: 'waterside' });
@@ -70,79 +69,6 @@ test('CHECK-98/100: 登場待ち・外縁・徘徊・訪花・退出と無人期
 });
 
 /** 訪問状態の追加前へ投影する。雪の廃止だけは別途除いて比較する。 */
-function withoutVisitorState(world) {
-  const result = structuredClone(world);
-  delete result.butterflyTraffic;
-  delete result.fireflies;
-  delete result.fireflyTraffic;
-  for (const butterfly of result.butterflies) {
-    for (const key of ['phase', 'remainingTicks', 'roamTicks', 'destination']) delete butterfly[key];
-  }
-  result.simulationVersion = 40;
-  return result;
-}
-
-function oldFortyWorld() {
-  const world = createWorld({ seed: '旧40の全状態保持', season: 'summer', terrain: 'waterside' });
-  world.tick = 601; world.weather = 'sunny';
-  const flower = world.flowers[0]; flower.phase = 'bloom'; flower.pollination = .62;
-  const seedParent = world.flowers[1]; seedParent.phase = 'seed';
-  releaseFlowerSeeds(world, seedParent);
-  assert(world.flowerSeeds.length >= 2);
-  world.flowerSeeds[1].flight = 0; world.flowerSeeds[1].age = 120;
-  world.hydrology.level = .67;
-  for (const tile of world.tiles) if (tile.terrain === 'land') {
-    tile.snow = tile.shade > .2 ? .35 : .12;
-    if (tile.shore) tile.shallow = .4;
-  }
-  world.butterflies = [
-    { id: 0, x: flower.x, y: flower.y, targetFlowerId: flower.id, lastFlowerId: null, visitTicks: 17 },
-    { id: 1, x: flower.x - .5, y: flower.y, targetFlowerId: flower.id,
-      lastFlowerId: seedParent.id, visitTicks: 0 },
-    { id: 2, x: world.nest.x, y: world.nest.y, targetFlowerId: null,
-      lastFlowerId: flower.id, visitTicks: 0 },
-  ];
-  const tree = world.trees[0];
-  const c = world.character;
-  world.foodCaches = [{ x: c.x, y: c.y,
-    fruits: [{ freshness: .61, heritage: structuredClone(tree.heritage) },
-      { freshness: .34, heritage: structuredClone(world.trees[1].heritage) }] }];
-  tree.fruit -= 1;
-  Object.assign(c, { action: 'storeFruit', intent: 'storeFruit', target: { x: c.x, y: c.y },
-    actionTicks: 7, carrying: 'fruit', carryingFrom: { x: tree.x, y: tree.y },
-    fruitHeritage: structuredClone(tree.heritage), lastCacheTick: 200 });
-  Object.assign(world.stats, { butterflyVisits: 7, fruitStored: 3, fruitRecovered: 1,
-    fruitSpoiled: 1, fruitHarvested: 4 });
-  world.nest.furnishings.roof = .08;
-  return withoutVisitorState(withLegacySnow(world));
-}
-
-test('CHECK-100/105: 旧40の雪を除き、訪花/収納途中・風種・浅瀬・在庫・乱数を保持する', () => {
-  const old = oldFortyWorld();
-  const poisoned = structuredClone(old);
-  poisoned.butterflyTraffic = { nextArrivalTick: 'unknown', nextId: -9 };
-  for (const butterfly of poisoned.butterflies) Object.assign(butterfly,
-    { phase: 'unknown', remainingTicks: -9, roamTicks: 999, destination: 'unknown' });
-  for (const key of [SAVE_KEY, BACKUP_KEY]) {
-    const raw = JSON.stringify(poisoned); const storage = memoryStorage({ [key]: raw });
-    const loaded = loadWorld(storage);
-    assert(loaded.world, loaded.error); assert.equal(loaded.migratedFrom, 40);
-    assert.deepEqual(withoutVisitorState(loaded.world), withoutSnow(old));
-    assert.deepEqual(validateWorld(loaded.world), { ok: true });
-    assert.equal(loaded.world.butterflyTraffic.nextId, 3);
-    assert(loaded.world.butterflyTraffic.nextArrivalTick >= old.tick + 480);
-    assert(loaded.world.butterflyTraffic.nextArrivalTick <= old.tick + 960);
-    assert.deepEqual(loaded.world.butterflies.map(butterfly => butterfly.phase), ['flower', 'flower', 'wander']);
-    assert.equal(loaded.world.butterflies[0].visitTicks, 17);
-    assert.equal(storage.getItem(key), raw);
-    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-    assert.equal(storage.getItem(BACKUP_KEY), raw);
-    const resumed = loadWorld(storage); assert.deepEqual(resumed.world, loaded.world);
-    stepWorld(resumed.world, 1200); stepWorld(loaded.world, 1200);
-    assert.deepEqual(resumed.world, loaded.world);
-    assert.deepEqual(validateWorld(resumed.world), { ok: true });
-  }
-});
 
 test('CHECK-100: 訪問の欠損・位置/期限/ID・工程の矛盾を拒否し、破損原文と予備を保護する', () => {
   const states = lifecycleSnapshots();
@@ -199,21 +125,5 @@ test('CHECK-100: 訪問の欠損・位置/期限/ID・工程の矛盾を拒否�
     assert.equal(loadWorld(bothBad).world, null, label);
     assert.equal(bothBad.getItem(SAVE_KEY), badRaw, label);
     assert.equal(bothBad.getItem(BACKUP_KEY), badRaw, label);
-  }
-});
-
-test('CHECK-100: 旧40の破損ID/訪花を新しい自由なID範囲で受け入れない', () => {
-  for (const mutate of [
-    w => { w.butterflies[0].id = 3; },
-    w => { w.butterflies[0].x = -1; },
-    w => { w.butterflies[0].visitTicks = 40; },
-    w => { w.butterflies[0].targetFlowerId = null; },
-  ]) {
-    const old = oldFortyWorld(); mutate(old);
-    const raw = JSON.stringify(old);
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: raw });
-    assert.equal(loadWorld(storage).world, null, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), raw);
   }
 });

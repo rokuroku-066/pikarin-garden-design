@@ -9,7 +9,7 @@ import { materialTripGarden as originalGarden, advanceMaterialCharacter as advan
 
 // 地上葉の廃止前の計算を明示版で検証する。
 const materialTripGarden = (options = {}) => originalGarden({ version: options.kind === 'twig' ? SIMULATION_VERSION : 38, ...options });
-const loadLegacy = raw => loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
+const readSave = raw => loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≈ ${expected}`);
 function complete(world) {
   for (let i = 0; i < 180 && world.stats.nestBuilds === 0; i++) advance(world);
@@ -30,7 +30,7 @@ test('計算31以降の地上葉/枝は完了できない空腹では採らず�
       assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
       assert.deepEqual(world.tiles, beforeGround, '見送りでは材や通行跡を変更しない');
       assert.notEqual(world.rngState, rng, '次の探索選択を妨げない');
-      if (version === SIMULATION_VERSION) assert.equal(loadLegacy(JSON.stringify(world)).error, null);
+      if (version === SIMULATION_VERSION) assert.equal(readSave(JSON.stringify(world)).error, null);
     }
   }
 });
@@ -61,7 +61,7 @@ test('葉/枝の往復・足元採取・帰路なし・残cooldownの空腹境�
         assert.notEqual(world.character.intent, 'gather'); assert.equal(world.stats.materialsGathered, 0);
         close(tileAt(world, source.x, source.y)[materialFields(kind)[1]], .48);
       }
-      assert.equal(loadLegacy(JSON.stringify(world)).error, null);
+      if (world.simulationVersion === SIMULATION_VERSION) assert.equal(readSave(JSON.stringify(world)).error, null);
     }
   }
 });

@@ -8,7 +8,7 @@ import { applyLeafDrift, leafDriftDirection } from '../../src/simulation/leaf-dr
 import { leaveDeadwood, updateDeadwood } from '../../src/simulation/deadwood.js';
 import { branchSegments, prepareTreeCrown } from '../../src/simulation/tree-structure.js';
 import { HERITAGE_FIELDS, neutralHeritage, initialHeritage, inheritHeritage, materialProfile,
-  addGroundMaterial, initializeHeritage, heritageWater, heritageGrowthFactor } from '../../src/simulation/heritage.js';
+  addGroundMaterial, heritageWater, heritageGrowthFactor } from '../../src/simulation/heritage.js';
 
 const traits = (changes = {}) => ({ ...neutralHeritage(), family: 71, generation: 3, ...changes });
 const summer = { temperature: 24, foliage: 1, growthFactor: 1, leafFall: 0 };
@@ -155,17 +155,4 @@ test('倒木は元木の系統を保持し、風化した小枝へ同じ特徴�
   const tile = w.tiles[20 * w.width + 25];
   assert.ok(tile.twigs > 0);
   assert.ok(Math.abs(tile.materialTraits.branchSpread - .9) < 1e-12);
-});
-
-test('旧版補完は未知の同名項目を中立へ置換し、旧量・乱数・運搬を維持する（CHECK-84）', () => {
-  const w = createWorld(), previousRng = w.rngState, previousAmounts = w.tiles.map(t => [t.litter, t.twigs]);
-  w.simulationVersion = 35; w.character.carrying = 'leaf';
-  w.trees[0].heritage = 'untrusted'; w.tiles[0].materialTraits = 'untrusted';
-  initializeHeritage(w, { legacy: true });
-  assert.deepEqual(w.trees[0].heritage, neutralHeritage());
-  assert.deepEqual(w.tiles[0].materialTraits, materialProfile(null));
-  assert.deepEqual(w.character.carriedTraits, materialProfile(null));
-  assert.equal(w.character.fruitHeritage, null);
-  assert.equal(w.character.carrying, 'leaf'); assert.equal(w.rngState, previousRng);
-  assert.deepEqual(w.tiles.map(t => [t.litter, t.twigs]), previousAmounts);
 });

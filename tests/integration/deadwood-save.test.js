@@ -1,26 +1,17 @@
-import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
-import { initializeFixtureBranches, withoutTreeBranches } from '../support/tree-fixtures.js';
+import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { MAX_DEADWOOD, SIMULATION_VERSION } from '../../src/core/config.js';
+import { MAX_DEADWOOD } from '../../src/core/config.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
-
-function version13(world) {
-  const previous = withoutTreeBranches(world);
-  delete previous.deadwood;
-  previous.simulationVersion = 13;
-  return previous;
-}
 
 function resume(world) {
   const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, undefined);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
@@ -51,48 +42,6 @@ function dyingWorld() {
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
 }
-
-test('版13の主/予備は過去の枯木を推定せず空の倒木だけを補い、旧全状態と原文を保持する（CHECK-08/29）', () => {
-  for (const climate of ['mild', 'dry', 'wet']) {
-    const world = createWorld({ seed: `倒木移行-${climate}`, climate });
-    stepWorld(world, 123);
-    // 死亡統計から位置や形を再構築しないことを分離する制御条件。
-    world.stats.withered = 37;
-    const previous = version13(world), raw = JSON.stringify(previous, null, 1);
-    for (const source of ['primary', 'backup']) {
-      const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
-        : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 13);
-      assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.deepEqual(loaded.world.deadwood, []);
-      assertLegacyFieldsEqual(version13(loaded.world), previous, 'tick・経路・植物・地面・履歴・乱数を保持');
-      assert.deepEqual(validateWorld(loaded.world), { ok: true });
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(loadWorld(storage).world, loaded.world);
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), raw);
-      assert.equal(loadWorld(storage).migratedFrom, undefined);
-    }
-  }
-});
-
-test('版1〜13に未知の同名フィールドがあっても、実在した倒木として持ち込まない', () => {
-  for (let version = 1; version <= 13; version++) {
-    const previous = createWorld({ seed: '未知の倒木' }, { legacySize: version <= 6 });
-    previous.simulationVersion = version;
-    // 新項目を知らない旧形式に、JSONとしては正常な拡張フィールドがある場合。
-    previous.deadwood = version % 2 ? [{ id: -1, remaining: 100 }] : 'unrecognized';
-    const raw = JSON.stringify(previous), storage = memoryStorage({ [SAVE_KEY]: raw });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.migratedFrom, version, loaded.error);
-    assert.deepEqual(loaded.world.deadwood, []);
-    assert.equal(loaded.world.rngState, previous.rngState);
-    assert.equal(loaded.world.tick, previous.tick);
-    assert.deepEqual(validateWorld(loaded.world), { ok: true });
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-  }
-});
 
 test('同じ根元の生木と複数世代の倒木を保存でき、枯死順・正の微量・16件上限を保持する', () => {
   const world = withDeadwood(), first = world.deadwood[0];
@@ -170,28 +119,5 @@ test('実枯死の前後・風化途中・消失直前の保存再開で、残�
       assert.deepEqual(continued, continuous, `${stage}/${checkpoint}`);
       assert.deepEqual(validateWorld(continued), { ok: true });
     }
-  }
-});
-
-test('破損した旧13を移行で直さず、未来版の主保存も旧13の予備から上書きしない', () => {
-  const previous = version13(createWorld({ seed: '倒木保存の保護' })), backup = JSON.stringify(previous);
-  const broken = structuredClone(previous); broken.trees[0].growth = -0.01;
-  const brokenRaw = JSON.stringify(broken), alone = memoryStorage({ [SAVE_KEY]: brokenRaw });
-  assert.equal(loadWorld(alone).world, null); assert.equal(alone.getItem(SAVE_KEY), brokenRaw);
-  const recovered = memoryStorage({ [SAVE_KEY]: brokenRaw, [BACKUP_KEY]: backup });
-  const loaded = loadWorld(recovered);
-  assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 13);
-  assertLegacyFieldsEqual(version13(loaded.world), previous);
-  assert.deepEqual(saveWorld(loaded.world, recovered), { ok: true });
-  assert.equal(recovered.getItem(BACKUP_KEY), backup);
-  for (const field of ['version', 'simulationVersion']) {
-    const future = withDeadwood(); future[field]++;
-    const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-    const restored = loadWorld(storage);
-    assert.equal(restored.source, 'backup'); assert.equal(restored.migratedFrom, 13);
-    assert.deepEqual(restored.world.deadwood, []);
-    assertLegacyFieldsEqual(version13(restored.world), previous);
-    assert.equal(saveWorld(restored.world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }
 });

@@ -1,33 +1,13 @@
-import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { createWorld } from '../../src/simulation/world.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
-import { MAX_BUSHES, SIMULATION_VERSION } from '../../src/core/config.js';
+import { MAX_BUSHES } from '../../src/core/config.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
-import { legacyArea } from './legacy-world.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
-
-function version5(world) {
-  const legacy = legacyArea(world);
-  delete legacy.stats.leafHeaps;
-  delete legacy.character.inspectFlowerId;
-  delete legacy.character.gatherSource;
-  delete legacy.character.cutTarget;
-  delete legacy.stats.treesFelled;
-  delete legacy.deadwood;
-  delete legacy.nest.dampExposure;
-  delete legacy.abandonedNests;
-  delete legacy.stats.nestMoves;
-  legacy.simulationVersion = 5;
-  delete legacy.bushes;
-  delete legacy.nextBushId;
-  for (const key of BUSH_STATS) delete legacy.stats[key];
-  return legacy;
-}
 
 function nursery() {
   const world = createWorld({ seed: '茂みの保存と再開' });
@@ -46,55 +26,6 @@ function advanceBushes(world, count) {
     updateBushes(world, 1, spring);
   }
 }
-
-test('v5の主保存と予備を既存状態・乱数・原文を保って決定的に移行する（CHECK-08/16）', () => {
-  for (const climate of ['mild', 'dry', 'wet']) {
-    const current = createWorld({ seed: `茂み移行-${climate}`, climate, season: 'autumn' }, { legacySize: true });
-    stepWorld(current, 3600);
-    current.diary = current.diary.filter(entry => !entry.type.startsWith('bush'));
-    const legacy = version5(current), raw = JSON.stringify(legacy);
-    for (const source of ['primary', 'backup']) {
-      const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
-        : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source);
-      assert.equal(loaded.migratedFrom, 5);
-      assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assertLegacyFieldsEqual(version5(loaded.world), legacy, '茂み以外の全フィールドを保持する');
-      assert.deepEqual(validateWorld(loaded.world), { ok: true });
-      assert.ok(loaded.world.bushes.length > 0 && loaded.world.bushes.length <= MAX_BUSHES);
-      for (const key of BUSH_STATS) assert.equal(loaded.world.stats[key], 0, '過去の茂みの活動を推測しない');
-      assert.deepEqual(loadWorld(storage).world, loaded.world, '読込時に配置や形を再抽選しない');
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.equal(saveWorld(loaded.world, storage).ok, true);
-      assert.equal(storage.getItem(BACKUP_KEY), raw, '最初の新版保存でも旧原文を予備に残す');
-      assert.equal(loadWorld(storage).migratedFrom, undefined);
-      const uninterrupted = structuredClone(loaded.world);
-      stepWorld(uninterrupted, 2400);
-      stepWorld(loaded.world, 900);
-      assert.equal(saveWorld(loaded.world, storage).ok, true);
-      const resumed = loadWorld(storage).world;
-      stepWorld(resumed, 1500);
-      assert.deepEqual(resumed, uninterrupted);
-      assert.deepEqual(validateWorld(resumed), { ok: true });
-    }
-  }
-});
-
-test('壊れたv5の既存フィールドは茂みの初期化で修復せず原文を保持する', () => {
-  for (const mutate of [
-    world => { delete world.flowers[0].reserve; },
-    world => { world.flowers[0].reserve = -0.01; },
-    world => { world.stats.flowersWithered = 0.5; },
-    world => { world.character.path = [{ x: -1, y: 0 }]; },
-  ]) {
-    const legacy = version5(createWorld({}, { legacySize: true })); mutate(legacy);
-    const raw = JSON.stringify(legacy), storage = memoryStorage({ [SAVE_KEY]: raw });
-    assert.equal(loadWorld(storage).world, null, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
-  }
-});
 
 test('茂みの全段階・0/1境界・uint32形・全消失を欠損なく保存再開する', () => {
   const world = nursery();
@@ -195,12 +126,4 @@ test('成長・開花・散種・衰弱の途中保存が株・地面・乱数�
       assert.equal(world.tiles[11 * world.width + 10].litter, 0, '枯死した葉も地上在庫にしない');
     }
   }
-});
-
-test('茂みを含む未来版を読める旧版と誤認せず上書きから保護する', () => {
-  const future = nursery(); future.simulationVersion = SIMULATION_VERSION + 1;
-  const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw });
-  assert.equal(loadWorld(storage).world, null);
-  assert.equal(saveWorld(nursery(), storage).ok, false);
-  assert.equal(storage.getItem(SAVE_KEY), raw);
 });

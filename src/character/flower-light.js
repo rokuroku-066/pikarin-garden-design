@@ -8,11 +8,10 @@ export const SHARE_LIGHT_TICKS = 32;
 export const LIGHT_GIFT_MAX = 8;
 export const LIGHT_GIFT_RATIO = 0.02;
 
-/** 旧版の未知の同名項目は採用せず、新項目だけを中立に補う。 */
-export function initializeFlowerLight(world, { overwrite = false } = {}) {
-  for (const flower of world.flowers) if (overwrite || flower.lightReserve === undefined) flower.lightReserve = 0;
-  if (overwrite || world.character.lightTarget === undefined) world.character.lightTarget = null;
-  if (overwrite || world.stats.lightGifts === undefined) world.stats.lightGifts = 0;
+export function initializeFlowerLight(world) {
+  for (const flower of world.flowers) if (flower.lightReserve === undefined) flower.lightReserve = 0;
+  if (world.character.lightTarget === undefined) world.character.lightTarget = null;
+  if (world.stats.lightGifts === undefined) world.stats.lightGifts = 0;
   return world;
 }
 

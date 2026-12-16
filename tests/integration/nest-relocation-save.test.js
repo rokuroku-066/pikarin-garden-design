@@ -1,22 +1,11 @@
-import { assertLegacyFieldsEqual, withoutGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
-import { MAX_ABANDONED_NESTS, SIMULATION_VERSION, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
+import { MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
-
-function version7(world) {
-  const previous = structuredClone(world);
-  delete previous.deadwood;
-  previous.simulationVersion = 7;
-  delete previous.nest.dampExposure;
-  delete previous.abandonedNests;
-  delete previous.stats.nestMoves;
-  return previous;
-}
 
 function relocating(arrived = false) {
   const world = createWorld({ seed: 'nest-relocation-save' });
@@ -53,83 +42,6 @@ function remnants(world, reuse = false) {
     { x: 7, y: 4, leaves: 0.1, twigs: 0.3 },
   ];
 }
-
-test('v7の主保存と予備を移行し、旧全状態・乱数・原文と再開一致を保つ（CHECK-08/19）', () => {
-  for (const climate of ['mild', 'dry', 'wet']) {
-    const previous = version7(createWorld({ seed: `nest-migration-${climate}`, climate }));
-    const raw = JSON.stringify(previous, null, 1);
-    for (const source of ['primary', 'backup']) {
-      const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
-        : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source);
-      assert.equal(loaded.migratedFrom, 7);
-      assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assertLegacyFieldsEqual(version7(loaded.world), previous);
-      assert.equal(loaded.world.nest.dampExposure, 0);
-      assert.deepEqual(loaded.world.abandonedNests, []);
-      assert.equal(loaded.world.stats.nestMoves, 0);
-      assert.deepEqual(validateWorld(loaded.world), { ok: true });
-      assert.deepEqual(loadWorld(storage).world, loaded.world);
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), raw);
-      assert.equal(loadWorld(storage).migratedFrom, undefined);
-      const uninterrupted = structuredClone(loaded.world);
-      stepWorld(uninterrupted, 2400);
-      stepWorld(loaded.world, 1100);
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      const continued = loadWorld(storage).world;
-      stepWorld(continued, 1300);
-      assert.deepEqual(continued, uninterrupted);
-      assert.deepEqual(validateWorld(continued), { ok: true });
-    }
-  }
-});
-
-test('旧版の未知の移転フィールドを履歴として信頼せず、新項目を0と空配列で補う', () => {
-  const previous = version7(createWorld());
-  previous.nest.dampExposure = 2;
-  previous.abandonedNests = 'unknown-future-data';
-  previous.stats.nestMoves = -5;
-  const raw = JSON.stringify(previous), storage = memoryStorage({ [SAVE_KEY]: raw });
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, 7);
-  assert.equal(loaded.world.nest.dampExposure, 0);
-  assert.deepEqual(loaded.world.abandonedNests, []);
-  assert.equal(loaded.world.stats.nestMoves, 0);
-  assertLegacyFieldsEqual(version7(loaded.world), version7(previous));
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-  assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-  assert.equal(storage.getItem(BACKUP_KEY), raw);
-});
-
-test('壊れたv7の既存項目や旧版の移転行動を補完で正常扱いしない', () => {
-  for (const mutate of [
-    world => { delete world.nest.leaves; },
-    world => { world.nest.twigs = 2; },
-    world => { world.character.path = [{ x: -1, y: 0 }]; },
-    world => { delete world.bushes[0].reserve; },
-    world => { world.width = 32; world.height = 24; },
-  ]) {
-    const previous = version7(createWorld()); mutate(previous);
-    const raw = JSON.stringify(previous), storage = memoryStorage({ [SAVE_KEY]: raw });
-    assert.equal(loadWorld(storage).world, null, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
-  }
-  for (const version of [1, 2, 3, 4, 5, 6, 7]) {
-    const previous = version < 7 ? createWorld({}, { legacySize: true }) : version7(createWorld());
-    previous.simulationVersion = version;
-    Object.assign(previous.character, { action: 'walk', intent: 'relocate',
-      target: { x: previous.character.x, y: previous.character.y }, path: [] });
-    const raw = JSON.stringify(previous), storage = memoryStorage({ [SAVE_KEY]: raw });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.world, null, `版${version}の新しい移転目的を拒否する`);
-    assert.match(loaded.error, /目的/);
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-  }
-});
 
 test('濡れ経験の境界と最大4か所の旧寝床を順序も含めて保存する', () => {
   for (const edge of [0, 1]) {
@@ -212,7 +124,7 @@ test('歩行中と到着後の保存から同じtickで一度だけ寝床を移�
   assert.deepEqual({ x: world.nest.x, y: world.nest.y }, { x: 14, y: 10 });
   assert.equal(world.nest.leaves, 0);
   assert.equal(world.nest.twigs, 0);
-  assert.deepEqual(withoutGenerations(world).abandonedNests, [{ x: 10, y: 10, leaves: 0.64, twigs: 0.48 }]);
+  assert.deepEqual(world.abandonedNests.map(({ x, y, leaves, twigs }) => ({ x, y, leaves, twigs })), [{ x: 10, y: 10, leaves: 0.64, twigs: 0.48 }]);
   const after = resume(world); stepWorld(world); stepWorld(after);
   assert.deepEqual(after, world);
   assert.equal(after.stats.nestMoves, 1);
@@ -263,16 +175,4 @@ test('濡れ経験と旧居の風化途中を保存しても更新と土への�
   assert.ok(tileAt(restored, 4, 4).fertility > 0.4);
   assert.equal(restored.stats.nestMoves, 0);
   assert.deepEqual(validateWorld(restored), { ok: true });
-});
-
-test('未来版の主保存を旧v7予備から復元した世界で上書きしない', () => {
-  const future = createWorld(); future.simulationVersion = SIMULATION_VERSION + 1;
-  const raw = JSON.stringify(future), backup = JSON.stringify(version7(createWorld()));
-  const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.source, 'backup');
-  assert.equal(loaded.migratedFrom, 7);
-  assert.equal(saveWorld(loaded.world, storage).ok, false);
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-  assert.equal(storage.getItem(BACKUP_KEY), backup);
 });

@@ -1,30 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
+
 import { FURNISHING_TASKS } from '../../src/simulation/nest-furnishing.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
-import { withRetiredGroundLeaves } from '../support/generation-fixtures.js';
-import { withoutEmergence, withNeutralEmergence } from '../support/emergence-fixtures.js';
 
 const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
 // 計算36の全フィールドを残す独立した投影。家系・材料・組み方も比較対象とする。
-function withoutFurnishings(world) {
-  const result = withoutEmergence(world);
-  for (const nest of [result.nest, ...result.abandonedNests]) delete nest.furnishings;
-  delete result.character.nestTask; delete result.character.lastNestWorkTick;
-  delete result.stats.nestFurnishings; delete result.stats.nestTendings;
-  return result;
-}
 
 function roundTrip(world) {
   const store = memoryStorage();
   assert.deepEqual(saveWorld(world, store), { ok: true });
   const result = loadWorld(store);
-  assert.equal(result.migratedFrom, undefined);
   assert.deepEqual(result.world, world);
   return result.world;
 }
@@ -47,50 +37,6 @@ function furnished() {
   updateNestComfort(world);
   return world;
 }
-
-test('旧36の主/予備から家系・材料・組み方・進行中の全状態を保ち、仕立てだけを中立移行する（CHECK-87）', () => {
-  for (const carrying of [null, 'fruit', 'leaf', 'twig']) {
-    const previous = withoutFurnishings(createWorld({ seed: `旧36寝床${carrying}` }));
-    previous.simulationVersion = 36;
-    stepWorld(previous, 90);
-    Object.assign(previous.character, { action: 'explore', intent: 'explore', target: null, path: [],
-      carrying, carryingFrom: carrying ? { x: previous.nest.x, y: previous.nest.y } : null,
-      materialKind: null, gatherSource: null, cutTarget: null, lightTarget: null, inspectKind: null, inspectFlowerId: null,
-      fruitHeritage: carrying === 'fruit' ? structuredClone(previous.trees[0].heritage) : null,
-      carriedTraits: ['leaf', 'twig'].includes(carrying) ? { leafWidth: .9, branchSpread: .1 } : null });
-    // 保存済みの実経路・作業時計を移行時に再計画しない。中心作業も従来の合法な足場。
-    const { x, y } = previous.nest;
-    Object.assign(previous.character, { x: x - 2, y, previousX: x - 2, previousY: y,
-      action: 'walk', intent: ['leaf', 'twig'].includes(carrying) ? 'build' : carrying === 'fruit' ? 'carry' : 'explore',
-      target: { x, y }, path: [{ x: x - 1, y }, { x, y }], actionTicks: 7, moveCooldown: 2,
-      materialKind: ['leaf', 'twig'].includes(carrying) ? carrying : null });
-    Object.assign(previous.nest.architecture, { generation: 4, rim: [.2, .3, .4, .5], weave: .8, aspect: .2 });
-    previous.abandonedNests = [{ x: 2, y: 2, leaves: .3, twigs: .6,
-      architecture: structuredClone(previous.nest.architecture), materialTraits: { leafWidth: .8, branchSpread: .2 } }];
-    // 旧版の同名追加項目は新機能の実績ではない。無関係な未知項目はそのまま残す。
-    previous.nest.furnishings = { unknown: '旧追加値' };
-    previous.abandonedNests[0].furnishings = ['旧追加値'];
-    previous.character.nestTask = '旧作業'; previous.character.lastNestWorkTick = 9000;
-    previous.stats.nestFurnishings = -2; previous.stats.nestTendings = 800;
-    previous.extra = { retained: [36, carrying] };
-    const raw = JSON.stringify(previous, null, 1), expected = withNeutralEmergence(withRetiredGroundLeaves(withoutFurnishings(previous)));
-    expected.simulationVersion = SIMULATION_VERSION;
-    expected.nest.furnishings = empty();
-    expected.character.nestTask = null; expected.character.lastNestWorkTick = 0;
-    expected.stats.nestFurnishings = 0; expected.stats.nestTendings = 0;
-    for (const source of ['primary', 'backup']) {
-      const store = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(store);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 36);
-      assert.deepEqual(loaded.world, expected);
-      assert.deepEqual(withoutFurnishings(loaded.world), { ...withRetiredGroundLeaves(withoutFurnishings(previous)), simulationVersion: SIMULATION_VERSION });
-      assert.equal(store.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(saveWorld(loaded.world, store), { ok: true });
-      assert.equal(store.getItem(BACKUP_KEY), raw);
-      assert.deepEqual(loadWorld(store).world, expected);
-    }
-  }
-});
 
 test('仕立ての欠落・過量・総量を超える内訳と矛盾する作業を拒否し、保存を変更しない（CHECK-87）', () => {
   const invalid = [
@@ -163,16 +109,4 @@ test('作業へ歩く途中・各作業の途中・完了境界から全状態�
   const restarted = roundTrip(walking);
   stepWorld(walking, 60); stepWorld(restarted, 60);
   assert.deepEqual(restarted, walking); roundTrip(walking);
-});
-
-test('破損した旧36の組み方を新仕立てで隠さず拒否し、未来版と原文を保護する（CHECK-87）', () => {
-  const malformed = withoutFurnishings(createWorld()); malformed.simulationVersion = 36;
-  malformed.nest.architecture.rim = [0, 0, 2, 0];
-  const raw = JSON.stringify(malformed), store = memoryStorage({ [SAVE_KEY]: raw });
-  assert.equal(loadWorld(store).world, null); assert.equal(store.getItem(SAVE_KEY), raw);
-  const future = furnished(); future.simulationVersion = SIMULATION_VERSION + 1;
-  const futureRaw = JSON.stringify(future), futureStore = memoryStorage({ [SAVE_KEY]: futureRaw });
-  assert.equal(loadWorld(futureStore).world, null);
-  assert.equal(saveWorld(furnished(), futureStore).ok, false);
-  assert.equal(futureStore.getItem(SAVE_KEY), futureRaw);
 });

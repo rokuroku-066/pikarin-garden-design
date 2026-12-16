@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { withoutEmergence } from '../support/emergence-fixtures.js';
+
 import { memoryStorage } from './memory-storage.js';
 
 function activeWorld() {
@@ -36,37 +36,6 @@ test('CHECK-100/105: 飛行種/着地種/蝶の到着直前/冬の雨と浅瀬�
     const loaded = loadWorld(storage); assert.deepEqual(loaded.world, world);
     const expected = structuredClone(world); stepWorld(expected, 1600); stepWorld(loaded.world, 1600);
     assert.deepEqual(loaded.world, expected); assert.deepEqual(validateWorld(expected), { ok: true });
-  }
-});
-
-test('CHECK-100: 旧39の採葉途中・屋根・乱数・原文を保持し、新しい過去を推測しない', () => {
-  const old = withoutEmergence(createWorld()); old.simulationVersion = 39; old.tick = 601;
-  const tree = old.trees[0]; const x = tree.x - 1, y = tree.y;
-  Object.assign(old.character, { x, y, previousX: x, previousY: y, action: 'gather', intent: 'gather',
-    target: { x, y }, path: [], actionTicks: 7, materialKind: 'leaf', gatherSource: 'tree',
-    gatherTarget: { x: tree.x, y: tree.y, id: tree.id } });
-  old.nest.furnishings.roof = .08;
-  // 同名の旧未知値は今回の正式状態として引き継がない。
-  const poisoned = structuredClone(old);
-  poisoned.hydrology = { level: 999 }; poisoned.butterflies = 'unknown'; poisoned.foodCaches = 'unknown';
-  poisoned.butterflyTraffic = { nextArrivalTick: 'unknown', nextId: -1 };
-  poisoned.flowerSeeds = [{ madeUp: true }]; poisoned.tiles[0].snow = 99;
-  poisoned.character.cacheTarget = 'unknown'; poisoned.stats.fruitStored = 999;
-  for (const key of [SAVE_KEY, BACKUP_KEY]) {
-    const raw = JSON.stringify(poisoned); const storage = memoryStorage({ [key]: raw });
-    const loaded = loadWorld(storage); assert(loaded.world, loaded.error); assert.equal(loaded.migratedFrom, 39);
-    const projected = withoutEmergence(loaded.world); projected.simulationVersion = 39;
-    assert.deepEqual(projected, old);
-    assert(loaded.world.tiles.every(tile => !Object.hasOwn(tile, 'snow') && tile.shallow === 0));
-    assert.deepEqual(loaded.world.foodCaches, []); assert.deepEqual(loaded.world.flowerSeeds, []);
-    assert.deepEqual(loaded.world.butterflies, []);
-    assert.equal(loaded.world.butterflyTraffic.nextId, 0);
-    assert(loaded.world.butterflyTraffic.nextArrivalTick >= old.tick + 480);
-    assert(loaded.world.butterflyTraffic.nextArrivalTick <= old.tick + 960);
-    assert.equal(loaded.world.stats.butterflyVisits, 0); assert.equal(loaded.world.stats.fruitStored, 0);
-    assert.equal(loaded.world.character.lastCacheTick, old.tick);
-    assert.equal(storage.getItem(key), raw); assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-    assert.equal(storage.getItem(BACKUP_KEY), raw);
   }
 });
 

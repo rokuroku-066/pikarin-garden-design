@@ -38,22 +38,6 @@ function freeze(value) {
   return value;
 }
 
-test('CHECK-85: 中立初期化は過去の部位を推測せず、既存量/形/乱数を保持する', () => {
-  const world = garden(); equipped(world);
-  world.abandonedNests = [{ x: 3, y: 4, leaves: 1, twigs: 1,
-    furnishings: { arbitrary: '旧版の未信頼な同名値' } }];
-  world.character.nestTask = 'frame'; world.character.lastNestWorkTick = 500;
-  world.stats.nestFurnishings = 50; world.stats.nestTendings = 70;
-  const expected = structuredClone(world);
-  expected.nest.furnishings = emptyFurnishings();
-  delete expected.abandonedNests[0].furnishings;
-  expected.character.nestTask = null; expected.character.lastNestWorkTick = 0;
-  expected.stats.nestFurnishings = expected.stats.nestTendings = 0;
-  initializeFurnishings(world, { legacy: true });
-  assert.deepEqual(world, expected);
-  initializeFurnishings(world);
-  assert.deepEqual(world, expected, '通常の再初期化は既存状態と疎な旧居を保持');
-});
 
 test('CHECK-85: 描画用の内訳参照は凍結状態を変えず、総量0に部位を残さない', () => {
   const world = garden(); equipped(world);

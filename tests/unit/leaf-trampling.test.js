@@ -4,13 +4,11 @@ import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { nestBuildingPlan } from '../../src/character/nest-work.js';
 import { leafGatheringCandidate } from '../../src/character/leaf-piles.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { loadWorld, SAVE_KEY } from '../../src/persistence/storage.js';
 import { tramplingGarden as legacyGarden, advanceTramplingCharacter as advance,
   clearTramplingPlan as clearPlan } from '../support/leaf-trampling-fixtures.js';
 
 // 地上葉の廃止前の計算を明示版で検証する。
 const garden = (options = {}) => legacyGarden({ version: 38, ...options });
-const loadLegacy = raw => loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≈ ${b}`);
 
 test('実一歩で移動先の葉だけを最大.02減らし、実減少を同じ土へ上限内で還元する（CHECK-73）', () => {
@@ -20,7 +18,7 @@ test('実一歩で移動先の葉だけを最大.02減らし、実減少を同�
     const loss = Math.min(.02, litter), expected = { ...structuredClone(old), simulationVersion: world.simulationVersion };
     Object.assign(tileAt(expected, 11, 10), { litter: litter - loss, fertility: Math.min(1, fertility + loss * .06) });
     assert.deepEqual(world, expected, '身体・乱数・草/踏圧・他セル・小枝を同時に変えない');
-    assert.equal(world.stats.steps, 1); assert.equal(loadLegacy(JSON.stringify(world)).error, null);
+    assert.equal(world.stats.steps, 1);
   }
 });
 

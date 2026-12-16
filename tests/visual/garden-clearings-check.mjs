@@ -43,7 +43,7 @@ try {
   }
   if (process.env.VISUAL_UI === '1') {
     const { gardenClearingsUiCase } = await import('./garden-clearings-ui.mjs');
-    console.log(JSON.stringify({ ui: await gardenClearingsUiCase(browser, `http://127.0.0.1:${port}`, output, natural.find(item => item.world.simulationVersion === 38)?.world) }));
+    console.log(JSON.stringify({ ui: await gardenClearingsUiCase(browser, `http://127.0.0.1:${port}`, output) }));
   }
   if (process.env.VISUAL_RELATED) {
     const cases = [['tree-fruit', 'treeFruitCase'], ['tree-decline', 'treeDeclineCase'],

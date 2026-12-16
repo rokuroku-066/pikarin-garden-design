@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { validateWorld, loadWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 
 /** 制御した見た目と実更新の工程。自然な発生頻度は下の別観察へ分ける。 */
@@ -231,17 +230,12 @@ async function naturalSnapshots(output) {
     for (const observation of recorded) for (const label of observation.captured) {
       const name = `${observation.climate}-${label}`;
       const raw = await readFile(resolve(folder, `${name}.json`), 'utf8');
-      let world = JSON.parse(raw);
-      if (world.simulationVersion !== SIMULATION_VERSION) {
-        const migrated = loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
-        assert.ok(migrated.world, `${name}: 旧自然保存の移行 ${migrated.error}`);
-        world = migrated.world;
-      }
+      const world = JSON.parse(raw);
       const result = validateWorld(world);
       assert.equal(result.ok, true, `${name}: ${result.error}`);
       snapshots.push({ name, world });
     }
-    return { observations: recorded, snapshots, source: 'saved-natural-states-migrated-for-rendering',
+    return { observations: recorded, snapshots, source: 'saved-natural-states',
       note: '記録された頻度は収録当時の計算版。現行の自然頻度とは扱わない。' };
   }
   for (const climate of ['mild', 'dry', 'wet']) {

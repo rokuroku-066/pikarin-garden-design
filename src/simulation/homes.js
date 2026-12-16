@@ -12,10 +12,9 @@ const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
   weave: 0.5, aspect: 0.5, wet: [0, 0, 0, 0] });
 
-// 過去の補修方向を推測しない。出生・移行だけで初期化する。
-export function initializeNestArchitecture(world, { legacy = false } = {}) {
+export function initializeNestArchitecture(world) {
   for (const nest of [world.nest, ...(world.abandonedNests ?? [])]) {
-    if (legacy || !nest.architecture) nest.architecture = neutralArchitecture();
+    if (!nest.architecture) nest.architecture = neutralArchitecture();
   }
   return world;
 }
@@ -37,7 +36,7 @@ export function recordNestRepair(world, kind, profile, amount) {
 // 旧保存の検査・初期化では、その版の材料上限を使う。
 export const nestMaterialCapacity = world => world.simulationVersion >= 19 ? NEST_MATERIAL_CAPACITY : 1;
 
-// 過去の濡れや移転は推測しない。新規生成と検証済み旧版の移行時だけ呼ぶ。
+// 過去の濡れや移転は推測しない。新規生成時に呼ぶ。
 export function initializeHomes(world) {
   world.nest.dampExposure ??= 0;
   world.abandonedNests ??= [];

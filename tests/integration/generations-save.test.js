@@ -3,20 +3,17 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
-import { neutralHeritage, materialProfile } from '../../src/simulation/heritage.js';
-import { updateEnvironment } from '../../src/simulation/environment.js';
-import { completeWoodcutting } from '../../src/character/woodcutting.js';
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+
 import { updateNestComfort } from '../../src/simulation/homes.js';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+
+import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
-import { withoutGenerations, withNeutralGenerations } from '../support/generation-fixtures.js';
 
 function resume(world) {
   const store = memoryStorage();
   assert.deepEqual(saveWorld(world, store), { ok: true });
   const loaded = loadWorld(store);
-  assert.equal(loaded.migratedFrom, undefined);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
@@ -38,36 +35,6 @@ function controlled() {
   updateNestComfort(world);
   return world;
 }
-
-test('旧35の全既存状態と原文を保持し、未知の家系・補修方向だけを中立へ補う（CHECK-84）', () => {
-  for (const carrying of [null, 'fruit', 'leaf', 'twig']) {
-    const previous = createWorld({ seed: `旧35の形質${carrying}` });
-    previous.simulationVersion = 35;
-    previous.character.carrying = carrying;
-    previous.character.carryingFrom = carrying ? { ...previous.nest } : null;
-    // 新版と同名の旧未知値は信頼しない。その他の未知項目と旧値は完全に保持する。
-    for (const entity of [...previous.trees, ...previous.flowers, ...previous.bushes]) entity.heritage = { unknown: '旧追加項目' };
-    previous.nest.architecture = { generation: 999, unknown: true };
-    previous.character.fruitHeritage = ['旧未知値']; previous.character.carriedTraits = ['旧未知値'];
-    previous.extra = { retained: ['source', 35] };
-    const raw = JSON.stringify(previous, null, 1), expected = withNeutralGenerations(previous);
-    expected.simulationVersion = SIMULATION_VERSION;
-    for (const source of ['primary', 'backup']) {
-      const store = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(store);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 35);
-      assert.deepEqual(loaded.world, expected);
-      const projected = withoutGenerations(loaded.world); projected.simulationVersion = 35;
-      assert.deepEqual(projected, withoutGenerations(previous));
-      assert.equal(store.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(saveWorld(loaded.world, store), { ok: true });
-      assert.equal(store.getItem(BACKUP_KEY), raw);
-      assert.deepEqual(loadWorld(store).world, expected);
-      assert.ok(expected.trees.every(t => t.heritage.family === 0 && t.heritage.generation === 0));
-      assert.deepEqual(expected.nest.architecture.rim, [0, 0, 0, 0]);
-    }
-  }
-});
 
 test('系統・材料・四辺・輸送形質の破損を拒否し、欠落した主寝床や輸送項目を再抽選しない（CHECK-84）', () => {
   const malformed = [
@@ -158,56 +125,4 @@ test('親の実を運び食べた種の継承と、移転した寝床・旧居�
   assert.equal(moved.nest.architecture.generation, 4);
   assert.equal(moved.abandonedNests[0].architecture.generation, 3);
   resume(moved);
-});
-
-test('旧35の植物と在庫の未知項目を供給元の形質と混同せず、実供給・伐採・回収へ中立値を渡す（CHECK-84）', () => {
-  const previous = controlled(); previous.simulationVersion = 35;
-  const unknown = { ...neutralHeritage(), family: 999, leafWidth: 1, branchSpread: 1 };
-  previous.trees = [
-    { id: 0, x: 15, y: 10, fruit: 0 },
-    { id: 1, x: 12, y: 8, fruit: 2 },
-    { id: 2, x: 12, y: 12, fruit: 2 },
-  ].map(tree => {
-    const plant = { ...tree, growth: 1, vitality: 1, exhaustion: .1, shape: tree.id + 1,
-      materialTraits: { leafWidth: 1, branchSpread: 1 } };
-    initializeTreeStructure(plant); return plant;
-  });
-  previous.nextTreeId = 3;
-  tileAt(previous, 12, 10).heritage = structuredClone(unknown);
-  previous.abandonedNests = [{ x: 20, y: 20, leaves: .32, twigs: .32, heritage: structuredClone(unknown) }];
-  const raw = JSON.stringify(previous), storage = memoryStorage({ [SAVE_KEY]: raw });
-  const migrated = loadWorld(storage).world;
-  assert.ok(migrated);
-  assert.deepEqual(migrated.trees[0].heritage, neutralHeritage());
-  assert.deepEqual(migrated.trees[0].materialTraits, previous.trees[0].materialTraits, '未知追加情報の原値は保持する');
-  assert.deepEqual(tileAt(migrated, 12, 10).heritage, unknown);
-  assert.deepEqual(migrated.abandonedNests[0].heritage, unknown);
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-
-  const ground = structuredClone(migrated); updateEnvironment(ground);
-  assert.equal(tileAt(ground, 15, 10).litter, 0);
-  assert.ok(tileAt(ground, 15, 10).twigs > 0);
-  assert.deepEqual(materialProfile(tileAt(ground, 15, 10)), { leafWidth: .5, branchSpread: .5 });
-
-  const cutting = structuredClone(migrated);
-  Object.assign(cutting.character, { action: 'chop', intent: 'chop', materialKind: 'twig',
-    target: { x: 12, y: 10 }, cutTarget: { id: 0, x: 15, y: 10 }, path: [] });
-  assert.equal(completeWoodcutting(cutting), true);
-  assert.deepEqual(cutting.character.carriedTraits, { leafWidth: .5, branchSpread: .5 });
-  assert.deepEqual(cutting.deadwood[0].heritage, neutralHeritage());
-  assert.deepEqual(materialProfile(tileAt(cutting, 15, 10)), { leafWidth: .5, branchSpread: .5 });
-
-  for (const source of ['ground', 'abandonedNest']) {
-    const gathering = structuredClone(migrated), point = source === 'ground' ? { x: 12, y: 10 } : { x: 20, y: 20 };
-    Object.assign(gathering.character, point, { previousX: point.x, previousY: point.y,
-      action: 'gather', intent: 'gather', target: point, materialKind: source === 'ground' ? 'twig' : 'leaf',
-      gatherSource: source === 'ground' ? null : source, actionTicks: 11 });
-    stepWorld(gathering);
-    assert.equal(gathering.character.carrying, source === 'ground' ? 'twig' : 'leaf');
-    assert.deepEqual(gathering.character.carriedTraits, { leafWidth: .5, branchSpread: .5 });
-  }
-  // 省略を中立と解釈する場合も、在庫にあった未知のheritageを代用品にしない。
-  assert.deepEqual(materialProfile({ heritage: unknown }), { leafWidth: .5, branchSpread: .5 });
-  assert.deepEqual(materialProfile({ materialTraits: { leafWidth: .2, branchSpread: .3, heritage: unknown } }),
-    { leafWidth: .2, branchSpread: .3 });
 });

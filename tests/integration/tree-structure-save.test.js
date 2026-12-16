@@ -1,7 +1,6 @@
-import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
+
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
@@ -15,17 +14,10 @@ function memory(initial = {}) {
 function resume(world) {
   const storage = memory(); assert.deepEqual(saveWorld(world, storage), { ok: true });
   const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, undefined); assert.deepEqual(loaded.world, world);
+  assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
-function neutral(growth) {
-  return [{ parent: -1, direction: 4, length: growth }, { parent: -1, direction: 0, length: growth }];
-}
-function expectedMigration(previous) {
-  const expected = structuredClone(previous); expected.simulationVersion = SIMULATION_VERSION;
-  for (const tree of [...expected.trees, ...expected.deadwood]) tree.branches = neutral(tree.growth);
-  return withNeutralGenerations(expected);
-}
+
 function garden({ growth = 1, children = true } = {}) {
   const world = createWorld({ seed: 'branch-save-controlled', season: 'spring', climate: 'mild' });
   world.tick = 601; world.weather = 'sunny';
@@ -65,34 +57,6 @@ function cutting() {
   return world;
 }
 
-test('旧26の主/予備は未知branchesだけを中立化し、全既存状態・原文・配列順を保つ（CHECK-08/60）', () => {
-  const walking = cutting();
-  Object.assign(walking.character, { action: 'walk', intent: 'sleep', cutTarget: null, materialKind: null,
-    x: 8, previousX: 8, target: { x: 10, y: 10 }, path: [{ x: 9, y: 10 }, { x: 10, y: 10 }] });
-  const carrying = cutting(); stepWorld(carrying); assert.equal(carrying.character.carrying, 'twig');
-  for (const current of [walking, carrying]) {
-    const previous = structuredClone(current); previous.simulationVersion = 26;
-    previous.extra = { branches: '世界直下の同名情報は保持' };
-    previous.trees.reverse(); previous.deadwood.reverse();
-    for (const [i, tree] of [...previous.trees, ...previous.deadwood].entries()) {
-      tree.extra = { index: i }; tree.branches = i % 2 ? ['未知の配列', { parent: 500 }] : { oldUnknown: true };
-    }
-    const raw = JSON.stringify(previous, null, 1), expected = expectedMigration(previous);
-    for (const source of ['primary', 'backup']) {
-      const storage = memory(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 26);
-      assert.deepEqual(loaded.world, expected, '枝以外の経路・所持・shade・乱数・未知フィールドも全比較');
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(loadWorld(storage).world, expected, '読込だけで枝や日陰を更新しない');
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), raw);
-      const direct = structuredClone(expected), continued = loadWorld(storage).world;
-      stepWorld(direct, 80); stepWorld(continued, 80); assert.deepEqual(continued, direct);
-    }
-  }
-});
-
 test('新しい枝の出生順・追加情報を保存し、不正な親・方向・長さ・上限を補正せず拒否する（CHECK-60）', () => {
   const current = garden();
   for (const tree of [current.trees[0], current.deadwood[0]]) tree.branches.push(
@@ -128,28 +92,6 @@ test('新しい枝の出生順・追加情報を保存し、不正な親・方�
   for (const length of [NaN, Infinity, -Infinity]) {
     const broken = structuredClone(current); broken.trees[0].branches[2].length = length;
     assert.equal(validateWorld(broken).ok, false, 'JSON変換前にも有限値を検査');
-  }
-});
-
-test('旧26の破損を中立補完で救済せず、未来版の主原文と正常予備を保護する（CHECK-08/60）', () => {
-  const old = garden(); old.simulationVersion = 26;
-  for (const tree of [...old.trees, ...old.deadwood]) delete tree.branches;
-  const backup = JSON.stringify(old, null, 1), expected = expectedMigration(old);
-  for (const mutate of [w => { w.trees[0].growth = 1.01; }, w => { w.tiles[0].shade = -.01; },
-    w => { w.character.path = [{ x: 3, y: 3 }]; }, w => { w.rngState = -1; }]) {
-    const broken = structuredClone(old); mutate(broken); broken.trees[0].branches = { unknown: true };
-    const raw = JSON.stringify(broken); assert.equal(loadWorld(memory({ [SAVE_KEY]: raw })).world, null);
-    const storage = memory({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 26);
-    assert.deepEqual(loaded.world, expected); assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true }); assert.equal(storage.getItem(BACKUP_KEY), backup);
-  }
-  for (const field of ['version', 'simulationVersion']) {
-    const future = garden(); future[field]++;
-    const raw = JSON.stringify(future), storage = memory({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-    assert.deepEqual(loadWorld(storage).world, expected);
-    assert.equal(saveWorld(expected, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }
 });
 

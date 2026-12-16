@@ -1,11 +1,10 @@
-import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
+
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
 function observing(side = 'west', walking = true, id = 7) {
@@ -40,77 +39,16 @@ function observing(side = 'west', walking = true, id = 7) {
   return world;
 }
 
-function asVersion15(world) {
-  const previous = structuredClone(world);
-  previous.simulationVersion = 15;
-  delete previous.character.inspectFlowerId;
-  return previous;
-}
-
 function resume(world) {
   const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, undefined);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
 
-test('旧15の横・南の観察計画はtargetから対象IDだけを補い、主/予備・原文・途中経路を保持する（CHECK-08/32）', () => {
-  const fresh = createWorld(), legacy = createWorld({}, { legacySize: true });
-  assert.equal(fresh.character.inspectFlowerId, null);
-  assert.equal(Object.hasOwn(legacy.character, 'inspectFlowerId'), false, '旧サイズは版6の形を保つ');
-  const loadedLegacy = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(legacy) }));
-  assert.equal(loadedLegacy.migratedFrom, 6);
-  assert.equal(loadedLegacy.world.character.inspectFlowerId, null);
-
-  for (const side of ['west', 'south']) for (const walking of [true, false]) {
-    const previous = asVersion15(observing(side, walking));
-    // 旧版の未知の同名項目は正規の参照として使わない。
-    previous.character.inspectFlowerId = { untrusted: 0 };
-    const raw = JSON.stringify(previous, null, 1);
-    for (const source of ['primary', 'backup']) {
-      const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
-        : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 15);
-      assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assert.equal(loaded.world.character.inspectFlowerId, 7, 'ID順ではなく旧target周囲の配列先頭');
-      assertLegacyFieldsEqual(asVersion15(loaded.world), asVersion15(previous), '新項目と版以外の全状態を保持');
-      assert.deepEqual(loadWorld(storage).world, loaded.world, '読込で乱数や対象を再抽選しない');
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), raw, '初回保存も旧原文を残す');
-      const uninterrupted = structuredClone(loaded.world);
-      stepWorld(loaded.world);
-      if (walking) {
-        assert.deepEqual({ x: loaded.world.character.x, y: loaded.world.character.y }, previous.character.path[0]);
-        assert.deepEqual(loaded.world.character.path, previous.character.path.slice(1));
-      }
-      while (loaded.world.character.path.length) stepWorld(loaded.world);
-      stepWorld(loaded.world);
-      assert.equal(loaded.world.character.facing, side === 'west' ? 'right' : 'back');
-      assert.equal(loaded.world.character.inspectFlowerId, 7, '旧隣接姿勢も対象を替えずに続ける');
-      const checkpoint = resume(loaded.world), remaining = 60 - (checkpoint.tick - previous.tick);
-      stepWorld(loaded.world, remaining); stepWorld(checkpoint, remaining); stepWorld(uninterrupted, 60);
-      assert.deepEqual(checkpoint, uninterrupted); assert.deepEqual(loaded.world, uninterrupted);
-      assert.equal(checkpoint.stats.inspections, previous.stats.inspections + 1);
-      assert.equal(checkpoint.character.inspectFlowerId, null);
-      assert.deepEqual(validateWorld(checkpoint), { ok: true });
-    }
-  }
-  const zero = asVersion15(observing('west', false, 0));
-  assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(zero) })).world.character.inspectFlowerId, 0);
-});
-
-test('対象なしの旧計画とnull・消失ID・種期の現計画は保存でき、別の花へ替えず次tickで中断する', () => {
-  const previous = asVersion15(observing());
-  previous.flowers = [];
-  previous.character.inspectFlowerId = 7;
-  const missing = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(previous) }));
-  assert.equal(missing.migratedFrom, 15); assert.equal(missing.world.character.inspectFlowerId, null);
-  assertLegacyFieldsEqual(asVersion15(missing.world), asVersion15(previous));
-  const cases = [['旧対象なし', missing.world]];
+test('null・消失ID・種期の現計画は保存でき、別の花へ替えず次tickで中断する', () => {
+  const cases = [];
   for (const [label, change] of [
     ['未指定', world => { world.character.inspectFlowerId = null; }],
     ['対象消失', world => { world.flowers.shift(); }],
@@ -171,7 +109,7 @@ test('新しい横3セルへの実歩行・到着・20tick観察は晴天/雨と
   }
 });
 
-test('版16の花ID不整合・破損旧15を拒否し、未来版と正常な旧予備を保護する', () => {
+test('不整合な観察対象を拒否する', () => {
   for (const mutate of [
     world => { delete world.character.inspectFlowerId; },
     ...[-1, 0.5, 8, '0', false].map(value => world => { world.character.inspectFlowerId = value; }),
@@ -183,28 +121,5 @@ test('版16の花ID不整合・破損旧15を拒否し、未来版と正常な�
     const raw = storage.getItem(SAVE_KEY); mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false); assert.equal(storage.getItem(SAVE_KEY), raw);
-  }
-  const previous = asVersion15(observing()), backup = JSON.stringify(previous);
-  for (const mutate of [
-    world => { world.character.path[0].x += 3; },
-    world => { world.character.wetness = 1.01; },
-    world => { world.flowers.push({ ...world.flowers[0] }); },
-  ]) {
-    const broken = structuredClone(previous); mutate(broken);
-    const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 15);
-    assertLegacyFieldsEqual(asVersion15(loaded.world), previous);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
-    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-    assert.equal(storage.getItem(BACKUP_KEY), backup, '破損した主保存で正常な予備を置き換えない');
-  }
-  for (const field of ['version', 'simulationVersion']) {
-    const future = observing(); future[field] += 1;
-    const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 15);
-    assert.equal(saveWorld(loaded.world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }
 });

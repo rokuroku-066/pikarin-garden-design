@@ -33,7 +33,6 @@ function restore(world) {
   const store = memoryStorage();
   assert.deepEqual(saveWorld(world, store), { ok: true });
   const loaded = loadWorld(store);
-  assert.equal(loaded.migratedFrom, undefined);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }

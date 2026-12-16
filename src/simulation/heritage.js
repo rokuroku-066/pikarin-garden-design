@@ -76,19 +76,18 @@ export function heritageGrowthFactor(entity, shade = 0) {
   return (1 + height * clamp(shade) * 0.25) / (1 + height * 0.10 + cluster * 0.10);
 }
 
-/** 新規生成/検証済み旧版移行だけで実行。旧版では乱数・既存量を変更しない。 */
-export function initializeHeritage(world, { legacy = false } = {}) {
+export function initializeHeritage(world) {
   for (const [kind, entities] of [['tree', world.trees], ['flower', world.flowers], ['bush', world.bushes],
     ['seed', world.seeds], ['deadwood', world.deadwood]]) {
     for (const entity of entities ?? []) {
-      if (legacy || !entity.heritage) entity.heritage = legacy || kind === 'seed' || kind === 'deadwood'
+      if (!entity.heritage) entity.heritage = kind === 'seed' || kind === 'deadwood'
         ? neutralHeritage() : initialHeritage(world, entity, kind);
     }
   }
   for (const entity of [...world.tiles, world.nest, ...(world.abandonedNests ?? [])]) {
-    if (legacy || !entity.materialTraits) entity.materialTraits = { leafWidth: 0.5, branchSpread: 0.5 };
+    if (!entity.materialTraits) entity.materialTraits = { leafWidth: 0.5, branchSpread: 0.5 };
   }
-  if (legacy || world.character.fruitHeritage === undefined) world.character.fruitHeritage = legacy && world.character.carrying === 'fruit' ? neutralHeritage() : null;
-  if (legacy || world.character.carriedTraits === undefined) world.character.carriedTraits = legacy && ['leaf', 'twig'].includes(world.character.carrying) ? materialProfile(null) : null;
+  if (world.character.fruitHeritage === undefined) world.character.fruitHeritage = null;
+  if (world.character.carriedTraits === undefined) world.character.carriedTraits = null;
   return world;
 }

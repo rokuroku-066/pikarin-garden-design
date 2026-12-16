@@ -187,31 +187,6 @@ test('期限切れを訪花の完了より先に扱い、他の花がある対�
   checkState(changed);
 });
 
-test('旧40の三匹は位置・対象・途中滞在・統計を保持し、新しい期限だけを補う', () => {
-  const world = garden();
-  world.simulationVersion = 40;
-  initializePollinators(world, { overwrite: true });
-  world.butterflies[0].targetFlowerId = 0; world.butterflies[0].visitTicks = 39;
-  world.butterflies[1].lastFlowerId = 0;
-  const old = structuredClone(world.butterflies), rng = world.rngState;
-  world.stats.butterflyVisits = 12;
-  // 旧版の同名未知フィールドは新しい規則へ持ち込まない。
-  world.butterflies[1].phase = 'bogus'; world.butterflies[1].remainingTicks = -1;
-  world.butterflies[1].destination = { x: -99, y: -99 };
-  initializeButterflyTraffic(world, { preserveExisting: true }); world.simulationVersion = 41;
-  assert.equal(world.butterflyTraffic.nextId, 3);
-  for (const [index, b] of world.butterflies.entries()) {
-    for (const [key, value] of Object.entries(old[index])) assert.deepEqual(b[key], value);
-    assert.equal(b.phase, index === 0 ? 'flower' : 'wander');
-  }
-  assert.equal(world.stats.butterflyVisits, 12);
-  assert.equal(world.rngState, rng);
-  checkState(world);
-  tick(world);
-  assert.equal(world.stats.butterflyVisits, 13, '移行時に失わなかった39tickの訪花が次tickで完了する');
-  assert.equal(world.butterflies[0].phase, 'wander');
-  checkState(world);
-});
 
 test('無人・飛来・徘徊・滞在・退出からのJSON再開は同じ未来になり、再抽選しない', () => {
   const empty = garden();

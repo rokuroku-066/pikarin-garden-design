@@ -1,13 +1,12 @@
-import { assertLegacyFieldsEqual, withNeutralGenerations } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
+
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
 function garden(weather = 'sunny') {
@@ -55,35 +54,9 @@ function resume(world) {
   const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, undefined);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
-
-test('旧24の濡れた経路・乾燥・3セル伐採・所持は主/予備の全状態と原文を保つ（CHECK-08/55）', () => {
-  const carrying = cutting(); stepWorld(carrying);
-  assert.equal(carrying.character.carrying, 'twig');
-  for (const current of [garden('rain'), garden('sunny'), cutting(), carrying]) {
-    const previous = { ...structuredClone(current), simulationVersion: 24 };
-    const raw = JSON.stringify(previous, null, 1);
-    for (const source of ['primary', 'backup']) {
-      const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
-        : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 24);
-      assertLegacyFieldsEqual(loaded.world, current, '版以外の水・shade・経路・所持・履歴・乱数を保持');
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assertLegacyFieldsEqual(loadWorld(storage).world, current, '再読込でも水を再計算しない');
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), raw, '最初の保存に旧24原文を残す');
-      const firstCurrent = storage.getItem(SAVE_KEY), expected = withNeutralGenerations(current);
-      stepWorld(expected, 180); stepWorld(loaded.world, 180);
-      assert.deepEqual(loaded.world, expected, '移行後の環境・歩行・作業の続きが一致');
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), firstCurrent);
-    }
-  }
-});
 
 test('樹冠下に雨が溜まる途中と晴天で乾く途中は保存再開しても全状態が一致する（CHECK-55）', () => {
   for (const weather of ['rain', 'sunny']) {
@@ -118,42 +91,4 @@ test('3セル伐採前後・枝の運搬・寝床への組込みをまたぐ再�
     assert.deepEqual(continued, control, `伐採前から${checkpoint}tick後の再開`);
     assert.deepEqual(validateWorld(continued), { ok: true });
   }
-});
-
-test('壊れた旧24の水・shade・経路・3セル足場を補正せず、正常予備と原文を守る', () => {
-  const previous = { ...cutting(), simulationVersion: 24 }, backup = JSON.stringify(previous, null, 1);
-  for (const mutate of [
-    w => { tileAt(w, 14, 10).puddle = 1.01; },
-    w => { tileAt(w, 14, 10).shade = -0.01; },
-    w => { delete tileAt(w, 14, 10).puddle; },
-    w => { w.character.path = [{ x: 9, y: 10 }]; },
-    w => { w.character.cutTarget.x = 13; },
-  ]) {
-    const broken = structuredClone(previous); mutate(broken); const raw = JSON.stringify(broken);
-    assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null);
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 24);
-    assertLegacyFieldsEqual(loaded.world, { ...previous, simulationVersion: SIMULATION_VERSION });
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
-    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-    assert.equal(storage.getItem(BACKUP_KEY), backup, '破損主保存を正常予備へ写さない');
-  }
-});
-
-test('未来版主保存は旧24予備へ復旧しても上書きせず、読書き失敗を成功にしない', () => {
-  const previous = { ...garden(), simulationVersion: 24 }, backup = JSON.stringify(previous);
-  for (const field of ['version', 'simulationVersion']) {
-    const future = garden(); future[field]++;
-    const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 24);
-    assertLegacyFieldsEqual(loaded.world, { ...previous, simulationVersion: SIMULATION_VERSION });
-    assert.equal(saveWorld(loaded.world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
-  }
-  const storage = memoryStorage({ [SAVE_KEY]: backup });
-  storage.failRead = true; assert.equal(loadWorld(storage).world, null);
-  storage.failRead = false; const loaded = loadWorld(storage);
-  storage.failWriteKey = BACKUP_KEY; assert.equal(saveWorld(loaded.world, storage).ok, false);
-  assert.equal(storage.getItem(SAVE_KEY), backup);
 });

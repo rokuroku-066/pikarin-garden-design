@@ -1,11 +1,10 @@
-import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMULATION_VERSION, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
+
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage } from './memory-storage.js';
 
 function garden() {
@@ -34,71 +33,13 @@ function garden() {
   return world;
 }
 
-const as19 = world => ({ ...structuredClone(world), simulationVersion: 19 });
 function resume(world) {
   const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, undefined);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
-
-function oldPlan(kind) {
-  const world = garden(), c = world.character;
-  let point, target, path, ticks, facing;
-  if (kind === 'root') {
-    point = target = { x: 16, y: 12 }; path = []; ticks = 7; facing = 'front';
-    Object.assign(world.nest, { leaves: 0, twigs: 0, comfort: 0 });
-  } else if (kind === 'west') {
-    point = { x: 13, y: 12 }; target = { x: 15, y: 12 };
-    path = [{ x: 14, y: 12 }, target]; ticks = 4; facing = 'right';
-  } else if (kind === 'south') {
-    point = target = { x: 16, y: 13 }; path = []; ticks = 19; facing = 'back';
-  } else {
-    point = target = { x: 4, y: 4 }; path = []; ticks = 7; facing = 'front';
-  }
-  Object.assign(c, point, { previousX: point.x, previousY: point.y, target, path, facing,
-    action: path.length ? 'walk' : 'inspect', intent: 'inspect',
-    inspectKind: kind === 'flower' ? 'flower' : 'nest', inspectFlowerId: kind === 'flower' ? 0 : null,
-    actionTicks: ticks, lastDecisionTick: world.tick - 12, lastLeisureTick: world.tick - 12 });
-  assert.deepEqual(validateWorld(world), { ok: true });
-  return as19(world);
-}
-
-test('旧19の主/予備は根元・隣接計画と花ID0を版以外すべて保持し、初回予備へ原文を残す（CHECK-08/44）', () => {
-  for (const kind of ['root', 'west', 'south', 'flower']) {
-    const previous = oldPlan(kind), raw = JSON.stringify(previous, null, 1);
-    for (const source of ['primary', 'backup']) {
-      const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw } : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-      const loaded = loadWorld(storage);
-      assert.equal(loaded.source, source); assert.equal(loaded.migratedFrom, 19);
-      assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-      assertLegacyFieldsEqual(as19(loaded.world), previous, '乱数・経路・経過・材料・経験・倒木順と集計を一切補正しない');
-      assert.deepEqual(loadWorld(storage).world, loaded.world);
-      assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw);
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), raw);
-      const firstCurrent = storage.getItem(SAVE_KEY), continuous = structuredClone(loaded.world);
-      stepWorld(loaded.world);
-      if (previous.character.path.length) {
-        assert.deepEqual({ x: loaded.world.character.x, y: loaded.world.character.y }, previous.character.path[0]);
-        assert.deepEqual(loaded.world.character.path, previous.character.path.slice(1));
-      } else if (kind !== 'south') {
-        assert.equal(loaded.world.character.actionTicks, previous.character.actionTicks + 1);
-        assert.equal(loaded.world.character.inspectKind, previous.character.inspectKind);
-        assert.equal(loaded.world.character.facing, previous.character.facing);
-      } else assert.equal(loaded.world.stats.inspections, previous.stats.inspections + 1, '19tickの旧南隣計画を残り1tickで終える');
-      const restored = resume(loaded.world);
-      stepWorld(loaded.world, 59); stepWorld(restored, 59); stepWorld(continuous, 60);
-      assert.deepEqual(restored, continuous); assert.deepEqual(loaded.world, continuous);
-      assert.equal(continuous.stats.inspections, previous.stats.inspections + 1, '旧計画を一度だけ完了する');
-      assert.deepEqual(validateWorld(continuous), { ok: true });
-      assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-      assert.equal(storage.getItem(BACKUP_KEY), firstCurrent, '以後の予備は直前の正常な現行保存');
-    }
-  }
-});
 
 test('新地点の選択・実歩行・到着・20tick完了を途中再開しても全世界が一致する', () => {
   const initial = garden(), world = structuredClone(initial), checkpoints = new Map();
@@ -152,35 +93,5 @@ test('植物の発生後も観察を続け、雨・足場消失・移転での�
     assert.deepEqual(after, world);
     assert.equal(world.stats.inspections, count + (cause === 'flower' ? 1 : 0));
     assert.deepEqual(validateWorld(world), { ok: true });
-  }
-});
-
-test('破損旧19の材料・観察・経路を移行で隠さず、未来版と正常な旧予備を保護する', () => {
-  const previous = oldPlan('west'), backup = JSON.stringify(previous);
-  for (const mutate of [
-    w => { w.nest.leaves = NEST_MATERIAL_CAPACITY + .1; },
-    w => { w.abandonedNests[0].twigs = NEST_MATERIAL_CAPACITY + .1; },
-    w => { w.character.inspectFlowerId = 0; },
-    w => { w.character.path = [{ x: 15, y: 12 }]; },
-    w => { w.character.target = { x: 16, y: 12 }; },
-  ]) {
-    const broken = structuredClone(previous); mutate(broken);
-    const raw = JSON.stringify(broken), alone = memoryStorage({ [SAVE_KEY]: raw });
-    assert.equal(loadWorld(alone).world, null); assert.equal(alone.getItem(SAVE_KEY), raw);
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 19);
-    assertLegacyFieldsEqual(as19(loaded.world), previous);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
-    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-    assert.equal(storage.getItem(BACKUP_KEY), backup);
-  }
-  for (const field of ['version', 'simulationVersion']) {
-    const future = garden(); future[field]++;
-    const raw = JSON.stringify(future), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.source, 'backup'); assert.equal(loaded.migratedFrom, 19);
-    assertLegacyFieldsEqual(as19(loaded.world), previous);
-    assert.equal(saveWorld(loaded.world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
   }
 });

@@ -70,19 +70,10 @@ function outsidePoint(world, point) {
     < Math.hypot(best.x - point.x, best.y - point.y) ? candidate : best);
 }
 
-/** 現在の位置・訪花途中を保つ旧40移行と、空の庭からの開始を区別する。乱数は進めない。 */
-export function initializeButterflyTraffic(world, { preserveExisting = false } = {}) {
-  if (!preserveExisting) world.butterflies = [];
-  world.butterflyTraffic = { nextArrivalTick: 0,
-    nextId: Math.max(-1, ...world.butterflies.map(butterfly => butterfly.id)) + 1 };
+export function initializeButterflyTraffic(world) {
+  world.butterflies = [];
+  world.butterflyTraffic = { nextArrivalTick: 0, nextId: 0 };
   world.butterflyTraffic.nextArrivalTick = nextArrival(world);
-  for (const butterfly of world.butterflies) {
-    const hasTarget = butterfly.targetFlowerId !== null;
-    Object.assign(butterfly, { phase: hasTarget ? 'flower' : 'wander',
-      remainingTicks: visitorDuration(world, butterfly.id, 'stay', 480, BUTTERFLY_MAX_STAY),
-      roamTicks: hasTarget ? 0 : visitorDuration(world, butterfly.id, 'roam', 60, BUTTERFLY_MAX_ROAM),
-      destination: hasTarget ? null : roamingPoint(world, butterfly) });
-  }
   if (world.stats.butterflyVisits === undefined) world.stats.butterflyVisits = 0;
   return world;
 }

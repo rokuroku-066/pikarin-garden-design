@@ -1,11 +1,8 @@
-import { assertLegacyFieldsEqual } from '../support/generation-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, resetWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../integration/memory-storage.js';
-import { legacyArea } from '../integration/legacy-world.js';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
 
 const worldForTest = () => createWorld({ seed: '保存の検証' });
 
@@ -110,6 +107,24 @@ test('主保存が消えた場合にも正常な予備を復元する', () => {
   assert.match(loaded.error, /主保存/);
 });
 
+test('旧計算版を主・予備から再開せず、主保存の原文を上書きしない', () => {
+  const current = worldForTest(), backup = JSON.stringify(current);
+  for (let version = 1; version < current.simulationVersion; version++) {
+    const raw = JSON.stringify({ ...current, simulationVersion: version });
+    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    const recovered = loadWorld(storage);
+    assert.equal(recovered.source, 'backup');
+    assert.deepEqual(recovered.world, current);
+    assert.match(recovered.error, /対応外/);
+    assert.equal(saveWorld(current, storage).ok, false);
+    assert.equal(storage.getItem(SAVE_KEY), raw);
+    assert.equal(storage.getItem(BACKUP_KEY), backup);
+    const unsupported = memoryStorage({ [BACKUP_KEY]: raw });
+    assert.equal(loadWorld(unsupported).world, null);
+    assert.equal(unsupported.getItem(BACKUP_KEY), raw);
+  }
+});
+
 test('未来の形式やシミュレーション版は拒否して上書きから保護する', () => {
   for (const field of ['version', 'simulationVersion']) {
     const world = worldForTest();
@@ -202,156 +217,6 @@ test('壊れた内部状態を受け入れず既存の正常保存を守る', ()
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
     assert.equal(storage.getItem(SAVE_KEY), before);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
-  }
-});
-
-function removeExperienceFields(world) {
-  delete world.character.experiences;
-  delete world.character.sunbathGain;
-  delete world.character.sunbathRecorded;
-}
-
-function removeGardenFields(world) {
-  delete world.stats.leafHeaps;
-  delete world.character.inspectFlowerId;
-  delete world.character.gatherSource;
-  delete world.character.cutTarget;
-  delete world.stats.treesFelled;
-  delete world.deadwood;
-  delete world.nest.dampExposure;
-  delete world.abandonedNests;
-  delete world.stats.nestMoves;
-  delete world.bushes;
-  delete world.nextBushId;
-  for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) delete world.stats[key];
-  delete world.stats.flowersWithered;
-  delete world.config.season;
-  delete world.flowers;
-  delete world.nextFlowerId;
-  for (const tile of world.tiles) for (const key of ['puddle', 'footprints', 'litter', 'twigs']) delete tile[key];
-  for (const key of ['leaves', 'twigs', 'comfort', 'repairs']) delete world.nest[key];
-  for (const key of ['materialKind', 'inspectKind', 'lastLeisureTick', 'lastBuildTick', 'wetness']) delete world.character[key];
-  for (const key of ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes']) delete world.stats[key];
-}
-
-function legacyWorld(version = 1) {
-  const world = createWorld({ seed: '保存の検証' }, { legacySize: true });
-  stepWorld(world, 340);
-  world.simulationVersion = version;
-  // 旧版で存在した行動を持つfixture。新機能の活動履歴を旧保存へ混ぜない。
-  Object.assign(world.character, { action: 'explore', intent: 'explore', target: null,
-    path: [], carrying: null, carryingFrom: null });
-  world.diary = world.diary.filter(entry => !entry.type.startsWith('bush')
-    && !['flower', 'bloom', 'inspect', 'shake', 'build', 'gather'].includes(entry.type));
-  removeGardenFields(world);
-  if (version < 3) removeExperienceFields(world);
-  if (version === 1) {
-    for (const tree of world.trees) {
-      delete tree.vitality;
-      delete tree.exhaustion;
-    }
-    delete world.stats.withered;
-  }
-  return world;
-}
-
-test('検証済みv1保存は履歴を推測せず移行し、初回保存まで原文を保持する', () => {
-  const legacy = legacyWorld();
-  const raw = JSON.stringify(legacy);
-  const storage = memoryStorage({ [SAVE_KEY]: raw });
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, 1);
-  assert.equal(loaded.error, null);
-  assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-  assert.ok(loaded.world.trees.every(tree => tree.vitality === 1 && tree.exhaustion === 0));
-  assert.equal(loaded.world.stats.withered, 0);
-  assert.deepEqual(loaded.world.character.experiences, []);
-  assert.equal(loaded.world.character.sunbathGain, 0);
-  assert.equal(loaded.world.character.sunbathRecorded, false);
-  const originalFields = legacyArea(loaded.world);
-  originalFields.simulationVersion = 1;
-  for (const tree of originalFields.trees) { delete tree.vitality; delete tree.exhaustion; }
-  delete originalFields.stats.withered;
-  removeExperienceFields(originalFields);
-  removeGardenFields(originalFields);
-  assertLegacyFieldsEqual(originalFields, legacy, 'tick・乱数・道・ID・経路・記憶・日記を保持');
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-  assert.equal(storage.getItem(BACKUP_KEY), null);
-  assert.equal(saveWorld(loaded.world, storage).ok, true);
-  assert.equal(storage.getItem(BACKUP_KEY), raw);
-  assert.equal(loadWorld(storage).migratedFrom, undefined, '二度目は移行しない');
-});
-
-test('v1予備の移行と移行後の保存再開が決定的に一致する', () => {
-  const raw = JSON.stringify(legacyWorld());
-  const storage = memoryStorage({ [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.migratedFrom, 1);
-  assert.equal(loaded.source, 'backup');
-  const uninterrupted = structuredClone(loaded.world);
-  stepWorld(uninterrupted, 4000);
-  stepWorld(loaded.world, 1700);
-  assert.equal(saveWorld(loaded.world, storage).ok, true);
-  const resumed = loadWorld(storage).world;
-  stepWorld(resumed, 2300);
-  assert.deepEqual(resumed, uninterrupted);
-});
-
-test('壊れたv1は移行によって正常扱いせず、保存先も変更しない', () => {
-  const legacy = legacyWorld();
-  legacy.character.path = [{ x: -1, y: 0 }];
-  const raw = JSON.stringify(legacy);
-  const storage = memoryStorage({ [SAVE_KEY]: raw });
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.world, null);
-  assert.equal(loaded.migratedFrom, undefined);
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-});
-
-test('v2保存は植物の履歴を保持し、経験を推測せず現行版へ移行する', () => {
-  const legacy = legacyWorld(2);
-  legacy.trees[0].vitality = 0.41;
-  legacy.trees[0].exhaustion = 0.83;
-  legacy.stats.withered = 7;
-  const raw = JSON.stringify(legacy);
-  for (const source of ['primary', 'backup']) {
-    const storage = memoryStorage(source === 'primary' ? { [SAVE_KEY]: raw }
-      : { [SAVE_KEY]: '{broken', [BACKUP_KEY]: raw });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.source, source);
-    assert.equal(loaded.migratedFrom, 2);
-    assert.equal(loaded.world.simulationVersion, SIMULATION_VERSION);
-    assert.deepEqual(loaded.world.character.experiences, []);
-    assert.equal(loaded.world.character.sunbathGain, 0);
-    assert.equal(loaded.world.character.sunbathRecorded, false);
-    const originalFields = legacyArea(loaded.world);
-    originalFields.simulationVersion = 2;
-    removeExperienceFields(originalFields);
-    removeGardenFields(originalFields);
-    assertLegacyFieldsEqual(originalFields, legacy, '植物・tick・乱数・経路・記憶・日記は維持');
-    assert.equal(storage.getItem(source === 'primary' ? SAVE_KEY : BACKUP_KEY), raw, '読込で原文を書き換えない');
-    assert.equal(saveWorld(loaded.world, storage).ok, true);
-    assert.equal(storage.getItem(BACKUP_KEY), raw, '初回の新規則保存でも旧原文を予備へ保持');
-    assert.equal(loadWorld(storage).migratedFrom, undefined);
-  }
-});
-
-test('壊れたv2の植物や経路を移行で補修せず、元の保存を保護する', () => {
-  for (const mutate of [
-    world => { delete world.trees[0].vitality; },
-    world => { world.trees[0].exhaustion = 2; },
-    world => { delete world.stats.withered; },
-    world => { world.character.path = [{ x: -1, y: 0 }]; },
-  ]) {
-    const legacy = legacyWorld(2);
-    mutate(legacy);
-    const raw = JSON.stringify(legacy);
-    const storage = memoryStorage({ [SAVE_KEY]: raw });
-    const loaded = loadWorld(storage);
-    assert.equal(loaded.world, null, String(mutate));
-    assert.equal(loaded.migratedFrom, undefined);
-    assert.equal(storage.getItem(SAVE_KEY), raw);
     assert.equal(storage.getItem(BACKUP_KEY), null);
   }
 });

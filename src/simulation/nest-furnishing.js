@@ -49,15 +49,13 @@ export function nestRoofProtection(world, nest = world.nest) {
   return 0.6 * (f.roof / FURNISHING_CAPACITY.roof) * Math.min(1, f.frame / 0.24);
 }
 
-// 検証済みの旧保存だけでlegacyを使う。既存の材料から完成した部位を推測しない。
-export function initializeFurnishings(world, { legacy = false } = {}) {
-  if (legacy || !world.nest.furnishings) world.nest.furnishings = emptyFurnishings();
-  if (legacy) for (const nest of world.abandonedNests ?? []) delete nest.furnishings;
+export function initializeFurnishings(world) {
+  if (!world.nest.furnishings) world.nest.furnishings = emptyFurnishings();
   for (const [key, initial] of [['nestTask', null], ['lastNestWorkTick', 0]]) {
-    if (legacy || world.character[key] === undefined) world.character[key] = initial;
+    if (world.character[key] === undefined) world.character[key] = initial;
   }
   for (const key of ['nestFurnishings', 'nestTendings']) {
-    if (legacy || world.stats[key] === undefined) world.stats[key] = 0;
+    if (world.stats[key] === undefined) world.stats[key] = 0;
   }
   return world;
 }
