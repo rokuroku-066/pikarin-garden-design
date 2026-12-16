@@ -3,6 +3,11 @@ coverage/
 .cache/
 test-results/
 dist/
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
 *.log
 .DS_Store
 Thumbs.db
