@@ -28,9 +28,36 @@ const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています
   decor: '寝床の縁に葉を飾っています', fluff: '寝床の葉をふかふかに整えています',
   align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
 
+const socialTasks = {
+  play: 'いっしょに光を追いかけています', invite: '光をころがして遊びに誘っています',
+  butterfly: '蝶を追いかけています', firefly: '蛍を追いかけています',
+  visit: '思い出の場所でひと休み', pick: '落ちていた種を拾っています', plant: '種をまいています',
+  return: 'お返しの実を採っています', deliver: '木の実のお返しを届けています',
+  report: '咲いた花を知らせています', pack: '大切なお花をお引っ越しの荷物に',
+};
+const socialWalks = {
+  visit: '思い出の場所へ', pick: '落ちている種のそばへ', plant: '種を運んで、空いているところへ',
+  return: 'お返しの木の実を探しています', report: '見つけた花のそばへ', pack: '大切なお花を取りに寝床へ',
+};
+const reactions = {
+  call: '呼んでくれたの？', gift: 'お花、ありがとう！', invite: 'いっしょに遊ぼう！',
+  'return-gift': 'お返しに、木の実をどうぞ！',
+  sprout: 'ここ、ひとつ空いてたから！', stay: '今のおうちはまだ雨をしのげるよ',
+  consider: 'あの草地も見てみるね', 'other-home': '乾いていて、ここも暮らしやすそう！',
+};
+
 export function describeAction(world, pose) {
   const c = world.character;
   const walking = pose?.moving || c.action === 'walk';
+  const social = world.social;
+  const reaction = social?.response?.kind;
+  if (reaction === 'pet') return c.action === 'sleep' ? '小さく寝息をたてています' : 'なでられて、目を細めています';
+  if (reactions[reaction]) return reactions[reaction];
+  if (c.intent === 'social' && social?.task) {
+    const kind = social.task.kind;
+    return (walking && socialWalks[kind]) || socialTasks[kind];
+  }
+  if (social?.packed && c.intent === 'relocate') return 'お気に入りのお花といっしょにお引っ越し';
   if (!walking && c.action === 'nestWork') return nestTasks[c.nestTask] || 'ひと休みしています';
   if (!walking && c.action === 'shareLight') {
     return lightSharingPose(world) ? '小花へひかりを分けています' : 'ひと休みしています';

@@ -2,7 +2,7 @@ import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js
 import { nestMaterialCapacity } from '../simulation/homes.js';
 import { leaveDeadwood } from '../simulation/deadwood.js';
 import { updateShade } from '../simulation/environment.js';
-import { recordEvent } from '../simulation/events.js';
+import { recordEventAt } from '../simulation/events.js';
 import { LEAF_BUNDLE } from './leaf-piles.js';
 import { nestBuildingPlan } from './nest-work.js';
 import { addGroundMaterial, materialProfile } from '../simulation/heritage.js';
@@ -26,14 +26,14 @@ function hasRoom(world) {
 }
 
 function suitableTree(world, tree) {
-  return tree && tree.growth >= 0.45 && tree.fruit < 1
+  return tree && !tree.protected && !tree.dormant && tree.growth >= 0.45 && tree.fruit < 1
     && !world.deadwood.some(wood => wood.id === tree.id);
 }
 
 function foodRemains(world, observer = world.character, knownFrom = observer) {
   let count = 0, fruit = 0;
   for (const tree of world.trees) {
-    if (tree.growth < 0.8 || tree.fruit < 1 || distance(observer, tree) > 6 || distance(knownFrom, tree) > 6) continue;
+    if (tree.dormant || tree.growth < 0.8 || tree.fruit < 1 || distance(observer, tree) > 6 || distance(knownFrom, tree) > 6) continue;
     if (findPath(world, observer, tree) === null) continue;
     count += 1; fruit += Math.floor(tree.fruit);
     if (count >= 2 && fruit >= 4) return true;
@@ -56,6 +56,7 @@ function looseTwigCost(world) {
     if (isWalkable(world, point.x, point.y) && tileAt(world, point.x, point.y).twigs >= LEAF_BUNDLE) consider(point);
   }
   for (const nest of world.abandonedNests) {
+    if (world.social?.rest && distance(world.social.rest, nest) === 0) continue;
     if (distance(c, nest) <= 6 && nest.twigs >= LEAF_BUNDLE && isWalkable(world, nest.x, nest.y)) consider(nest);
   }
   return best;
@@ -112,6 +113,6 @@ export function completeWoodcutting(world) {
   c.carryingFrom = { x: tree.x, y: tree.y };
   world.stats.materialsGathered += 1;
   world.stats.treesFelled += 1;
-  recordEvent(world, 'tree-fell', `木を伐り、寝床用の小枝を一束取った（${tree.x + 1}, ${tree.y + 1}）。`);
+  recordEventAt(world, 'tree-fell', `木を伐り、寝床用の小枝を一束取った（${tree.x + 1}, ${tree.y + 1}）。`, tree, { treeId: tree.id });
   return true;
 }

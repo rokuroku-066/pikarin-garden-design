@@ -21,6 +21,11 @@ const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 // 世代36の出生形質・派生する日陰と37の中立な仕立てを除き、地図拡張そのものを比較する。
 function withoutGenerationState(world) {
   const copy = withoutEmergence(world);
+  // 44の個体別実績と記録を外して、拡張前の地形と初期量を比較する。
+  delete copy.progress;
+  delete copy.records;
+  delete copy.social;
+  for (const flower of copy.flowers) delete flower.bloomed;
   for (const entity of [...copy.tiles, ...copy.trees, ...copy.flowers, ...copy.bushes, copy.nest]) {
     delete entity.heritage; delete entity.materialTraits; delete entity.architecture; delete entity.furnishings;
   }
@@ -48,6 +53,7 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     assert.ok(current.tiles.every(tile => tile.litter === 0));
     assert.ok(current.trees.every(tree => tree.heritage && tree.heritage.generation === 0));
     const expected = structuredClone(otherFields(legacy));
+    Object.assign(expected.diary[0], { id: 1, x: legacy.character.x, y: legacy.character.y });
     expected.nest.dampExposure = 0;
     expected.abandonedNests = [];
     expected.deadwood = [];

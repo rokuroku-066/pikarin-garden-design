@@ -2,7 +2,7 @@ import {
   WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
   MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
-import { expandWorld } from '../simulation/expansion.js';
+import { validateProgression } from '../progression/garden.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { validateEmergence } from './emergence.js';
 import { validateFireflies } from './fireflies.js';
@@ -46,11 +46,14 @@ function array(value, maximum, field) {
 }
 
 // 無指定の個体/材料は中立形を表す。記録済みの形質を読込時に再生成・補正しない。
-function heritage(value, field, optional = true) {
+function validateHeritage(value, field, optional, legacy) {
   if (optional && value === undefined) return;
   requireThat(isRecord(value), field);
   integer(value.family, `${field}.family`, 0xffffffff);
-  integer(value.generation, `${field}.generation`);
+  if (!legacy && typeof value.generation === 'string') {
+    requireThat(/^[1-9]\d*$/.test(value.generation)
+      && BigInt(value.generation) > BigInt(Number.MAX_SAFE_INTEGER), `${field}.generation`);
+  } else integer(value.generation, `${field}.generation`);
   for (const key of ['leafWidth', 'branchSpread', 'height', 'flowerCluster']) number(value[key], 0, 1, `${field}.${key}`);
 }
 
@@ -108,7 +111,7 @@ function treeBranches(branches, growth, field) {
 }
 
 // JSON化で消える値や循環を先に拒否し、保存成功後の状態欠損を防ぐ。
-function inspectJson(value, seen = new Set(), depth = 0, budget = { left: 50000 }) {
+function inspectJson(value, seen, depth, budget) {
   requireThat(depth <= 24 && --budget.left >= 0, '構造の大きさ');
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return;
   if (typeof value === 'number') {
@@ -122,13 +125,14 @@ function inspectJson(value, seen = new Set(), depth = 0, budget = { left: 50000 
   seen.delete(value);
 }
 
-/** 現行版を安全に再開できる状態かを検査する。入力は変更しない。 */
-export function validateWorld(world) {
+// v1は専用の読込経路だけで許可し、移行前に元の制約で検証する。
+function inspectWorld(world, legacy) {
   try {
     requireThat(isRecord(world), '世界');
-    requireThat(world.version === SAVE_VERSION, '保存形式の版（対応外）');
-    requireThat(world.simulationVersion === SIMULATION_VERSION, 'シミュレーションの版（対応外）');
-    inspectJson(world);
+    requireThat(world.version === (legacy ? 1 : SAVE_VERSION), '保存形式の版（対応外）');
+    requireThat(world.simulationVersion === (legacy ? 43 : SIMULATION_VERSION), 'シミュレーションの版（対応外）');
+    inspectJson(world, new Set(), 0, { left: legacy ? 50000 : Infinity });
+    const heritage = (value, field, optional = true) => validateHeritage(value, field, optional, legacy);
     text(world.id, '世界ID', 256);
     const width = WIDTH;
     const height = HEIGHT;
@@ -268,6 +272,7 @@ export function validateWorld(world) {
     point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
     choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
     const additionalActions = [...GARDEN_ACTIONS, 'relocate', 'chop', 'shareLight', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'];
+    if (!legacy) additionalActions.push('social');
     choice(character.action, [...ACTIONS, ...additionalActions], '行動');
     choice(character.intent, [...INTENTS, ...additionalActions], '目的');
     validateEmergence(world,
@@ -439,20 +444,29 @@ export function validateWorld(world) {
     integer(world.stats.treesFelled, '統計.treesFelled');
     integer(world.stats.lightGifts, '統計.lightGifts');
     for (const key of ['nestFurnishings', 'nestTendings']) integer(world.stats[key], `統計.${key}`);
+    if (!legacy) requireThat(validateProgression(world), '手入れ、暮らしと記録');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
   }
 }
 
-function decode(raw) {
+export function validateWorld(world) {
+  return inspectWorld(world, false);
+}
+
+export function validateLegacyWorld(world) {
+  return inspectWorld(world, true);
+}
+
+function decode(raw, validate = validateWorld) {
   let world;
   try {
     world = JSON.parse(raw);
   } catch {
     return { world: null, error: '保存データのJSONが破損しています。' };
   }
-  const result = validateWorld(world);
+  const result = validate(world);
   return result.ok ? { world, error: null } : { world: null, error: result.error };
 }
 
@@ -502,13 +516,13 @@ export function resetWorld(storage) {
 }
 
 /** 主保存に問題があれば予備を検証する。読み込みで既存データを書き換えない。 */
-export function loadWorld(storage) {
+export function loadWorld(storage, validate = validateWorld) {
   let primary;
   let primaryError = null;
   try {
     primary = storage.getItem(SAVE_KEY);
     if (primary !== null) {
-      const result = decode(primary);
+      const result = decode(primary, validate);
       if (result.world) return { ...result, source: 'primary' };
       primaryError = result.error;
     }
@@ -518,7 +532,7 @@ export function loadWorld(storage) {
   try {
     const backup = storage.getItem(BACKUP_KEY);
     if (backup !== null) {
-      const result = decode(backup);
+      const result = decode(backup, validate);
       if (result.world) return {
         world: result.world, source: 'backup',
         error: `${primaryError ?? '主保存が見つかりませんでした。'} 前回の正常な保存から再開します。`,

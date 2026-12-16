@@ -2,7 +2,7 @@ import { clamp, MAX_BUSHES } from '../core/config.js';
 import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
-import { recordEvent } from './events.js';
+import { recordEventAt } from './events.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
@@ -141,7 +141,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     bush.growth = clamp(bush.growth + change);
     // 成長量だけでなく、季節や土地条件で薄くなった葉も実減少分だけ返す。
     returnLeaves(world, bush, Math.max(0, leavesBefore - leafMass(bush)));
-    if (bush.reserve === 0) withered.push(bush);
+    if (bush.reserve === 0 && !bush.protected) withered.push(bush);
     else growing.push({ bush, quality, warmth });
   }
 
@@ -153,9 +153,9 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     world.stats.bushesWithered += withered.length;
     const first = withered[0];
     const remains = world.simulationVersion >= 39 ? '土へ還った' : '落ち葉が残った';
-    recordEvent(world, 'bush-wither', withered.length === 1
+    recordEventAt(world, 'bush-wither', withered.length === 1
       ? `花の茂みが枯れ、${remains}（${first.x + 1}, ${first.y + 1}）。`
-      : `${withered.length}株の花の茂みが枯れ、${remains}。`);
+      : `${withered.length}株の花の茂みが枯れ、${remains}。`, withered.length === 1 ? first : null);
   }
   const newborn = [];
   const blossomed = [];
@@ -196,8 +196,8 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
   world.bushes.push(...newborn);
   if (blossomed.length) {
     const first = blossomed[0];
-    recordEvent(world, 'bush-bloom', blossomed.length === 1
+    recordEventAt(world, 'bush-bloom', blossomed.length === 1
       ? `花の茂みが咲いた（${first.x + 1}, ${first.y + 1}）。`
-      : `${blossomed.length}株の花の茂みが咲いた。`);
+      : `${blossomed.length}株の花の茂みが咲いた。`, blossomed.length === 1 ? first : null);
   }
 }

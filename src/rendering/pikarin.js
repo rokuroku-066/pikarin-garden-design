@@ -185,13 +185,15 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const sleeping = action === 'sleep';
   const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
   const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
-  const expression = sleeping ? 'sleep' : receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
+  const stroked = options.interaction === 'pet';
+  const expression = sleeping ? 'sleep' : stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
     : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
   const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
   if (!frame) return;
   const piling = action === 'rake' || action === 'heap';
   const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying : null;
-  const collecting = action === 'rake' || action === 'gather';
+  const collecting = action === 'rake' || action === 'gather'
+    || (!moving && ['pick', 'plant', 'pack', 'return'].includes(options.socialTask));
   const picking = !moving && action === 'gather' && options.gatheringPlant === true;
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
   const building = action === 'build' && material !== null;
@@ -212,7 +214,9 @@ export function drawPikarin(ctx, x, y, options = {}) {
     : chopping || collecting || caching ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
+  const hop = !sleeping && !moving && !progressing && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
   const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
+    : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks) / 4))
     : sleeping && time % 3600 > 2200 ? 1
     : progressing ? workBob
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
@@ -252,7 +256,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
 
   // 呼吸のしるし。既存の全身を上下させ、独立した手足や別の顔を追加しない。
   if (sleeping) {
-    const phase = Math.floor(time / 900) % 4;
+    const phase = Math.floor(time / (stroked ? 450 : 900)) % 4;
     ctx.fillStyle = '#e4e8cb';
     const sx = Math.min(ctx.canvas.width - 7, Math.max(2, ox + 35));
     const sy = Math.max(3, oy + 5 - phase * 2);
@@ -261,6 +265,36 @@ export function drawPikarin(ctx, x, y, options = {}) {
     ctx.fillRect(sx, sy + 2, 3, 1);
   }
 
+  if (options.seed || options.decoration) {
+    const fx = ox + (facing === 'left' ? 5 : facing === 'front' ? 22 : 36);
+    const fy = oy + 29 + (options.socialTask === 'plant' && !moving ? Math.min(actionTicks, 9) : 0);
+    if (options.seed) {
+      ctx.fillStyle = '#89683e';
+      ctx.fillRect(fx - 2, fy - 1, 5, 4);
+      ctx.fillStyle = '#f4d497';
+      ctx.fillRect(fx - 1, fy - 1, 3, 2);
+    } else {
+      ctx.fillStyle = '#58813a';
+      ctx.fillRect(fx, fy - 1, 1, 5);
+      ctx.fillStyle = options.decoration.color;
+      ctx.fillRect(fx - 3, fy - 4, 7, 3);
+      ctx.fillRect(fx - 1, fy - 6, 3, 7);
+      ctx.fillStyle = '#fff3a8';
+      ctx.fillRect(fx, fy - 3, 2, 2);
+    }
+  }
+  if (['play', 'invite'].includes(options.socialTask) || options.interaction === 'invite') {
+    const phase = time / 550;
+    const px = Math.round(ox + 22 + Math.sin(phase) * 22);
+    const py = Math.round(oy + 38 - Math.abs(Math.cos(phase)) * 6);
+    ctx.fillStyle = '#dfa949';
+    ctx.fillRect(px - 3, py - 1, 7, 3);
+    ctx.fillRect(px - 1, py - 3, 3, 7);
+    ctx.fillStyle = '#fff298';
+    ctx.fillRect(px - 2, py - 2, 5, 5);
+    ctx.fillStyle = '#fffdeb';
+    ctx.fillRect(px - 1, py - 1, 3, 3);
+  }
   if (options.carrying === 'fruit' && facing !== 'back') {
     const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);
     const fy = oy + 28 + (action === 'storeFruit' ? Math.min(8, actionTicks) : 0);

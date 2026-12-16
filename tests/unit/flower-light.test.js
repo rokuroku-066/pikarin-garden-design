@@ -77,7 +77,8 @@ test('一株一乱数で選び、実歩行後32tickに一度だけ光を移し�
   stepWorld(world);
   close(beforeLight + sunlight * .012 - .018 - c.light, 8, '通常身体更新以外の実消耗');
   close(flower.lightReserve, .16); assert.equal(world.stats.lightGifts, 1);
-  assert.deepEqual({ ...flower, lightReserve: 0 }, beforeFlower, '完了では蓄えだけを移し、開花や進行を直接変えない');
+  assert.deepEqual({ ...flower, lightReserve: 0 }, { ...beforeFlower, lightGifts: 1 },
+    '完了では蓄えと受取履歴だけを更新し、開花や進行を直接変えない');
   assert.equal(c.lightTarget, null); assert.equal(world.stats.inspections, 0);
   assert.equal(world.diary.filter(event => event.type === 'light-gift').length, 1);
   const after = structuredClone(world);

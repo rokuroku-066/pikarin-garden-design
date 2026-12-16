@@ -2,7 +2,7 @@ import { LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONM
 import { hashString, nextRandom, randomInt } from '../core/random.js';
 import { stepCharacter, observe } from '../character/behavior.js';
 import { updateEnvironment, updateShade, changeWeather } from './environment.js';
-import { recordEvent } from './events.js';
+import { recordEventAt } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
 import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
@@ -16,6 +16,11 @@ import { initializeDispersal } from './dispersal.js';
 import { initializePollinators, updatePollinators } from './pollinators.js';
 import { initializeFireflies, updateFireflies } from './fireflies.js';
 import { initializeFoodCaches, updateFoodCaches } from '../character/food-cache.js';
+import { initializeProgression } from '../progression/garden.js';
+import { applyOperations } from '../progression/operations.js';
+import { automate } from '../progression/automation.js';
+import { passiveIncome } from '../progression/economy.js';
+import { settleEvents } from '../records/journal.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -94,7 +99,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   initializeGarden(world);
   world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
   observe(world);
-  recordEvent(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。');
+  recordEventAt(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。', world.character);
   if (!legacySize) {
     expandWorld(world);
     initializeHomes(world);
@@ -116,6 +121,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     initializeFoodCaches(world);
   }
   if (world.simulationVersion >= 42) initializeFireflies(world);
+  if (world.simulationVersion >= 44) initializeProgression(world);
   return world;
 }
 
@@ -123,7 +129,10 @@ export function stepWorld(world, count = 1) {
   if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('tick数は0以上の整数にしてください。');
   for (let index = 0; index < count; index += 1) {
     world.tick += 1;
+    const active = world.simulationVersion >= 44 && world.progress;
+    const occupied = active ? applyOperations(world) : null;
     if (world.tick % 400 === 0) changeWeather(world);
+    if (active) automate(world, occupied);
     if (world.tick % ENVIRONMENT_INTERVAL === 0) {
       updateEnvironment(world);
       if (world.simulationVersion >= 40) updateFoodCaches(world);
@@ -131,6 +140,10 @@ export function stepWorld(world, count = 1) {
     if (world.simulationVersion >= 40) updatePollinators(world);
     if (world.simulationVersion >= 42) updateFireflies(world);
     stepCharacter(world);
+    if (active) {
+      settleEvents(world);
+      passiveIncome(world);
+    }
   }
   return world;
 }

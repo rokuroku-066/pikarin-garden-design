@@ -1,9 +1,9 @@
 {
   "name": "pikarin-garden",
-  "version": "1.7.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "ぴかりんの暮らしを眺める、小さな自律型の箱庭",
+  "description": "ぴかりんと庭を育て、季節と思い出を重ねる自律生活シミュレーション",
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node scripts/serve.mjs",

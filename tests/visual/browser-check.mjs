@@ -7,7 +7,9 @@ import { resolve } from 'node:path';
 import { waitUntil } from '../support/wait-until.js';
 import { closeFailedContext } from '../support/close-failed-context.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { SAVE_KEY, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { seedGarden, savedWorld } from './saved-garden.mjs';
+import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -36,6 +38,7 @@ import { generationsCase } from './generations.mjs';
 import { nestFurnishingCase } from './nest-furnishing.mjs';
 import { nestRoofCase } from './nest-roof.mjs';
 import { resetNavigationCase, resetFailureCase } from './reset.mjs';
+import { sessionCase } from './session.mjs';
 import { emergenceCase } from './emergence.mjs';
 import { butterflyVisitorsCase } from './butterfly-visitors.mjs';
 import { firefliesCase } from './fireflies.mjs';
@@ -109,19 +112,18 @@ async function startServer() {
 async function isolatedPage(viewport, { world, reducedMotion = 'no-preference' } = {}) {
   const context = await browser.newContext({
     viewport, screen: viewport, deviceScaleFactor: 1, reducedMotion,
-    ...(world ? { storageState: { cookies: [], origins: [{ origin,
-      localStorage: [{ name: SAVE_KEY, value: JSON.stringify(world) }] }] } } : {}),
   });
   try {
     const page = await context.newPage();
     page.on('pageerror', error => browserErrors.push({ viewport, error: error.message }));
     page.on('console', message => {
-      if (message.type() === 'error') browserErrors.push({ viewport, console: message.text() });
+      if (message.type() === 'error') browserErrors.push({ viewport, url: message.location().url, console: message.text() });
     });
     page.setDefaultTimeout(10000);
     await page.clock.install({ time: epoch });
     // 読み込み・素材Promiseは動かし、製品のRAFだけを明示的に進める。
     await page.clock.pauseAt(new Date(epoch.getTime() + 1000));
+    if (world) await seedGarden(page, origin, world);
     await page.goto(origin, { waitUntil: 'load' });
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')
       || !document.getElementById('start-button').disabled), '素材と初期UIの準備が完了しません。');
@@ -196,7 +198,7 @@ async function layoutFacts(page) {
   });
 }
 
-function assertObservationLayout(facts, { allowNotices = false } = {}) {
+function assertObservationLayout(facts, { quiet = false, allowNotices = false } = {}) {
   const { viewport: v, canvas: c, wrap, overlay, time, action, internal } = facts;
   const inside = r => r.x >= -1 && r.y >= -1 && r.right <= v.width + 1 && r.bottom <= v.height + 1;
   assert(c.x <= 1 && c.y <= 1 && c.right >= v.width - 1 && c.bottom >= v.height - 1,
@@ -213,7 +215,13 @@ function assertObservationLayout(facts, { allowNotices = false } = {}) {
   assert.equal(facts.pixelated, 'pixelated');
   assert.equal(facts.smoothing, false);
   assert.equal(facts.enabledInputs, 0, '開始後は初期入力を無効化');
-  assert.deepEqual(facts.visibleControls, [], '観察開始後に介入操作がない');
+  if (!quiet) {
+    for (const id of ['balance', 'speed', 'pause', 'care', 'seed-box', 'power', 'memories', 'watch', 'overview']) {
+      assert(facts.visibleControls.includes(id), '庭の操作が表示される ' + id);
+    }
+    return;
+  }
+  assert.deepEqual(facts.visibleControls, [], '観察モードでは操作を隠す');
   const allowed = ['world-time', 'current-action', ...(allowNotices ? ['notice', 'save-warning'] : [])];
   assert(facts.visibleTexts.every(entry => allowed.includes(entry.source)),
     `通常表示は時刻と行動のテキストだけ: ${JSON.stringify(facts.visibleTexts)}`);
@@ -279,11 +287,12 @@ async function uiCase(viewport) {
         inlineHeight: Number.parseFloat(frame.style.height), minHeight: Number.parseFloat(getComputedStyle(frame).minHeight) || 0,
         displayedWidth: box.width, displayedHeight: box.height, viewWidth, viewHeight,
         overflow: getComputedStyle(frame).overflow,
-        scale: Math.max(1, Math.floor(frame.clientWidth / viewWidth)) };
+        scale: Math.max(1, Math.floor(frame.clientWidth / viewWidth), Math.ceil(frame.clientWidth / canvas.width)) };
     });
     assert.equal(preview.internal.width, preview.compact ? 368 : 528, '設定画面も外縁を含む世界Canvas');
     assert.equal(preview.internal.height, preview.compact ? 290 : 410);
-    assert.equal(preview.displayedWidth, preview.internal.width * preview.scale, '設定画面も従来のドット倍率を保つ');
+    assert.equal(preview.displayedWidth, preview.internal.width * preview.scale, '設定画面の横幅を整数ドットで満たす');
+    assert(preview.displayedWidth >= preview.frameWidth, '設定画面の両端に余白がない');
     assert.equal(preview.displayedHeight, preview.internal.height * preview.scale);
     assert.equal(preview.inlineHeight, preview.viewHeight * preview.scale, '設定画面の高さ指定は従来の表示基準');
     assert.equal(preview.frameHeight, Math.max(preview.minHeight, preview.viewHeight * preview.scale), '設定画面の表示範囲を保つ');
@@ -296,7 +305,7 @@ async function uiCase(viewport) {
     const layout = await layoutFacts(page);
     assertObservationLayout(layout);
     // 数秒ぶんの実RAF/固定tick/保存経路を動かす。
-    const initial = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+    const initial = await savedWorld(page);
     assert.equal(initial.config.season, 'autumn', '開始前の季節選択が保存される');
     await assertActorVisible(page, initial);
     assert.equal(layout.fullscreen, true, '開始クリックで全画面APIを要求する');
@@ -307,20 +316,20 @@ async function uiCase(viewport) {
     assertObservationLayout(exited);
     await assertActorVisible(page, initial);
     await page.clock.runFor(12000);
-    const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+    const saved = await savedWorld(page);
     assert(saved.tick > initial.tick, '実RAFで世界が進み自動保存される');
     // このイベントは製品の保存ハンドラを呼び、次のreloadまで時計は止まったまま。
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const beforeReload = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
+    const beforeReload = await savedWorld(page, { away: true });
     await page.reload({ waitUntil: 'load' });
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), '保存世界を再開できません。');
-    const resumed = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
-    assert.equal(resumed, beforeReload, '再開直後の世界JSON・tick・乱数が保存時と同一');
+    const resumed = await savedWorld(page);
+    assert.deepEqual(resumed, beforeReload, '再開直後の世界JSON・tick・乱数が保存時と同一');
     await page.clock.runFor(32);
     await screenshot(page, `resumed-${viewport.width}`);
     assertObservationLayout(await layoutFacts(page));
-    await assertActorVisible(page, JSON.parse(resumed));
-    return { ...layout, preview, savedTick: saved.tick, resumedTick: JSON.parse(resumed).tick };
+    await assertActorVisible(page, resumed);
+    return { ...layout, preview, savedTick: saved.tick, resumedTick: resumed.tick };
   } finally { await context.close(); }
 }
 
@@ -352,17 +361,17 @@ async function startupGateCase(mode) {
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       assert.equal(page.url(), originalUrl, 'Enterとマウスで未初期化のフォームを送信しない');
       assert.equal(await button.isDisabled(), true, '未準備中は無効を保持');
-      assert.equal(await page.evaluate(() => localStorage.length), 0, '開始前の保存を作らない');
+      assert.deepEqual(await page.evaluate(() => indexedDB.databases()), [], '開始前の保存を作らない');
       if (mode === 'delay') {
         release();
         await page.waitForFunction(() => !document.getElementById('start-button').disabled);
         await button.click();
         await page.waitForFunction(() => document.body.classList.contains('observing'));
         assert.equal(page.url(), originalUrl, '準備後は通常送信せず観察へ移る');
-        const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+        const saved = await savedWorld(page);
         const validation = validateWorld(saved);
         assert.equal(validation.ok, true, validation.error);
-        assert.equal(saved.config.seed, 'こもれび', '開始した世界を正しく保存');
+        assert.equal(saved.config.seed, 'ぴかりんの庭', '開始した世界を正しく保存');
       }
       assert.deepEqual(errors, [], '想定した通信失敗以外の製品例外なし');
       detail = { mode, readyAfterRelease: mode === 'delay', pageErrors: errors };
@@ -385,9 +394,10 @@ async function startupGateCase(mode) {
 async function sceneCase(name, world, viewport) {
   const { context, page } = await isolatedPage(viewport, { world });
   try {
+    await page.locator('#watch').click();
     await screenshot(page, `${name}-${viewport.width}`);
     const facts = await layoutFacts(page);
-    assertObservationLayout(facts);
+    assertObservationLayout(facts, { quiet: true });
     const actor = await assertActorVisible(page, world);
     return { tick: world.tick, trees: world.trees.length, stats: world.stats, layout: facts, actor };
   } finally { await context.close(); }
@@ -428,7 +438,7 @@ async function cameraResizeCase() {
         assertObservationLayout(layout);
         const actor = await assertActorVisible(page, world);
         await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-        const saved = await page.evaluate(key => localStorage.getItem(key), SAVE_KEY);
+        const saved = JSON.stringify(await savedWorld(page, { away: true }));
         assert.equal(saved, original, 'リサイズ・カメラ移動前後で世界JSON・tick・乱数が完全一致');
         cases.push({ x, y, viewport, canvas: layout.canvas, actor });
         if (x === right && y === bottom) await screenshot(page, `camera-edge-${viewport.width}x${viewport.height}`);
@@ -973,12 +983,11 @@ async function rainShelterCase() {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) {
     const session = await isolatedPage(viewport, { world: facts.resumeWorld, reducedMotion: 'reduce' });
     try {
-      const before = await session.page.evaluate(async key => {
+      const before = await session.page.evaluate(async world => {
         const { shelterPose } = await import('/src/character/shelter-pose.js');
         const { describeAction } = await import('/src/ui/narrative.js');
-        const world = JSON.parse(localStorage.getItem(key));
         return { world, moment: shelterPose(world), expectedText: describeAction(world), text: document.getElementById('current-action').textContent };
-      }, SAVE_KEY);
+      }, await savedWorld(session.page));
       assert.equal(before.text, before.expectedText, '実ブラウザの行動文が同じ姿勢から導かれる');
       assert.deepEqual(before.world, facts.resumeWorld, '再開直後の保存を変更しない');
       const initialHash = await pixelHash(session.page);
@@ -1692,10 +1701,11 @@ async function unavailableServicesCase() {
   try {
     await page.evaluate(() => {
       document.documentElement.requestFullscreen = () => Promise.reject(new Error('検証用の全画面拒否'));
-      Storage.prototype.setItem = () => { throw new DOMException('検証用の容量不足', 'QuotaExceededError'); };
+      IDBObjectStore.prototype.put = () => { throw new DOMException('検証用の容量不足', 'QuotaExceededError'); };
     });
     await page.locator('#start-button').click();
     await page.clock.runFor(64);
+    await waitUntil(() => page.locator('#save-warning').isVisible(), '保存失敗の表示待ち');
     const layout = await layoutFacts(page);
     assertObservationLayout(layout, { allowNotices: true });
     assert.equal(layout.fullscreen, false, '全画面API拒否時はviewport全面表示');
@@ -1726,6 +1736,7 @@ try {
   await mkdir(output, { recursive: true });
   browser = await loadBrowser();
   await startServer();
+  await check('手入れの予約・初花・写真・全景・観察と復帰', () => playerGardenCase(browser, origin, output));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
     { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {
     await check(`初期設定→余白なし観察→全画面解除→保存再開 ${viewport.width}×${viewport.height}`, () => uiCase(viewport));
@@ -1906,6 +1917,8 @@ try {
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
   await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));
   await check('リセット・保存領域と削除の失敗時に開始を止める', () => resetFailureCase(browser, origin));
+  await check('IndexedDBの移行・2タブ・不在報酬・中断・写真・復元', () => sessionCase(browser, origin));
+  await check('見守りの設定・全景から株の保護・光遊びへの誘い', () => gardenToolsCase(browser, origin, output));
 } catch (error) {
   results.push({ name: '検証環境', ok: false, error: error.stack || String(error) });
   console.error(error.message);

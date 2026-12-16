@@ -2,7 +2,7 @@ import { FLOWER_LIGHT_CAPACITY } from '../core/config.js';
 import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js';
 import { daylight, dayInfo, seasonInfo } from '../simulation/time.js';
 import { flowerSiteQuality, flowerWarmth, flowerCanUseLight } from '../simulation/ecology.js';
-import { recordEvent } from '../simulation/events.js';
+import { recordEventAt } from '../simulation/events.js';
 
 export const SHARE_LIGHT_TICKS = 32;
 export const LIGHT_GIFT_MAX = 8;
@@ -94,6 +94,7 @@ export function completeLightSharing(world) {
   if (!(received > 0)) return null;
   c.light -= amount;
   world.stats.lightGifts += 1;
-  recordEvent(world, 'light-gift', `小花へ光を分けた（${flower.x + 1}, ${flower.y + 1}）。`);
+  if (world.simulationVersion >= 44) flower.lightGifts = (flower.lightGifts ?? 0) + 1;
+  recordEventAt(world, 'light-gift', `小花へ光を分けた（${flower.x + 1}, ${flower.y + 1}）。`, flower, { flowerId: flower.id });
   return { flower, amount, received };
 }

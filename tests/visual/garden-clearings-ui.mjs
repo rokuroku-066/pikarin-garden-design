@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { SIMULATION_VERSION } from '../../src/core/config.js';
-import { SAVE_KEY } from '../../src/persistence/storage.js';
+import { readGarden, savedWorld } from './saved-garden.mjs';
 import { waitUntil } from '../support/wait-until.js';
 
 /** 隔離した実mainの開始・自動保存・再読込。利用者の保存には触れない。 */
@@ -19,20 +19,20 @@ export async function gardenClearingsUiCase(browser, origin, output) {
       await page.locator('#start-button').click();
       await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), `${size}: 開始`);
       await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
-      await waitUntil(() => page.evaluate(key => JSON.parse(localStorage.getItem(key))?.tick > 0, SAVE_KEY), `${size}: 実自動保存`, 20000);
-      const saved = await page.evaluate(key => {
+      await waitUntil(async () => (await readGarden(page))?.world.tick > 0, `${size}: 実自動保存`, 20000);
+      await page.evaluate(() => {
         // 実際に進行/自動保存した後、保存再開の全状態比較のため非表示分岐で停止する。
         Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
         document.dispatchEvent(new Event('visibilitychange'));
-        return JSON.parse(localStorage.getItem(key));
-      }, SAVE_KEY);
+      });
+      const saved = await savedWorld(page, { away: true });
       assert(saved.tick > 0 && saved.simulationVersion === SIMULATION_VERSION && saved.tiles.every(tile => tile.litter === 0));
       assert.equal(await page.locator('#setup-panel').isVisible(), false);
       assert.equal(await page.locator('#observation-panel').isVisible(), true);
       await page.screenshot({ path: resolve(output, `garden-clearings-ui-${size}-started.png`) });
       await page.reload({ waitUntil: 'load' });
       await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), `${size}: 再開`);
-      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY), saved);
+      assert.deepEqual(await savedWorld(page), saved);
       await page.screenshot({ path: resolve(output, `garden-clearings-ui-${size}-resumed.png`) });
       checks.push({ size, newGame: true, automaticSaveTick: saved.tick, fullStateResume: true });
     } finally { await context.close(); }

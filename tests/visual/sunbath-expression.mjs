@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { seedGarden, savedWorld } from './saved-garden.mjs';
 
 /** 現在の正味回復を読む受光表現と、同じ姿勢を使う本体・遮蔽を確認する。 */
 export async function sunbathExpressionCase(page, output) {
@@ -248,25 +249,24 @@ export async function sunbathExpressionCase(page, output) {
   // 実UIの保存再開も動き低減で固定し、意味を残したまま時刻だけで動かないことを調べる。
   const origin = new URL(page.url()).origin;
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) {
-    const context = await page.context().browser().newContext({ viewport, reducedMotion: 'reduce',
-      storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'pikarin-garden.v1.world', value: JSON.stringify(facts.resumeWorld) }] }] } });
+    const context = await page.context().browser().newContext({ viewport, reducedMotion: 'reduce' });
     try {
       const resumed = await context.newPage();
       const errors = []; resumed.on('pageerror', error => errors.push(error.message));
       const epoch = new Date('2026-11-04T06:00:00+09:00');
       await resumed.clock.install({ time: epoch }); await resumed.clock.pauseAt(new Date(epoch.getTime() + 1000));
+      await seedGarden(resumed, origin, facts.resumeWorld);
       await resumed.goto(origin); await resumed.locator('body.observing').waitFor({ state: 'attached' });
       await resumed.clock.runFor(32);
       const snapshot = () => resumed.evaluate(() => ({
         text: document.getElementById('current-action').textContent,
         pixels: document.getElementById('garden').toDataURL(),
-        world: JSON.parse(localStorage.getItem('pikarin-garden.v1.world')),
         reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
       }));
       const first = await snapshot(); await resumed.clock.runFor(96); const later = await snapshot();
       assert.equal(first.text, '薄明かりを少しずつ集めています');
       assert.equal(first.pixels, later.pixels, '動き低減で同じ世界が動かない');
-      assert.deepEqual(first.world, facts.resumeWorld, '再開で世界/RNGを変更しない');
+      assert.deepEqual(await savedWorld(resumed), facts.resumeWorld, '再開で世界/RNGを変更しない');
       assert(first.reduced);
       await resumed.screenshot({ path: resolve(output, `sunbath-resume-${viewport.width}.png`), animations: 'disabled' });
       await resumed.reload(); await resumed.locator('body.observing').waitFor({ state: 'attached' }); await resumed.clock.runFor(32);

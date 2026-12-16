@@ -1,0 +1,150 @@
+import { gardenPoint } from '../rendering/scene-layout.js';
+import { daylight } from '../simulation/time.js';
+import { propagation } from '../progression/garden.js';
+import { drawSeasonLight } from '../rendering/season-light.js';
+
+const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
+const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f', light: '#ffeeb0' };
+
+function mapLayer(ctx, world, layer, tile, focus) {
+  const sun = daylight(world);
+  const flowers = layer === 'light' ? world.flowers.filter(flower => flower.phase === 'bloom') : [];
+  const source = flowers.find(flower => flower.x === focus?.x && flower.y === focus?.y) ?? flowers[0];
+  const lit = source ? [source, ...propagation(world, source)] : [];
+  const receivers = new Set(lit.map(point => point.x + point.y * world.width));
+  ctx.fillStyle = '#192d29';
+  ctx.globalAlpha = 0.35;
+  ctx.fillRect(0, 0, world.width * tile, world.height * tile);
+  for (const [i, cell] of world.tiles.entries()) {
+    const strength = {
+      water: cell.moisture, sun: sun * (1 - cell.shade),
+      visits: Math.min(1, Math.log2(1 + cell.visits) / 5), light: receivers.has(i) ? 1 : 0,
+    }[layer];
+    const left = i % world.width * tile, top = Math.floor(i / world.width) * tile;
+    ctx.fillStyle = colors[layer];
+    ctx.globalAlpha = 0.85 * strength;
+    ctx.fillRect(left, top, tile, tile);
+    ctx.fillStyle = '#19372d';
+    ctx.globalAlpha = 0.6;
+    for (let j = 0; j < Math.round(strength * 3); j++) {
+      ctx.fillRect(left + tile / 2 - 3 + 2 * j, top + tile / 2, 1, 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function mark(ctx, point, tile, color) {
+  const left = point.x * tile, top = point.y * tile;
+  ctx.fillStyle = '#423b20';
+  ctx.fillRect(left - 1, top - 1, tile + 2, tile + 2);
+  ctx.clearRect(left, top, tile, tile);
+  ctx.fillStyle = color;
+  ctx.fillRect(left, top, tile, tile);
+  ctx.clearRect(left + 1, top + 1, tile - 2, tile - 2);
+}
+
+export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }) {
+  const overlay = document.getElementById('garden-overlay');
+  const ctx = overlay.getContext('2d');
+  const camera = { center: null, overview: false, layer: '', selection: null, targets: [] };
+  let layout;
+  let pointer;
+  let trails = [];
+  let flash = null;
+  let lastTrail = -1;
+  let lastMap = '';
+  let overlayUsed = false;
+
+  function draw(world, current, time, reduced) {
+    layout = current;
+    if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
+      overlay.width = canvas.width;
+      overlay.height = canvas.height;
+      lastMap = '';
+    }
+    if (world.tick !== lastTrail) {
+      lastTrail = world.tick;
+      trails = trails.filter(point => world.tick >= point.tick && world.tick - point.tick < 8
+        && world.fireflies.some(firefly => firefly.id === point.id));
+      for (const firefly of world.fireflies) {
+        if (firefly.phase === 'glow') trails.push({ x: (firefly.x + 0.5) * layout.tile,
+          y: (firefly.y + 0.5) * layout.tile - (layout.tile <= 8 ? 5 : 7),
+          id: firefly.id, tick: world.tick });
+      }
+    }
+    if (flash && (time - flash.start > 900 || reduced)) flash = null;
+    const { selection, targets, layer } = camera;
+    const key = layer && [layer, world.tick, selection?.x, selection?.y].join('/');
+    if (key && key === lastMap && !flash) return;
+    lastMap = flash ? '' : key;
+    const used = Boolean(layer || selection || targets.length || flash || trails.length || world.progress?.seasonal.length);
+    if (!used && !overlayUsed) return;
+    overlayUsed = used;
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    ctx.save();
+    ctx.translate(layout.offsetX, layout.offsetY);
+    const tile = layout.tile;
+    if (layer) mapLayer(ctx, world, layer, tile, selection);
+    if (!layer && daylight(world) === 0) drawSeasonLight(ctx, world.progress.seasonal, tile, time);
+    ctx.fillStyle = '#fff9a9';
+    for (const point of trails) {
+      ctx.globalAlpha = (8 - (world.tick - point.tick)) / 14;
+      ctx.fillRect(Math.round(point.x), Math.round(point.y), 2, 1);
+    }
+    ctx.globalAlpha = 1;
+    if (!isQuiet()) {
+      for (const target of targets) mark(ctx, target, tile, '#f7ca5b');
+      if (selection) mark(ctx, selection, tile, '#fffdef');
+      if (flash) {
+        const spread = Math.max(0, time - flash.start) / 900;
+        ctx.globalAlpha = 1 - spread;
+        ctx.fillStyle = '#fffac5';
+        for (let i = 0; i < 6; i++) {
+          const angle = i * Math.PI / 3;
+          const radius = (0.45 + spread) * tile;
+          const x = Math.round((flash.x + 0.5) * tile + Math.cos(angle) * radius);
+          const y = Math.round((flash.y + 0.5) * tile + Math.sin(angle) * radius - spread * tile);
+          ctx.fillRect(x, y - 1, 1, 3);
+          ctx.fillRect(x - 1, y, 3, 1);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  const wrap = canvas.parentElement;
+  wrap.addEventListener('pointerdown', event => {
+    if (!layout || !event.isPrimary || event.button !== 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const point = gardenPoint(layout, rect, event.clientX, event.clientY);
+    const center = gardenPoint(layout, rect, wrap.clientWidth / 2, wrap.clientHeight / 2);
+    const step = layout.tile * rect.width / layout.pixelWidth;
+    pointer = { id: event.pointerId, point, step, dragged: false,
+      x: event.clientX, y: event.clientY, cx: center.px / layout.tile - 0.5, cy: center.py / layout.tile - 0.5 };
+    wrap.setPointerCapture(event.pointerId);
+  });
+  wrap.addEventListener('pointermove', event => {
+    if (pointer?.id !== event.pointerId || isQuiet() || camera.overview || pointer.point.actor) return;
+    const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
+    if (!pointer.dragged && Math.hypot(dx, dy) < 7) return;
+    if (!pointer.dragged) dragStart();
+    pointer.dragged = true;
+    camera.center = { x: clamp(pointer.cx - dx / pointer.step, layout.width),
+      y: clamp(pointer.cy - dy / pointer.step, layout.height) };
+    redraw();
+  });
+  wrap.addEventListener('pointercancel', () => { pointer = null; });
+  wrap.addEventListener('pointerup', event => {
+    if (pointer?.id !== event.pointerId) return;
+    const { dragged, point } = pointer;
+    pointer = null;
+    if (isQuiet()) return restore();
+    if (dragged) return;
+    const fly = trails.findLast(p => Math.hypot(point.px - p.x, point.py - p.y) <= layout.tile * 0.6);
+    tap(point.tile, point.actor, fly?.id);
+  });
+  return {
+    camera, draw,
+    flash(point, start) { flash = { x: point.x, y: point.y, start }; },
+  };
+}

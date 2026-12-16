@@ -2,6 +2,7 @@ import { clamp } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { daylight, seasonInfo } from './time.js';
 import { tileAt } from './spatial.js';
+import { recordFact } from './events.js';
 
 export const MAX_BUTTERFLIES = 3;
 export const BUTTERFLY_SPEED = 0.035;
@@ -163,6 +164,13 @@ function updateVisitors(world) {
     } else {
       butterfly.visitTicks += 1;
       if (butterfly.visitTicks === POLLINATION_TICKS) {
+        if (world.simulationVersion >= 44) {
+          const previous = world.flowers.find(flower => flower.id === butterfly.lastFlowerId);
+          if (!target.pollen?.manual && previous?.heritage && previous !== target) {
+            target.pollen = { id: previous.id, heritage: { ...previous.heritage } };
+          }
+          recordFact(world, 'pollination', { flowerId: target.id });
+        }
         target.pollination = clamp((target.pollination ?? 0) + 0.34);
         world.stats.butterflyVisits += 1;
         butterfly.lastFlowerId = target.id;

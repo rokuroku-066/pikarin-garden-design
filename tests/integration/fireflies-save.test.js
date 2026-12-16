@@ -142,8 +142,10 @@ test('CHECK-102: 蛍のいる未来版を読込・上書きせず、正常な予
   assert.equal(storage.getItem(BACKUP_KEY), backup);
 });
 
-test('CHECK-102: 蛍を加えても旧41の生態・生活・乱数の未来を変えない', () => {
+test('CHECK-102: 計算43で蛍を加えても旧41の生態・生活・乱数の未来を変えない', () => {
   const current = createWorld({ seed: '蛍がいても暮らしは同じ', season: 'summer', terrain: 'waterside' });
+  // 44からは本人が蛍を追えるので、登場時の独立性を調べる比較版を固定する。
+  current.simulationVersion = 43;
   const old = withoutFireflies(current);
   let observed = false;
   for (let tick = 0; tick < 2 * TICKS_PER_DAY; tick++) {

@@ -24,8 +24,9 @@ export function initialHeritage(world, entity, kind) {
 /** 出生時だけ呼ぶ。最大1形質を小さく変え、他の特徴と系統を保つ。 */
 export function inheritHeritage(world, parent) {
   const original = parent?.heritage ?? parent ?? neutralHeritage();
+  const generation = BigInt(original.generation ?? 0) + 1n;
   const child = { family: original.family ?? 0,
-    generation: Math.min(Number.MAX_SAFE_INTEGER, (original.generation ?? 0) + 1) };
+    generation: generation <= Number.MAX_SAFE_INTEGER ? Number(generation) : String(generation) };
   for (const key of HERITAGE_FIELDS) child[key] = traitValue(original, key);
   if (nextRandom(world) < 0.25) {
     const key = HERITAGE_FIELDS[randomInt(world, HERITAGE_FIELDS.length)];

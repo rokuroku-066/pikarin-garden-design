@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
-  <meta name="description" content="光を集めて、実を食べて、ひと休み。ぴかりんの暮らしが小さな世界を変えていく、観察する箱庭。">
-  <title>ぴかりんの箱庭 — 小さな暮らしの観察室</title>
+  <meta name="description" content="小さな光の妖精ぴかりんと種をまき、季節を重ねるドット絵の箱庭。">
+  <title>ぴかりんの箱庭</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='3' width='20' height='26' rx='10' fill='%23fff4a4' stroke='%23592503' stroke-width='2'/%3E%3Cpath d='M11 12v3m10-3v3m-7 4q2 4 4 0' stroke='%23592503' stroke-width='2' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/src/ui/styles.css">
   <script type="module" src="/src/main.js"></script>
@@ -13,32 +13,64 @@
 <body>
   <div class="page-shell">
     <header class="site-header">
-      <a class="brand" href="/" aria-label="ぴかりんの箱庭 ホーム"><span class="brand-mark" aria-hidden="true">✳</span><span>ぴかりんの箱庭</span></a>
-      <span class="header-note">小さな暮らしの観察室 <span class="tiny-dot"></span></span>
+      <a class="brand" href="/" aria-label="ぴかりんの箱庭 ホーム"><span class="portrait" aria-hidden="true"></span><span>ぴかりんの箱庭</span></a>
+      <a class="header-note" href="/reset">保存データの管理</a>
     </header>
 
     <main>
       <section class="intro" aria-labelledby="page-title">
-        <div><p class="eyebrow">PIKARIN’S LITTLE GARDEN</p><h1 id="page-title">ただ、ここで暮らしていく。</h1></div>
-        <p class="intro-description">光を集めて、実を食べて、ひと休み。<br>ぴかりんの毎日が、小さな世界を育てます。</p>
+        <h1 id="page-title">ふたりで育てる、小さな庭。</h1>
+        <p class="intro-description">あなたが植えた花の隣に、<br>いつか、ぴかりんも種をまくかもしれません。</p>
       </section>
 
       <div class="notice-stack"><div id="notice" class="notice" role="status" hidden></div><p id="save-warning" class="save-warning" role="status" hidden></p></div>
       <div class="garden-layout">
         <section class="garden-panel" aria-labelledby="garden-title">
-          <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2><span class="weather" id="weather">晴れ</span></div>
-          <div class="canvas-wrap" id="canvas-wrap"><canvas id="garden" width="384" height="288" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas></div>
-          <div class="garden-caption"><span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span><span id="world-mode">はじまる前の、小さな世界</span></div>
+          <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2></div>
+          <div class="canvas-wrap" id="canvas-wrap"><canvas id="garden" width="384" height="288" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas><canvas id="garden-overlay" hidden aria-hidden="true"></canvas></div>
+          <div class="garden-caption"><span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span><span class="weather" id="weather">晴れ</span></div>
           <section id="observation-panel" aria-label="ぴかりんの現在の行動" hidden><p id="current-action">あたりを探索中</p></section>
-          <div class="landscape-note"><span class="leaf-icon" aria-hidden="true">⌁</span><p id="landscape-note">何度も歩いたところは道に。食べた実の種は、いつか新しい木に。</p></div>
+          <div id="controls" hidden>
+            <div class="status-controls">
+              <button id="balance" data-open="ledger" aria-label="光の収支"><canvas data-icon="light" aria-hidden="true"></canvas><span id="light-count">20</span></button>
+              <button id="speed" aria-label="速さを変える">1倍</button>
+              <button id="pause" aria-label="一時停止">Ⅱ</button>
+              <button id="settings" data-open="options" aria-label="庭の設定">•••</button>
+            </div>
+            <div class="camera-controls">
+              <button id="follow" aria-label="ぴかりんを追う" hidden><span class="portrait" aria-hidden="true"></span></button>
+              <button id="overview"><canvas data-icon="map" aria-hidden="true"></canvas>全景</button>
+            </div>
+            <div id="map-layers" hidden aria-label="全景の表示">
+              <button data-layer="">風景</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button><button data-layer="light">伝播</button>
+            </div>
+            <section id="lesson" hidden aria-label="最初の一粒">
+              <button id="guide"></button><button id="skip" aria-label="案内をスキップ">×</button>
+            </section>
+            <button id="report" hidden>ぴかりんの発見を見る</button>
+            <p id="aim" hidden><span></span><button id="cancel-tool">やめる</button></p>
+            <nav id="tools" aria-label="庭のメニュー">
+              <button id="care" data-open="care"><canvas data-icon="water" aria-hidden="true"></canvas>手入れ</button>
+              <button id="seed-box" data-open="seeds"><canvas data-icon="seed" aria-hidden="true"></canvas>種箱</button>
+              <button id="power" data-open="powers"><canvas data-icon="light" aria-hidden="true"></canvas>光の力</button>
+              <button id="memories" data-open="memories"><canvas data-icon="book" aria-hidden="true"></canvas>思い出</button>
+              <button id="watch"><canvas data-icon="watch" aria-hidden="true"></canvas>観察</button>
+            </nav>
+            <aside id="sheet" aria-labelledby="sheet-title" hidden>
+              <header><h2 id="sheet-title"></h2><button id="close-sheet" aria-label="閉じる">×</button></header>
+              <div id="sheet-content"></div>
+            </aside>
+            <div id="message" hidden role="status"></div>
+            <p id="readonly" hidden>別のタブで進行中です。ここでは庭を眺められます。</p>
+          </div>
         </section>
 
         <aside class="side-panel">
           <section id="setup-panel" aria-labelledby="setup-title">
-            <p class="eyebrow">BEFORE THE FIRST DAY</p><h2 id="setup-title">はじめのひとさじ</h2>
-            <p class="panel-description">この世界のはじまりを決めましょう。<br>あとは、ぴかりんにおまかせ。</p>
+            <h2 id="setup-title">庭のしたく</h2>
+            <p class="panel-description">おすすめのままでも始められます。</p>
             <form id="setup-form">
-              <label class="field seed-field" for="seed"><span>世界のたね <small>同じ言葉で、同じはじまり</small></span><input id="seed" name="seed" value="こもれび" maxlength="64" required autocomplete="off" spellcheck="false"></label>
+              <label class="field seed-field" for="seed"><span>世界のたね <small>同じ言葉で、同じはじまり</small></span><input id="seed" name="seed" value="ぴかりんの庭" maxlength="80" autocomplete="off" spellcheck="false"></label>
               <div class="field-grid">
                 <label class="field" for="terrain"><span>風景</span><select id="terrain" name="terrain"><option value="meadow">ひらけた草原</option><option value="grove">木漏れ日の森</option><option value="waterside">水辺のほとり</option></select></label>
                 <label class="field" for="climate"><span>気候</span><select id="climate" name="climate"><option value="mild">おだやか</option><option value="dry">晴れが多い</option><option value="wet">雨が多い</option></select></label>
@@ -47,21 +79,35 @@
                 <label class="field" for="season"><span>はじまりの季節</span><select id="season" name="season"><option value="spring">春 · 芽吹く庭</option><option value="summer">夏 · 緑の庭</option><option value="autumn">秋 · 実りの庭</option><option value="winter">冬 · 静かな庭</option></select></label>
               </div>
               <fieldset class="speed-field"><legend>時間の流れ</legend><div class="speed-options"><label><input type="radio" name="speed" value="0.5"><span>ゆっくり</span></label><label><input type="radio" name="speed" value="1" checked><span>ふつう</span></label><label><input type="radio" name="speed" value="2"><span>はやめ</span></label></div><p id="speed-description">箱庭の1日 ≈ 現実の10分</p></fieldset>
-              <p class="setup-promise"><span aria-hidden="true">✧</span> はじめたあとは、そっと見守るだけ。<br><span class="promise-indent">この設定は、途中で変えられません。</span></p>
-              <button class="start-button" type="submit" id="start-button" disabled>この箱庭をはじめる <span aria-hidden="true">↗</span></button>
+              <p class="setup-promise">開始後に変えられるのは時間の流れです。</p>
+              <button class="start-button" type="submit" id="start-button" disabled>この箱庭をはじめる <span aria-hidden="true">→</span></button>
             </form>
           </section>
         </aside>
       </div>
 
-      <section class="observation-guide" aria-label="箱庭で見つけること">
-        <div><span class="guide-number">01</span><div><h3>暮らしのあとを、見つける。</h3><p>通い慣れた道や、食事のあとに残る小さな種。</p></div></div>
-        <div><span class="guide-number">02</span><div><h3>同じ景色も、少しずつ。</h3><p>雨と日差し、木々の成長が、次の暮らしを変えます。</p></div></div>
-        <div><span class="guide-number">03</span><div><h3>また、続きから。</h3><p>自動で保存。閉じている間は、時間もひと休み。</p></div></div>
+      <section id="manage-panel" aria-labelledby="manage-title" hidden>
+        <h1 id="manage-title">保存データの管理</h1>
+        <p id="manage-info">このブラウザにある庭と思い出を、ひとつのファイルに保存できます。</p>
+        <button id="export-button">バックアップを書き出す</button>
+        <label class="file-field">バックアップから復元<input type="file" id="import-file" accept=".json,application/json"></label>
+        <div id="import-confirm" hidden>
+          <p>現在の庭を選んだファイルの内容に置き換えますか？</p>
+          <button id="confirm-import">この庭を復元する</button><button id="cancel-import">やめる</button>
+        </div>
+        <p id="manage-error" role="alert"></p>
+        <div class="danger-zone">
+          <button id="delete-button">庭を削除する</button>
+          <div id="delete-confirm" hidden>
+            <p>庭と予備保存、写真、旧版の保存を削除します。先にバックアップを書き出すことをおすすめします。削除しますか？</p>
+            <button id="confirm-delete">すべて削除する</button><button id="cancel-delete">やめる</button>
+          </div>
+        </div>
+        <a id="cancel-manage" href="/">庭に戻る</a>
       </section>
     </main>
 
-    <footer class="site-footer"><span>ぴかりんと、なんでもない一日。</span><span id="save-status" role="status">はじめると、このブラウザに自動保存されます</span></footer>
+    <footer class="site-footer"><span id="save-status" role="status">このブラウザに自動保存されます。閉じている間、庭の時間は止まります。</span></footer>
     <noscript><p class="notice">箱庭を動かすには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
   </div>
 </body>
