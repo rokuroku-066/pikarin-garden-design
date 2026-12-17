@@ -12,6 +12,7 @@ export function initializeHydrology(world) {
 }
 
 export const surfaceWater = tile => Math.max(tile?.puddle ?? 0, tile?.shallow ?? 0);
+export const footingWater = tile => tile?.stone ? 0 : surfaceWater(tile);
 
 export function shoreSill(world, x, y) {
   return 0.12 + hashString(`${world.config.seed}:shore-sill:${x}:${y}`) / 4294967296 * 0.36;

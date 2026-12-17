@@ -1,5 +1,5 @@
 import { ENVIRONMENT_INTERVAL, TICKS_PER_DAY } from '../core/config.js';
-import { recordEvent } from '../simulation/events.js';
+import { recordEventAt } from '../simulation/events.js';
 
 const PER_KIND = 6;
 const RETENTION = 0.5 ** (ENVIRONMENT_INTERVAL / (TICKS_PER_DAY * 12));
@@ -36,8 +36,8 @@ export function rememberSuccess(world, kind, point) {
   item.lastUsed = world.tick;
   if (!item.announced && item.successes >= 4 && item.strength >= 0.6) {
     item.announced = true;
-    recordEvent(world, 'familiar-place', `この場所で${item.successes}回、${kind === 'forage'
-      ? '実を採った' : 'ひかりを蓄えた'}（${point.x + 1}, ${point.y + 1}）。`);
+    recordEventAt(world, 'familiar-place', `この場所で${item.successes}回、${kind === 'forage'
+      ? '実を採った' : 'ひかりを蓄えた'}（${point.x + 1}, ${point.y + 1}）。`, point, kind === 'forage' ? { treeId: point.id } : {});
   }
 }
 

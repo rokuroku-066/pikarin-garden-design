@@ -12,7 +12,7 @@ export function plantLeafStock(world, source, target) {
   if (world.simulationVersion < 39 || !['tree', 'bush'].includes(source) || !target) return null;
   const plant = (source === 'tree' ? world.trees : world.bushes)
     .find(item => item.id === target.id && item.x === target.x && item.y === target.y);
-  if (!plant || !isWalkable(world, plant.x, plant.y) || plant.growth < 0.45
+  if (!plant || plant.dormant || !isWalkable(world, plant.x, plant.y) || plant.growth < 0.45
     || plant.vitality <= MIN_LEAF_VITALITY
     || (source === 'bush' && (plant.reserve <= 0.25 || plant.phase === 'dormant'))) return null;
   // 茂みの実葉量 growth * (0.12 + 0.88 * vitality) の可変部分だけを採る。

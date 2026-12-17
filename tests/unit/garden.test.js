@@ -19,6 +19,8 @@ function flowerWorld() {
   const world = createWorld({ seed: '花の条件' });
   const flower = world.flowers.find(item => item.kind === 0);
   world.flowers = [{ ...flower, phase: 'bud', progress: 0.8, vitality: 0.75 }];
+  // 一定の日照で土壌だけを比較するため、開花時間帯を固定する。
+  world.flowers[0].heritage.bloomTime = 'any';
   world.nextFlowerId = flower.id + 1;
   Object.assign(at(world, flower), { moisture: 0.55, fertility: 0.8, shade: 0, wear: 0, puddle: 0 });
   return world;

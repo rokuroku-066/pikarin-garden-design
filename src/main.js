@@ -5,43 +5,32 @@ import { createRenderer } from './rendering/renderer.js';
 import { createCharacterMotion } from './rendering/motion.js';
 import { gardenSceneLayout, gardenSceneViewport } from './rendering/scene-layout.js';
 import { loadPikarinSprites } from './rendering/pikarin.js';
-import { saveWorld, loadWorld, resetWorld } from './persistence/storage.js';
+import { createGardenSession } from './persistence/session.js';
 import { createObservationUI } from './ui/observation.js';
+import { createGameUI } from './ui/game.js';
+import { createPhotographer, manageGarden } from './ui/backup.js';
 
 const form = document.getElementById('setup-form');
 const canvas = document.getElementById('garden');
+const overlay = document.getElementById('garden-overlay');
 const container = document.getElementById('canvas-wrap');
 const ui = createObservationUI(document);
 const startButton = document.getElementById('start-button');
-startButton.disabled = true;
-let storage;
-let resetError = null;
-const resetRequested = ['/reset', '/reset/'].includes(window.location.pathname);
-try {
-  storage = window.localStorage;
-} catch {
-  ui.notice('ブラウザの保存領域を利用できません。このまま観察できますが、ページを閉じると続きは保存されません。');
-}
-if (resetRequested) {
-  const result = resetWorld(storage);
-  if (result.ok) window.history.replaceState(null, '', '/');
-  else {
-    resetError = result.error;
-    ui.notice(resetError);
-  }
-}
-try {
-  await loadPikarinSprites();
-} catch (error) {
-  ui.notice(`${error.message} ページを再読み込みしてください。`);
-  throw error;
-}
+const manage = ['/reset', '/reset/'].includes(window.location.pathname);
+const session = createGardenSession({
+  onNotice: ui.notice,
+  onReadOnly(value) { document.getElementById('readonly').hidden = !value; },
+});
+const capture = createPhotographer(session, ui.notice);
 const compact = container.clientWidth < 384;
 const renderer = createRenderer(canvas, { compact });
 const clock = new FixedClock(TICK_MS);
 const motion = createCharacterMotion();
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let started = false;
 let world;
+let game;
+let suspended = false;
 let lastSave = 0;
 let lastDisplayTick = -1;
 let lastDisplayMoving = false;
@@ -49,132 +38,173 @@ let viewportWidth = 0;
 let viewportHeight = 0;
 let lastVisualTime = 0;
 let lastPose = null;
-const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-let reducedMotion = motionPreference.matches;
-motionPreference.addEventListener('change', event => {
-  reducedMotion = event.matches;
-  motion.reset();
-});
 
 function readConfig() {
-  const data = new FormData(form);
-  return { seed: String(data.get('seed')).trim() || 'こもれび', terrain: data.get('terrain'), climate: data.get('climate'), richness: data.get('richness'), personality: data.get('personality'), season: data.get('season'), speed: Number(data.get('speed')) };
+  const data = Object.fromEntries(new FormData(form));
+  return { ...data, speed: Number(data.speed) };
 }
 
 function sizeCanvas() {
   if (started) container.style.height = '';
   viewportWidth = container.clientWidth;
   viewportHeight = container.clientHeight;
-  // 新しく露出する地表を、配置を変える前に同じ時刻/姿勢で描く。
   if (started) return paintScene(lastVisualTime, lastPose);
-  const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth));
-  container.style.height = `${renderer.viewHeight * scale}px`;
-  canvas.style.width = `${canvas.width * scale}px`;
-  canvas.style.height = `${canvas.height * scale}px`;
-}
-
-function positionCanvas(placement) {
-  for (const [property, value] of Object.entries(placement)) {
-    const pixels = `${value}px`;
-    if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
-  }
+  const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth), Math.ceil(viewportWidth / canvas.width));
+  container.style.height = renderer.viewHeight * scale + 'px';
+  canvas.style.width = canvas.width * scale + 'px';
+  canvas.style.height = canvas.height * scale + 'px';
 }
 
 function paintScene(visualTime, pose) {
   lastVisualTime = visualTime;
   lastPose = pose;
-  const view = started ? gardenSceneViewport(gardenSceneLayout(world, { compact, pose }), viewportWidth, viewportHeight) : null;
-  renderer.render(world, visualTime, pose, view ? { visibleBounds: view.visibleBounds } : undefined);
-  if (view) positionCanvas(view.placement);
+  if (!started) return renderer.render(world, visualTime, pose);
+  const layout = gardenSceneLayout(world, { compact, pose });
+  const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, game.camera);
+  if (!view) return;
+  renderer.render(world, visualTime, pose, { visibleBounds: view.visibleBounds });
+  for (const [property, value] of Object.entries(view.placement)) {
+    const pixels = value + 'px';
+    if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
+    if (overlay.style[property] !== pixels) overlay.style[property] = pixels;
+  }
+  game.draw(world, layout, visualTime, motionPreference.matches);
 }
 
 function preview() {
   if (started) return;
   world = createWorld(readConfig());
-  document.getElementById('speed-description').textContent = `箱庭の1日 ≈ 現実の${10 / world.config.speed}分`;
+  document.getElementById('speed-description').textContent = '箱庭の1日 ≈ 現実の' + 10 / world.config.speed + '分';
   ui.update(world, false);
   renderer.render(world, 0);
   sizeCanvas();
 }
 
-function persist() {
-  if (!started) return;
-  const result = storage ? saveWorld(world, storage) : { ok: false, error: 'ブラウザの保存領域を利用できません。' };
-  ui.saved(result, new Date());
+async function persist(away = false) {
+  if (!started || session.readOnly) return;
   lastSave = performance.now();
+  const result = await session.save(world, { away });
+  if (!session.readOnly) ui.saved(result, new Date());
 }
 
-function begin(nextWorld) {
-  world = nextWorld;
-  started = true;
+function begin(loaded) {
+  world = loaded.world;
   clock.reset();
   motion.reset();
-  ui.start(world);
   lastVisualTime = 0;
   lastPose = null;
-  renderer.render(world, 0);
+  lastDisplayTick = -1;
+  lastSave = performance.now();
+  game ??= createGameUI(canvas, {
+    session, persist,
+    getWorld: () => world,
+    getTime: () => lastVisualTime,
+    redraw: () => paintScene(lastVisualTime, lastPose),
+    resetClock: () => { clock.reset(); motion.reset(); },
+  });
+  started = true;
+  ui.start(world);
+  if (loaded.saveError) ui.saved({ ok: false, error: loaded.saveError }, new Date());
+  overlay.hidden = false;
+  game.start(loaded.absence);
   sizeCanvas();
-  persist();
 }
 
-const loaded = resetError ? { world: null, error: resetError }
-  : storage ? loadWorld(storage) : { world: null, error: null };
-if (loaded.world) {
-  begin(loaded.world);
-  const notices = [];
-  if (loaded.error || loaded.source === 'backup') notices.push(`前回の予備保存から再開しました。${loaded.error || ''}`);
-  if (notices.length) ui.notice(notices.join(' '));
-} else {
-  preview();
-  if (loaded.error) {
-    ui.notice(resetError || `保存データを読み込めませんでした。既存のデータを保護するため、新しい世界の開始を止めています。${loaded.error}`);
-    document.getElementById('start-button').disabled = true;
+function advance(count) {
+  let important = false;
+  for (let index = 0; index < count; index++) {
+    const photos = world.records.photos;
+    const first = photos.length;
+    const result = world.progress.lastResult;
+    stepWorld(world);
+    if (world.progress.lastResult !== result) game.result(world.progress.lastResult);
+    for (let i = first; i < photos.length; i++) capture(world, photos[i]);
+    if (world.progress.saveTick === world.tick || first !== photos.length) important = true;
   }
+  if (important) persist();
 }
-
-form.addEventListener('input', preview);
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  if (started || loaded.error) return;
-  begin(createWorld(readConfig()));
-  // 全画面APIが拒否されても、表示領域全体での観察は継続できる。
-  document.documentElement.requestFullscreen?.().catch(() => {});
-});
-
-new ResizeObserver(sizeCanvas).observe(container);
-document.addEventListener('fullscreenchange', sizeCanvas);
-sizeCanvas();
-document.addEventListener('visibilitychange', () => {
-  clock.reset();
-  motion.reset();
-  if (document.hidden) persist();
-});
-window.addEventListener('pagehide', persist);
-window.addEventListener('pageshow', event => {
-  if (!event.persisted) return;
-  // 戻る操作で古い世界を再保存せず、リセット後を含む最新の保存先から再開する。
-  started = false;
-  window.location.reload();
-});
 
 function frame(now) {
-  if (!document.hidden) {
-    if (started) {
-      const count = clock.advance(now, world.config.speed);
-      if (count) stepWorld(world, count);
-      if (now - lastSave >= 10000) persist();
-    }
-    const pose = motion.sample(world, now, reducedMotion);
-    // tickが止まったまま補間だけが終わる時も、描画と同時に到着後の文へ切り替える。
-    if (started && (world.tick !== lastDisplayTick || pose.moving !== lastDisplayMoving)) {
+  if (!document.hidden && !suspended) {
+    const running = started && !game.paused && !session.readOnly;
+    if (running) advance(clock.advance(now, world.config.speed));
+    if (started && !session.readOnly && now - lastSave >= 10000) persist();
+    const pose = running || !started ? motion.sample(world, now, motionPreference.matches) : lastPose;
+    if (started && (world.tick !== lastDisplayTick || pose?.moving !== lastDisplayMoving)) {
       ui.update(world, true, pose);
+      game.update();
       lastDisplayTick = world.tick;
-      lastDisplayMoving = pose.moving;
+      lastDisplayMoving = pose?.moving;
     }
-    paintScene(reducedMotion ? 0 : now, pose);
+    if (running || !started) paintScene(motionPreference.matches ? 0 : now, pose);
   }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-// 初期描画・保存確認・イベント登録が全て終わるまで開始を許可しない。
-if (!started && !loaded.error) startButton.disabled = false;
+
+function leave() {
+  if (!started || suspended) return;
+  suspended = true;
+  persist(true);
+}
+
+async function resume() {
+  if (!started || !suspended) return;
+  const loaded = await session.resume(world);
+  if (!loaded.world) {
+    started = false;
+    location.reload();
+    return;
+  }
+  if (loaded.error) ui.notice(loaded.error);
+  suspended = false;
+  begin(loaded);
+  if (document.hidden) leave();
+}
+
+async function openGarden(loaded) {
+  try {
+    await loadPikarinSprites();
+  } catch (error) {
+    ui.notice(error.message + ' ページを再読み込みしてください。');
+    return;
+  }
+  if (loaded.world) begin(loaded);
+  else {
+    preview();
+    if (loaded.error || loaded.readOnly) {
+      ui.notice(loaded.error || 'ほかのタブで庭を開いています。');
+    }
+  }
+  form.addEventListener('input', preview);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (started || loaded.error || session.readOnly) return;
+    begin({ world: createWorld(readConfig()) });
+    persist();
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  });
+  motionPreference.addEventListener('change', () => motion.reset());
+  new ResizeObserver(sizeCanvas).observe(container);
+  document.addEventListener('fullscreenchange', sizeCanvas);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) leave();
+    else resume();
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    started = false;
+    location.reload();
+  });
+  if (document.hidden) leave();
+  requestAnimationFrame(frame);
+  if (!started && !loaded.error && !session.readOnly) startButton.disabled = false;
+}
+
+if (manage) document.body.classList.add('managing');
+const loaded = await session.open({ manage });
+window.addEventListener('pagehide', () => {
+  if (started) leave();
+  else session.close();
+});
+if (manage) manageGarden(session, loaded);
+else await openGarden(loaded);

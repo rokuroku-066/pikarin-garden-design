@@ -107,9 +107,10 @@ test('主保存が消えた場合にも正常な予備を復元する', () => {
   assert.match(loaded.error, /主保存/);
 });
 
-test('旧計算版を主・予備から再開せず、主保存の原文を上書きしない', () => {
+test('保存v2で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
   const current = worldForTest(), backup = JSON.stringify(current);
   for (let version = 1; version < current.simulationVersion; version++) {
+    if (version === 44) continue;
     const raw = JSON.stringify({ ...current, simulationVersion: version });
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const recovered = loadWorld(storage);

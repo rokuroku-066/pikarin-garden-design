@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { seedGarden, savedWorld } from './saved-garden.mjs';
 
 /** 初期配置だけを制御し、実際に選んだ小花へ歩く。自然な庭の証跡とは区別する。 */
 export async function flowerViewCase(page, output) {
@@ -145,19 +146,18 @@ export async function flowerViewCase(page, output) {
     JSON.stringify({ uiChecks, errors }, null, 2));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) for (const sample of facts.uiWorlds) {
     const origin = new URL(page.url()).origin;
-    const context = await page.context().browser().newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce',
-      storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'pikarin-garden.v1.world', value: JSON.stringify(sample.world) }] }] } });
+    const context = await page.context().browser().newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     try {
       const resumed = await context.newPage();
       resumed.on('pageerror', error => errors.push(error.message));
       resumed.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
       const epoch = new Date('2026-11-04T06:00:00+09:00');
       await resumed.clock.install({ time: epoch }); await resumed.clock.pauseAt(new Date(epoch.getTime() + 1000));
+      await seedGarden(resumed, origin, sample.world);
       await resumed.goto(origin, { waitUntil: 'load' }); await resumed.waitForSelector('body.observing', { state: 'attached' });
       await resumed.clock.runFor(64);
-      const inspect = () => resumed.evaluate(async expected => {
+      const inspect = async () => resumed.evaluate(async ({ expected, saved }) => {
         const { createRenderer } = await import('/src/rendering/renderer.js');
-        const saved = JSON.parse(localStorage.getItem('pikarin-garden.v1.world'));
         const live = document.getElementById('garden'), wrap = document.getElementById('canvas-wrap');
         const compact = wrap.clientWidth < 384;
         const livePixels = live.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, live.width, live.height).data;
@@ -202,7 +202,7 @@ export async function flowerViewCase(page, output) {
           differingFull, differingVisible, outside, maxDeltaFull, maxDeltaVisible, maxDeltaOutside, differenceSamples,
           sameDimensions: live.width === canvas.width && live.height === canvas.height,
           targetId: saved.character.inspectFlowerId, facing: saved.character.facing };
-      }, sample.world);
+      }, { expected: sample.world, saved: await savedWorld(resumed) });
       const first = await inspect();
       const uiCheck = { viewport, direction: sample.label, first, again: null, reloadPixelsEqual: null };
       uiChecks.push(uiCheck); await writeUiDiagnostics();

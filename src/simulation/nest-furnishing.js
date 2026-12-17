@@ -1,6 +1,6 @@
 import { clamp } from '../core/config.js';
 import { distance, tileAt } from './spatial.js';
-import { recordEvent } from './events.js';
+import { recordEventAt } from './events.js';
 
 export const NEST_WORK_TICKS = 24;
 export const FURNISHING_CAPACITY = Object.freeze({ pillow: 0.32, mat: 0.24, frame: 0.48, decor: 0.16, roof: 0.48 });
@@ -111,7 +111,7 @@ export function completeNestTask(world, task) {
     f.loft = clamp(f.loft + (LEGACY_LEAF_PARTS.includes(task) ? 0.08 : 0));
     f.order = clamp(f.order + 0.08);
     world.stats.nestFurnishings = (world.stats.nestFurnishings ?? 0) + 1;
-    recordEvent(world, 'nest-furnish', `寝床の材料を組み直し、${PART_NAMES[task]}を作り足した。`);
+    recordEventAt(world, 'nest-furnish', `寝床の材料を組み直し、${PART_NAMES[task]}を作り足した。`, nest);
   } else {
     if (task === 'fluff') f.loft = clamp(f.loft + 0.35);
     if (task === 'align') f.order = clamp(f.order + 0.35);
@@ -119,7 +119,7 @@ export function completeNestTask(world, task) {
     world.stats.nestTendings = (world.stats.nestTendings ?? 0) + 1;
     const text = { fluff: '寝床の葉をふくらませた。', align: '寝床の枝と葉の並びを整えた。',
       reclaim: '縁の葉飾りをほどき、寝床の敷き葉に戻した。' }[task];
-    recordEvent(world, 'nest-tend', text);
+    recordEventAt(world, 'nest-tend', text, nest);
   }
   return true;
 }

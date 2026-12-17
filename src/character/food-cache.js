@@ -1,8 +1,8 @@
 import { clamp, MAX_SEEDS } from '../core/config.js';
 import { daylight, dayInfo } from '../simulation/time.js';
-import { distance, findPath, tileAt } from '../simulation/spatial.js';
+import { distance, findPath, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { inheritHeritage, neutralHeritage } from '../simulation/heritage.js';
-import { recordEvent } from '../simulation/events.js';
+import { recordEventAt } from '../simulation/events.js';
 
 export const MAX_FOOD_CACHES = 2;
 export const CACHE_FRUIT_CAPACITY = 3;
@@ -26,7 +26,7 @@ export function canStoreFruitAt(world, point) {
   if (world.simulationVersion < 40 || !point) return false;
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || tile.puddle > 0.18 || (tile.shallow ?? 0) > 0.08
-    || tile.moisture > 0.78 || distance(point, world.nest) < 2) return false;
+    || tile.moisture > 0.78 || distance(point, world.nest) < 2 || ornamentAt(world, point)) return false;
   if (world.trees.some(tree => distance(tree, point) < 2)
     || world.bushes.some(bush => distance(bush, point) < 2)
     || world.flowers.some(flower => distance(flower, point) === 0)) return false;
@@ -53,7 +53,7 @@ export function foodStockPlan(world) {
       + tile.wear * 0.6 + distance(world.nest, point) * 0.15 });
   }
   places.sort((a, b) => a.score - b.score || a.y - b.y || a.x - b.x);
-  const trees = world.trees.filter(tree => tree.fruit >= 2 && distance(c, tree) <= 6)
+  const trees = world.trees.filter(tree => !tree.dormant && tree.fruit >= 2 && distance(c, tree) <= 6)
     .sort((a, b) => distance(c, a) - distance(c, b) || a.id - b.id);
   for (const tree of trees) {
     const path = findPath(world, c, tree);
@@ -97,7 +97,7 @@ export function storeCarriedFruit(world) {
   c.carryingFrom = null;
   c.fruitHeritage = null;
   world.stats.fruitStored += 1;
-  recordEvent(world, 'food-store', `実を一つ置き、食料を蓄えた（${c.x + 1}, ${c.y + 1}）。`);
+  recordEventAt(world, 'food-store', `実を一つ置き、食料を蓄えた（${c.x + 1}, ${c.y + 1}）。`, cache);
   return true;
 }
 
@@ -113,7 +113,7 @@ export function retrieveCachedFruit(world) {
   c.fruitHeritage = structuredClone(fruit.heritage);
   if (!cache.fruits.length) world.foodCaches = world.foodCaches.filter(item => item !== cache);
   world.stats.fruitRecovered += 1;
-  recordEvent(world, 'food-retrieve', `蓄えた実を一つ取り出した（${c.x + 1}, ${c.y + 1}）。`);
+  recordEventAt(world, 'food-retrieve', `蓄えた実を一つ取り出した（${c.x + 1}, ${c.y + 1}）。`, cache);
   return true;
 }
 
@@ -133,7 +133,7 @@ export function updateFoodCaches(world) {
         world.stats.seedsDropped += 1;
       }
       world.stats.fruitSpoiled += 1;
-      recordEvent(world, 'food-spoil', `置いていた実が傷み、土へ還った（${cache.x + 1}, ${cache.y + 1}）。`);
+      recordEventAt(world, 'food-spoil', `置いていた実が傷み、土へ還った（${cache.x + 1}, ${cache.y + 1}）。`, cache);
     }
     cache.fruits = fruits;
     if (fruits.length) remaining.push(cache);

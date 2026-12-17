@@ -4,7 +4,7 @@ import { hashString, randomInt } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { structureBlend, treeLitterCoefficients } from './tree-structure.js';
-import { recordEvent } from './events.js';
+import { recordEventAt, recordFact } from './events.js';
 import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
 import { applyLeafDrift } from './leaf-drift.js';
@@ -178,14 +178,19 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   const growing = [];
   const withered = [];
   for (const flower of world.flowers) {
-    if (world.simulationVersion >= 30) flower.lightReserve = Math.max(0, flower.lightReserve - FLOWER_LIGHT_DECAY);
+    const decay = FLOWER_LIGHT_DECAY * (1.5 - (flower.heritage?.retention ?? 0.5));
+    if (world.simulationVersion >= 30) flower.lightReserve = Math.max(0, flower.lightReserve - decay);
     const tile = tileAt(world, flower.x, flower.y);
     const quality = flowerSiteQuality(tile, flower.kind, world.simulationVersion >= 36 ? flower.heritage : null, world.simulationVersion);
     const warmth = flowerWarmth(flower.kind, season);
     const capacity = quality * (0.2 + warmth * 0.8);
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
     flower.reserve = clamp(flower.reserve + (quality - 0.18) * 0.002);
-    if (flower.reserve === 0) withered.push(flower);
+    if (flower.protected && flower.reserve === 0) {
+      flower.phase = 'dormant';
+      flower.progress = 0;
+    }
+    if (flower.reserve === 0 && !flower.protected && !flower.early) withered.push(flower);
     else growing.push({ flower, quality, warmth });
   }
 
@@ -199,15 +204,20 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     world.stats.flowersWithered += withered.length;
     const first = withered[0];
     const remains = world.simulationVersion >= 39 ? '土へ還った' : '落ち葉が残った';
-    recordEvent(world, 'flower-wither', withered.length === 1
+    recordEventAt(world, 'flower-wither', withered.length === 1
       ? `花が枯れ、${remains}（${first.x + 1}, ${first.y + 1}）。`
-      : `${withered.length}株の花が枯れ、${remains}。`);
+      : `${withered.length}株の花が枯れ、${remains}。`, withered.length === 1 ? first : null, { flowerId: first.id });
   }
 
   const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));
   const newborn = windBorn;
   const blossomed = [];
   for (const { flower, quality, warmth } of growing) {
+    if (flower.early) {
+      flower.vitality = Math.max(0.6, flower.vitality);
+      flower.reserve = Math.max(0.4, flower.reserve);
+      flower.progress = Math.min(1, flower.progress + 0.2);
+    }
     if (flower.phase === 'dormant') {
       if (warmth > 0.35 && quality > 0.18 && flower.vitality > 0.14) {
         flower.progress = clamp(flower.progress + 0.018 * quality * season.growthFactor);
@@ -241,10 +251,16 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
       }
     }
     if (flower.progress < 1) continue;
+    if (flower.phase === 'bud' && !flower.early && world.simulationVersion >= 44) {
+      const period = flower.heritage?.bloomTime;
+      if ((period === 'night' && light > 0) || (period === 'day' && !light)) continue;
+    }
     flower.progress = 0;
     if (flower.phase === 'sprout') flower.phase = 'bud';
     else if (flower.phase === 'bud') {
       flower.phase = 'bloom';
+      if (flower.early) delete flower.early;
+      if (world.simulationVersion >= 44) recordFact(world, 'bloom', { flowerId: flower.id });
       if (world.simulationVersion >= 40) flower.pollination = 0;
       world.stats.flowersBloomed += 1;
       blossomed.push(flower);
@@ -257,9 +273,9 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   world.flowers.push(...newborn);
   if (blossomed.length) {
     const first = blossomed[0];
-    recordEvent(world, 'flower', blossomed.length === 1
+    recordEventAt(world, 'flower', blossomed.length === 1
       ? `花が咲いた（${first.x + 1}, ${first.y + 1}）。`
-      : `${blossomed.length}株の花が咲いた。`);
+      : `${blossomed.length}株の花が咲いた。`, blossomed.length === 1 ? first : null, { flowerId: first.id });
   }
 }
 
