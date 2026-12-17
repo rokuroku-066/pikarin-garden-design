@@ -4,7 +4,7 @@ import { mealPose } from '../../src/character/meal-pose.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../integration/memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function meal() {
   const world = createWorld({ seed: 'meal-pose-boundaries' });

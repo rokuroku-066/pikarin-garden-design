@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { WIDTH, HEIGHT } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 test('現行版は40×30の全セルを必要とし、壊れた拡張保存を正常な予備へ退避しない', () => {
   for (const mutate of [

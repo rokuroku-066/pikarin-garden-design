@@ -2,10 +2,12 @@
 
 アプリはビルド不要のJavaScriptモジュールで構成する。入口は [index.html](index.html)。[main.js](src/main.js) が初期設定、世界の生成または復元、固定刻みの更新、描画、自動保存を接続する。
 
+## ゲーム本体と開発サーバー
+
 | パス | 担当 |
 |---|---|
-| [src/core/](src/core/) | 共通設定、時計、シード付き乱数 |
-| [src/simulation/](src/simulation/) | 世界の生成・更新順序、地形・水・植物・来訪生物・寝床の状態 |
+| [src/core/](src/core/) | [共通設定とバージョン](src/core/config.js)、時計、シード付き乱数 |
+| [src/simulation/](src/simulation/) | [世界の生成と更新順序](src/simulation/world.js)、地形・水・植物・来訪生物・寝床の状態 |
 | [src/character/](src/character/) | 身体・記憶に基づく行動選択、移動、採食、採集、寝床での作業、交流と模倣、余暇の集計 |
 | [src/progression/](src/progression/) | 手入れの予告・予約・実行、能力と自動化、固定小数点の収支、種箱・交配・継承、追加状態の検証 |
 | [src/records/](src/records/) | 世界の出来事を受けて開花・受粉・共同作業の実績を確定し、報酬・希望・季節の記録に反映 |
@@ -14,6 +16,17 @@
 | [src/persistence/](src/persistence/) | 世界の検証、IndexedDBの主保存・予備と写真、旧保存の移行、更新権、不在報酬の支給、書き出し・復元・削除 |
 | [assets/](assets/) | ぴかりんの原稿と原参考画像。[素材仕様](ASSET_SPECIFICATION.md)に用途と寸法を記載 |
 | [scripts/serve.mjs](scripts/serve.mjs) | 開発用HTTPサーバー。入口・ソース・素材を配信 |
-| [tests/](tests/) | 単体（unit）、保存・再開などの統合（integration）、長期進行（longrun）、ブラウザ描画（visual）、共通の試験補助（support） |
 
-ブラウザ試験の依存パッケージ・画像・ログはGit管理外の `test-results/` に置く。
+## テスト
+
+[実行手順](README.md#テスト)と[変更対象ごとの確認項目](AGENTS.md#確認の選び方)を参照する。コマンドは [package.json](package.json) で定義する。
+
+| パス | 担当 |
+|---|---|
+| [tests/unit/](tests/unit/) | 行動選択・生態・描画計算・保存など、個別の処理を検証 |
+| [tests/integration/](tests/integration/) | 作業途中の保存・再開、破損からの復旧、手入れから報酬までの連携を検証 |
+| [tests/longrun/](tests/longrun/) | 複数の気候・シードで生活の継続、植物の世代交代、余暇の変化を検証 |
+| [tests/visual/](tests/visual/) | [ブラウザ試験の入口](tests/visual/browser-check.mjs)からChromeで操作・描画・保存を検証 |
+| [tests/support/](tests/support/) | 試験用の庭や[読み書きの失敗を再現できる保存先](tests/support/memory-storage.js)など、試験間で共有する処理 |
+
+試験用の依存パッケージと生成物はGit管理外の `test-results/` にまとめる。Playwrightは `browser/`、ブラウザ試験の結果と画像は `visual/` に置く。

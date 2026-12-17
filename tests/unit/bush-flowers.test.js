@@ -4,7 +4,7 @@ import { bushFlowerStages } from '../../src/rendering/bush-flowers.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../integration/memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 const warm = { temperature: 20, growthFactor: 1 };
 const cold = { temperature: 2, growthFactor: 0.2 };

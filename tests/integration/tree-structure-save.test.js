@@ -6,13 +6,11 @@ import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
-function memory(initial = {}) {
-  const values = new Map(Object.entries(initial));
-  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
-}
 function resume(world) {
-  const storage = memory(); assert.deepEqual(saveWorld(world, storage), { ok: true });
+  const storage = memoryStorage();
+  assert.deepEqual(saveWorld(world, storage), { ok: true });
   const loaded = loadWorld(storage);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
@@ -83,8 +81,9 @@ test('新しい枝の出生順・追加情報を保存し、不正な親・方�
     const broken = structuredClone(current); mutate(broken[group][0]);
     const before = structuredClone(broken), raw = JSON.stringify(broken);
     assert.equal(validateWorld(broken).ok, false, `${group}/${name}`); assert.deepEqual(broken, before);
-    assert.equal(loadWorld(memory({ [SAVE_KEY]: raw })).world, null);
-    const storage = memory({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup }), loaded = loadWorld(storage);
+    assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null);
+    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.deepEqual(loaded.world, current);
     assert.equal(saveWorld(broken, storage).ok, false);
     assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);

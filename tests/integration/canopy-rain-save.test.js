@@ -7,7 +7,7 @@ import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function garden(weather = 'sunny') {
   const world = createWorld({ seed: '樹冠の雨と保存再開', climate: 'wet', season: 'spring' });

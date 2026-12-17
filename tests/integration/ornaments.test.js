@@ -8,7 +8,7 @@ import { PLANT_LEAF_BUNDLE, plantLeafStock } from '../../src/character/plant-lea
 import { applyOperations, enqueueOperation, previewOperation } from '../../src/progression/operations.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { drawOrnament } from '../../src/rendering/ornaments.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();

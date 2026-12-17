@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, resetWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../integration/memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 const worldForTest = () => createWorld({ seed: '保存の検証' });
 

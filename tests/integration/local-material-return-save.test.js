@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 // 地形・在庫・採取中の姿勢は制御条件。その後の採取・運搬・返却は実際の固定tickで進める。
 function gathering(kind = 'leaf') {

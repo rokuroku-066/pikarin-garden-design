@@ -20,8 +20,3 @@ export function hungrySunbath(overrides = {}) {
     sunbathGain: 0, sunbathRecorded: false, ...overrides });
   return world;
 }
-
-export function memoryStorage(entries = []) {
-  const data = new Map(entries);
-  return { data, getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
-}

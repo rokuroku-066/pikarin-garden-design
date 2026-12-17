@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { stepWorld } from '../../src/simulation/world.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 
-import { hungrySunbath, memoryStorage } from '../support/sunbath-hunger-fixtures.js';
+import { hungrySunbath } from '../support/sunbath-hunger-fixtures.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 test('再選択前・採食歩行・採取・運搬・食事中の保存再開が全状態と乱数まで一致する', () => {
   const world = hungrySunbath(), states = new Map([['before', structuredClone(world)]]);

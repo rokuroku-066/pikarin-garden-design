@@ -4,7 +4,7 @@ import { createWorld } from '../../src/simulation/world.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
 import { MAX_BUSHES } from '../../src/core/config.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };

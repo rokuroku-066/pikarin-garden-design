@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateFlowers } from '../../src/simulation/ecology.js';
 
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 test('蓄えの消耗・枯死・再定着を保存再開しても株と乱数と記録が一致する', () => {
   const world = createWorld({ seed: '衰弱途中の保存' });

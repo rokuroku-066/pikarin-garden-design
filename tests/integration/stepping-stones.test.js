@@ -5,7 +5,7 @@ import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { enqueueOperation, previewOperation } from '../../src/progression/garden.js';
 import { decodeBackup } from '../../src/persistence/backup.js';
 import { BACKUP_KEY, SAVE_KEY, loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 const stones = [16, 17, 18, 19, 20].map(x => ({ type: 'stone', x, y: 14 }));
 const goal = { x: 21, y: 14 };

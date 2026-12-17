@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 
 import { updatePollinators } from '../../src/simulation/pollinators.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function visitorGarden() {
   const world = createWorld({ seed: '蝶の訪問保存', season: 'summer', terrain: 'waterside' });

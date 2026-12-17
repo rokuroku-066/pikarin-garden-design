@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 
 import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 test('CHECK-105: 現行の雪残存と未来版を拒否し、冬の新規世界と再開には雪項目がない', () => {
   const good = createWorld({ seed: '冬も雨の保存', season: 'winter' });

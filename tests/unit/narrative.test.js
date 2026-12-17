@@ -6,7 +6,7 @@ import { rememberSuccess } from '../../src/character/experience.js';
 import { createCharacterMotion } from '../../src/rendering/motion.js';
 import { createObservationUI } from '../../src/ui/observation.js';
 import { saveWorld, loadWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../integration/memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function budObservation() {
   const world = createWorld({ seed: '眺めているつぼみの字幕' });

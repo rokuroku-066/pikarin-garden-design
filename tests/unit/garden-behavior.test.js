@@ -7,6 +7,7 @@ import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '寝床と寄り道', season: 'spring' });
@@ -38,8 +39,7 @@ function until(world, condition, maximum = 200) {
 }
 
 function resume(world) {
-  const values = new Map();
-  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const storage = memoryStorage();
   const saved = saveWorld(world, storage);
   assert.equal(saved.ok, true, saved.error);
   const loaded = loadWorld(storage);

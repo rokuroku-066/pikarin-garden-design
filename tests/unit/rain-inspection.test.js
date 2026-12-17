@@ -1,4 +1,5 @@
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
+import { memoryStorage } from '../support/memory-storage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -27,7 +28,7 @@ function advance(world, count = 1) {
   for (let i = 0; i < count; i++) { world.tick++; stepCharacter(world); }
 }
 function restored(world) {
-  const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   const result = loadWorld(storage); assert.ok(result.world, result.error); return result.world;
 }

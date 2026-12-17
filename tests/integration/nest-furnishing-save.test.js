@@ -5,7 +5,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { FURNISHING_TASKS } from '../../src/simulation/nest-furnishing.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
