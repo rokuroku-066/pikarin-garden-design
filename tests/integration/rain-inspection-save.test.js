@@ -5,7 +5,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 // 雨宿りと花の位置だけを整えた制御世界。以後は環境更新を含む実tickで進める。
 function sheltered(climate = 'mild', elapsed = 79) {

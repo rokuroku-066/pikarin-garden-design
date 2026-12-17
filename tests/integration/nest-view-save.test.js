@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '寝床観察の途中を引き継ぐ', season: 'spring' });

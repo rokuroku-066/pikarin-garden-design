@@ -5,7 +5,7 @@ import { describeAction } from '../../src/ui/narrative.js';
 import { createObservationUI } from '../../src/ui/observation.js';
 import { createCharacterMotion } from '../../src/rendering/motion.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../integration/memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function fixture() {
   const w = createWorld({ seed: '小花へ光を分ける字幕', season: 'spring', speed: 1 });

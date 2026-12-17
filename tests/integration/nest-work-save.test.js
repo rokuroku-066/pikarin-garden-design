@@ -6,7 +6,7 @@ import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 const HOME = { x: 10, y: 10 }, NORTH = { x: 10, y: 9 }, SOURCE = { x: 13, y: 10 };
 function branches(first, second) {

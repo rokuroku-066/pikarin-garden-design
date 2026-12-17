@@ -5,7 +5,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { strollPlan } from '../../src/character/walks.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function familiarPlaces() {
   const world = createWorld({ seed: 'みちくさ' });

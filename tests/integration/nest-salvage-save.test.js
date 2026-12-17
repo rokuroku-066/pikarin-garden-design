@@ -6,7 +6,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function garden(kind = 'leaf') {
   const world = createWorld({ seed: '旧居材の原文と採取途中', season: 'spring' });

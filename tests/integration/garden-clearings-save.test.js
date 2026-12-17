@@ -5,7 +5,7 @@ import { initializeTreeStructure } from '../../src/simulation/tree-structure.js'
 
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { furnishingWorld } from '../support/nest-furnishing-fixtures.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function plantWork({ ticks = 0, walking = false } = {}) {
   const world = furnishingWorld();

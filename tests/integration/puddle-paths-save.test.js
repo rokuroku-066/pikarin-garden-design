@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function walking(climate = 'mild') {
   const world = createWorld({ seed: `puddle-path-save-${climate}`, climate });

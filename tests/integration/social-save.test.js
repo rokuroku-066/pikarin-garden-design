@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { enqueueOperation } from '../../src/progression/garden.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function queue(world, operation) {
   const result = enqueueOperation(world, operation);

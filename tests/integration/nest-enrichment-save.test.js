@@ -6,7 +6,7 @@ import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '寝床へ積み重ねた材料の保存', season: 'spring' });

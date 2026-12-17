@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 test('花・雨・寝床・寄り道の壊れた保存を拒否し、正常データを守る', () => {
   for (const mutate of [

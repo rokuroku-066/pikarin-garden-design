@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { initializeFireflies, updateFireflies, MAX_FIREFLIES, FIREFLY_MAX_GAP, FIREFLY_MAX_LIFETIME, FIREFLY_FADE_TICKS, FIREFLY_MAX_ROAM, FIREFLY_RADIUS } from '../../src/simulation/fireflies.js';
 import { SIMULATION_VERSION, TICKS_PER_DAY } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function withoutFireflies(world) {
   const result = structuredClone(world);

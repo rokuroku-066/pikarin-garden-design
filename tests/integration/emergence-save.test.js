@@ -4,7 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function activeWorld() {
   const world = createWorld({ seed: '風と冬の雨の途中再開', season: 'winter', terrain: 'waterside' });

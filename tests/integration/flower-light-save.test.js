@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { stepWorld } from '../../src/simulation/world.js';
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function walking() {
   const world = flowerLightGarden();

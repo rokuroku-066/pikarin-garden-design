@@ -5,7 +5,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../integration/memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function shelter() {
   const world = createWorld({ seed: 'shelter-pose-boundaries' });

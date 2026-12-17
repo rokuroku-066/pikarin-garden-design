@@ -7,7 +7,7 @@ import { updateBird } from '../../src/simulation/birds.js';
 import { drawBird } from '../../src/rendering/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '木の実をくわえた小鳥' });

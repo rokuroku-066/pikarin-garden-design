@@ -14,7 +14,7 @@ import { updateBushes } from '../../src/simulation/bushes.js';
 import { updateEnvironment } from '../../src/simulation/environment.js';
 import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function confirm(world, op) {
   const result = enqueueOperation(world, op);

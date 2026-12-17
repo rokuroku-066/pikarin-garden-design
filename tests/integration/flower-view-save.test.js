@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function observing(side = 'west', walking = true, id = 7) {
   const world = createWorld({ seed: 'flower-view-save', season: 'spring' });

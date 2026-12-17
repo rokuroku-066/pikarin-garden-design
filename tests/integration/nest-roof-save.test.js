@@ -4,7 +4,7 @@ import { stepWorld } from '../../src/simulation/world.js';
 
 import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { furnishingWorld, atNestWork } from '../support/nest-furnishing-fixtures.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function roofWorld() {
   const world = furnishingWorld();

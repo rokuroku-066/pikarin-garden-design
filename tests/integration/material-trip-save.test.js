@@ -5,7 +5,7 @@ import { stepWorld } from '../../src/simulation/world.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { materialTripGarden, advanceMaterialCharacter as advance } from '../support/material-trip-fixtures.js';
 
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function checkpoints(kind) {
   const world = materialTripGarden({ kind, hunger: 5 }), result = [];

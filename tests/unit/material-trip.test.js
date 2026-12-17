@@ -4,12 +4,13 @@ import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { nestBuildingPlan } from '../../src/character/nest-work.js';
 import { loadWorld, SAVE_KEY } from '../../src/persistence/storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 import { materialTripGarden as originalGarden, advanceMaterialCharacter as advance, materialFields,
   MATERIAL_HOME, MATERIAL_SOURCE } from '../support/material-trip-fixtures.js';
 
 // 地上葉の廃止前の計算を明示版で検証する。
 const materialTripGarden = (options = {}) => originalGarden({ version: options.kind === 'twig' ? SIMULATION_VERSION : 38, ...options });
-const readSave = raw => loadWorld({ getItem: key => key === SAVE_KEY ? raw : null });
+const readSave = raw => loadWorld(memoryStorage({ [SAVE_KEY]: raw }));
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≈ ${expected}`);
 function complete(world) {
   for (let i = 0; i < 180 && world.stats.nestBuilds === 0; i++) advance(world);

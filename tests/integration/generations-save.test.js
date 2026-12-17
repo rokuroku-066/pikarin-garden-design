@@ -8,7 +8,7 @@ import { neutralHeritage } from '../../src/simulation/heritage.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from './memory-storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
 
 function resume(world) {
   const store = memoryStorage();
