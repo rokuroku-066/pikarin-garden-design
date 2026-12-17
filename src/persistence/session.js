@@ -1,6 +1,6 @@
 import { SAVE_VERSION, SIMULATION_VERSION } from '../core/config.js';
 import { grantAbsence } from '../progression/garden.js';
-import { BACKUP_KEY, SAVE_KEY, loadWorld, resetWorld, validateLegacyWorld, validateWorld } from './storage.js';
+import { BACKUP_KEY, SAVE_KEY, loadWorld, resetWorld, upgradeGarden, validateLegacyWorld, validateWorld } from './storage.js';
 import { createWriter, openGardenDatabase, readSnapshots, requested, transact } from './database.js';
 import { decodeBackup, encodeBackup, migrateWorld } from './backup.js';
 
@@ -21,11 +21,12 @@ function snapshot(world, generation, now, paidThrough, away) {
   return { generation, savedAt: now, awayAt: away ? now : null, paidThrough, flowers: blooms(world), world };
 }
 
-function validSnapshot(saved) {
-  return saved && timestamp(saved.generation) && saved.generation > 0
+function readSnapshot(saved) {
+  if (!(saved && timestamp(saved.generation) && saved.generation > 0
     && timestamp(saved.savedAt) && timestamp(saved.paidThrough)
-    && (saved.awayAt === null || saved.awayAt === saved.savedAt)
-    && validateWorld(saved.world).ok && saved.flowers === blooms(saved.world);
+    && (saved.awayAt === null || saved.awayAt === saved.savedAt))) return null;
+  const world = upgradeGarden(saved.world);
+  return validateWorld(world).ok && saved.flowers === blooms(world) ? world : null;
 }
 
 function readLegacy() {
@@ -40,9 +41,11 @@ function readLegacy() {
 
 function chooseSnapshot({ primary, backup }) {
   if (primary === undefined && backup === undefined) return readLegacy();
-  if (validSnapshot(primary)) return { saved: primary, world: primary.world, source: 'primary' };
+  const world = readSnapshot(primary);
+  if (world) return { saved: primary, world, source: 'primary', migrated: world !== primary.world };
   const newer = primary?.world?.version > SAVE_VERSION || primary?.world?.simulationVersion > SIMULATION_VERSION;
-  if (validSnapshot(backup)) return { saved: backup, world: backup.world, source: 'backup', newer };
+  const fallback = readSnapshot(backup);
+  if (fallback) return { saved: backup, world: fallback, source: 'backup', newer, migrated: fallback !== backup.world };
   return { error: '主保存と予備から庭を復元できませんでした。データを書き出すか、バックアップから復元してください。' };
 }
 
@@ -101,8 +104,8 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
       }
       await writer.check(store);
       const { primary, backup } = await readSnapshots(store);
-      const valid = validSnapshot(primary);
-      const previous = valid ? primary : validSnapshot(backup) ? backup : null;
+      const valid = readSnapshot(primary);
+      const previous = valid ? primary : readSnapshot(backup) ? backup : null;
       if ((previous?.generation ?? 0) !== generation
           || (!previous && (primary !== undefined || backup !== undefined))) {
         setReadOnly(true);

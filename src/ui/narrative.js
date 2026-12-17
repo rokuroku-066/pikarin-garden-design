@@ -1,8 +1,10 @@
-import { distance, tileAt } from '../simulation/spatial.js';
+import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { familiarity } from '../character/experience.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
+import { flowerAtStop } from '../character/walks.js';
+import { ORNAMENTS } from '../simulation/ornaments.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   stockForage: '蓄えるための実を採っています', storeFruit: '食料置き場に実を置いています',
@@ -29,6 +31,7 @@ const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています
   align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
 
 const socialTasks = {
+  stroll: 'お散歩の途中でひと休み',
   play: 'いっしょに光を追いかけています', invite: '光をころがして遊びに誘っています',
   butterfly: '蝶を追いかけています', firefly: '蛍を追いかけています',
   visit: '思い出の場所でひと休み', pick: '落ちていた種を拾っています', plant: '種をまいています',
@@ -36,6 +39,7 @@ const socialTasks = {
   report: '咲いた花を知らせています', pack: '大切なお花をお引っ越しの荷物に',
 };
 const socialWalks = {
+  stroll: 'お気に入りの場所を巡っています', ornament: '風に揺れる飾りのそばへ',
   visit: '思い出の場所へ', pick: '落ちている種のそばへ', plant: '種を運んで、空いているところへ',
   return: 'お返しの木の実を探しています', report: '見つけた花のそばへ', pack: '大切なお花を取りに寝床へ',
 };
@@ -53,8 +57,15 @@ export function describeAction(world, pose) {
   const reaction = social?.response?.kind;
   if (reaction === 'pet') return c.action === 'sleep' ? '小さく寝息をたてています' : 'なでられて、目を細めています';
   if (reactions[reaction]) return reactions[reaction];
+  if (world.bird?.phase === 'carry' && world.bird.watchUntil > world.tick) return '木の実を運ぶ小鳥を見ています';
   if (c.intent === 'social' && social?.task) {
     const kind = social.task.kind;
+    if (walking && kind === 'stroll' && social.task.detour) return '水たまりをよけて、回り道しています';
+    if (!walking && kind === 'stroll' && flowerAtStop(world)) return '回り道で見つけた花を眺めています';
+    if (!walking && kind === 'ornament') {
+      const item = ornamentAt(world, social.task.site);
+      return (ORNAMENTS[item?.kind] ?? '庭の飾り') + 'を眺めています';
+    }
     return (walking && socialWalks[kind]) || socialTasks[kind];
   }
   if (social?.packed && c.intent === 'relocate') return 'お気に入りのお花といっしょにお引っ越し';

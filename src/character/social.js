@@ -4,14 +4,18 @@ import { HERITAGE_FIELDS, materialProfile, mixMaterial } from '../simulation/her
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.js';
 import { nestMaterialCapacity, updateNestComfort } from '../simulation/homes.js';
 import { nestRoofProtection } from '../simulation/nest-furnishing.js';
-import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
+import { ornamentViewingSpots } from '../simulation/ornaments.js';
+import { distance, findPath, isWalkable, neighbors, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
 import { LEAF_BUNDLE } from './leaf-piles.js';
+import { validWalks } from './walks.js';
 
 const PLACES = { path: '道のそば', home: '寝床の縁', shore: '水辺' };
 const FIELDS = ['play', 'gift', 'care'];
 export const PLAY_STEPS = 3;
-const TASKS = ['play', 'invite', 'butterfly', 'firefly', 'visit', 'pick', 'plant', 'return', 'deliver', 'report', 'pack'];
+const HOBBIES = { play: '光遊び', butterfly: '蝶を追う', firefly: '蛍を追う', stroll: '寄り道コース', ornament: '飾りを眺める' };
+const CHOICES = ['tree', 'leaf', 'twig', ...Object.keys(HOBBIES)];
+const TASKS = [...Object.keys(HOBBIES), 'invite', 'visit', 'pick', 'plant', 'return', 'deliver', 'report', 'pack'];
 const RESPONSES = ['pet', 'call', 'play', 'gift', 'stay', 'consider', 'notice', 'sprout', 'invite', 'other-home', 'return-gift'];
 const position = ({ x, y }) => ({ x, y });
 const invalid = reason => ({ ok: false, reason });
@@ -91,7 +95,7 @@ export function socialAction(world, op, apply = false) {
   }
   if (op.type === 'suggest') {
     if (distance(world.nest, op) < 4 || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
-      || tile.grass <= 0.15 || tile.wear >= 0.55
+      || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone || ornamentAt(world, op)
       || [...world.flowers, ...world.trees, ...world.bushes].some(plant => distance(plant, op) === 0)) {
       return invalid('寝床から少し離れた、乾いた草地を選んでね');
     }
@@ -247,8 +251,8 @@ export function socialSummary(world) {
     for (const row of rows) for (const key of Object.keys(stats)) stats[key] += row[key];
     return { ...stats, percent: stats.awake ? Math.round(100 * stats.leisure / stats.awake) : 0 };
   };
-  const labels = { leaf: '葉っぱ', twig: '小枝', play: '光遊び', butterfly: '蝶を追う', firefly: '蛍を追う' };
-  const favorites = [['tree'], ['leaf', 'twig'], ['play', 'butterfly', 'firefly']].flatMap(kinds => {
+  const labels = { leaf: '葉っぱ', twig: '小枝', ...HOBBIES };
+  const favorites = [['tree'], ['leaf', 'twig'], Object.keys(HOBBIES)].flatMap(kinds => {
     const best = s.choices.filter(item => kinds.includes(item.kind)).sort((a, b) => b.count - a.count)[0];
     if (!best) return [];
     const { x, y, count, kind } = best;
@@ -275,6 +279,8 @@ function validTask(world, point) {
     || c.carrying !== null || c.carryingFrom !== null || c.intent !== 'social'
     || c.action !== (c.path.length ? 'walk' : 'social')) return false;
   if (['pick', 'plant', 'pack'].includes(task.kind) && !point(task.site)) return false;
+  if (task.kind === 'ornament' && (!point(task.site) || !ornamentAt(world, task.site)
+    || !ornamentViewingSpots(task.site).some(spot => !distance(spot, task.target)))) return false;
   if (task.kind === 'play' && (!point(task.previous) || !count(task.remaining)
     || task.remaining < 1 || task.remaining > PLAY_STEPS || distance(task.previous, task.target) !== 1)) return false;
   if (['butterfly', 'firefly', 'report', 'return'].includes(task.kind) && !count(task.id)) return false;
@@ -299,6 +305,7 @@ export function validateSocial(world) {
   const point = p => p && count(p.x) && count(p.y) && p.x < world.width && p.y < world.height;
   if (!s || !s.history || !s.learned || !Array.isArray(s.days) || s.days.length > 12
     || !Array.isArray(s.witnessed) || !Array.isArray(s.planted) || !Array.isArray(s.choices)) return false;
+  if (world.simulationVersion >= 45 && !validWalks(world, point)) return false;
   for (const key of FIELDS) {
     const entry = s.history[key];
     if (!count(entry?.days) || !count(entry.lastDay) || !decimal(entry.total)
@@ -311,8 +318,7 @@ export function validateSocial(world) {
   }
   if (s.witnessed.some(item => !count(item?.seedId) || item.seedId >= world.nextFlowerSeedId || !Object.hasOwn(PLACES, item.place))
     || s.planted.some(id => !count(id) || id >= world.nextFlowerSeedId) || new Set(s.planted).size !== s.planted.length
-    || s.choices.some(item => !point(item) || !count(item.count)
-      || !['tree', 'leaf', 'twig', 'play', 'butterfly', 'firefly'].includes(item.kind)
+    || s.choices.some(item => !point(item) || !count(item.count) || !CHOICES.includes(item.kind)
       || (item.kind === 'tree' && !count(item.id)))
     || s.days.some(row => !row || ['day', 'awake', 'leisure', 'forageSteps', 'chases'].some(key => !count(row[key]))
       || row.leisure > row.awake)) return false;

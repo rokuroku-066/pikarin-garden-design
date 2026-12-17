@@ -10,6 +10,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { seedGarden, savedWorld } from './saved-garden.mjs';
 import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
+import { gardenWalksCase } from './garden-walks.mjs';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -1736,6 +1737,9 @@ try {
   await mkdir(output, { recursive: true });
   browser = await loadBrowser();
   await startServer();
+  for (const width of [1280, 375]) {
+    await check('飛び石・散歩・庭の飾り・小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
+  }
   await check('手入れの予約・初花・写真・全景・観察と復帰', () => playerGardenCase(browser, origin, output));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
     { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {

@@ -2,7 +2,7 @@ import {
   WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
   MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
-import { validateProgression } from '../progression/garden.js';
+import { initializeOutdoors, validateProgression } from '../progression/garden.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { validateEmergence } from './emergence.js';
 import { validateFireflies } from './fireflies.js';
@@ -155,6 +155,7 @@ function inspectWorld(world, legacy) {
     for (const tile of world.tiles) {
       requireThat(isRecord(tile), '地形セル');
       choice(tile.terrain, ['land', 'water'], '地形の種類');
+      if (!legacy && tile.stone !== undefined) requireThat(tile.stone === true && tile.terrain === 'land', '飛び石');
       for (const key of ['grass', 'moisture', 'fertility', 'wear', 'shade']) {
         number(tile[key], 0, 1, `地形.${key}`);
       }
@@ -307,6 +308,13 @@ function inspectWorld(world, legacy) {
     if (character.target !== null) point(character.target, '目標');
     if (character.carryingFrom !== null) point(character.carryingFrom, '採集元');
     array(character.path, width * height, '経路');
+    if (!legacy && character.shortcut !== undefined) {
+      const shortcut = character.shortcut;
+      point(shortcut, '近道の飛び石');
+      integer(shortcut.savedSteps, '近道の歩数', width * height);
+      requireThat(shortcut.savedSteps > 0 && character.path.length && character.target
+        && world.tiles[shortcut.y * width + shortcut.x].stone, '近道の途中');
+    }
     let previous = character;
     for (const step of character.path) {
       point(step, '経路セル');
@@ -459,6 +467,18 @@ export function validateLegacyWorld(world) {
   return inspectWorld(world, true);
 }
 
+// 旧形式では自由に追加できた値を、新しい設備や行動の記録として読み込まない。
+export function upgradeGarden(world) {
+  if (world?.version !== 2 || world.simulationVersion !== 44) return world;
+  if (!Array.isArray(world.tiles) || !isRecord(world.social) || !isRecord(world.character)) return world;
+  const upgraded = structuredClone(world);
+  upgraded.simulationVersion = SIMULATION_VERSION;
+  for (const tile of upgraded.tiles) if (isRecord(tile)) delete tile.stone;
+  delete upgraded.character.shortcut;
+  initializeOutdoors(upgraded);
+  return upgraded;
+}
+
 function decode(raw, validate = validateWorld) {
   let world;
   try {
@@ -466,6 +486,7 @@ function decode(raw, validate = validateWorld) {
   } catch {
     return { world: null, error: '保存データのJSONが破損しています。' };
   }
+  if (validate === validateWorld) world = upgradeGarden(world);
   const result = validate(world);
   return result.ok ? { world, error: null } : { world: null, error: result.error };
 }
@@ -475,7 +496,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && value.simulationVersion !== SIMULATION_VERSION));
+      || (Number.isInteger(value.simulationVersion) && ![44, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

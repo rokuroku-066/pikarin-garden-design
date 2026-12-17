@@ -1,6 +1,6 @@
 import { clamp, ENVIRONMENT_INTERVAL, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY,
   FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
-import { distance, tileAt, isWalkable } from './spatial.js';
+import { distance, tileAt, isWalkable, ornamentAt } from './spatial.js';
 import { recordEvent } from './events.js';
 import { materialProfile, mixMaterial } from './heritage.js';
 import { emptyFurnishings, furnishingsOf, weatherNest } from './nest-furnishing.js';
@@ -79,10 +79,10 @@ export function updateHomeExperience(world) {
 export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
     || distance(point, world.nest) < 4) return false;
-  if (world.social?.rest && distance(world.social.rest, point) === 0) return false;
+  if (ornamentAt(world, point) || (world.social?.rest && distance(world.social.rest, point) === 0)) return false;
   const tile = tileAt(world, point.x, point.y);
   if (homeWater(world, tile) > 0.22 || world.nest.dampExposure - homeWater(world, tile) < 0.35
-    || tile.grass <= 0.15 || tile.wear >= 0.55) return false;
+    || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone) return false;
   return ![...world.trees, ...world.flowers, ...world.bushes].some(plant => distance(plant, point) === 0);
 }
 

@@ -1,5 +1,8 @@
+import { footingWater, surfaceWater } from './hydrology.js';
+
 export const tileIndex = (world, x, y) => y * world.width + x;
 export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+export const ornamentAt = (world, point) => world.ornaments?.find(item => distance(item, point) === 0);
 
 export function tileAt(world, x, y) {
   if (x < 0 || x >= world.width || y < 0 || y >= world.height) return null;
@@ -32,17 +35,18 @@ export function reachableIndices(world, start) {
 }
 
 // 小さな二分ヒープを用いた A*。道の費用を低くし、既存経路への緩やかな選好を作る。
-export function findPath(world, start, goal) {
+export function findPath(world, start, goal, { waterPenalty = 1, ignoreStones = false } = {}) {
   if (!isWalkable(world, goal.x, goal.y)) return null;
   if (start.x === goal.x && start.y === goal.y) return [];
   // 今いる場所から見える足場の差だけを使う。遠くの現在の水量は先読みしない。
   const radius = world.config?.personality === 'curious' ? 7 : 6;
+  const depth = world.simulationVersion >= 40
+    ? (ignoreStones ? surfaceWater : footingWater) : tile => tile.puddle ?? 0;
   let shallowest = 1;
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     if (Math.abs(dx) + Math.abs(dy) > radius) continue;
     const tile = tileAt(world, start.x + dx, start.y + dy);
-    if (tile?.terrain === 'land') shallowest = Math.min(shallowest,
-      Math.max(tile.puddle ?? 0, world.simulationVersion >= 40 ? tile.shallow ?? 0 : 0));
+    if (tile?.terrain === 'land') shallowest = Math.min(shallowest, depth(tile));
   }
   const puddleFloor = Math.max(0.2, shallowest);
   const size = world.width * world.height;
@@ -101,8 +105,7 @@ export function findPath(world, start, goal) {
       // 水たまりは通行禁止にせず、計画済み経路もここでは変更しない。
       const groundCost = 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
       const visible = distance(start, point) <= radius;
-      const surface = Math.max(tile.puddle ?? 0, world.simulationVersion >= 40 ? tile.shallow ?? 0 : 0);
-      const waterCost = visible ? Math.max(0, surface - puddleFloor) : 0;
+      const waterCost = visible ? Math.max(0, depth(tile) - puddleFloor) * waterPenalty : 0;
       // 水量差がない場合は旧式の演算順も保ち、丸め誤差で同点経路を入れ替えない。
       const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost;
       if (cost >= costs[index]) continue;

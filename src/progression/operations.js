@@ -157,6 +157,7 @@ export function enqueueOperation(world, op) {
   if (!preview.ok) return preview;
   const p = world.progress;
   const data = structuredClone(Object.fromEntries(Object.entries(op).filter(([, value]) => value !== undefined)));
+  if (preview.materials) data.materials = structuredClone(preview.materials);
   if (op.type === 'collect' && op.kind === 'tree') {
     const source = world.seeds[op.id];
     data.source = { ...xy(source), family: source.heritage.family };
@@ -175,7 +176,11 @@ export function validQueue(world) {
       || item.seq <= 0 || !actions.includes(item.op?.type)) return false;
     const op = item.op;
     switch (op.type) {
-      case 'water': case 'dry': case 'path': case 'soil':
+      case 'pinwheel': case 'mobile': {
+        const { twig, leaf } = op.materials ?? {};
+        return point(op) && point(twig) && point(leaf) && id(leaf.id) && ['tree', 'bush'].includes(leaf.source);
+      }
+      case 'water': case 'dry': case 'path': case 'soil': case 'stone':
       case 'supply': case 'suggest': case 'rest': case 'inspect': return point(op);
       case 'light': return op.id === undefined ? point(op) : id(op.id);
       case 'sow': return point(op) && id(op.id);

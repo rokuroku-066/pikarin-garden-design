@@ -2,7 +2,7 @@ import { clamp, ENVIRONMENT_INTERVAL, MAX_TREES, MAX_FRUIT, MAX_SEEDS, TICKS_PER
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent, recordEventAt } from './events.js';
 import { daylight, seasonInfo } from './time.js';
-import { distance, reachableIndices, tileAt, tileIndex } from './spatial.js';
+import { distance, ornamentAt, reachableIndices, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
 import { initialHeritage, inheritHeritage, heritageWater, traitValue, addGroundMaterial } from './heritage.js';
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
@@ -81,7 +81,7 @@ function restoreFoodSource(world) {
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
     const tile = world.tiles[index];
     if (distance(point, world.nest) < 2 || tile.wear >= 0.3 || tile.shallow >= 0.55 || tile.shade >= 0.7
-      || tile.fertility < 0.24 || bushCrowdsPoint(world, point)
+      || tile.fertility < 0.24 || bushCrowdsPoint(world, point) || ornamentAt(world, point)
       || world.trees.some(tree => distance(point, tree) < 4)
       || world.seeds.some(seed => !distance(seed, point))) continue;
     world.seeds.push({ ...point, wild: true, age: 0, heritage: initialHeritage(world, point, 'wild-tree') });
@@ -206,7 +206,7 @@ export function updateEnvironment(world) {
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
       && (world.simulationVersion < 40 || tile.shallow < 0.55)
       && distance(seed, world.nest) > 1
-      && !bushCrowdsPoint(world, seed)
+      && !bushCrowdsPoint(world, seed) && !ornamentAt(world, seed)
       && world.trees.every(tree => distance(tree, seed) >= 4)
       && (!seedSpace || seedHasTreeSpace(seed, tile, seedSpace));
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES

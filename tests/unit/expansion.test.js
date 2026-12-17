@@ -56,6 +56,8 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     Object.assign(expected.diary[0], { id: 1, x: legacy.character.x, y: legacy.character.y });
     expected.nest.dampExposure = 0;
     expected.abandonedNests = [];
+    expected.ornaments = [];
+    expected.bird = null;
     expected.deadwood = [];
     expected.stats.nestMoves = 0;
     expected.stats.leafHeaps = 0;

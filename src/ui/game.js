@@ -16,6 +16,7 @@ const titles = {
 const panels = { care, seeds: seedBox, powers, memories, ledger, home, inspect, rule: ruleEditor };
 const guideText = { sow: '最初の種をまいてみよう', light: '種に光を注いでみよう', bloom: '芽が出たよ。見に行く' };
 const toolHints = { light: '花か、まいた種を選んでね', gift: '咲いている花を選んでね',
+  stone: '水たまりか浅瀬を選んでね', pinwheel: '空き地を選んでね', mobile: '空き地を選んでね',
   sow: '空き地を選んでね', pollinate: '母株にする花を選んでね', supply: '小枝のある場所を選んでね' };
 const notices = { play: '光遊びに誘いました', call: 'ぴかりんを呼びました', gift: 'お花を贈りました',
   pin: '思い出帳を更新しました', inspect: '調べました', wish: '希望を更新しました',

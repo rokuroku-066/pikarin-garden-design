@@ -1,6 +1,6 @@
 import { clamp, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
-import { recordEventAt } from '../simulation/events.js';
+import { recordEvent, recordEventAt } from '../simulation/events.js';
 import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
@@ -19,6 +19,8 @@ import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } fro
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
 import { surfaceWater } from '../simulation/hydrology.js';
+import { watchBird } from '../simulation/birds.js';
+import { STROLL_WATER_PENALTY } from './walks.js';
 import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
   canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
 import { rememberChoice, sharedRepair, tickSocial } from './social.js';
@@ -66,6 +68,7 @@ function finish(character) {
     character.action = 'rest';
   }
   character.target = null;
+  delete character.shortcut;
   character.path = [];
   character.actionTicks = 0;
   if ('gatherSource' in character) character.gatherSource = null;
@@ -84,6 +87,7 @@ function start(world, intent, target, plannedPath) {
   const path = plannedPath ?? findPath(world, character, target);
   if (path === null) return false;
   character.intent = intent;
+  delete character.shortcut;
   character.target = { x: target.x, y: target.y };
   character.path = path;
   character.actionTicks = 0;
@@ -152,7 +156,8 @@ function canContinueRainInspection(world) {
 function rainInspectionPaths(world) {
   const c = world.character, paths = new Map();
   if (!shelteredRoute(world, [])) return paths;
-  const maximumPuddle = Math.max(0.35, tileAt(world, c.x, c.y).puddle + 0.1);
+  const current = tileAt(world, c.x, c.y);
+  const maximumPuddle = Math.max(0.35, current.stone ? 0 : current.puddle + 0.1);
   const key = point => point.y * world.width + point.x;
   const queue = [{ x: c.x, y: c.y }];
   paths.set(key(c), []);
@@ -161,7 +166,7 @@ function rainInspectionPaths(world) {
     if (path.length >= 4) continue;
     for (const next of neighbors(world, point.x, point.y)) {
       const tile = tileAt(world, next.x, next.y);
-      if (paths.has(key(next)) || tile.shade < 0.2 || tile.puddle > maximumPuddle) continue;
+      if (paths.has(key(next)) || tile.shade < 0.2 || (!tile.stone && tile.puddle > maximumPuddle)) continue;
       paths.set(key(next), [...path, next]);
       queue.push(next);
     }
@@ -561,6 +566,17 @@ function decide(world) {
   explore(world);
 }
 
+// 水のある石に乗る直前、同じ目的地へ石なしで選ぶ道より短いかを比べる。
+function checkShortcut(world, next) {
+  const c = world.character;
+  if (c.shortcut || !c.target || world.records.memories.some(entry => entry.type === 'stone-crossing')) return;
+  const waterPenalty = world.social.task?.kind === 'stroll' ? STROLL_WATER_PENALTY : 1;
+  const detour = findPath(world, c, c.target, { waterPenalty, ignoreStones: true });
+  if (detour && detour.length > c.path.length) {
+    c.shortcut = { x: next.x, y: next.y, savedSteps: detour.length - c.path.length };
+  }
+}
+
 function move(world) {
   const character = world.character;
   if (character.moveCooldown > 0) {
@@ -572,6 +588,8 @@ function move(world) {
     finish(character);
     return;
   }
+  const tile = tileAt(world, next.x, next.y);
+  if (tile.stone && surfaceWater(tile) > 0) checkShortcut(world, next);
   character.path.shift();
   character.previousX = character.x;
   character.previousY = character.y;
@@ -580,7 +598,6 @@ function move(world) {
   character.x = next.x;
   character.y = next.y;
   character.moveCooldown = character.energy < 10 || character.hunger > 90 ? 5 : 2;
-  const tile = tileAt(world, character.x, character.y);
   tile.visits += 1;
   tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
   tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
@@ -589,10 +606,15 @@ function move(world) {
     tile.litter = Math.max(0, tile.litter - crushed);
     tile.fertility = clamp(tile.fertility + crushed * 0.06);
   }
-  if (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
+  if (!tile.stone && (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05)) tile.footprints = clamp(tile.footprints + 0.3);
   world.stats.steps += 1;
   observe(world);
   if (!character.path.length) {
+    if (character.shortcut) {
+      recordEvent(world, 'stone-crossing', '飛び石を渡って、' + character.shortcut.savedSteps + '歩ぶん近道できたよ！',
+        { ...character.shortcut, important: true });
+      delete character.shortcut;
+    }
     character.action = character.intent === 'carry' ? 'eat' : character.intent;
     character.actionTicks = 0;
     if (character.intent === 'chop') faceCutTarget(character);
@@ -620,7 +642,7 @@ function updateBody(world) {
   const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world) : 0;
   character.wetness = clamp(character.wetness + (world.weather === 'rain'
     ? (sheltering || sleeping ? 0.0003 : 0.003) * (1 - roofProtection) : -0.0015));
-  if (world.simulationVersion >= 40) character.wetness = clamp(character.wetness
+  if (world.simulationVersion >= 40 && !tile.stone) character.wetness = clamp(character.wetness
     + (tile.shallow ?? 0) * (sheltering || sleeping ? 0.0005 : 0.002));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
@@ -664,6 +686,7 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  if (watchBird(world, needsCare)) return;
   if (character.intent === 'social') {
     stepSocialTask(world, { start, move, finish, needsCare });
     if (!character.target) decide(world);

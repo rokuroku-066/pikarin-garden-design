@@ -1,8 +1,11 @@
 import { dayInfo } from '../simulation/time.js';
 import { tileAt } from '../simulation/spatial.js';
 import { initializeSocial, validateSocial } from '../character/social.js';
+import { initializeWalks } from '../character/walks.js';
 import { completeTraits, plantingSite, registerFamily, stockWildSeed, TRAITS } from './lineage.js';
 import { HERITAGE_FIELDS } from '../simulation/heritage.js';
+import { validBird } from '../simulation/birds.js';
+import { validOrnaments } from '../simulation/ornaments.js';
 import { micro } from './economy.js';
 import { offerWishes } from '../records/journal.js';
 import { validQueue } from './operations.js';
@@ -13,6 +16,12 @@ export { POWERS } from './automation.js';
 export { formatLight, grantAbsence } from './economy.js';
 export { plantingSite } from './lineage.js';
 export { TOOLS, propagation } from './care.js';
+
+export function initializeOutdoors(world) {
+  world.bird = null;
+  world.ornaments = [];
+  initializeWalks(world);
+}
 
 export function initializeProgression(world, { migrated = false } = {}) {
   if (world.progress) return world;
@@ -28,6 +37,7 @@ export function initializeProgression(world, { migrated = false } = {}) {
     queue: [], nextSeq: 1, lastResult: null, saveTick: world.tick,
   };
   initializeSocial(world);
+  if (world.simulationVersion >= 45) initializeOutdoors(world);
   let nextId = 1;
   for (const entry of world.diary) entry.id = nextId++;
   world.records = { nextId, processed: nextId - 1, pending: [], memories: [], photos: [], colors: {}, visits: {} };
@@ -137,7 +147,8 @@ function validRecords(world, point) {
 
 export function validateProgression(world) {
   const p = world.progress, records = world.records;
-  if (!p || !records || !validateSocial(world) || !validPlants(world)) return false;
+  if (!p || !records || !validateSocial(world) || !validPlants(world)
+    || !validBird(world, validHeritage) || !validOrnaments(world)) return false;
   const point = item => item && count(item.x) && count(item.y) && !!tileAt(world, item.x, item.y);
   if (![p.balance, p.total, p.cycles, p.fraction, p.seasonalTotal].every(decimal)
     || BigInt(p.fraction) >= 12000n || !count(p.day) || !count(p.saveTick)

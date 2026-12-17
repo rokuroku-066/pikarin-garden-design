@@ -1,6 +1,8 @@
 import { MAX_FLOWERS, MAX_TREES, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { daylight } from '../simulation/time.js';
-import { tileAt } from '../simulation/spatial.js';
+import { ornamentAt, tileAt } from '../simulation/spatial.js';
+import { ORNAMENTS } from '../simulation/ornaments.js';
+import { surfaceWater } from '../simulation/hydrology.js';
 import { canPlant } from '../progression/lineage.js';
 import { AUTOMATIC, groundChange } from '../progression/care.js';
 import { POWERS, TOOLS, previewOperation } from '../progression/garden.js';
@@ -9,6 +11,7 @@ import { el, button, row, select, pos, traits, phases, percent, types, familyNam
 const effects = {
   dry: '水たまりを先に乾かします。',
   path: '草を減らし、歩きやすい道にします。雨水がたまりやすくなります。',
+  stone: '水を残したまま、ぴかりんが足を濡らさずに渡れます。水が引いたあとも石は残ります。',
   light: 'まいた種や小花に光を注ぎます。',
   sow: 'この場所に種を1粒まきます。',
   wind: '次に散る種へそよ風を送ります。',
@@ -38,7 +41,8 @@ export function care(world, content, { open, aim, queue, focus }) {
     const locked = (type === 'dry' && !p.unlocked.puddle) || (type === 'pollinate' && !p.unlocked.cross);
     choice.disabled = locked;
     const hint = type === 'dry' ? '水たまりを調べる' : '2系統を咲かせる';
-    choice.append(el('small', locked ? hint : tool.cost ? '光 ' + tool.cost : '種 1粒'));
+    const materials = Object.hasOwn(ORNAMENTS, type) ? '小枝・葉 各1束' : '種 1粒';
+    choice.append(el('small', locked ? hint : tool.cost ? '光 ' + tool.cost : materials));
     grid.append(choice);
   }
   content.append(grid, row(button('ぴかりんと遊ぶ', () => open('friend')),
@@ -163,6 +167,14 @@ export function inspect(world, content, actions, point) {
   const tile = tileAt(world, point.x, point.y);
   const at = here(point);
   const nest = at(world.nest);
+  const ornament = ornamentAt(world, point);
+  if (ornament) {
+    const detail = el('article');
+    detail.append(el('h3', ORNAMENTS[ornament.kind]), traits(ornament));
+    if (ornament.extraLeaf !== null) detail.append(el('p', 'ぴかりんが葉っぱを飾り足しました。'));
+    else if (ornament.lastVisit !== null) detail.append(el('p', 'ぴかりんが眺めに来ました。'));
+    content.append(detail);
+  }
   if (nest || world.abandonedNests.some(at)) content.append(button('寝床を見る', () => open('home')));
   for (const [kind, plants] of [['flower', world.flowers], ['tree', world.trees], ['bush', world.bushes]]) {
     const plant = plants.find(at);
@@ -173,6 +185,10 @@ export function inspect(world, content, actions, point) {
     return;
   }
   if (tile.puddle > 0) content.append(button('水たまりを調べる', () => queue({ type: 'inspect', ...point })));
+  if (tile.stone) content.append(el('p', '飛び石があります。'));
+  else if (surfaceWater(tile) > 0 && !nest && !ornament && !world.abandonedNests.some(at)) {
+    content.append(button('飛び石を置く', () => confirm({ type: 'stone', ...point })));
+  }
   const seed = world.flowerSeeds.find(item => !item.flight && at(item));
   if (seed?.plantedBy) content.append(button('種に光を注ぐ', () => confirm({ type: 'light', ...point })));
   content.append(el('p', '水分 ' + percent(tile.moisture) + '　肥沃度 ' + percent(tile.fertility)),
@@ -235,13 +251,20 @@ export function confirmation(world, content, actions, op) {
   } else {
     const targets = preview.targets ?? [];
     showChanges(world, content, type, targets);
+    if (preview.materials) {
+      const { twig, leaf } = preview.materials;
+      const plant = leaf.source === 'tree' ? '果樹' : '茂み';
+      content.append(el('p', '小枝' + pos(twig) + 'と' + plant + pos(leaf) + 'の葉を一束ずつ使います。'),
+        el('small', '木や茂みのそばでは、ぴかりんが葉を飾り足すこともあります。'));
+    }
     if (preview.receivers?.length) {
       const extra = preview.receivers.filter(point => !targets.some(here(point)));
       if (extra.length) content.append(el('p', '共鳴でさらに ' + extra.length + '株に光が届きます'));
       targets.push(...extra);
     }
     const price = preview.cost ? '　光 ' + preview.cost : type === 'sow' ? '　種 1粒' : '';
-    const accept = button((actions.paused ? '予約する' : '確定する') + price, () => actions.queue(op), 'primary');
+    const operation = preview.materials ? { ...op, materials: preview.materials } : op;
+    const accept = button((actions.paused ? '予約する' : '確定する') + price, () => actions.queue(operation), 'primary');
     accept.id = 'confirm-action';
     content.append(accept);
   }

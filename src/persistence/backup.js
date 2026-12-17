@@ -1,7 +1,7 @@
 import { SAVE_VERSION, SIMULATION_VERSION } from '../core/config.js';
 import { initializeProgression } from '../progression/garden.js';
 import { neutralHeritage } from '../simulation/heritage.js';
-import { validateLegacyWorld, validateWorld } from './storage.js';
+import { upgradeGarden, validateLegacyWorld, validateWorld } from './storage.js';
 
 export function migrateWorld(legacy) {
   const validation = validateLegacyWorld(legacy);
@@ -13,6 +13,8 @@ export function migrateWorld(legacy) {
   delete world.progress;
   delete world.social;
   delete world.records;
+  delete world.character.shortcut;
+  for (const tile of world.tiles) delete tile.stone;
   for (const flower of world.flowers) flower.heritage ??= neutralHeritage();
   initializeProgression(world, { migrated: true });
   const migrated = validateWorld(world);
@@ -52,7 +54,7 @@ function decodeImages(values) {
 export async function decodeBackup(file) {
   const data = JSON.parse(await file.text());
   const original = data?.world ?? data;
-  const world = original?.version === 1 ? migrateWorld(original) : original;
+  const world = original?.version === 1 ? migrateWorld(original) : upgradeGarden(original);
   const validation = validateWorld(world);
   if (!validation.ok) throw new Error(validation.error);
   return { world, photos: decodeImages(data.photos ?? []) };

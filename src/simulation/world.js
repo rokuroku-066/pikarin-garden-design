@@ -15,6 +15,7 @@ import { initializeHydrology } from './hydrology.js';
 import { initializeDispersal } from './dispersal.js';
 import { initializePollinators, updatePollinators } from './pollinators.js';
 import { initializeFireflies, updateFireflies } from './fireflies.js';
+import { updateBird } from './birds.js';
 import { initializeFoodCaches, updateFoodCaches } from '../character/food-cache.js';
 import { initializeProgression } from '../progression/garden.js';
 import { applyOperations } from '../progression/operations.js';
@@ -139,6 +140,7 @@ export function stepWorld(world, count = 1) {
     }
     if (world.simulationVersion >= 40) updatePollinators(world);
     if (world.simulationVersion >= 42) updateFireflies(world);
+    if (world.simulationVersion >= 45) updateBird(world);
     stepCharacter(world);
     if (active) {
       settleEvents(world);

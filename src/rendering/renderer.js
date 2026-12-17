@@ -11,6 +11,9 @@ import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tr
 import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
 import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simulation/nest-furnishing.js';
 import { surfaceWater } from '../simulation/hydrology.js';
+import { drawBird } from './birds.js';
+import { drawOrnament } from './ornaments.js';
+import { flowerAtStop } from '../character/walks.js';
 import { drawShallow, drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
 import { drawFirefly } from './fireflies.js';
 
@@ -243,6 +246,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
 
 function observedFlower(world, pose) {
   const c = world.character;
+  if (world.social?.task?.kind === 'stroll' && !pose?.moving && !c.path.length) return flowerAtStop(world);
   if (!c || pose?.moving || c.action !== 'inspect' || c.intent !== 'inspect' || c.inspectKind !== 'flower'
     || !Array.isArray(c.path) || c.path.length || c.target?.x !== c.x || c.target?.y !== c.y
     || !Number.isInteger(c.inspectFlowerId)) return null;
@@ -473,6 +477,17 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
   }
 }
 
+function drawSteppingStone(ctx, x, y, tile, wet) {
+  const radius = tile <= 8 ? 3 : 5;
+  const half = tile <= 8 ? 1 : 2;
+  ellipse(ctx, wet ? '#407784' : '#696c55', x, y + 1, radius, half + 1);
+  ellipse(ctx, '#63716e', x, y, radius, half + 1);
+  ellipse(ctx, '#c0c3ad', x, y - 1, radius - 1, half);
+  rect(ctx, '#f8eac7', x - radius + 2, y - half, radius - 1);
+  rect(ctx, '#8a968a', x + 1, y, 2);
+  if (wet) rect(ctx, '#b7ece6', x - radius + 1, y + half + 1, radius);
+}
+
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
@@ -601,6 +616,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
       }
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor, !(world.simulationVersion >= 39));
+      if (cell.stone) drawSteppingStone(ctx, centerX, centerY + 1, tile, surfaceWater(cell) > 0.05);
     }
   }
 }
@@ -1242,7 +1258,7 @@ function individualTreeGeometry(tree, tile, foliage, visualTime, rainy) {
     top: Math.min(...points.map(point => point.y)), bottom: Math.max(...points.map(point => point.y)) };
   const lobes = treeCrownLobes(tree, foliage), blend = structureBlend(tree);
   const ground = lobes.reduce((point, lobe) => ({ x: point.x + lobe.x * lobe.weight, y: point.y + lobe.y * lobe.weight }), { x: 0, y: 0 });
-  return { ...base, tile, blend, leafY, fullLeaves, leaves, fruits, lines, bounds, matrix, ground,
+  return { ...base, tile, blend, leafY, fullLeaves, leaves, fruits, lines, bounds, matrix, ground, anchors,
     stretch: 1, shadowWidth: Math.round(leafWidth * base.leafScale),
     shadowHeight: Math.max(1, Math.round(radiusY * .45 * base.leafScale)) };
 }
@@ -1768,6 +1784,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const plants = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
     plants.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
     const objects = [...plants];
+    for (const item of world.ornaments ?? []) {
+      const viewing = social?.task?.kind === 'ornament' && social.task.site.x === item.x
+        && social.task.site.y === item.y && !character.path.length;
+      objects.push({ kind: 'ornament', item, y: viewing ? height + 1 : item.y + 0.7, index: -1 });
+    }
     if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2 });
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
     // 北1セルで働く本体より奥へ置き、正面を開けた屋根の下で顔と手仕事を読めるようにする。
@@ -1892,7 +1913,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
     addFlowerMask();
     // 木と茂みを合わせたn個でも本体と近くの寝床の寄与を最低68%残す。
     for (const object of objects) {
-      if (object.kind === 'windSeed') {
+      if (object.kind === 'ornament') {
+        drawOrnament(ctx, object.item, tile, time);
+      } else if (object.kind === 'windSeed') {
         drawWindSeed(ctx, object.item, tile, time);
       } else if (object.kind === 'butterfly') {
         drawButterfly(ctx, object.item, world, tile, time);
@@ -1956,6 +1979,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         }
       }
     }
+    drawBird(ctx, world, tile, time, paintTreeShape);
     drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, season,
       Math.round(36 * width * height / (32 * 24)));
     ctx.restore();

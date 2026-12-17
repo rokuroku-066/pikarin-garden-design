@@ -4,10 +4,13 @@ import { flowerSiteQuality } from '../simulation/ecology.js';
 import { recordEvent } from '../simulation/events.js';
 import { inheritHeritage, neutralHeritage } from '../simulation/heritage.js';
 import { canRelocateTo } from '../simulation/homes.js';
+import { enjoyOrnament, ornamentPlan } from '../simulation/ornaments.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
-import { dayInfo } from '../simulation/time.js';
+import { dayInfo, daylight } from '../simulation/time.js';
 import { completePlay, plantingPlace, PLAY_STEPS, react, rememberChoice } from './social.js';
+import { flowerAtStop, strollPath, strollPlan, strollStep } from './walks.js';
 
+const PAUSE_TICKS = 12;
 const point = ({ x, y }) => ({ x, y });
 const byDistance = start => (a, b) => distance(a, start) - distance(b, start) || a.y - b.y || a.x - b.x;
 
@@ -119,11 +122,16 @@ export function socialCandidates(world, night = false) {
       offer({ kind: 'visit', target: point(target) }, 0.4);
     }
   }
+  if (world.simulationVersion >= 45 && s.invitationUntil <= world.tick) {
+    offer(strollPlan(world), 1.1);
+    offer(ornamentPlan(world), 1.1);
+  }
   return plans;
 }
 
 export function startSocial(world, task, start) {
-  if (!start(world, 'social', task.target)) return false;
+  const path = task.kind === 'stroll' ? strollPath(world, task) : undefined;
+  if (path === null || !start(world, 'social', task.target, path)) return false;
   const s = world.social;
   s.task = task;
   if (task.kind === 'play') s.invitationUntil = 0;
@@ -170,11 +178,27 @@ function finishSocial(world, finish) {
   finish(c);
 }
 
+function lookAround(world, task) {
+  const c = world.character;
+  const flower = task.kind === 'stroll' && flowerAtStop(world);
+  const viewing = task.kind === 'ornament' ? task : ornamentPlan(world, true);
+  const subject = flower || viewing?.site;
+  if (!subject) return;
+  c.facing = subject.x > c.x ? 'right' : subject.x < c.x ? 'left'
+    : subject.y > c.y ? 'front' : 'back';
+  if (c.actionTicks < PAUSE_TICKS) return;
+  if (flower) {
+    recordEvent(world, 'stroll-return', '回り道で見つけたお花、また見に来たよ。', { ...point(flower), flowerId: flower.id });
+  } else if (enjoyOrnament(world, viewing)) {
+    rememberChoice(world, 'ornament', viewing.site);
+  }
+}
+
 // 取りに行く途中の種はまだ地面のもの。掴んでから植えるまでは所持品だけに含める。
 export function stepSocialTask(world, { start, move, finish, needsCare }) {
   const s = world.social, c = world.character, task = s.task;
   const nightWalk = task.kind === 'firefly' && c.energy >= 88 && c.hunger < 48 && world.weather !== 'rain';
-  if (needsCare(world) && !nightWalk) {
+  if ((needsCare(world) && !nightWalk) || (task.kind === 'stroll' && !daylight(world))) {
     finishSocial(world, finish);
     return;
   }
@@ -189,13 +213,28 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
     return;
   }
   if (c.path.length) {
+    if (task.kind === 'stroll') {
+      if (!strollStep(world, task, move)) finishSocial(world, finish);
+      return;
+    }
     const next = c.path[0];
     if (!isWalkable(world, next.x, next.y)) {
       if (!startSocial(world, task, start)) finishSocial(world, finish);
     } else move(world);
     return;
   }
-  if (c.actionTicks < 12) return;
+  if (task.kind === 'stroll' || task.kind === 'ornament') lookAround(world, task);
+  if (c.actionTicks < PAUSE_TICKS) return;
+  if (task.kind === 'ornament') {
+    s.lastChoice = task.kind;
+    finishSocial(world, finish);
+    return;
+  }
+  if (task.kind === 'stroll' && task.index === 0) {
+    const next = { ...task, target: task.stops[1], index: 1, detour: null };
+    if (!startSocial(world, next, start)) finishSocial(world, finish);
+    return;
+  }
   if (task.kind === 'play' && task.remaining > 1) {
     const target = rollLight(world, task.previous);
     if (!target || !startSocial(world, {
@@ -205,7 +244,13 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
   }
   const day = dayInfo(world).day;
   s.lastChoice = task.kind;
-  if (task.kind === 'pick') {
+  if (task.kind === 'stroll') {
+    s.walks.lastDay = day;
+    rememberChoice(world, 'stroll', c);
+    const [first, second] = task.stops;
+    const label = p => '（' + (p.x + 1) + ', ' + (p.y + 1) + '）';
+    recordEvent(world, 'stroll', label(first) + 'と' + label(second) + 'に寄り道してきたよ。', point(c));
+  } else if (task.kind === 'pick') {
     const index = world.flowerSeeds.findIndex(seed => seed.id === task.seedId);
     [s.seed] = world.flowerSeeds.splice(index, 1);
     if (redirect(world, task.site, start)) return;

@@ -3,6 +3,8 @@ import { distance, tileAt, neighbors } from '../simulation/spatial.js';
 import { MAX_FLOWER_SEEDS } from '../simulation/dispersal.js';
 import { mixMaterial } from '../simulation/heritage.js';
 import { recordEvent } from '../simulation/events.js';
+import { ORNAMENTS, makeOrnament } from '../simulation/ornaments.js';
+import { surfaceWater } from '../simulation/hydrology.js';
 import { canPlant } from './lineage.js';
 import { witnessSowing } from '../character/social.js';
 import { micro, post } from './economy.js';
@@ -12,11 +14,14 @@ export const TOOLS = {
   dry: { label: '乾かす', cost: 2 },
   soil: { label: '土を豊かにする', cost: 5 },
   path: { label: '道を整える', cost: 3 },
+  stone: { label: '飛び石を置く', cost: 3 },
   light: { label: '光を注ぐ', cost: 2 },
   sow: { label: '種まき', cost: 0 },
   wind: { label: 'そよ風を送る', cost: 4 },
   move: { label: '実・小枝を移す', cost: 1 },
   pollinate: { label: '花粉を運ぶ', cost: 5 },
+  pinwheel: { label: '風車を作る', cost: 0 },
+  mobile: { label: '葉のモビールを作る', cost: 0 },
 };
 export const AUTOMATIC = ['water', 'dry', 'soil', 'path', 'light'];
 export const failure = reason => ({ ok: false, reason });
@@ -164,6 +169,18 @@ function moveObject(world, op, apply) {
 }
 
 function specialCare(world, op, apply) {
+  if (op.type === 'stone') {
+    if (!land(world, op)) return failure('陸地の水たまりか浅瀬を選んでください');
+    const tile = tileAt(world, op.x, op.y);
+    if (tile.stone) return failure('ここにはもう飛び石があります');
+    if (!surfaceWater(tile)) return failure('水たまりか浅瀬を選んでください');
+    if (at(world.ornaments, op) || !distance(world.nest, op) || at(world.abandonedNests, op)) {
+      return failure('寝床や飾りのない場所を選んでください');
+    }
+    if (apply) tile.stone = true;
+    return { ok: true, targets: [xy(op)], text: '飛び石を置きました' };
+  }
+  if (Object.hasOwn(ORNAMENTS, op.type)) return makeOrnament(world, op, apply);
   if (op.type === 'move') return moveObject(world, op, apply);
   if (op.type === 'sow') return plantSeed(world, op, apply);
   if (op.type === 'wind') {
