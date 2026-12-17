@@ -28,7 +28,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   const controls = byId('controls'), guide = byId('guide'), aimLabel = byId('aim');
   const message = byId('message');
   let paused = false;
-  let quiet = false;
+  let previousFocus;
   let tool = null;
   let page = '';
   let hideMessage;
@@ -37,7 +37,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   let seenReport;
   let lastGuide;
   const scene = createScene(canvas, {
-    tap, redraw, isQuiet: () => quiet, restore: () => watch(false), dragStart: () => {
+    tap, redraw, isQuiet: () => controls.hidden, restore: () => setDisplay('normal'), dragStart: () => {
       if (page) close();
       byId('follow').hidden = false;
     },
@@ -64,7 +64,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     }
     lastGuide = tutorial;
     guide.textContent = guideText[tutorial] ?? '';
-    const busy = Boolean(page || tool || camera.overview || quiet || session.readOnly);
+    const busy = Boolean(page || tool || camera.overview || controls.hidden || session.readOnly);
     byId('lesson').hidden = busy || !guideText[tutorial];
     byId('report').hidden = busy || !byId('lesson').hidden || !world.social.report || seenReport === world.social.report;
     byId('follow').hidden = !camera.center && !camera.overview;
@@ -85,9 +85,10 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
 
   function fit() {
     const box = sheet.getBoundingClientRect();
-    const side = !sheet.hidden && matchMedia('(min-width: 761px)').matches;
+    const visible = !controls.hidden && !sheet.hidden;
+    const side = visible && matchMedia('(min-width: 761px)').matches;
     camera.right = side ? innerWidth - box.left : 0;
-    camera.bottom = sheet.hidden || side ? 0 : innerHeight - box.top;
+    camera.bottom = visible && !side ? innerHeight - box.top : 0;
     update();
     redraw();
   }
@@ -116,12 +117,25 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     fit();
     announce(text, 5000);
   }
-  function watch(value) {
-    quiet = value;
-    controls.hidden = quiet;
-    document.body.classList.toggle('quiet', quiet);
+  function setDisplay(mode) {
+    scene.cancelPointer();
+    if (mode !== 'normal' && !controls.hidden) previousFocus = document.activeElement;
+    controls.hidden = mode !== 'normal';
+    document.body.classList.toggle('quiet', mode === 'watch');
+    document.body.classList.toggle('ui-hidden', mode === 'hidden');
+    fit();
+    if (!controls.hidden && previousFocus) {
+      previousFocus.focus({ preventScroll: true });
+      previousFocus = null;
+    }
+  }
+  function toggleUI() {
+    setDisplay(document.body.classList.contains('ui-hidden') ? 'normal' : 'hidden');
+  }
+  function follow(mode = 'normal') {
     camera.center = null;
-    close();
+    clear();
+    setDisplay(mode);
   }
   function aim(op) {
     clear();
@@ -148,7 +162,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     pending = null;
     if (!outcome.ok) return announce(outcome.reason);
     if (outcome.targets?.length) scene.flash(outcome.targets[0], getTime());
-    if (op?.type === 'inspect' && !page && !quiet) {
+    if (op?.type === 'inspect' && !page && !controls.hidden) {
       if (here(getWorld().nest)(op)) open('home');
       else open('inspect', xy(op));
     }
@@ -199,7 +213,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       manage.href = '/reset';
       content.append(el('p', '世界のたね　' + world.config.seed),
         button('バックアップを書き出す', () => exportGarden(session, world).catch(error => announce(error.message))),
-        manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'));
+        manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
+        el('p', '「UIを隠す」で庭だけを表示し、庭を押すと元に戻ります。H キーでも切り替えられます。'));
       if (document.fullscreenEnabled) {
         content.append(button('全画面を切り替える', () => {
           const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -279,8 +294,9 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     document.body.classList.toggle('overview', show);
     fit();
   };
-  byId('watch').onclick = () => watch(true);
-  byId('follow').onclick = () => watch(false);
+  byId('watch').onclick = () => follow('watch');
+  byId('follow').onclick = () => follow();
+  byId('hide-ui').onclick = toggleUI;
   byId('speed').onclick = () => {
     const world = getWorld();
     world.config.speed = world.config.speed === 2 ? 0.5 : world.config.speed * 2;
@@ -305,12 +321,16 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     };
   }
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') quiet ? watch(false) : close();
+    if (event.isComposing || event.repeat || event.defaultPrevented) return;
+    if (event.key === 'Escape') return controls.hidden ? setDisplay('normal') : close();
+    if (event.key.toLowerCase() !== 'h' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (event.target.isContentEditable || event.target.matches?.('input, textarea, select')) return;
+    toggleUI();
   });
   function start(absence) {
     pending = null;
     lastGuide = getWorld().progress.tutorial;
-    watch(false);
+    follow();
     if (absence) announce('庭に光が' + absence + 'たまったよ', 5000);
   }
   return { camera, draw: scene.draw, update, start, result, get paused() { return paused; } };

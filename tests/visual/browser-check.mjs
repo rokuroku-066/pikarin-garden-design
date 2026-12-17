@@ -110,9 +110,9 @@ async function startServer() {
   }, '検証用サーバーの起動がタイムアウトしました。');
 }
 
-async function isolatedPage(viewport, { world, reducedMotion = 'no-preference' } = {}) {
+async function isolatedPage(viewport, { world, reducedMotion = 'no-preference', hasTouch = false } = {}) {
   const context = await browser.newContext({
-    viewport, screen: viewport, deviceScaleFactor: 1, reducedMotion,
+    viewport, screen: viewport, deviceScaleFactor: 1, reducedMotion, hasTouch,
   });
   try {
     const page = await context.newPage();
@@ -217,7 +217,7 @@ function assertObservationLayout(facts, { quiet = false, allowNotices = false } 
   assert.equal(facts.smoothing, false);
   assert.equal(facts.enabledInputs, 0, '開始後は初期入力を無効化');
   if (!quiet) {
-    for (const id of ['balance', 'speed', 'pause', 'care', 'seed-box', 'power', 'memories', 'watch', 'overview']) {
+    for (const id of ['balance', 'speed', 'pause', 'care', 'seed-box', 'power', 'memories', 'watch', 'overview', 'hide-ui']) {
       assert(facts.visibleControls.includes(id), '庭の操作が表示される ' + id);
     }
     return;
@@ -390,6 +390,71 @@ async function startupGateCase(mode) {
   }
   if (failure) throw failure;
   return detail;
+}
+
+async function uiToggleCase(width) {
+  const world = createWorld(), hasTouch = width === 375;
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world, hasTouch });
+  try {
+    const press = selector => hasTouch ? page.locator(selector).tap() : page.locator(selector).click();
+    // 半透明色の丸めに依存せず、選択枠や色分けを描いた範囲を比較する。
+    const overlayPixels = () => page.locator('#garden-overlay').evaluate(canvas => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i]) count++;
+      return count;
+    });
+    await press('#pause');
+    await press('#hide-ui');
+    await page.clock.runFor(500);
+    const hidden = await layoutFacts(page);
+    assert.deepEqual(hidden.visibleControls, [], '操作ボタンを隠す');
+    assert.deepEqual(hidden.visibleTexts, [], '時刻・天候・行動字幕・一時停止メッセージも隠す');
+    const actor = await assertActorVisible(page, world);
+    await screenshot(page, `ui-hidden-${width}`);
+    const x = (actor.left + actor.right) / 2, y = (actor.top + actor.bottom) / 2;
+    if (hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    assertObservationLayout(await layoutFacts(page));
+    assert.equal(await page.locator('#sheet').isVisible(), false, '復帰時にぴかりんの操作を開かない');
+
+    await press('#guide');
+    const selection = await overlayPixels();
+    assert(selection > 0);
+    await page.keyboard.press('Shift+h');
+    assert.equal(await page.locator('#confirm-action').isVisible(), true, '修飾キーと同時なら切り替えない');
+    await page.keyboard.down('h');
+    await page.keyboard.down('h');
+    await page.keyboard.up('h');
+    assert.equal(await page.locator('#sheet').isVisible(), false, '長押しでも一度だけ切り替える');
+    assert.equal(await overlayPixels(), 0, '選択枠を隠す');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#confirm-action').isVisible(), true, '種まきの確認に戻る');
+    assert.equal(await overlayPixels(), selection, '選択枠を戻す');
+    await press('#close-sheet');
+    const center = await page.locator('#garden').boundingBox();
+    await page.keyboard.press('h');
+    await page.keyboard.press('h');
+    assert.deepEqual(await page.locator('#garden').boundingBox(), center, '選んだ場所に視点を保つ');
+    assert.equal(await page.locator('#follow').isVisible(), true);
+
+    await press('#overview');
+    const view = await page.locator('#garden').boundingBox();
+    await press('[data-layer="water"]');
+    const water = await overlayPixels();
+    assert(water > 0);
+    await press('#hide-ui');
+    assert.deepEqual(await page.locator('#garden').boundingBox(), view, '全景の視点を保つ');
+    assert.equal(await overlayPixels(), 0, '全景の色分けを隠す');
+    await page.keyboard.press('h');
+    assert.equal(await page.locator('[data-layer="water"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await overlayPixels(), water, '水分の色分けを再描画する');
+    assert.equal(await page.locator('#pause').getAttribute('aria-label'), '再開');
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const saved = await savedWorld(page, { away: true });
+    assert.equal(JSON.stringify(saved), JSON.stringify(world), '停止中の世界・予約・乱数が一致');
+    return { width, hasTouch, actor, tick: saved.tick };
+  } finally { await context.close(); }
 }
 
 async function sceneCase(name, world, viewport) {
@@ -1713,7 +1778,10 @@ async function unavailableServicesCase() {
     assert.equal(await page.locator('#save-warning').isVisible(), true, '保存失敗を隠さない');
     assert.match(await page.locator('#save-warning').textContent(), /保存できませんでした/);
     const before = await page.locator('#world-time').textContent();
+    await page.locator('#hide-ui').click();
     await page.clock.runFor(2000);
+    assert.equal(await page.locator('#save-warning').isVisible(), true, 'UI非表示でも保存失敗を伝える');
+    await page.keyboard.press('h');
     assert.notEqual(await page.locator('#world-time').textContent(), before, '保存失敗しても観察は継続');
     await screenshot(page, 'save-failure-375');
     return { layout, warning: await page.locator('#save-warning').textContent() };
@@ -1738,6 +1806,7 @@ try {
   browser = await loadBrowser();
   await startServer();
   for (const width of [1280, 375]) {
+    await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
     await check('飛び石・散歩・庭の飾り・小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
   }
   await check('手入れの予約・初花・写真・全景・観察と復帰', () => playerGardenCase(browser, origin, output));

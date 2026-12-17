@@ -192,6 +192,7 @@ body.observing { overflow: hidden; }
   letter-spacing: .05em;
   padding: 7px 0 4px;
 }
+#tools #hide-ui { min-height: 44px; padding-inline: 0; letter-spacing: 0; white-space: nowrap; }
 #controls button:not(:disabled):hover, #controls button[aria-pressed=true] { background: #eeeacc; }
 #controls button:not(:disabled):active { transform: translateY(1px); }
 #controls #tools button[aria-pressed=true], #controls #map-layers button[aria-pressed=true] { background: #dce8bc; }
@@ -224,8 +225,9 @@ body.observing { overflow: hidden; }
 #cancel-tool { background: #ede9cb; flex-shrink: 0; margin-left: 8px; }
 .overview .canvas-wrap { background: radial-gradient(ellipse, #567a56, #263b30); }
 .overview #garden { box-shadow: 0 0 0 3px #fffde9, 0 8px 40px #17221c; }
-.overview #tools, .overview #follow { display: none; }
-.overview #observation-panel { bottom: var(--base); }
+.overview #tools { width: 66px; left: auto; right: var(--edge); transform: none; }
+.overview #tools button:not(#hide-ui), .overview #follow { display: none; }
+.overview #observation-panel { bottom: var(--base); max-width: calc(100% - 2 * (var(--edge) + 74px)); }
 #map-layers { display: flex; padding: 2px; }
 
 /* 持ち物と日記は画面内に収め、本文だけをスクロールする。 */
@@ -311,6 +313,7 @@ body.observing { overflow: hidden; }
   .panel-open #tools, .panel-open #observation-panel { display: none; }
   #tools button { padding: 1px; }
   #tools { max-width: 320px; }
+  #tools #hide-ui { font-size: 11px; }
   #tools canvas { width: 23px; height: 23px; }
   #observation-panel { bottom: calc(var(--base) + 67px); }
 }
@@ -333,3 +336,5 @@ body.observing { overflow: hidden; }
 }
 .quiet #observation-panel { bottom: var(--base); }
 .quiet #world-time { max-width: none; }
+.ui-hidden .garden-caption, .ui-hidden #observation-panel { display: none; }
+.ui-hidden .canvas-wrap, .quiet .canvas-wrap { cursor: pointer; }

@@ -73,7 +73,8 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       }
     }
     if (flash && (time - flash.start > 900 || reduced)) flash = null;
-    const { selection, targets, layer } = camera;
+    const { selection, targets } = camera;
+    const layer = isQuiet() ? '' : camera.layer;
     const key = layer && [layer, world.tick, selection?.x, selection?.y].join('/');
     if (key && key === lastMap && !flash) return;
     lastMap = flash ? '' : key;
@@ -145,6 +146,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   });
   return {
     camera, draw,
+    cancelPointer() { pointer = null; },
     flash(point, start) { flash = { x: point.x, y: point.y, start }; },
   };
 }

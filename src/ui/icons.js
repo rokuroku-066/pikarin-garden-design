@@ -100,6 +100,22 @@ const icons = {
     'xvxx  xxaxxaxx',
     'xx       xx',
   ],
+  hide: [
+    '',
+    ' xx',
+    ' xpx  xxxxx',
+    '  xpxxwwwwwxx',
+    '  xxpxwwwwwwwx',
+    ' xwwxpxxxxwwwwx',
+    'xwwwwxpxbdxwwwwx',
+    'xwwwwdxbpxxwwwwx',
+    ' xwwwxdddpxwwwx',
+    '  xwwwxxxxpxwx',
+    '   xxwwwwwxpx',
+    '     xxxxx xpx',
+    '            xpx',
+    '             xx',
+  ],
 };
 
 export function paintIcons() {
