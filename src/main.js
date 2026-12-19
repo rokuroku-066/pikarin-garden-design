@@ -39,6 +39,7 @@ let viewportWidth = 0;
 let viewportHeight = 0;
 let lastVisualTime = 0;
 let lastPoses;
+let lastLayout;
 
 function readConfig() {
   const data = Object.fromEntries(new FormData(form));
@@ -57,6 +58,7 @@ function sizeCanvas() {
 }
 
 function paintScene(visualTime, poses) {
+  const elapsed = visualTime - lastVisualTime;
   lastVisualTime = visualTime;
   lastPoses = poses;
   if (!started) return renderer.render(world, visualTime);
@@ -68,7 +70,9 @@ function paintScene(visualTime, poses) {
     lastActorId = actorId;
     lastDisplayMoving = pose?.moving;
   }
-  const layout = gardenSceneLayout(world, { compact, poses, actorId });
+  const layout = gardenSceneLayout(world, { compact, poses, actorId, elapsed,
+    previous: motionPreference.matches ? null : lastLayout });
+  lastLayout = layout;
   const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, game.camera);
   if (!view) return;
   renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds });
@@ -102,6 +106,7 @@ function begin(loaded) {
   motion.reset();
   lastVisualTime = 0;
   lastPoses = undefined;
+  lastLayout = undefined;
   lastDisplayTick = -1;
   lastSave = performance.now();
   game ??= createGameUI(canvas, {

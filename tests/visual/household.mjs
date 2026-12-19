@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorName } from '../../src/simulation/actors.js';
 import { updateGroups } from '../../src/simulation/groups.js';
@@ -6,6 +8,87 @@ import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { savedWorld } from './saved-garden.mjs';
 import { waitUntil } from '../support/wait-until.js';
+
+export async function overlapCase(isolatedPage, output) {
+  // 昼の開けた庭で、左端の同じマスに成体4匹、寝床で成体2匹の間に幼体を置く。
+  const world = createWorld();
+  world.tick = 600;
+  world.trees = [];
+  world.bushes = [];
+  world.character.x = 0;
+  for (const x of [0, 0, 0, world.nest.x - 1, world.nest.x + 1, world.nest.x]) {
+    const actor = structuredClone(world.characters[0]);
+    actor.id = world.population.nextId++;
+    actor.character.x = x;
+    world.characters.push(actor);
+  }
+  world.characters.at(-1).ageTicks = 0;
+  const checks = [];
+  for (const width of [1280, 375]) {
+    const { page, context } = await isolatedPage({ width, height: 800 });
+    try {
+      const { image, ...result } = await page.evaluate(async w => {
+        const { gardenSceneLayout, gardenPoint } = await import('/src/rendering/scene-layout.js');
+        const { createRenderer } = await import('/src/rendering/renderer.js');
+        const before = JSON.stringify(w);
+        const compact = innerWidth < 384;
+        const layout = gardenSceneLayout(w, { compact });
+        const canvas = document.createElement('canvas');
+        const renderer = createRenderer(canvas, { compact });
+        const ctx = canvas.getContext('2d');
+        const pixels = (source, scene = layout) => {
+          renderer.render(source, 0, null, { layout: scene });
+          return new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+        };
+        const base = pixels(w), image = canvas.toDataURL();
+        const rect = { left: 0, top: 0, width: canvas.width, height: canvas.height };
+        // 1匹ずつ体色だけを変え、実際に見えているその子の画素をタップできるか確かめる。
+        const visible = w.characters.map(({ id }, i) => {
+          const variant = structuredClone(w);
+          variant.characters[i].traits.hue = 1;
+          const tinted = pixels(variant);
+          let count = 0;
+          for (let p = 0; p < base.length; p++) {
+            if (base[p] === tinted[p]) continue;
+            const x = p % canvas.width, y = Math.floor(p / canvas.width);
+            if (gardenPoint(layout, rect, x + 0.5, y + 0.5).actorIds?.includes(id)) count++;
+          }
+          return count;
+        });
+        // 主役のすぐ下で別々の高さにいる2匹。IDを交換しても足元順と描画結果は変わらない。
+        const crossing = structuredClone(w);
+        crossing.characters.length = 3;
+        crossing.characters.forEach(({ character, traits }, i) => {
+          Object.assign(character, { x: 10 + i, y: [10, 12, 11][i], action: 'gather' });
+          traits.hue = i / 2;
+        });
+        const drawCrossing = () => pixels(crossing, gardenSceneLayout(crossing, { compact }));
+        const first = drawCrossing();
+        const [, front, back] = crossing.characters;
+        [front.id, back.id] = [back.id, front.id];
+        const second = drawCrossing();
+        // 右端から中央へ追従を変えても、左端と中央の重なり方は同じ。
+        const poses = new Map([[1, { x: 8, y: 8 }], [2, { x: 5, y: 9 }], [3, { x: 7, y: 10 }]]);
+        for (const actor of crossing.characters) actor.character.action = 'idle';
+        const right = gardenSceneLayout(crossing, { compact, poses, actorId: 1 });
+        const middle = gardenSceneLayout(crossing, { compact, poses, actorId: 3 });
+        const a = pixels(crossing, right), b = pixels(crossing, middle);
+        const chain = a.every((v, i) => i % canvas.width >= right.characterBounds.left || v === b[i]);
+        return { image, visible, chain, sameDepth: first.every((v, i) => v === second[i]),
+          unchanged: JSON.stringify(w) === before };
+      }, world);
+      await writeFile(resolve(output, `overlap-${width}.png`), Buffer.from(image.split(',')[1], 'base64'));
+      checks.push({ width, ...result });
+    } finally { await context.close(); }
+  }
+  for (const { width, visible, chain, sameDepth, unchanged } of checks) {
+    assert(unchanged, `${width}pxの描画で世界・乱数を変更しない`);
+    assert(sameDepth, `${width}pxで仲間の前後関係を足元の高さで決める`);
+    assert(chain, `${width}pxで3匹が連なっても仲間の前後を逆転させない`);
+    assert(visible.every(count => count > 0), `${width}pxで各自の体色が見え、タップできること ${visible}`);
+  }
+  return checks;
+}
 
 async function splitCase(isolatedPage, screenshot) {
   const world = createWorld();

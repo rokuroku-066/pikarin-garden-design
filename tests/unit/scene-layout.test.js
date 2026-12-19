@@ -1,8 +1,84 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORLD_MARGIN, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
+import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 
 const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
+
+function group(...places) {
+  const characters = places.map(([x, y, ageTicks], i) => ({ id: i + 1, character: { x, y }, ageTicks }));
+  return { ...world(), config: { speed: 1 }, characters, character: characters[0].character };
+}
+
+const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
+
+test('寝床の両側の仲間が互いを隠さず、追従の切替で配置・世界・乱数が変わらない（REQ-58）', () => {
+  // 初期設定の庭の10053 tick。1号と3号が別々の組から中央へ寄せられていた。
+  const w = group([15, 13], [12, 13], [13, 13], [15, 12, 453], [30, 20]);
+  w.character.action = 'build';
+  const before = structuredClone(w);
+  for (const compact of [false, true]) {
+    const scene = gardenSceneLayout(w, { compact });
+    const [builder, left, middle, child, far] = byId(scene);
+    assert(middle.x - left.x > 22 && builder.x - middle.x > 22);
+    assert(child.x - builder.x > 11 && child.x - builder.x < builder.x - middle.x);
+    assert.deepEqual(far, gardenSceneLayout(world(30, 20), { compact }).characterPoint);
+    const followed = gardenSceneLayout(w, { compact, actorId: 4 });
+    assert.deepEqual(byId(followed), byId(scene));
+    assert.deepEqual(followed.characterPoint, child);
+    const rect = { left: 0, top: 0, width: scene.pixelWidth, height: scene.pixelHeight };
+    const hit = gardenPoint(followed, rect, followed.offsetX + child.x, followed.offsetY + child.y - 10);
+    assert.equal(hit.actorIds[0], 4);
+  }
+  assert.deepEqual(w, before);
+});
+
+test('作業中に仲間が集まっても採葉先が背後に回らず、斧の届く位置と寝床を保つ', () => {
+  for (const compact of [false, true]) {
+    const w = group([15, 13], [12, 13], [12, 13], [15, 12, 450]);
+    w.character.action = 'build';
+    const worker = w.characters[1].character;
+    worker.action = 'gather';
+    const scene = gardenSceneLayout(w, { compact });
+    const [builder, picking, passer] = byId(scene);
+    assert(picking.x > 11.5 * scene.tile && picking.x < 13.5 * scene.tile);
+    assert(passer.x > picking.x && passer.x < builder.x);
+    assert(Math.abs(builder.x - 15.5 * scene.tile) < 30);
+    worker.action = 'chop';
+    assert.equal(byId(gardenSceneLayout(w, { compact }))[1].x, 12.5 * scene.tile);
+  }
+});
+
+test('地図の左右の端で同じマスに集まっても足元が重ならず、全員のタップ範囲が収まる', () => {
+  for (const compact of [false, true]) for (const x of [0, 39]) {
+    for (const count of [4, 16]) {
+      const scene = gardenSceneLayout(group(...Array(count).fill([x, 14])), { compact });
+      assert.equal(new Set(scene.figures.map(f => f.point.x)).size, count);
+      for (const { bounds } of scene.figures) {
+        assert(bounds.left >= 0 && bounds.left + bounds.width <= scene.pixelWidth);
+      }
+    }
+  }
+});
+
+test('接近・交差・離脱で横の補正が飛ばず、同じフレームの再描画では進まない', () => {
+  const w = group([15, 14], [15, 13]);
+  for (const compact of [false, true]) {
+    let previous;
+    for (let i = 0; i <= 250; i++) {
+      const pose = Object.freeze({ x: 20 - i / 25, y: 13, moving: true });
+      const poses = new Map([[2, pose]]);
+      const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed: 16 });
+      if (previous) {
+        const last = byId(previous);
+        byId(scene).forEach((p, index) => assert(Math.abs(p.x - last[index].x) <= 2, '交差前後も連続'));
+      }
+      const redraw = gardenSceneLayout(w, { compact, poses, previous: scene, elapsed: 0, actorId: 2 });
+      assert.deepEqual(byId(redraw), byId(scene));
+      previous = scene;
+    }
+    assert.deepEqual(byId(previous), byId(gardenSceneLayout(group([15, 14], [10, 13]), { compact })));
+  }
+});
 
 test('同じ外縁と主役の丸めから通常/compactのscene寸法を得る（CHECK-76）', () => {
   assert.deepEqual(WORLD_MARGIN, { left: 24, right: 24, top: 44, bottom: 6 });

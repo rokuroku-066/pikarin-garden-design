@@ -1852,7 +1852,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
 
     const { character, social } = world;
     const decoration = social?.packed ? null : social?.decoration;
-    const position = pose ?? character;
+    const position = focus?.position ?? pose ?? character;
     const characterPoint = scene.characterPoint;
     const drawing = figure => {
       const actor = source.characters?.find(item => item.id === figure.id);
@@ -1882,15 +1882,23 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const plants = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
     plants.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
     const objects = [...plants];
-    for (const figure of scene.figures ?? []) {
+    const figures = scene.figures ?? [];
+    const foreground = [scene.characterBounds];
+    for (let order = figures.length - 1; order >= 0; order--) {
+      const figure = figures[order];
       if (figure.focused) continue;
       shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
-      // 近くですれ違っても追従中の子の手元を隠さない。
-      const near = Math.abs(figure.point.x - characterPoint.x) < PIKARIN_SIZE
-        && Math.abs(figure.point.y - characterPoint.y) < PIKARIN_SIZE;
-      const y = Math.min(figure.position.y + 0.8, near ? position.y + 0.79 : Infinity);
+      // 主役から重なりをたどり、連なった子も一緒に奥へ回す。
+      // 同じ深度ではタップ判定と共通の足元順で描き、仲間同士の前後を逆転させない。
+      const a = figure.bounds;
+      let y = figure.position.y + 0.8;
+      if (y > position.y + 0.79 && foreground.some(b => a.left < b.left + b.width
+        && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height)) {
+        y = position.y + 0.79;
+        foreground.push(a);
+      }
       const companion = drawing(figure);
-      objects.push({ kind: 'companion', y, index: figure.id, draw: companion.drawCharacter });
+      objects.push({ kind: 'companion', y, index: order, draw: companion.drawCharacter });
       if (companion.sharing) {
         const { sharing } = companion;
         objects.push({ kind: 'companion', y: sharing.flower.y + 0.7, index: -3,

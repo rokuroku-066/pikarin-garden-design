@@ -12,7 +12,7 @@ import { seedGarden, savedWorld } from './saved-garden.mjs';
 import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
 import { gardenWalksCase } from './garden-walks.mjs';
 import { personalityCase } from './personality.mjs';
-import { householdCase } from './household.mjs';
+import { householdCase, overlapCase } from './household.mjs';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -1996,6 +1996,7 @@ try {
     try { return await visibleGroundCase(page, output); }
     finally { await context.close(); }
   });
+  await check('仲間の重なり・地図端と親子の描画とタップ', () => overlapCase(isolatedPage, output));
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
   await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
