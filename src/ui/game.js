@@ -98,7 +98,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       if (listKey != null && key !== listKey) return open('companions');
       listKey = key;
     }
-    if (page === 'companions' || page === 'friend') refreshMembers?.();
+    if (page === 'companions' || page === 'friend' || page === 'memories') refreshMembers?.();
     byId('light-count').textContent = formatLight(p.balance);
     byId('speed').textContent = world.config.speed + '倍';
     const tutorial = p.tutorial;

@@ -6,7 +6,8 @@ import { initializeWalks } from '../character/walks.js';
 import { initializePersonality } from '../character/personality.js';
 import { initializeTreasures } from '../character/treasures.js';
 import { favoriteFlower, validVisit } from '../character/flower-memory.js';
-import { actorName, actorView, bindPrimary, stageOf } from './actors.js';
+import { learnedFamilyHabits, validFamilyHabits } from '../character/family-habits.js';
+import { actorName, actorView, bindPrimary, stageOf, NEARBY_RADIUS } from './actors.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
 import { recordEvent } from './events.js';
 import { distance, isWalkable, neighbors, reachableIndices, tileAt, tileIndex } from './spatial.js';
@@ -230,7 +231,7 @@ function updateHealth(world, actor) {
   actor.hungerTicks = starving ? actor.hungerTicks + ENVIRONMENT_INTERVAL : 0;
   if (c.action !== 'sleep') {
     const others = world.characters.filter(other => other !== actor && other.character.action !== 'sleep'
-      && distance(c, other.character) <= 4).length;
+      && distance(c, other.character) <= NEARBY_RADIUS).length;
     const overload = Math.max(0, others - 3);
     actor.stress = clamp(actor.stress + dt * (overload ? overload * (1.5 - actor.traits.resilience) : -0.55));
   }
@@ -249,7 +250,9 @@ function farewell(world, actor, cause) {
   if (c.carrying === 'fruit' || social.fruit) tile.fertility = clamp(tile.fertility + 0.015);
   if (social.seed) world.flowerSeeds.push({ ...social.seed, ...position(c) });
   const flower = favoriteFlower(actor);
+  const familyHabits = learnedFamilyHabits(actor);
   world.population.history.push({ id, parents, generation, origin, bornTick, ageTicks, groupId, traits,
+    ...(Object.keys(familyHabits).length ? { familyHabits } : {}),
     ...(flower ? { favoriteFlower: { ...flower } } : {}),
     ...position(c), deathTick: world.tick, cause });
   recordEvent(world, 'death', actorName(id) + 'は' + causes[cause] + '、光に還った。',
@@ -297,6 +300,8 @@ export function validPopulation(world) {
   const groupIds = new Set(groups.map(g => g.id));
   if (groupIds.size !== groups.length || groups.some(g => !count(g.id) || g.id < 1 || g.id >= p.nextGroupId
     || g.nestId !== g.id || !nests.some(n => n.id === g.nestId) || !characters.some(a => a.groupId === g.id))) return false;
+  // 死因と死亡時刻は履歴だけにある。家系で参照する前に生きている個体と区別する。
+  if (characters.some(a => a.cause !== undefined || a.deathTick !== undefined)) return false;
   const all = new Map([...characters, ...p.history].map(a => [a.id, a]));
   if (all.size !== characters.length + p.history.length) return false;
   for (const a of all.values()) {
@@ -307,7 +312,8 @@ export function validPopulation(world) {
       || !Array.isArray(a.parents) || a.parents.length !== (a.origin === 'birth' ? 2 : 0)
       || new Set(a.parents).size !== a.parents.length || a.parents.some(id => !all.has(id)
         || id >= a.id || all.get(id).bornTick > a.bornTick || all.get(id).deathTick <= a.bornTick)
-      || a.generation !== Math.max(-1, ...a.parents.map(id => all.get(id).generation)) + 1) return false;
+      || a.generation !== Math.max(-1, ...a.parents.map(id => all.get(id).generation)) + 1
+      || !validFamilyHabits(world, a, all)) return false;
   }
   if (p.history.some(a => !count(a.deathTick) || a.deathTick > world.tick || a.deathTick < a.bornTick
     || (a.favoriteFlower !== undefined && !validVisit(world, a, a.favoriteFlower))

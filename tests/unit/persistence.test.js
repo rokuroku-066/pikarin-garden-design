@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { habitStyle } from '../../src/character/personality.js';
+import { rememberFlower } from '../../src/character/flower-memory.js';
 import { saveWorld, loadWorld, resetWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 
@@ -139,25 +141,30 @@ test('主保存が消えた場合にも正常な予備を復元する', () => {
   assert.match(loaded.error, /主保存/);
 });
 
-test('計算版47は移動途中の状態を保ったまま再開し、最初の保存で変更前の原文を予備に残す', () => {
-  const original = createWorld();
-  original.simulationVersion = 47;
-  stepWorld(original, 1);
-  assert.ok(original.character.path.length);
-  const raw = JSON.stringify(original);
-  const storage = memoryStorage({ [SAVE_KEY]: raw });
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.source, 'primary');
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-  const expected = { ...original, simulationVersion: 48 };
-  assert.deepEqual(loaded.world, expected);
-  assert.equal(saveWorld(loaded.world, storage).ok, true);
-  assert.equal(storage.getItem(BACKUP_KEY), raw);
-  storage.setItem(SAVE_KEY, JSON.stringify({ ...original, rngState: -1 }));
-  const recovered = loadWorld(storage);
-  assert.equal(recovered.source, 'backup');
-  assert.deepEqual(stepWorld(recovered.world, 100), stepWorld(expected, 100));
-});
+for (const simulationVersion of [47, 48]) {
+  test(`計算版${simulationVersion}の癖・記憶・移動経路を保って再開し、原文を予備に残す`, () => {
+    const current = stepWorld(createWorld());
+    assert.ok(current.character.path.length);
+    current.personality.practice.fruit = habitStyle(current, 'fruit').threshold;
+    if (simulationVersion === 48) {
+      rememberFlower(current, current.flowers.find(f => f.phase === 'bloom'));
+      assert.equal(current.personality.flowerVisits.length, 1);
+    }
+    const original = { ...current, simulationVersion };
+    const raw = JSON.stringify(original);
+    const storage = memoryStorage({ [SAVE_KEY]: raw });
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.source, 'primary');
+    assert.equal(storage.getItem(SAVE_KEY), raw);
+    assert.deepEqual(loaded.world, current);
+    assert.equal(saveWorld(loaded.world, storage).ok, true);
+    assert.equal(storage.getItem(BACKUP_KEY), raw);
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...original, rngState: -1 }));
+    const recovered = loadWorld(storage);
+    assert.equal(recovered.source, 'backup');
+    assert.deepEqual(stepWorld(recovered.world, 100), stepWorld(current, 100));
+  });
+}
 
 test('保存v3で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
   const current = worldForTest(), backup = JSON.stringify(current);

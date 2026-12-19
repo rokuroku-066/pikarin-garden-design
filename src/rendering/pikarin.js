@@ -1,5 +1,10 @@
 import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
 import { drawFlowerLight } from './flower-glow.js';
+import { TICKS_PER_DAY } from '../core/config.js';
+
+export function pikarinScale(ageTicks = 2 * TICKS_PER_DAY) {
+  return Math.min(1, 0.55 + ageTicks / (2 * TICKS_PER_DAY) * 0.45);
+}
 
 // 指定された基本三面原稿の実測範囲。画像幅の等分ではなく、不透明な輪郭から測定。
 export const PIKARIN_SIZE = 44;

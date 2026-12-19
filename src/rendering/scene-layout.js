@@ -1,6 +1,5 @@
-import { PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
+import { PIKARIN_SIZE, PIKARIN_ANCHOR, pikarinScale } from './pikarin.js';
 import { gardenViewport } from './viewport.js';
-import { TICKS_PER_DAY } from '../core/config.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
@@ -97,8 +96,7 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const focused = actor === selected;
     const frame = poses?.get(actor.id) ?? (focused ? pose : null);
     const position = frame ?? (actors.length === 1 ? c : actor.character);
-    const age = actor.ageTicks ?? 2 * TICKS_PER_DAY;
-    const scale = Math.min(1, 0.55 + age / (2 * TICKS_PER_DAY) * 0.45);
+    const scale = pikarinScale(actor.ageTicks);
     const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
     // 最後の一歩を補間している間から、到着後の作業に合わせて手元を戻す。
     const range = horizontalRange(point.x, actor.character.action, worldWidth);

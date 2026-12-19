@@ -259,7 +259,7 @@ body.observing { overflow: hidden; }
 #sheet header { border-bottom: 1px solid var(--line); padding: 6px 10px 6px 18px; }
 #sheet-title { font-size: 18px; }
 #sheet-content { overflow-y: auto; padding: 14px 16px; overscroll-behavior: contain; }
-#sheet-content > * + *, article > * + *, #sheet form > * + * { margin-top: 9px; }
+#sheet-content > * + *, article > * + *, .habit-list > * + *, #sheet form > * + * { margin-top: 9px; }
 #sheet-content p { font-size: 13px; }
 #sheet-content small { display: block; font-size: 12px; color: #63765a; }
 #sheet-content h3 { font-size: 15px; }
@@ -313,6 +313,27 @@ body.observing { overflow: hidden; }
 #sheet-content .flower-memory small { color: #4c603b; font-weight: 400; }
 .visit-flower { color: var(--green); font-size: 12px; border-bottom: 1px solid; }
 #sheet .habit-note { border-left: 3px solid #e6bb63; padding-left: 9px; }
+.family-habit {
+  padding: 8px;
+  border: 1px solid #cddbb9;
+  border-radius: 14px;
+  background: #fafbea;
+  text-align: center;
+  font-size: 13px;
+}
+.habit-frames { margin: 6px auto 0; width: min(100%, 224px); aspect-ratio: 112 / 52; overflow: hidden; border-radius: 10px; }
+.habit-frames canvas {
+  width: calc(var(--frames) * 100%);
+  height: 100%;
+  animation: compare-habits var(--duration) steps(var(--frames)) infinite;
+}
+@keyframes compare-habits { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .habit-frames canvas { animation: none; transform: translateX(var(--still)); }
+}
+.habit-dates { display: grid; grid-template-columns: 1fr 1fr; margin: 3px auto 7px; max-width: 224px; font-weight: 700; }
+#sheet-content .habit-dates small { display: block; color: #4c603b; font-size: 12px; font-weight: 400; }
+#sheet-content .family-habit button { padding: 5px; font-size: 12px; }
 #sheet img { width: 100%; display: block; image-rendering: pixelated; }
 #sheet table { width: 100%; text-align: right; font-size: 12px; border-collapse: collapse; }
 #sheet td, #sheet th { border-bottom: 1px solid var(--line); padding: 6px 2px; }
@@ -335,7 +356,20 @@ body.observing { overflow: hidden; }
 #sheet-content .companion[aria-pressed=true] { background: #fff2bf; border-color: #e2c774; }
 #sheet-content .companion small { margin-block: 3px; color: #4c603b; }
 .companion .activity { font-size: 12px; font-weight: 400; }
+.companion .relation {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 12px;
+}
 .kin-tree { text-align: center; }
+.kin-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#sheet .kin-links button { margin: 0; padding: 5px 3px; }
+.kin-links button:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 3px); }
+.kin-portrait { display: block; position: relative; width: 44px; margin-inline: auto; }
+.kin-flower { position: absolute; bottom: 2px; left: 100%; }
 .kin-tree article { padding: 10px; border: 1px solid #e2c774; border-radius: 16px; background: #fff5cf; }
 .kin-tree canvas { margin: auto; }
 .kin-tree .traits { text-align: left; }
