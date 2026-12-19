@@ -2,6 +2,8 @@ import { dayInfo } from '../simulation/time.js';
 import { tileAt } from '../simulation/spatial.js';
 import { initializeSocial, validateSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
+import { initializePersonality, validPersonality } from '../character/personality.js';
+import { initializeTreasures, validTreasures } from '../character/treasures.js';
 import { completeTraits, plantingSite, registerFamily, stockWildSeed, TRAITS } from './lineage.js';
 import { HERITAGE_FIELDS } from '../simulation/heritage.js';
 import { validBird } from '../simulation/birds.js';
@@ -23,6 +25,11 @@ export function initializeOutdoors(world) {
   initializeWalks(world);
 }
 
+export function initializeLife(world) {
+  initializePersonality(world);
+  initializeTreasures(world);
+}
+
 export function initializeProgression(world, { migrated = false } = {}) {
   if (world.progress) return world;
   const p = world.progress = {
@@ -38,6 +45,7 @@ export function initializeProgression(world, { migrated = false } = {}) {
   };
   initializeSocial(world);
   if (world.simulationVersion >= 45) initializeOutdoors(world);
+  if (world.simulationVersion >= 46) initializeLife(world);
   let nextId = 1;
   for (const entry of world.diary) entry.id = nextId++;
   world.records = { nextId, processed: nextId - 1, pending: [], memories: [], photos: [], colors: {}, visits: {} };
@@ -148,7 +156,8 @@ function validRecords(world, point) {
 export function validateProgression(world) {
   const p = world.progress, records = world.records;
   if (!p || !records || !validateSocial(world) || !validPlants(world)
-    || !validBird(world, validHeritage) || !validOrnaments(world)) return false;
+    || !validBird(world, validHeritage) || !validOrnaments(world)
+    || !validPersonality(world) || !validTreasures(world)) return false;
   const point = item => item && count(item.x) && count(item.y) && !!tileAt(world, item.x, item.y);
   if (![p.balance, p.total, p.cycles, p.fraction, p.seasonalTotal].every(decimal)
     || BigInt(p.fraction) >= 12000n || !count(p.day) || !count(p.saveTick)

@@ -1,5 +1,8 @@
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { socialSummary } from '../character/social.js';
+import { habitStyle, learnedHabits } from '../character/personality.js';
+import { TREASURE_NAMES } from '../character/treasures.js';
+import { drawTreasure } from '../rendering/treasures.js';
 import { multiplier, formatLight } from '../progression/economy.js';
 import { button, el, pos, row, types } from './elements.js';
 import { download } from './backup.js';
@@ -47,6 +50,39 @@ function favorites(world, content, focus) {
   ]));
 }
 
+function keepsakes(world, content, focus) {
+  const { items, carrying } = world.treasures;
+  const shelf = el('div', '', 'treasure-shelf');
+  content.append(el('h3', 'ぴかりんの宝物'), shelf);
+  for (const [kind, name] of Object.entries(TREASURE_NAMES)) {
+    const item = carrying?.kind === kind ? carrying : items.find(entry => entry.kind === kind);
+    if (!item) {
+      const empty = el('div', '', 'treasure-space');
+      empty.append(el('span', '？'), el('small', 'まだひみつ'));
+      shelf.append(empty);
+      continue;
+    }
+    const when = { tick: item.tick, config: world.config };
+    const date = seasonInfo(when).label + ' ' + dayInfo(when).day + '日目';
+    const spot = name + 'を拾った場所' + pos(item);
+    const card = button('', () => focus(item, spot));
+    card.setAttribute('aria-label', date + '　' + spot + 'を見る');
+    const icon = el('canvas');
+    icon.width = icon.height = 16;
+    drawTreasure(icon.getContext('2d'), item, 8, 8);
+    card.append(icon, el('span', name), el('small', date));
+    shelf.append(card);
+  }
+  if (carrying) content.append(el('p', TREASURE_NAMES[carrying.kind] + 'を大切に持ち帰るところです。'));
+  content.append(el('small', items.length || carrying ? '宝物を押すと、拾った場所を見に行けます。'
+    : '草木や道ばたで見つけたものを、寝床のそばに並べます。'));
+  if (items.length) content.append(button('寝床を見に行く', () => focus(world.nest, '宝物を飾った寝床')));
+  content.append(el('h3', '小さな癖'));
+  const learned = learnedHabits(world);
+  if (!learned.length) content.append(el('p', '食事やお散歩を重ねるうちに、この子ならではの癖が生まれます。'));
+  for (const kind of learned) content.append(el('p', habitStyle(world, kind).label, 'habit-note'));
+}
+
 function genealogy(world, content, { focus, queue }) {
   if (!world.progress.unlocked.bloom) {
     content.append(el('p', '小花が咲くと系譜を開けます。'));
@@ -92,7 +128,7 @@ async function showPhoto(session, entry, holder) {
 }
 
 const pages = { diary: '今日のできごと', memories: 'ふたりの思い出', family: '庭の系譜',
-  choices: '好きなもの', photos: '季節の一枚' };
+  choices: '好きなもの', keepsakes: '癖と宝物', photos: '季節の一枚' };
 
 export function memories(world, content, actions, page = 'diary') {
   const { session, focus, queue, open } = actions;
@@ -103,6 +139,7 @@ export function memories(world, content, actions, page = 'diary') {
     tabs.append(tab);
   }
   content.append(tabs);
+  if (page === 'keepsakes') return keepsakes(world, content, focus);
   if (page === 'choices') return favorites(world, content, focus);
   if (page === 'family') return genealogy(world, content, actions);
   const entries = page === 'diary' ? world.diary : world.records[page];

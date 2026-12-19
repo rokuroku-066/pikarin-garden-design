@@ -1,3 +1,5 @@
+import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
+
 // 指定された基本三面原稿の実測範囲。画像幅の等分ではなく、不透明な輪郭から測定。
 export const PIKARIN_SIZE = 44;
 export const PIKARIN_ANCHOR = Object.freeze({ x: 22, y: 42 });
@@ -31,11 +33,12 @@ function makeCanvas(width, height) {
 }
 
 // 元の目だけを周囲の本体色で置換する。頬・輪郭・腕には重ね描きしない。
-function closeEyes(canvas, facing) {
+function replaceEyes(canvas, facing, closed) {
   const ctx = canvas.getContext('2d');
   const positions = facing === 'front' ? [133, 345] : [330];
   for (const x of positions) {
     ctx.drawImage(canvas, x - 1, 142, 92, 1, x - 1, 148, 92, 95);
+    if (!closed) continue;
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(x + 3, 192, 17, 11);
     ctx.fillRect(x + 19, 202, 52, 11);
@@ -43,11 +46,12 @@ function closeEyes(canvas, facing) {
   }
 }
 
-function closeMouth(canvas, facing) {
+function replaceMouth(canvas, facing, closed) {
   const ctx = canvas.getContext('2d');
   if (facing === 'front') {
     // 口の左の本体を同じ高さから採り、目や頬を消さない。
     ctx.drawImage(canvas, 232, 197, 1, 114, 238, 197, 94, 114);
+    if (!closed) return;
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(252, 235, 18, 12);
     ctx.fillRect(270, 246, 28, 12);
@@ -71,6 +75,7 @@ function closeMouth(canvas, facing) {
     }
   }
   ctx.putImageData(image, 0, 0);
+  if (!closed) return;
   ctx.fillStyle = OUTLINE;
   ctx.fillRect(452, 270, 29, 12);
 }
@@ -81,8 +86,9 @@ function cacheSprite(source, facing, expression) {
   original.getContext('2d').drawImage(source, bounds.x, bounds.y, bounds.width, bounds.height,
     0, 0, bounds.width, bounds.height);
   if (facing !== 'back') {
-    if (expression === 'blink' || expression === 'sleep') closeEyes(original, facing);
-    if (expression === 'sleep' || expression === 'chew') closeMouth(original, facing);
+    const blank = expression === 'blank';
+    if (blank || expression === 'blink' || expression === 'sleep') replaceEyes(original, facing, !blank);
+    if (blank || expression === 'sleep' || expression === 'chew') replaceMouth(original, facing, !blank);
   }
   const frame = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
   const ctx = frame.getContext('2d');
@@ -94,7 +100,16 @@ function cacheSprite(source, facing, expression) {
   const pixels = ctx.getImageData(0, 0, PIKARIN_SIZE, PIKARIN_SIZE);
   for (let p = 3; p < pixels.data.length; p += 4) pixels.data[p] = pixels.data[p] < 128 ? 0 : 255;
   ctx.putImageData(pixels, 0, 0);
-  sprites.set(`${facing}:${expression}`, frame);
+  if (expression === 'blank') {
+    const normal = sprites.get(`${facing}:normal`);
+    for (const name of EXPRESSIONS) {
+      const sprite = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
+      const ink = sprite.getContext('2d');
+      ink.drawImage(frame, 0, 0);
+      drawFace(ink, normal, facing, name);
+      sprites.set(`${facing}:${name}`, sprite);
+    }
+  } else sprites.set(`${facing}:${expression}`, frame);
 }
 
 /** 原稿を一度だけ読み、描画専用の小さなキャッシュを作る。保存データには入れない。 */
@@ -107,8 +122,9 @@ export function loadPikarinSprites() {
         if (source.naturalWidth !== 2172 || source.naturalHeight !== 724) {
           throw new Error('ぴかりんの素材画像の寸法が変更されています。');
         }
-        for (const facing of ['front', 'right', 'back']) {
-          for (const expression of ['normal', 'blink', 'sleep', 'chew']) cacheSprite(source, facing, expression);
+        cacheSprite(source, 'back', 'normal');
+        for (const facing of ['front', 'right']) {
+          for (const expression of ['normal', 'blink', 'sleep', 'chew', 'blank']) cacheSprite(source, facing, expression);
         }
         resolve();
       } catch (error) { reject(error); }
@@ -173,23 +189,44 @@ function drawAxe(ctx, ox, oy, facing, stage, targetReach) {
   }
 }
 
+// 保存した開始tickから一度だけ動かす。枕は寝床の左、実は既存の手元が基準。
+function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
+  if (!habit || !Number.isInteger(tick) || tick < 0 || tick >= (habit === 'hop' ? 4 : 8)) return null;
+  if (habit === 'hop') return { bob: (doubleHabit ? [-3, -6, -4, 0] : [-1, -3, -2, 0])[tick] };
+  const depth = (doubleHabit ? [0, 3, 2, 0, 0, 3, 2, 0] : [0, 1, 2, 3, 3, 2, 1, 0])[tick];
+  if (habit === 'fruit') return { bob: 0, lift: depth, face: 'gaze' };
+  if (habit === 'pillow') return { bob: depth, lean: -depth, pat: depth === 3 };
+  if (habit === 'bow') return {
+    bob: depth, lean: (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * depth,
+    face: depth >= 2 ? 'sleep' : 'normal',
+  };
+  return null;
+}
+
+function emotionBob(emotion, time) {
+  switch (emotion) {
+    case 'shy': return Math.round(1 + Math.sin(time / 240));
+    case 'joy': return [0, -1, -2, -1][Math.floor(time / 180) % 4];
+    case 'sad': case 'sleepy': return 1;
+    case 'proud': case 'surprise': return -1;
+    default: return 0;
+  }
+}
+
 /** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
 export function drawPikarin(ctx, x, y, options = {}) {
   if (!ctx) return;
-  const facing = ['front', 'back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const requestedAction = String(options.action ?? 'idle');
   const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
   const action = moving && ['rake', 'heap', 'gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
+  const patting = sleeping && options.habit === 'pillow' && !moving;
+  const facing = !patting && ['back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
   const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
   const stroked = options.interaction === 'pet';
-  const expression = sleeping ? 'sleep' : stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
-    : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal';
-  const frame = sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
-  if (!frame) return;
   const piling = action === 'rake' || action === 'heap';
   const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying : null;
   const collecting = action === 'rake' || action === 'gather'
@@ -202,6 +239,14 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
   const chopping = action === 'chop' && ['left', 'right'].includes(facing);
   const progressing = collecting || action === 'heap' || building || chopping || tending || caching;
+  const gesture = progressing || (moving && options.habit !== 'hop') ? null : habitPose(options, facing);
+  const emotion = sleeping || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
+  const expression = sleeping ? 'sleep' : gesture?.face ?? emotion ?? (
+    stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
+      : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
+  const frame = facing === 'back' ? sprites.get('back:normal')
+    : sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
+  if (!frame) return;
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
   const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting || caching ? Math.min(5, Math.floor(actionTicks / 2))
@@ -214,26 +259,33 @@ export function drawPikarin(ctx, x, y, options = {}) {
     : chopping || collecting || caching ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
   const working = action === 'gather' || action === 'build' || piling;
   const inspecting = action === 'inspect';
-  const hop = !sleeping && !moving && !progressing && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
-  const bob = moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
-    : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks) / 4))
+  const hop = !sleeping && !moving && !progressing && emotion !== 'shy'
+    && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
+  const bob = gesture ? gesture.bob : moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
+    : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks ?? 0) / 4))
     : sleeping && time % 3600 > 2200 ? 1
     : progressing ? workBob
+    : emotion ? emotionBob(emotion, time)
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
     : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : receiving ? -1 : 0;
   const lean = action === 'shake' ? Math.round(Math.sin(time / 65))
     : sweeping ? NEST_SWEEP[workStage] * (facing === 'left' ? -1 : 1)
     : progressing ? (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * workLean
     : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
-  const ox = Math.round(x) - PIKARIN_ANCHOR.x + lean;
+  const ox = Math.round(x) - PIKARIN_ANCHOR.x + (gesture?.lean ?? lean);
   const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  if (facing === 'left') {
-    ctx.translate(ox + PIKARIN_SIZE, oy);
-    ctx.scale(-1, 1);
-    ctx.drawImage(frame, 0, 0);
-  } else ctx.drawImage(frame, ox, oy);
+  ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
+  if (facing === 'left') ctx.scale(-1, 1);
+  ctx.drawImage(frame, 0, 0);
+  if (emotion) drawExpressionLight(ctx, emotion, time);
+  if (gesture?.pat) {
+    ctx.fillStyle = '#fffab4';
+    ctx.fillRect(-2, 29, 2, 1);
+    ctx.fillRect(-1, 32, 2, 1);
+    ctx.fillRect(2, 34, 1, 2);
+  }
   ctx.restore();
 
   if (chopping) drawAxe(ctx, ox, oy, facing, workStage, options.cutReach);
@@ -297,7 +349,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   }
   if (options.carrying === 'fruit' && facing !== 'back') {
     const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);
-    const fy = oy + 28 + (action === 'storeFruit' ? Math.min(8, actionTicks) : 0);
+    const fy = oy + 28 + (action === 'storeFruit' ? Math.min(8, actionTicks) : 0) - (gesture?.lift ?? 0);
     ctx.fillStyle = '#934c35'; ctx.fillRect(fx, fy, 5, 5);
     ctx.fillStyle = '#e99a65'; ctx.fillRect(fx + 1, fy, 3, 3);
     ctx.fillStyle = '#46683e'; ctx.fillRect(fx + 2, fy - 2, 3, 2);

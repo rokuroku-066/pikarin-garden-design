@@ -2,7 +2,7 @@ import {
   WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
   MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
-import { initializeOutdoors, validateProgression } from '../progression/garden.js';
+import { initializeLife, initializeOutdoors, validateProgression } from '../progression/garden.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { validateEmergence } from './emergence.js';
 import { validateFireflies } from './fireflies.js';
@@ -469,13 +469,16 @@ export function validateLegacyWorld(world) {
 
 // 旧形式では自由に追加できた値を、新しい設備や行動の記録として読み込まない。
 export function upgradeGarden(world) {
-  if (world?.version !== 2 || world.simulationVersion !== 44) return world;
+  if (world?.version !== 2 || ![44, 45].includes(world.simulationVersion)) return world;
   if (!Array.isArray(world.tiles) || !isRecord(world.social) || !isRecord(world.character)) return world;
   const upgraded = structuredClone(world);
   upgraded.simulationVersion = SIMULATION_VERSION;
-  for (const tile of upgraded.tiles) if (isRecord(tile)) delete tile.stone;
-  delete upgraded.character.shortcut;
-  initializeOutdoors(upgraded);
+  if (world.simulationVersion === 44) {
+    for (const tile of upgraded.tiles) if (isRecord(tile)) delete tile.stone;
+    delete upgraded.character.shortcut;
+    initializeOutdoors(upgraded);
+  }
+  initializeLife(upgraded);
   return upgraded;
 }
 
@@ -496,7 +499,7 @@ function incompatibleVersion(raw) {
   try {
     const value = JSON.parse(raw);
     return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && ![44, SIMULATION_VERSION].includes(value.simulationVersion)));
+      || (Number.isInteger(value.simulationVersion) && ![44, 45, SIMULATION_VERSION].includes(value.simulationVersion)));
   } catch {
     return false;
   }

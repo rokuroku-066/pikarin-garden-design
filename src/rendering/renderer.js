@@ -1,4 +1,7 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
+import { currentDream, emotion } from '../character/personality.js';
+import { drawDream } from './dreams.js';
+import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
@@ -1773,6 +1776,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
     const beddingCell = nest ? world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)] : null;
     const beddingColors = nestColors(world.simulationVersion >= 40 ? surfaceWater(beddingCell) : beddingCell?.puddle ?? 0);
+    const drawBedding = context => {
+      drawNest(context, nest, tile, beddingColors, decoration);
+      if (world.treasures?.items.length) drawTreasureShelf(context, world, tile);
+    };
     const watchingNest = nest && !pose?.moving && character?.action === 'inspect'
       && character.intent === 'inspect' && character.inspectKind === 'nest'
       && Array.isArray(character.path) && character.path.length === 0
@@ -1839,13 +1846,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
       && Math.abs(character.x - character.gatherTarget.x) + Math.abs(character.y - character.gatherTarget.y) === 1
       && (character.gatherSource === 'tree' ? trees : bushes).some(plant => plant.id === character.gatherTarget.id
         && plant.x === character.gatherTarget.x && plant.y === character.gatherTarget.y);
-    const greeting = response && !pose?.moving && !sharing && !meal && !cutting && !gatheringPlant
+    const greeting = (response || world.treasures?.viewing) && !pose?.moving && !sharing && !meal && !cutting && !gatheringPlant
       && !character.carrying && !['sleep', 'nestWork', 'build'].includes(action);
+    const gesture = world.personality?.gesture;
     const characterOptions = characterPoint ? {
       facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
       action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
       moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
       interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
+      emotion: emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
+      habitTicks: gesture ? world.tick - gesture.tick : 0,
       socialTask: social?.task?.kind, seed: Boolean(social?.seed),
       decoration: social?.packed ? social.decoration : null,
       nestTask: character.nestTask,
@@ -1859,6 +1869,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       context.save();
       context.setTransform(1, 0, 0, 1, 0, 0);
       drawPikarin(context, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions);
+      if (world.treasures) drawHeldTreasure(context, world, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions.facing);
       context.restore();
     };
     if (obscuring.size) {
@@ -1874,7 +1885,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       // 片を半透明で重ねず、寝床全体を一度描いてから均一な強度で合成する。
       objectLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
       if (roof) drawNestRoof(objectLayer.ctx, nest, nestGeometry(nest, tile), beddingColors);
-      if (bedding) drawNest(objectLayer.ctx, nest, tile, beddingColors, decoration);
+      if (bedding) drawBedding(objectLayer.ctx);
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
       mask.globalAlpha = nestVisibility * nestErase;
@@ -1894,7 +1905,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       for (const seedling of flowerSeedlings) drawSeedling(ink, seedling, tile);
       if (characterDrawn) drawCharacter(ink);
       if (roofDrawn) drawNestRoof(ink, nest, nestGeometry(nest, tile), beddingColors);
-      if (nestDrawn) drawNest(ink, nest, tile, beddingColors, decoration);
+      if (nestDrawn) drawBedding(ink);
       ink.restore();
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
@@ -1936,7 +1947,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         addNestMask({ roof: true, bedding: false });
         addFlowerMask();
       } else if (object.kind === 'nest') {
-        drawNest(ctx, nest, tile, beddingColors, decoration);
+        drawBedding(ctx);
         nestDrawn = true;
         if (flowerObscuring.size || (roofDrawn && obscuring.size)) {
           // 屋根と敷面を一度のマスクへ組み直し、重なる支柱で濃度を二重に蓄積しない。
@@ -1983,6 +1994,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, season,
       Math.round(36 * width * height / (32 * 24)));
     ctx.restore();
+    const dream = characterPoint && action === 'sleep' && currentDream(world);
+    if (dream) drawDream(ctx, dream, characterPoint.x + offsetX, characterPoint.y + offsetY, time, visibleBounds);
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds };
 

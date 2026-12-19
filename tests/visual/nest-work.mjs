@@ -40,7 +40,13 @@ export async function nestWorkCase(page, output) {
     };
     ac.fillRect = (x, y, width, height) => {
       if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) invalidActor++;
-      calls.push({ x, y, width, height, color: ac.fillStyle }); return fill(x, y, width, height);
+      // 表情に添える光は本体と同じ変換内、材料の束は変換を戻した後に描く。
+      const transform = ac.getTransform();
+      if (!transform.isIdentity) {
+        bc.save(); bc.setTransform(transform); bc.fillStyle = ac.fillStyle;
+        bc.fillRect(x, y, width, height); bc.restore();
+      } else calls.push({ x, y, width, height, color: ac.fillStyle });
+      return fill(x, y, width, height);
     };
     const actor = options => {
       ac.clearRect(0, 0, aw, ah); bc.clearRect(0, 0, aw, ah); calls = [];
@@ -237,6 +243,7 @@ export async function nestWorkCase(page, output) {
             if (loaded) check(equal(pixels, render(loaded)), `${size}/${sample.kind}: 実保存再開後の全画面一致`);
           }
           const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0,
+            emotion: sample.label.endsWith('completed') ? 'proud' : null,
             gatheringPlant: sample.world.character.gatherSource === 'tree' && sample.world.character.action === 'gather'
               && !sample.world.character.carrying && sample.world.character.path.length === 0 };
           const single = actor(options);
