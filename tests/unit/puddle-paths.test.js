@@ -55,6 +55,28 @@ test('水量差のない同点経路でも旧版の累積演算順を保ち、�
   }
 });
 
+test('探索の作業領域を使い回しても別の庭・行き止まり・探索中の別経路が混ざらない', () => {
+  const dry = corridors(), wet = wetStraight(corridors()), blocked = corridors();
+  const saved = findPath(dry, start, goal);
+  for (const y of [1, 2]) tileAt(blocked, 4, y).terrain = 'water';
+  assert.equal(findPath(blocked, start, goal), null);
+  assert.deepEqual(findPath(wet, start, goal), around);
+  const small = { width: 2, height: 1, tiles: [tileAt(dry, 1, 2), tileAt(dry, 2, 2)] };
+  assert.deepEqual(findPath(small, { x: 0, y: 0 }, { x: 1, y: 0 }), [{ x: 1, y: 0 }]);
+
+  // 外側の探索に候補が残っている時点で、同じ寸法の別の庭を探索する。
+  let nested;
+  Object.defineProperty(tileAt(dry, 3, 2), 'grass', {
+    get() {
+      nested ??= findPath(wet, start, goal);
+      return 0;
+    },
+  });
+  assert.deepEqual(findPath(dry, start, goal), straight);
+  assert.deepEqual(nested, around);
+  assert.deepEqual(saved, straight);
+});
+
 test('見える乾いた足場へ少し回り込み、雨が止んでも水が残れば避け、乾燥後は直行へ戻る', () => {
   const world = wetStraight(corridors());
   const route = findPath(world, start, goal);

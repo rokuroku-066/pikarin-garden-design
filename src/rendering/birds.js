@@ -1,33 +1,25 @@
+import { paintPixels } from './pixels.js';
+
 const plumage = {
-  '#': '#273a49', B: '#286084', b: '#4a9ec4', h: '#9cdce1',
-  W: '#fff6da', A: '#f6bc59', o: '#c56834',
+  '#': '#283c50', B: '#2b648e', b: '#51aaca', h: '#a4e9e6',
+  W: '#fff6da', A: '#ffcb61', o: '#ba5a32', c: '#f18b5b',
 };
 
 const body = [
-  '        ####  ',
-  '       #hbbb# ',
-  '      #bbb#W# ',
-  '      #bbWWWAA',
-  '##  ##bbWWAAo ',
-  '#b##bbbbWAA#  ',
-  ' #BBbbbWAAA#  ',
-  '  ##BBWWWW#   ',
-  ' ## ###WW#    ',
-  '       ##     ',
+  '       #####   ',
+  '      #hhbbb#  ',
+  '     #bhbbWW#  ',
+  '     #bbbW#W#  ',
+  '##  #bbbWccWAAo',
+  '#h##bbbWWAAAoo ',
+  ' #BBBBbWAAAc#  ',
+  '  #BBBbWWAAW#  ',
+  ' #B####WWWW#   ',
+  ' ##    ####    ',
 ];
-const folded = ['  #### ', ' #hbbb#', '#bbbBB#', '####B# '];
-const up = ['##    ', '#h##  ', '#hbb# ', ' #bbb#', ' #Bbb#', '  #BB '];
-const down = ['  #BB ', ' #Bbb#', ' #bbb#', '#hbb# ', '#h##  ', '##    '];
-
-function paint(ctx, rows, x, y) {
-  rows.forEach((row, dy) => {
-    for (let dx = 0; dx < row.length; dx++) {
-      if (row[dx] === ' ') continue;
-      ctx.fillStyle = plumage[row[dx]];
-      ctx.fillRect(x + dx, y + dy, 1, 1);
-    }
-  });
-}
+const folded = ['  #### ', ' #hhbb#', '#hbbBb#', '#bBB## ', '####   '];
+const up = ['##    ', '#h##  ', '#bhb# ', ' #bhb#', ' #Bbb#', '  #BB '];
+const down = ['  #BB ', ' #Bbb#', ' #bhb#', '#bhb# ', '#h##  ', '##    '];
 
 export function drawBird(ctx, world, tile, time, shapeForTree) {
   const bird = world.bird;
@@ -60,18 +52,19 @@ export function drawBird(ctx, world, tile, time, shapeForTree) {
     ctx.fillRect(-1, -3, 1, 3);
     ctx.fillRect(2, -3, 1, 3);
   }
-  paint(ctx, body, -8, -12);
-  if (!flying) paint(ctx, folded, -7, -8);
-  else if (Math.floor(time / 145) % 2) paint(ctx, up, -7, -13);
-  else paint(ctx, down, -7, -7);
+  paintPixels(ctx, body, plumage, -8, -12);
+  if (!flying) paintPixels(ctx, folded, plumage, -6, -8);
+  else if (Math.floor(time / 145) % 2) paintPixels(ctx, up, plumage, -7, -13);
+  else paintPixels(ctx, down, plumage, -7, -7);
   if (bird.heritage) {
     ctx.fillStyle = '#704332';
     ctx.fillRect(6, -9, 1, 3);
-    ctx.fillRect(5, -6, 4, 5);
+    ctx.fillRect(5, -6, 3, 5);
+    ctx.fillRect(4, -5, 5, 3);
     ctx.fillStyle = '#dd6241';
-    ctx.fillRect(5, -6, 4, 4);
+    ctx.fillRect(5, -5, 3, 3);
     ctx.fillStyle = '#ffde82';
-    ctx.fillRect(6, -6, 2, 1);
+    ctx.fillRect(5, -5, 2, 1);
   }
   ctx.restore();
 }

@@ -1,71 +1,75 @@
-// 44px の本体へ重ねる目・口・頬。右向きの表情と光も、本体と一緒に反転する。
-const colors = { '#': '#592503', w: '#fffdf5', p: '#ff9b78', b: '#ff8e93', r: '#e96970' };
+import { paintPixels } from './pixels.js';
+
+// 44pxの本体に等倍で重ねる。左向きは本体と一緒に反転する。
+const colors = {
+  '#': '#592503', w: '#fffdf5', t: '#a8d6e4',
+  m: '#b54337', p: '#ff8064', l: '#ffb18d', c: '#ffcf85',
+  s: '#fba96e', b: '#ff8e93', r: '#e96970',
+};
+
+// 基本の瞳に合わせ、白い光は左上の小さな一か所に留める。
 const eyes = {
-  joy: [' #### ', '##  ##', '#    #'],
-  shy: ['#    #', '##  ##', ' #### '],
-  proud: ['    ##', ' #### ', '##  ##'],
-  sad: [' #### ', '#ww###', '#w####', '####w#', ' #### '],
-  sleepy: ['######', '#ww###', ' #### '],
+  joy: ['  ###  ', ' ##### ', '##   ##', '#     #'],
+  shy: ['##     ', ' ###   ', '   ### ', ' ##### ', '##     '],
+  surprise: ['  ###  ', ' #ww## ', '#www###', '#ww####', '#######', '#######', ' ##### ', '  ###  '],
+  proud: ['     ##', '  #### ', '###### ', '     ##'],
+  sad: ['    ## ', '  ##   ', ' ##### ', '#ww####', '#w#####', '#######', ' ##### ', '   tt  '],
+  sleepy: [' ##### ', '#######', ' ##### ', '  ###  '],
+  gaze: [' #### ', '#ww###', '#w####', '######', ' #### ', '  ##  '],
+  blink: ['#     #', '##   ##', ' ##### '],
+  sleep: ['#     #', ' #   # ', '  ###  '],
+  chew: null,
 };
+
+const profile = ['#   #', ' ### ', '#mmm#', '#ppp#', ' #l# ', '  #  '];
+// 口は正面と横顔で別々に設計し、横顔の外周との間に本体の色を残す。
 const mouths = {
-  shy: ['#   #', ' ### '],
-  surprise: [' ### ', '#####', '#ppp#', '#ppp#', ' ### '],
-  proud: ['#  #  #', ' ## ## '],
-  sad: [' ### ', '#   #'],
-  sleepy: [' ## ', '####', '#pp#', ' ## '],
-  gaze: ['#   #', ' ### '],
+  joy: [['#      #', '###  ###', '#mm##mm#', '#mmmmmm#', ' #pppp# ', ' #llll# ', '  #ll#  ', '   ##   '], profile],
+  shy: [['#  ##  #', ' ##  ## '], ['#  #', ' ## ']],
+  surprise: [['  ##  ', ' #mm# ', '#mmmm#', '#mppm#', '#pllp#', ' #ll# ', '  ##  '], [' ## ', '#mm#', '#mp#', '#pl#', ' ## ']],
+  proud: [['#      #', ' # ## # ', '  #  #  '], ['    #', '#  # ', ' ##  ']],
+  sad: [['  ##  ', ' #  # ', '#    #'], [' ## ', '#  #']],
+  sleepy: [[' ## ', '#mm#', '#pp#', ' ## '], [' # ', '#m#', '#p#', ' # ']],
+  gaze: [['#    #', ' #  # ', '  ##  '], ['#  #', ' ## ']],
+  sleep: [['#  #', ' ## '], ['#  #', ' ## ']],
+  chew: [['  ##  ', '##  ##', '  ##  '], [' ## ', '#  #', ' ## ']],
 };
-const cheek = [' bbbb ', 'bbrbrb', 'brbrbb', ' bbbb '];
+const blush = ['  b b  ', ' b b b ', ' b b b ', 'b b b  '];
+const puff = ['  ccccc  ', ' ccccccs ', 'ccccccccs', 'ccccccccs', ' ccccccs ', '  sssss  '];
 const heart = [' rr rr ', 'rwbrbbr', 'rbbbbbr', ' rbbbr ', '  rbr  ', '   r   '];
 
-function paint(ctx, rows, x, y) {
-  rows.forEach((row, dy) => {
-    for (let dx = 0; dx < row.length; dx++) {
-      if (row[dx] === ' ') continue;
-      ctx.fillStyle = colors[row[dx]];
-      ctx.fillRect(x + dx, y + dy, 1, 1);
-    }
-  });
+function paint(ctx, rows, x, y, mirror = false) {
+  paintPixels(ctx, rows, colors, x, y, mirror);
 }
 
-export const EXPRESSIONS = ['joy', 'shy', 'surprise', 'proud', 'sad', 'sleepy', 'gaze'];
+export const EXPRESSIONS = Object.keys(eyes);
 
 export function drawHeart(ctx, x, y) {
   paint(ctx, heart, x - 3, y - 3);
 }
 
-// 目を開くときは原画の瞳を使い、木の実に目線を落とすときだけ少し下げる。
-export function drawFace(ctx, original, facing, name) {
+export function drawFace(ctx, facing, name) {
   const front = facing === 'front';
-  for (const x of front ? [11, 26] : [28]) {
-    if (name === 'gaze' || name === 'surprise' || (name === 'proud' && x === 11)) {
-      ctx.drawImage(original, x, 13, 6, 6, x, name === 'gaze' ? 15 : 13, 6, 6);
-      if (name === 'surprise') {
-        ctx.fillStyle = colors.w;
-        ctx.fillRect(x + 4, 17, 1, 1);
-      }
-    } else {
-      paint(ctx, eyes[name], x, 15);
-      if (name === 'sad') {
-        ctx.fillStyle = colors['#'];
-        const left = x === 11;
-        ctx.fillRect(x + (left ? 3 : 1), 12, 2, 1);
-        ctx.fillRect(x + (left ? 1 : 3), 13, 2, 1);
-      }
-    }
+  const cheek = name === 'shy' ? blush : name === 'chew' ? puff : null;
+  if (cheek) {
+    const padding = name === 'chew' ? 1 : 0;
+    if (front) paint(ctx, cheek, 6 - padding, 19, true);
+    paint(ctx, cheek, (front ? 31 : 22) - padding, 19, !front && name === 'chew');
   }
-  if (name === 'shy') {
-    for (const x of front ? [6, 31] : [22]) paint(ctx, cheek, x, 19);
+
+  const eye = eyes[name];
+  if (eye) {
+    const y = 16 - Math.floor(eye.length / 2) + (name === 'gaze' ? 2 : 0);
+    if (front && name !== 'proud') paint(ctx, eye, name === 'gaze' ? 13 : 11, y);
+    paint(ctx, eye, front ? (name === 'gaze' ? 25 : 26) : 27, y, front && (name === 'shy' || name === 'sad'));
   }
-  if (name === 'joy') {
-    // 縦に開いた笑顔。輪郭と口がつながる横顔もそのまま写す。
-    const x = front ? 18 : 34;
-    ctx.drawImage(original, x, 16, 7, 9, x, 16, 7, 9);
-  } else {
-    const mouth = mouths[name], width = mouth[0].length;
-    const y = name === 'gaze' ? 21 : name === 'surprise' ? 19 : 20;
-    paint(ctx, mouth, front ? 22 - Math.ceil(width / 2) : 40 - width, y);
-  }
+
+  const mouth = mouths[name]?.[front ? 0 : 1];
+  if (!mouth) return;
+  const x = front ? 22 - mouth[0].length / 2 : 38 - mouth[0].length;
+  const top = front && mouth.length === 8 ? 16 : 21 - Math.floor(mouth.length / 2)
+    + (!front && mouth === profile ? 1 : 0);
+  paint(ctx, mouth, x, top);
 }
 
 // 顔の見えない後ろ姿でも分かるように、体の外で光の形を変える。

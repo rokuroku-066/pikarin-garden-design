@@ -1,3 +1,22 @@
+import { leafCluster } from './foliage.js';
+
+// 低い枝では、広い葉の上面と先の尖った小葉を重ねる。
+export const drawBushLeaves = leafCluster([
+  '       333 33    ',
+  '    3334432332   ',
+  '   344333232222  ',
+  ' 32233232223322  ',
+  ' 343322232233121 ',
+  '3322322222122221 ',
+  '22232233221223221',
+  '12223223222122211',
+  ' 2132222122211110',
+  ' 122212211121110 ',
+  ' 01112211112100  ',
+  ' 0011110111100   ',
+  '   0000 0000     ',
+]);
+
 const clamp = value => Math.max(0, Math.min(1, value));
 const unit = (value, fallback = 0) => clamp(Number.isFinite(value) ? value : fallback);
 

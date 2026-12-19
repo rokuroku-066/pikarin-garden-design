@@ -16,24 +16,25 @@ import { sunbathPose } from '../character/sunbath-pose.js';
 import { mealPose } from '../character/meal-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
 import { isNestViewingPoint } from '../character/nest-view.js';
-import { bushFlowerStages } from './bush-flowers.js';
+import { bushFlowerStages, drawBushLeaves } from './bush-flowers.js';
 import { branchSegments, treeCrownLobes, structureBlend } from '../simulation/tree-structure.js';
 import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
 import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simulation/nest-furnishing.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { drawBird } from './birds.js';
-import { drawFruitTree, fruitTreeGeometry, treeLine } from './fruit-tree.js';
+import { drawFruitTree, fruitTreeGeometry, treeLeafColors, treeLine } from './fruit-tree.js';
 import { drawOrnament } from './ornaments.js';
 import { flowerAtStop } from '../character/walks.js';
-import { drawShallow, drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
+import { drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
+import { drawPond, drawShallow } from './pond.js';
+import { paintPixels } from './pixels.js';
 import { drawFirefly } from './fireflies.js';
 
 const PALETTE = Object.freeze({
-  grass: ['#95b574', '#9cbb78', '#a2be79', '#a5c17e', '#aac580'],
-  dry: ['#a9b778', '#b0bc7a', '#b4bd7c', '#b6be7d', '#bdc383'],
-  shaded: ['#8da575', '#95ad79', '#9bb37d', '#a0b781', '#a5bc84'],
-  tuft: '#7e9f5e', tuftLight: '#b9ce87', soil: '#c7b586', soilLight: '#d8c49a',
-  water: '#79b6ba', deep: '#6ca9b0', waterLight: '#c2ded3', bank: '#b8bb8a', bankShade: '#8faaa0',
+  grass: ['#89c678', '#8ec97a', '#93cc7e', '#98ce81', '#9ed285'],
+  dry: ['#aec577', '#b2c97a', '#b7cc7d', '#bbce80', '#bfd283'],
+  shaded: ['#80bf7b', '#85c27d', '#8ac580', '#8fc883', '#94cb86'],
+  soil: '#cfb988',
   trunk: '#786b45', trunkLight: '#a18a54', leavesDark: '#557d50',
   leaves: '#6c965b', leavesLight: '#87ad6b', leavesTop: '#a4c27a',
 });
@@ -57,11 +58,11 @@ function materialLeafWidth(entity, base, h) {
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_PALETTES = Object.freeze({
   spring: { grass: PALETTE.grass, dry: PALETTE.dry, shaded: PALETTE.shaded,
-    tuft: '#7e9f5e', tuftLight: '#b9ce87', leavesDark: '#557d50', leaves: '#6c965b', leavesLight: '#87ad6b', leavesTop: '#a4c27a' },
-  summer: { grass: ['#8fa969', '#94b16c', '#9bb771', '#a0bb75', '#a6c17b'],
-    dry: ['#a9af6e', '#b1b571', '#b8ba76', '#bcc07a', '#c1c47f'],
-    shaded: ['#80976b', '#8a9f70', '#92a777', '#9aaf7d', '#a0b583'],
-    tuft: '#6f9356', tuftLight: '#adca77', leavesDark: '#496f49', leaves: '#5c864f', leavesLight: '#79a05e', leavesTop: '#95b673' },
+    tuft: '#6aaa63', tuftLight: '#c5e889', leavesDark: '#557d50', leaves: '#6c965b', leavesLight: '#87ad6b', leavesTop: '#a4c27a' },
+  summer: { grass: ['#77b971', '#7cbd73', '#81c177', '#86c57a', '#8bc97d'],
+    dry: ['#a5b965', '#abbc69', '#b0c06c', '#b5c46f', '#b9c873'],
+    shaded: ['#6db172', '#72b575', '#77b978', '#7dbd7c', '#82c17e'],
+    tuft: '#589958', tuftLight: '#b0dc78', leavesDark: '#496f49', leaves: '#5c864f', leavesLight: '#79a05e', leavesTop: '#95b673' },
   autumn: { grass: ['#b2ad75', '#b9b47a', '#bfbb80', '#c4bf83', '#c9c58a'],
     dry: ['#b6a675', '#bcad79', '#c1b47e', '#c7ba86', '#ccc18d'],
     shaded: ['#9f9c73', '#a6a47b', '#adaa80', '#b4b185', '#b9b78a'],
@@ -77,8 +78,12 @@ const GRASS_SOIL_RGB = Object.freeze([parseInt(PALETTE.soil.slice(1), 16), 0xb8b
 // 草房のないセルでも、保存された下草の減少・回復を地色から読めるようにする。
 // 現在の日陰や葉量から草を減らす計算はせず、道の芯より薄い土色に留める。
 function grassGroundColor(color, grass, shaded) {
-  const from = parseInt(color.slice(1), 16), to = GRASS_SOIL_RGB[shaded ? 1 : 0];
-  const ratio = (1 - clamp(finite(grass, 0.7), 0, 1)) * 0.45;
+  const missing = 1 - clamp(finite(grass, 0.7), 0, 1);
+  return groundTint(color, GRASS_SOIL_RGB[shaded ? 1 : 0], missing * missing * 0.4);
+}
+
+function groundTint(color, to, ratio) {
+  const from = parseInt(color.slice(1), 16);
   // 同じ8bit丸めを保ち、各成分で文字列を切り出し/組み立てる反復だけを省く。
   const red = Math.round((from >>> 16) * (1 - ratio) + (to >>> 16) * ratio);
   const green = Math.round(((from >>> 8) & 255) * (1 - ratio) + ((to >>> 8) & 255) * ratio);
@@ -92,8 +97,16 @@ function seasonalPalette(season) {
   const from = SEASON_PALETTES[SEASON_ORDER[index]], to = SEASON_PALETTES[SEASON_ORDER[(index + 1) % 4]];
   const progress = clamp(finite(season.progress), 0, 1);
   const ratio = progress * progress * (3 - 2 * progress);
-  return Object.fromEntries(Object.keys(from).map(key => [key, Array.isArray(from[key])
+  const palette = Object.fromEntries(Object.keys(from).map(key => [key, Array.isArray(from[key])
     ? from[key].map((color, i) => mixColor(color, to[key][i], ratio)) : mixColor(from[key], to[key], ratio)]));
+  // 同じ季節の配色は一度だけ混ぜ、全ての株と遮蔽用の描画で共有する。
+  palette.treeLeaves = treeLeafColors(palette);
+  palette.bushLeaves = [
+    mixColor('#31554e', palette.leavesDark, .35), mixColor('#46785e', palette.leavesDark, .35),
+    mixColor('#659568', palette.leaves, .35), mixColor('#8bb97c', palette.leavesLight, .35),
+    mixColor('#d4e995', palette.leavesTop, .35),
+  ];
+  return palette;
 }
 
 // 描画専用の座標ハッシュ。シミュレーションの乱数や状態には触れない。
@@ -115,9 +128,8 @@ function groundPatch(x, y, seed) {
   const sx = (x < 0 ? x - gx * 6 : x % 6) / 6;
   const sy = (y < 0 ? y - gy * 5 : y % 5) / 5;
   const tx = sx * sx * (3 - 2 * sx), ty = sy * sy * (3 - 2 * sy);
-  const value = (px, py) => (hash(px, py, seed) % 1000) / 1000;
-  const top = value(gx, gy) * (1 - tx) + value(gx + 1, gy) * tx;
-  const bottom = value(gx, gy + 1) * (1 - tx) + value(gx + 1, gy + 1) * tx;
+  const top = hash(gx, gy, seed) % 1000 / 1000 * (1 - tx) + hash(gx + 1, gy, seed) % 1000 / 1000 * tx;
+  const bottom = hash(gx, gy + 1, seed) % 1000 / 1000 * (1 - tx) + hash(gx + 1, gy + 1, seed) % 1000 / 1000 * tx;
   return Math.min(4, Math.floor((top * (1 - ty) + bottom * ty) * 5));
 }
 
@@ -151,7 +163,8 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
   const rootX = Math.round((flower.x + 0.5) * tile) + (h % 3) - 1;
   const rootY = Math.round((flower.y + 0.7) * tile);
   const vitality = clamp(finite(flower.vitality, 1), 0, 1);
-  const stem = vitality < 0.35 ? '#969161' : '#658653';
+  const weak = vitality < 0.35;
+  const stem = weak ? '#8e8052' : '#486f48';
   const sway = breeze(visualTime, h % 31 / 5, rainy);
   const progress = clamp(finite(flower.progress), 0, 1);
   if (flower.phase === 'dormant') {
@@ -167,46 +180,63 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
   const leafAmount = leafGrowth * (0.25 + vitality * 0.75);
   const compact = tile <= 8;
   const leafRadius = Math.max(1, Math.round((compact ? 3 : 5) * leafAmount * (1 + (inherited(flower, 'leafWidth') - 0.5) * 0.8)));
-  const leafColor = vitality < 0.35 ? '#a4a16b' : '#88a967';
+  const leafColor = weak ? '#a4a16b' : '#76a460';
+  const leafTip = weak ? '#c9b982' : '#b7d873';
   const leaf = (color, x, y, width = 1, height = 1) => rect(ctx, color,
     rootX + (h & 1 ? -x - width + 1 : x), rootY + y, width, height);
-  // 奥の短い葉から描き、既存の茎・芽の左右葉・花頭はこの後でそのまま重ねる。
-  if (leafAmount >= 0.45) leaf(stem, -2, compact ? -2 : -3, 1, 2);
-  if (leafAmount >= 0.7) {
-    leaf(stem, 1, compact ? -2 : -3, 2, 2);
-    leaf(leafColor, 1, compact ? -2 : -3);
+  // 株元で両側の葉を重ね、片方の先を一段高くする。
+  leaf(stem, -1, 0, 3);
+  if (leafRadius > 1) {
+    leaf(stem, -leafRadius + 1, -1, leafRadius - 1);
+    leaf(leafColor, -leafRadius, -2, leafRadius - 1);
+    leaf(stem, 1, -1, leafRadius - 1);
+    leaf(leafColor, 2, -2, leafRadius - 1);
   }
-  leaf(stem, -leafRadius, -1, leafRadius, 1);
-  if (leafRadius > 1) leaf(leafColor, -leafRadius + 1, -2, leafRadius - 1, 1);
-  leaf(stem, 1, 0, leafRadius, 1);
-  leaf(leafColor, 1, -1, leafRadius, 1);
+  if (leafRadius > 2) {
+    leaf(leafTip, -leafRadius, -3, 2);
+    leaf(leafColor, -2, -1);
+    leaf(leafTip, leafRadius, -2);
+    leaf(leafColor, 1, -1);
+  }
   if (flower.phase === 'sprout') {
     rect(ctx, stem, rootX, rootY - 2, 1, 3);
-    rect(ctx, '#97b675', rootX - 2, rootY - 2, 2, 1);
-    rect(ctx, '#aec683', rootX + 1, rootY - 3, progress > 0.5 ? 2 : 1, 1);
+    leaf(leafColor, -2, -2, 2);
+    leaf(leafTip, -2, -3);
+    leaf(leafColor, 1, -2);
+    leaf(leafTip, 1, -3, progress > 0.5 ? 2 : 1);
     return;
   }
   const tall = flowerStemHeight(flower, tile);
   const headX = rootX + sway, headY = rootY - tall;
   rect(ctx, stem, rootX, headY + 2, 1, tall - 1);
   rect(ctx, stem, headX, headY + 1, 1, 2);
-  rect(ctx, vitality < 0.35 ? '#a4a16b' : '#88a967', rootX - 2, rootY - 2, 2, 1);
+  if (leafAmount >= 0.45) leaf(leafColor, -1, -2);
   if (flower.phase === 'seed') {
     if (progress < 0.5) {
       rect(ctx, '#7f905b', headX - 1, headY - 1, 3, 3);
       rect(ctx, '#b0ba7e', headX, headY - 1, 1, 2);
       return;
     }
-    rect(ctx, '#977850', headX - 1, headY - 1, 3, 3);
-    rect(ctx, '#d8c69a', headX - 2, headY, 1, 2);
-    rect(ctx, '#d8c69a', headX + 2, headY - 1, 1, 2);
-    rect(ctx, '#eadbb3', headX, headY - 2);
+    rect(ctx, '#815438', headX - 1, headY - 1, 3, 3);
+    rect(ctx, '#bd8746', headX - 1, headY - 1, 2, 2);
+    rect(ctx, '#e9cd95', headX - 2, headY - 1, 1, 2);
+    rect(ctx, '#e9cd95', headX + 2, headY - 1, 1, 2);
+    rect(ctx, '#fff0c1', headX - 1, headY - 2, 2);
+    rect(ctx, '#fff0c1', headX + 1, headY - 1);
     return;
   }
   const tint = petalColor(flower);
   if (flower.phase === 'bud') {
-    rect(ctx, stem, headX - 1, headY, 3, 2);
-    rect(ctx, tint, headX, headY - 2, 1, progress > 0.5 ? 3 : 2);
+    const swollen = progress > 0.5;
+    rect(ctx, stem, headX - 1, headY, 3);
+    rect(ctx, leafColor, headX - 1, headY - 1);
+    rect(ctx, tint, headX, headY - 2, 1, 3);
+    if (swollen) {
+      // 先端を一粒に絞り、横から届く光をつぼみの透過範囲に巻き込まない。
+      rect(ctx, tint, headX - 1, headY - 1, 3);
+      rect(ctx, mixColor(tint, '#884452', .4), headX + 1, headY - 1);
+    }
+    rect(ctx, mixColor(tint, '#fffced', .7), headX, headY - (swollen ? 3 : 2));
     return;
   }
   // 花色は株ごとに保ち、日を受ける上縁と下向きの花弁の陰だけに明暗をつける。
@@ -219,12 +249,12 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     return;
   }
   const rim = mixColor(petal, '#fffced', 0.55);
-  const shade = mixColor(petal, '#704057', 0.36);
+  const shade = mixColor(petal, '#80325c', 0.44);
   if (progress < 0.2) {
-    rect(ctx, rim, headX - 1, headY - 2);
-    rect(ctx, rim, headX + 1, headY - 2);
-    rect(ctx, petal, headX - 1, headY - 1, 3, 1);
-    rect(ctx, petal, headX - 2, headY, 5, 2);
+    rect(ctx, rim, headX - 2, headY - 2, 2);
+    rect(ctx, rim, headX + 1, headY - 2, 2);
+    rect(ctx, petal, headX - 2, headY - 1, 5, 2);
+    rect(ctx, petal, headX - 1, headY + 1, 3);
     rect(ctx, shade, headX - 1, headY + 2, 3, 1);
   } else if (progress >= 0.75) {
     rect(ctx, rim, headX - 1, headY - 2, 2, 1);
@@ -244,19 +274,20 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
       rect(ctx, '#ffda62', sideX, sideY);
     }
     // 上一枚、左右二枚、下二枚の間に切れ込みを残す。単輪は下の花弁が広く開く。
-    rect(ctx, tint, headX - 1, headY - 3, 3, 2);
-    rect(ctx, rim, headX - 1, headY - 3, 2, 1);
+    rect(ctx, rim, headX - 1, headY - 3, 3);
+    rect(ctx, tint, headX - 1, headY - 2, 3);
     rect(ctx, tint, headX - 3, headY - 1, 7, 3);
     for (const side of [-1, 1]) {
       const edgeX = headX + side * 3;
       rect(ctx, rim, edgeX, headY - 2);
+      rect(ctx, rim, headX + side * 2, headY - 1);
       rect(ctx, shade, edgeX, headY + 1);
       const lowerX = headX + (side < 0 ? -2 : 1);
-      rect(ctx, tint, lowerX, headY + 2, 2, 1);
-      rect(ctx, shade, lowerX, headY + 3, 2, 1);
+      rect(ctx, tint, lowerX, headY + 2, 2);
+      rect(ctx, shade, lowerX, headY + 3, 2);
       if (cluster < 0.34) rect(ctx, tint, edgeX, headY + 2);
     }
-    rect(ctx, '#ffb733', headX - 1, headY, 3, 1);
+    rect(ctx, '#ef912d', headX - 1, headY, 3);
     rect(ctx, '#fff4a3', headX, headY - 1);
   }
   rect(ctx, '#ffdb55', headX, headY);
@@ -307,14 +338,18 @@ function drawSeedling(ctx, seedling, tile) {
   if (!seedling || !Number.isFinite(seedling.x) || !Number.isFinite(seedling.y)) return;
   const x = Math.round((seedling.x + 0.5) * tile), y = Math.round((seedling.y + 0.7) * tile);
   if (seedling.fruit) {
-    rect(ctx, '#9c5a37', x - 2, y - 3, 4, 4);
-    rect(ctx, '#f49c58', x - 1, y - 3, 3, 3);
-    rect(ctx, '#ffd191', x, y - 3);
-    rect(ctx, '#456633', x, y - 5, 3, 2);
+    rect(ctx, '#884831', x - 1, y - 3, 3, 4);
+    rect(ctx, '#b25935', x - 2, y - 2, 5, 2);
+    rect(ctx, '#f38c47', x - 1, y - 3, 3, 3);
+    rect(ctx, '#ffd37d', x - 2, y - 2, 2);
+    rect(ctx, '#fff0ae', x - 1, y - 3);
+    rect(ctx, '#4a6a37', x, y - 4, 2);
+    rect(ctx, '#84a643', x + 1, y - 5, 2);
     return;
   }
-  rect(ctx, '#9b7e4e', x, y, 2, 1);
-  rect(ctx, '#d2b37a', x, y - 1, 1, 1);
+  rect(ctx, '#785438', x - 1, y, 3);
+  rect(ctx, '#c08042', x, y - 1, 2);
+  rect(ctx, '#f8d48a', x, y - 1);
 }
 
 // 小さな変位だけをゆっくり渡す。根元と個体の形は動かさない。
@@ -322,29 +357,23 @@ function breeze(visualTime, offset, rainy = false) {
   return Math.round(Math.sin(visualTime / (rainy ? 1600 : 2400) + offset) * 0.8);
 }
 
-function ripple(ctx, x, y, radius, color) {
-  rect(ctx, color, x - radius + 1, y - 1, Math.max(1, radius * 2 - 1), 1);
-  rect(ctx, color, x - radius + 1, y + 1, Math.max(1, radius * 2 - 1), 1);
-  rect(ctx, color, x - radius, y);
-  rect(ctx, color, x + radius, y);
-}
-
 function pathWidth(wear, tile) {
   return clamp(Math.round(tile * (0.06 + wear * 0.27)) * 2 + 1, 1, Math.max(1, tile - 2));
 }
 
-function grassClump(ctx, x, rootY, amount, fertility, tile, sway, dry, shaded, palette) {
-  const count = amount > 0.58 ? 3 : amount > 0.34 ? 2 : 1;
-  const maximum = clamp(Math.round(tile / 3), 2, 4);
-  const height = clamp(1 + Math.floor(amount * maximum), 1, maximum);
+function grassClump(ctx, x, rootY, amount, fertility, tile, sway, dry, shaded, palette, shore = false) {
+  const count = amount > .44 ? 3 : amount > .26 ? 2 : 1;
+  const height = Math.round(1 + amount * (tile <= 8 ? 3 : 4)) + (shore ? 1 : 0);
   const color = dry ? mixColor(palette.tuft, '#a69969', 0.4) : shaded ? mixColor(palette.tuft, '#65795e', 0.3) : palette.tuft;
+  const side = hash(x, rootY) & 1 ? 1 : -1;
+  if (count > 1) rect(ctx, palette.grass[0], x - 1, rootY, count + 1);
   for (let blade = 0; blade < count; blade += 1) {
-    const bx = x + [0, -2, 2][blade];
-    const tall = Math.max(1, height - (blade ? 1 : 0));
-    const top = rootY - tall + 1;
-    if (tall > 1) rect(ctx, color, bx, top + 1, 1, tall - 1);
-    const tip = blade === 2 && amount > 0.58 && fertility > 0.6 ? palette.tuftLight : color;
-    rect(ctx, tip, bx + (tall > 1 ? sway : 0), top);
+    const lean = blade === 0 ? 0 : blade === 1 ? side : -side;
+    const tall = Math.max(1, height - blade);
+    if (tall > 1) rect(ctx, color, x + lean, rootY - tall + 2, 1, tall - 1);
+    const tip = !blade && fertility > .4 && tall > 1 ? palette.tuftLight : color;
+    const bend = tall > 1 ? sway : 0;
+    rect(ctx, tip, x + (lean ? lean * 2 : bend), rootY - tall + 1);
   }
 }
 
@@ -353,46 +382,65 @@ function groundNoise(x, y, seed) {
   const ix = Math.floor(x), iy = Math.floor(y);
   const fx = x - ix, fy = y - iy;
   const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-  const value = (dx, dy) => hash(ix + dx, iy + dy, seed) / 4294967295;
-  const top = value(0, 0) * (1 - sx) + value(1, 0) * sx;
-  const bottom = value(0, 1) * (1 - sx) + value(1, 1) * sx;
+  const top = hash(ix, iy, seed) / 4294967295 * (1 - sx) + hash(ix + 1, iy, seed) / 4294967295 * sx;
+  const bottom = hash(ix, iy + 1, seed) / 4294967295 * (1 - sx) + hash(ix + 1, iy + 1, seed) / 4294967295 * sx;
   return top * (1 - sy) + bottom * sy;
+}
+
+// 凹凸と水たまりの核を同じ2回の計算で求める。水際の判定だけなら核は不要。
+function groundLevel(x, y, tile, seed, core, index) {
+  const wx = (x + .5) / tile, wy = (y + .5) / tile;
+  const broad = groundNoise(wx / 1.85, wy / 1.35, seed ^ 0x51ed270b);
+  const fine = groundNoise(wx / .63, wy / .58, seed ^ 0x2c9277b5);
+  if (core) core[index] = broad * .2 + fine * .8;
+  return Math.fround(broad * .8 + fine * .2);
 }
 
 function createWetPattern(width, height, tile, seed) {
   const pixelWidth = width * tile, pixelHeight = height * tile;
-  const levels = new Float32Array(pixelWidth * pixelHeight);
-  const coreLevels = new Float32Array(levels.length);
-  for (let y = 0; y < pixelHeight; y += 1) {
-    for (let x = 0; x < pixelWidth; x += 1) {
-      const wx = (x + 0.5) / tile, wy = (y + 0.5) / tile;
-      const broad = groundNoise(wx / 1.85, wy / 1.35, seed ^ 0x51ed270b);
-      const fine = groundNoise(wx / 0.63, wy / 0.58, seed ^ 0x2c9277b5);
-      levels[y * pixelWidth + x] = broad * 0.8 + fine * 0.2;
-      coreLevels[y * pixelWidth + x] = broad * 0.2 + fine * 0.8;
-    }
-  }
+  const levels = new Uint8Array(pixelWidth * pixelHeight);
   // 広い凹凸の値が低い場所にも、同じ模様の細かな成分から小さな水面を残す。
   // 水量では順位を変えず、乾燥時には同じ位置から縮める。中央の定型模様は使わない。
-  const coreRanks = new Uint8Array(levels.length);
+  const coreLevels = new Float32Array(tile * tile);
   const maxCorePixels = Math.round(tile * tile * 0.14);
-  const pixels = Array.from({ length: tile * tile }, (_, index) => index);
+  const cores = new Uint8Array(width * height * maxCorePixels);
+  // 草地の色むらは同じ起伏から横線にまとめ、マス別の配列を作らず開始位置だけを持つ。
+  const marks = [], meadowOffsets = new Uint32Array(width * height + 1);
+  const pixels = new Uint8Array(tile * tile);
+  const byLevel = (a, b) => coreLevels[b] - coreLevels[a] || a - b;
   for (let cy = 0; cy < height; cy += 1) for (let cx = 0; cx < width; cx += 1) {
-    for (let y = 0; y < tile; y += 1) for (let x = 0; x < tile; x += 1) {
-      pixels[y * tile + x] = (cy * tile + y) * pixelWidth + cx * tile + x;
+    const px = cx * tile, py = cy * tile;
+    for (let y = 0; y < tile; y += 1) {
+      let start = 0, tone = 0;
+      for (let x = 0; x < tile; x += 1) {
+        const index = (py + y) * pixelWidth + px + x, local = y * tile + x;
+        const level = groundLevel(px + x, py + y, tile, seed, coreLevels, local);
+        levels[index] = Math.floor(level * 255);
+        pixels[local] = local;
+        const next = level < .26 ? 1 : level > .74 ? 2 : 0;
+        if (next === tone) continue;
+        if (tone) marks.push(start, y, x - start, tone);
+        tone = next;
+        start = x;
+      }
+      if (tone) marks.push(start, y, tile - start, tone);
     }
-    pixels.sort((a, b) => coreLevels[b] - coreLevels[a] || a - b);
-    for (let rank = 0; rank < maxCorePixels; rank += 1) coreRanks[pixels[rank]] = rank + 1;
+    meadowOffsets[cy * width + cx + 1] = marks.length;
+    pixels.sort(byLevel);
+    // 1マスは最大144画素。水が最も深くても核になる上位の位置だけを順番に保存。
+    const first = (cy * width + cx) * maxCorePixels;
+    for (let rank = 0; rank < maxCorePixels; rank++) cores[first + rank] = pixels[rank];
   }
   const interpolation = Array.from({ length: tile }, (_, pixel) => {
     const coordinate = (pixel + 0.5) / tile - 0.5;
     const offset = Math.floor(coordinate), fraction = coordinate - offset;
     return { offset, weight: fraction * fraction * (3 - 2 * fraction) };
   });
-  return { levels, coreRanks, maxCorePixels, pixelWidth, width, height, interpolation,
+  return { levels, cores, maxCorePixels, pixelWidth, width, height, interpolation, seed,
+    meadow: Uint8Array.from(marks), meadowOffsets,
     wetness: new Float32Array(width * height), puddles: new Float64Array(width * height).fill(NaN),
-    mask: new Uint8Array(levels.length), dirty: new Uint8Array(width * height).fill(1),
-    spans: Array.from({ length: width * height }, () => []) };
+    // 1行は通常12px、狭幅8px。横線と反射位置の判定を同じ16ビットで賄う。
+    mask: new Uint16Array(width * height * tile), dirty: new Uint8Array(width * height).fill(1) };
 }
 
 function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, reflection, pattern) {
@@ -401,47 +449,50 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, r
   // 少量の水は土の湿りとして見せ、すべてのセルへ水面を置かない。
   rect(ctx, `rgba(57,82,69,${(puddle * 0.12).toFixed(3)})`, px, py, tile, tile);
   if (puddle <= 0.035) return;
-  const { levels, coreRanks, maxCorePixels, pixelWidth, mask, wetness, width, height, interpolation, dirty } = pattern;
+  const { levels, cores, maxCorePixels, pixelWidth, mask, wetness, width, height, interpolation, dirty } = pattern;
   const coreCount = Math.floor(Math.max(0, puddle - 0.2) / 0.8 * maxCorePixels);
   const cellX = px / tile, cellY = py / tile;
-  const cellIndex = cellY * width + cellX, maskOffset = cellIndex * tile * tile;
-  const spans = pattern.spans[cellIndex];
-  const amountAt = (x, y) => wetness[clamp(y, 0, height - 1) * width + clamp(x, 0, width - 1)];
+  const cellIndex = cellY * width + cellX, maskOffset = cellIndex * tile;
   // 水量が減ると同じ凹みの内側へ縮む。横につながる水面もセル外へ描き越さない。
   // 色と波紋は毎回描き、全セルの水量が同じ間だけ形状を再利用する。
   if (dirty[cellIndex]) {
-    mask.fill(0, maskOffset, maskOffset + tile * tile);
-    spans.length = 0;
     for (let y = 0; y < tile; y += 1) {
       const iy = interpolation[y], sy = cellY + iy.offset;
-      let start = -1;
-      for (let x = 0; x <= tile; x += 1) {
-        let wet = false;
-        if (x < tile) {
-          const ix = interpolation[x], sx = cellX + ix.offset;
-          const upper = amountAt(sx, sy) * (1 - ix.weight) + amountAt(sx + 1, sy) * ix.weight;
-          const lower = amountAt(sx, sy + 1) * (1 - ix.weight) + amountAt(sx + 1, sy + 1) * ix.weight;
-          // 隣接する水量も描画だけでなじませ、セル境界の四角い切れ目を避ける。
-          const local = upper * (1 - iy.weight) + lower * iy.weight;
-          const index = (py + y) * pixelWidth + px + x;
-          const rank = coreRanks[index];
-          wet = levels[index] > 0.83 - local * 0.2 || (rank > 0 && rank <= coreCount);
-        }
-        if (wet) {
-          mask[maskOffset + y * tile + x] = 1;
-          if (start < 0) start = x;
-        } else if (start >= 0) {
-          spans.push(start, y, x - start);
-          start = -1;
-        }
+      const top = Math.max(0, sy) * width, bottom = Math.min(height - 1, sy + 1) * width;
+      let row = 0;
+      for (let x = 0; x < tile; x += 1) {
+        const ix = interpolation[x], sx = cellX + ix.offset;
+        const left = Math.max(0, sx), right = Math.min(width - 1, sx + 1);
+        const upper = wetness[top + left] * (1 - ix.weight) + wetness[top + right] * ix.weight;
+        const lower = wetness[bottom + left] * (1 - ix.weight) + wetness[bottom + right] * ix.weight;
+        // 隣接する水量も描画だけでなじませ、セル境界の四角い切れ目を避ける。
+        const local = upper * (1 - iy.weight) + lower * iy.weight;
+        const index = (py + y) * pixelWidth + px + x;
+        const threshold = 0.83 - local * 0.2, band = Math.floor(threshold * 255);
+        // 8ビットで決まらない境界だけ元の精度で比較し、浅い水の1画素も動かさない。
+        if (levels[index] > band || (levels[index] === band
+          && groundLevel(px + x, py + y, tile, pattern.seed) > threshold)) row |= 1 << x;
       }
+      mask[maskOffset + y] = row;
+    }
+    for (let i = 0; i < coreCount; i++) {
+      const pixel = cores[cellIndex * maxCorePixels + i];
+      mask[maskOffset + Math.floor(pixel / tile)] |= 1 << (pixel % tile);
     }
     dirty[cellIndex] = 0;
   }
-  // 横区間は整数座標・正の長さで確定済み。同じ色の設定をまとめる。
-  if (spans.length) ctx.fillStyle = water;
-  for (let i = 0; i < spans.length; i += 3) ctx.fillRect(px + spans[i], py + spans[i + 1], spans[i + 2], 1);
-  const onWater = (x, y) => x >= 0 && x < tile && y >= 0 && y < tile && mask[maskOffset + y * tile + x];
+  ctx.fillStyle = water;
+  for (let y = 0; y < tile; y++) {
+    const row = mask[maskOffset + y];
+    if (!row) continue;
+    for (let x = 0; x < tile; x++) {
+      if (!(row & (1 << x))) continue;
+      const start = x;
+      while (row & (1 << (x + 1))) x++;
+      ctx.fillRect(px + start, py + y, x - start + 1, 1);
+    }
+  }
+  const onWater = (x, y) => x >= 0 && x < tile && y >= 0 && y < tile && mask[maskOffset + y] & (1 << x);
   const cx = 1 + (h >>> 4) % Math.max(1, tile - 2), cy = 1 + (h >>> 12) % Math.max(1, tile - 2);
   if (h % 5 === 0 && onWater(cx - 1, cy) && onWater(cx, cy) && onWater(cx + 1, cy)) {
     rect(ctx, reflection, px + cx - 1, py + cy, 3, 1);
@@ -475,12 +526,7 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
     const cell = world.tiles[sy * width + sx] ?? {};
     const px = x * tile, py = y * tile, h = hash(x, y, seed);
     if (cell.terrain === 'water') {
-      rect(ctx, groundPatch(x + 9, y + 7, seed) < 2 ? '#73b0b6' : PALETTE.water, px, py, tile, tile);
-      if (h % 7 === 0) rect(ctx, PALETTE.deep, px + 2, py + tile - 3, tile - 4, 1);
-      if (h % 8 === 0) {
-        const drift = breeze(visualTime, h % 17 / 3);
-        rect(ctx, world.weather === 'sunny' ? PALETTE.waterLight : '#a6ccca', px + 3 + drift, py + 4, tile - 6, 1);
-      }
+      drawPond(ctx, world, x, y, tile, h, visualTime, palette);
       continue;
     }
     const dry = finite(cell.moisture, 0.5) < 0.25;
@@ -496,16 +542,18 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
   }
 }
 
+const SMALL_STONE = ['  hhh  ', ' hlffb ', 'hlfffbs', ' fbbbs ', '  ssd  '];
+const LARGE_STONE = ['   hhhh    ', ' hhlllffb  ', 'hlfffffffbs', 'ffffbblffbs', 'bfffbfffbbd', ' bbbssbbsd ', '  ssssssd  '];
+const DRY_STONE = { h: '#f9ecc4', l: '#e2dcc3', f: '#c2c6b6', b: '#929e98', s: '#657378', d: '#586454' };
+const WET_STONE = { ...DRY_STONE, d: '#426d7c', s: '#577586' };
+
 function drawSteppingStone(ctx, x, y, tile, wet) {
-  const radius = tile <= 8 ? 3 : 5;
-  const half = tile <= 8 ? 1 : 2;
-  ellipse(ctx, wet ? '#407784' : '#696c55', x, y + 1, radius, half + 1);
-  ellipse(ctx, '#63716e', x, y, radius, half + 1);
-  ellipse(ctx, '#c0c3ad', x, y - 1, radius - 1, half);
-  rect(ctx, '#f8eac7', x - radius + 2, y - half, radius - 1);
-  rect(ctx, '#8a968a', x + 1, y, 2);
-  if (wet) rect(ctx, '#b7ece6', x - radius + 1, y + half + 1, radius);
+  const shape = tile <= 8 ? SMALL_STONE : LARGE_STONE;
+  paintPixels(ctx, shape, wet ? WET_STONE : DRY_STONE, x - (shape[0].length >> 1), y - (shape.length >> 1) - 1);
+  if (wet) rect(ctx, '#b7ece6', x - (tile <= 8 ? 2 : 3), y + (shape.length >> 1), tile / 2);
 }
+
+const SHORE_DIRECTIONS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
   const night = world.simulationVersion >= 48 && !daylight(world);
@@ -524,43 +572,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const px = x * tile, py = y * tile;
       const h = hash(x, y, seed);
       if (cell.terrain === 'water') {
-        rect(ctx, PALETTE.water, px, py, tile, tile);
-        // 規則的な全面の点描を避け、まとまった暗部と少数の反射だけを置く。
-        if (groundPatch(x + 9, y + 7, seed) < 2) rect(ctx, '#73b0b6', px, py, tile, tile);
-        if (h % 7 === 0) rect(ctx, PALETTE.deep, px + 2, py + tile - 3, tile - 4, 1);
-        const shore = [[0, -1], [-1, 0], [1, 0], [0, 1]];
-        for (const [dx, dy] of shore) {
-          if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue;
-          if (landAt(x + dx, y + dy)?.terrain === 'water') continue;
-          if (world.simulationVersion >= 40 && landAt(x + dx, y + dy)?.shallow > 0.08) continue;
-          if (dy === -1) {
-            rect(ctx, PALETTE.bankShade, px, py, tile, 3);
-            rect(ctx, PALETTE.bank, px, py, tile, 1);
-          }
-          if (dy === 1) {
-            rect(ctx, PALETTE.bankShade, px, py + tile - 3, tile, 3);
-            rect(ctx, PALETTE.bank, px, py + tile - 1, tile, 1);
-          }
-          if (dx === -1) {
-            rect(ctx, PALETTE.bankShade, px, py, 3, tile);
-            rect(ctx, PALETTE.bank, px, py, 1, tile);
-          }
-          if (dx === 1) {
-            rect(ctx, PALETTE.bankShade, px + tile - 3, py, 3, tile);
-            rect(ctx, PALETTE.bank, px + tile - 1, py, 1, tile);
-          }
-        }
-        const drift = breeze(visualTime, (h % 17) / 3);
-        if (!raining && h % 8 === 0) {
-          const reflection = world.weather === 'sunny' ? PALETTE.waterLight : '#a6ccca';
-          rect(ctx, reflection, px + 3 + drift, py + 4, tile - 6, 1);
-          if (tile > 8) rect(ctx, '#a7cfc9', px + 4 - drift, py + 7, 3, 1);
-        }
-        if (raining && h % 7 === 0) {
-          const phase = (visualTime + h % 1700) % 1700;
-          if (phase < 1150) ripple(ctx, px + Math.floor(tile / 2), py + Math.floor(tile / 2),
-            1 + Math.floor(phase / 390), phase < 780 ? '#b4d4cf' : '#94c1c2');
-        }
+        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern);
         continue;
       }
 
@@ -572,6 +584,16 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const grass = clamp(finite(cell.grass, 0.7), 0, 1);
       const groundColor = grassGroundColor(palette[patch], grass, shaded);
       rect(ctx, groundColor, px, py, tile, tile);
+      const { meadow: marks, meadowOffsets } = wetPattern;
+      const index = y * width + x;
+      // 半透明の横線は初回と再描画で色の丸めがずれる。マスごとに必要な色だけ確定する。
+      let sunlit, shadowed;
+      for (let i = meadowOffsets[index]; i < meadowOffsets[index + 1]; i += 4) {
+        ctx.fillStyle = marks[i + 3] === 1
+          ? (sunlit ??= groundTint(groundColor, 0xf6f383, .14))
+          : (shadowed ??= groundTint(groundColor, 0x28704c, .09));
+        ctx.fillRect(px + marks[i], py + marks[i + 1], marks[i + 2], 1);
+      }
       const wear = clamp(finite(cell.wear), 0, 1);
       const fertility = clamp(finite(cell.fertility, 0.5), 0, 1);
       const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
@@ -609,7 +631,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       }
 
       drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, wetColor, wetReflection, wetPattern);
-      if (world.simulationVersion >= 40) drawShallow(ctx, world, cell, x, y, tile, visualTime);
+      if (world.simulationVersion >= 40) drawShallow(ctx, world, cell, x, y, tile, visualTime, wetPattern);
 
       // 固定した広い群落の中に草をまとめる。本数と背丈は実際の草量だけで決める。
       const meadowPatch = groundPatch(x + 17, y + 11, seed);
@@ -622,21 +644,24 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         grassClump(ctx, tx, rootY, grass, fertility, tile, sway, dry, shaded, seasonPalette);
       }
       // 岸に接する草だけを小さな群落にする。水の外へ新しい地形は作らない。
-      if (h % 4 === 0 && wear < 0.3 && grass > 0.18) {
-        const besideWater = [[0, 1], [1, 0], [-1, 0], [0, -1]]
-          .find(([dx, dy]) => landAt(x + dx, y + dy)?.terrain === 'water');
-        if (besideWater) {
-          const [dx, dy] = besideWater;
+      if (h % 2 === 0 && wear < 0.3 && grass > 0.18) {
+        for (const [dx, dy] of SHORE_DIRECTIONS) {
+          if (landAt(x + dx, y + dy)?.terrain !== 'water') continue;
           const rx = px + Math.round(tile / 2) + dx * Math.floor(tile / 3);
           const ry = py + Math.round(tile / 2) + dy * Math.floor(tile / 3);
           const sway = breeze(visualTime, x * 0.35 + y * 0.18, raining);
           // 岸も同じ下草の現量を描く。根元は固定し、乾湿と季節の色を通常草と共有する。
-          grassClump(ctx, rx, ry + 1, grass, fertility, tile, sway, dry, shaded, seasonPalette);
+          grassClump(ctx, rx, ry + 1, grass, fertility, tile, sway, dry, shaded, seasonPalette, true);
+          break;
         }
       }
       if (h % 79 === 0 && wear < 0.2) {
-        ellipse(ctx, '#9aab83', px + 4, py + tile - 3, 3, 2);
-        rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
+        const stoneY = py + tile - 3;
+        rect(ctx, '#7e9b74', px + 1, stoneY, 5);
+        rect(ctx, '#b0bb92', px + 1, stoneY - 1, 4);
+        rect(ctx, '#d6dba2', px + 2, stoneY - 2, 2);
+        rect(ctx, '#859d78', px + 6, stoneY + 1, 2);
+        rect(ctx, '#c3cd97', px + 6, stoneY);
       }
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor, !(world.simulationVersion >= 39));
       if (cell.flowerGlow) drawTrail(ctx, cell.flowerGlow, centerX, centerY, tile, h, visualTime, night);
@@ -764,16 +789,12 @@ function drawGroundTraces(ctx, cell, px, py, tile, h, groundColor, groundLeaves 
 
 function drawAbandonedNest(ctx, nest, tile, groundColor) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
-  const material = baseNestMaterials(nest);
-  const leaves = clamp(finite(material.leaves), 0, NEST_MATERIAL_CAPACITY), twigs = clamp(finite(material.twigs), 0, NEST_MATERIAL_CAPACITY);
   if (!(nest.leaves > 0 || nest.twigs > 0)) return;
+  const geometry = nestGeometry(nest, tile);
+  const { x, y, leaves, twigs, extraTwigs, extraLeaves, rims, furnishings } = geometry;
   const unit = tile / 12;
   const aspect = 1 + (architectureValue(nest, 'aspect') - 0.5) * 0.22;
   const weave = (architectureValue(nest, 'weave') - 0.5) + (materialForm(nest, 'branchSpread') - 0.5) * 0.5;
-  const rims = rimValues(nest);
-  const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-  const extraTwigs = Math.max(0, twigs - 1) / (NEST_MATERIAL_CAPACITY - 1);
-  const extraLeaves = Math.max(0, leaves - 1) / (NEST_MATERIAL_CAPACITY - 1);
   const twigColor = mixColor(groundColor, '#827151', 0.25 + Math.min(twigs, 1) * 0.45 + extraTwigs * 0.1);
   const leafTint = 0.25 + Math.min(leaves, 1) * 0.45 + extraLeaves * 0.1;
   const leafColors = ['#b1a474', '#8f9561'].map(color => mixColor(groundColor, color, leafTint));
@@ -809,9 +830,12 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
     }
   }
   // 旧居にも実在する部位を残す。散材と同じ量を二重に描かず、地色へ沈める。
-  const faded = Object.fromEntries(Object.entries(NEST_COLORS).map(([part, color]) => [part, mixColor(groundColor, color, 0.52)]));
-  drawNestRoof(ctx, nest, { ...nestGeometry(nest, tile), thickness: 0 }, faded, true);
-  drawNestFurnishings(ctx, nest, { ...nestGeometry(nest, tile), thickness: 0 }, faded, true);
+  if (!(furnishings.pillow || furnishings.mat || furnishings.frame || furnishings.decor || furnishings.roof)) return;
+  const faded = {};
+  for (const part in NEST_COLORS) faded[part] = mixColor(groundColor, NEST_COLORS[part], 0.52);
+  geometry.thickness = 0;
+  drawNestRoof(ctx, nest, geometry, faded, true);
+  drawNestFurnishings(ctx, nest, geometry, faded, true);
 }
 
 function nestGeometry(nest, tile) {
@@ -827,39 +851,37 @@ function nestGeometry(nest, tile) {
   const aspect = 1 + (architectureValue(nest, 'aspect') - 0.5) * 0.22;
   const leafRadius = Math.round((7 + Math.round(baseLeaves * 6 + baseTwigs * 3 + extraLeaves * 5 + extraTwigs * 2)) * aspect);
   const radius = Math.round((10 + Math.round(baseLeaves * 3 + baseTwigs * 3 + extraLeaves * 3 + extraTwigs * 5)) * aspect);
-  // 新部位/手入れの厚みは上へ伸ばす。細い敷面でも足元は共通の下端余白内に納める。
-  const furnished = Object.values(furnishings).some(value => value > 0);
-  const depth = Math.min(furnished ? 7 : Infinity,
-    Math.max(1, Math.round((3 + Math.floor(baseThickness / 2)) / aspect)));
-  const rimHeight = Math.ceil(Math.max(...rimValues(nest)) * Math.min(1, leaves + twigs) * 5);
+  // 厚みは上へ伸ばす。狭幅の最下段でも根元から下は7pxまで収まる。
+  const depth = Math.min(7, Math.max(1, Math.round((3 + Math.floor(baseThickness / 2)) / aspect)));
+  const rims = rimValues(nest);
+  const rimHeight = Math.ceil(Math.max(...rims) * Math.min(1, leaves + twigs) * 5);
   const sideReach = furnishings.decor > 0 || furnishings.frame > 0 || furnishings.pillow > 0 || furnishings.roof > 0 ? 26 : 0;
-  return { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth, furnishings,
+  return { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth, furnishings, rims,
     left: x - Math.max(radius + 2, sideReach), right: x + Math.max(radius + 3, sideReach),
     top: y - thickness - Math.max(depth + 2 + rimHeight, furnishings.frame > 0 ? 12 : 7,
       furnishings.roof > 0 ? 10 + Math.round(Math.min(1, furnishings.frame / 0.24) * 29) : 0),
     bottom: y + Math.max(depth + 2, furnishings.mat > 0 ? 8 : 0) };
 }
 
-// 外周の前後を交互に編む。日数や作業回数ではなく、1を越えて残る枝の実量で増える。
-const NEST_WEAVE_POINTS = [[-0.92, 0], [0.92, 0], [-0.72, 0.7], [0.72, 0.7],
-  [-0.38, 1], [0.38, 1], [-0.72, -0.7], [0.72, -0.7], [-0.38, -1], [0.38, -1], [0, 1], [0, -1]];
-
 const NEST_COLORS = Object.freeze({
-  base: '#8c8e5e', cushion: '#a79a66', top: '#c1b77d', topLight: '#d4c893',
-  layer: '#a7a66a', layerShade: '#8e985e', leaf: '#a4ad68', leafShade: '#718c54', leafLight: '#b3bd76',
-  twig: '#84704c', twigLight: '#b39860', weave: '#79633f', weaveLight: '#a68b55', weaveTip: '#c0a56d',
+  base: '#586643', cushion: '#bb9558', top: '#e8be71', topLight: '#ffe099',
+  layer: '#a4b15a', layerShade: '#778a49', leaf: '#81ad53', leafShade: '#426948',
+  leafFold: '#608a48', leafLight: '#c1d86a', leafTip: '#e2e98a',
+  twig: '#8e5839', twigLight: '#d08c4b', weave: '#664236', weaveLight: '#b97641', weaveTip: '#efb865',
 });
 
 // 居心地にも使う根元の実水量を読む。雨や過去の経験だけで寝床を濡らさない。
 function nestColors(puddle) {
   const wet = clamp(finite(puddle), 0, 1);
   if (wet === 0) return NEST_COLORS;
-  return Object.fromEntries(Object.entries(NEST_COLORS).map(([part, color]) => {
+  const colors = {};
+  for (const part in NEST_COLORS) {
     // 濡れても葉の重なりの明暗は残す。光点を足さず既存の明るい部分だけを青灰へ寄せる。
-    const highlight = part === 'topLight' || part === 'leafLight' || part === 'weaveTip';
+    const highlight = part === 'topLight' || part === 'leafLight' || part === 'leafTip' || part === 'weaveTip';
     const damp = highlight ? '#879e91' : part.startsWith('twig') || part.startsWith('weave') ? '#5c5946' : '#4b6259';
-    return [part, mixColor(color, damp, wet * 0.55)];
-  }));
+    colors[part] = mixColor(NEST_COLORS[part], damp, wet * 0.55);
+  }
+  return colors;
 }
 
 /** 葉を重ねた開いた屋根。枝が失われた分だけ低く垂れ、残った葉を無償の支柱で持ち上げない。 */
@@ -871,31 +893,59 @@ function drawNestRoof(ctx, nest, geometry, colors, abandoned = false) {
   const rise = Math.round(support * (abandoned ? 8 : 29));
   const eave = y - thickness - 3 - rise;
   if (support > 0) {
-    for (const side of [-1, 1]) {
+    for (let side = -1; side <= 1; side += 2) {
       const px = x + side * 21;
-      rect(ctx, colors.twig, px, eave + 2, 2, rise + 3);
-      rect(ctx, colors.twigLight, px, eave + 2, 1, rise + 2);
+      rect(ctx, colors.weave, px - 1, eave + 2, 3, rise + 3);
+      if (rise > 0) rect(ctx, colors.twig, px - 1, eave + 5, 2, rise);
+      if (rise > 5) {
+        rect(ctx, colors.twigLight, px - 1, eave + 7, 1, rise - 5);
+        const knot = eave + Math.round(rise * .65);
+        rect(ctx, colors.weave, px, knot, 1, 2);
+        rect(ctx, colors.twigLight, px - 2, knot - 1, 2);
+        rect(ctx, colors.weave, px - 2, eave + rise + 4, 5);
+        rect(ctx, colors.twig, px - 2, eave + rise + 3, 4);
+        rect(ctx, colors.twigLight, px - 2, eave + 6, 5);
+        rect(ctx, colors.weaveTip, px - 2, eave + 5, 3);
+      }
       treeLine((lx, ly) => rect(ctx, colors.weave, lx, ly),
         { x: px - side * 5, y: eave + 4 }, { x: px, y: eave + Math.min(10, rise + 3) });
     }
-    treeLine((px, py) => rect(ctx, colors.twig, px, py),
-      { x: x - 23, y: eave + 3 }, { x: x + 23, y: eave + 3 });
-    for (const side of [-1, 1]) treeLine((px, py) => rect(ctx, colors.twig, px, py),
-      { x: x + side * 23, y: eave + 3 }, { x, y: eave - Math.round(2 + support * 4) });
+    rect(ctx, colors.weave, x - 23, eave + 3, 47, 2);
+    rect(ctx, colors.twigLight, x - 23, eave + 3, 46);
+    for (let side = -1; side <= 1; side += 2) treeLine((px, py) => {
+      rect(ctx, colors.twigLight, px, py);
+      rect(ctx, colors.twig, px, py + 1);
+    }, { x: x + side * 23, y: eave + 3 }, { x, y: eave - Math.round(2 + support * 4) });
   }
-  // 中央から左右へ葺く順番を固定し、量が減る時も同じ片から外れる。
-  const positions = [-2, 2, -6, 6, -10, 10, -14, 14, -18, 18, -22, 22];
-  for (let i = 0; i < Math.ceil(amount * positions.length); i++) {
-    const dx = positions[i], ridge = Math.round((1 - Math.abs(dx) / 26) * (2 + support * 4));
-    const py = eave - ridge;
-    const width = materialLeafWidth(nest, 4, hash(i, nest.x + 37, nest.y));
-    rect(ctx, colors.leafShade, x + dx - 3, py, 6, 5);
-    rect(ctx, colors.leaf, x + dx - 2, py - 1, 4, 4);
-    rect(ctx, colors.leafLight, x + dx - 2, py - 1, Math.min(4, width), 1);
-    rect(ctx, colors.layer, x + dx - 1, py + 2, 3, 2);
-    rect(ctx, colors.weaveLight, x + dx, py + 1, 1, 2);
+  // 棟から左右へ葺く。外側の葉から描き、隣の葉の下に縁を差し込む。
+  for (let i = Math.ceil(amount * 12) - 1; i >= 0; i--) {
+    const side = i % 2 ? 1 : -1, dx = Math.floor(i / 2) * 4 + 2;
+    const ridge = Math.round((1 - dx / 26) * (2 + support * 4));
+    const h = hash(i, nest.x + 37, nest.y), width = materialLeafWidth(nest, 4, h);
+    const px = x + dx * side, py = eave - ridge;
+    const drop = 5 + Math.round(ridge * .6) + h % 3;
+    const tip = px + side;
+    rect(ctx, colors.leafShade, px - 3, py + 1, 7, drop - 3);
+    rect(ctx, colors.leafShade, tip - 2, py + drop - 2, 5);
+    rect(ctx, colors.leafShade, tip - 1, py + drop - 1, 3);
+    rect(ctx, colors.leafShade, tip, py + drop);
+    rect(ctx, colors.leafFold, px - 3, py + 1, 6, drop - 3);
+    rect(ctx, colors.leafFold, tip - 1, py + drop - 2, 3);
+    rect(ctx, colors.leaf, tip, py + drop - 3, 1, 2);
+    rect(ctx, colors.leaf, tip - side, py + drop - 4, 1, 2);
+    // 短い上段の葉を斜めに重ね、軒先の葉先と色を分ける。
+    rect(ctx, colors.leaf, px - 3, py, 6, 3);
+    rect(ctx, colors.leafShade, tip - 2, py + 3, 4);
+    rect(ctx, colors.leafFold, tip - 1, py + 3, 3);
+    rect(ctx, colors.leaf, tip, py + 3, 2);
+    rect(ctx, colors.leafLight, px - 2, py - 1, Math.min(5, width), 2);
+    rect(ctx, colors.leafTip, px - 1, py - 1, 2);
+    rect(ctx, colors.leafLight, px, py + 1, 2);
+    rect(ctx, colors.leafLight, tip, py + 2);
   }
 }
+
+const FRAME_POSITIONS = [-20, 20, -15, 15, -10, 10, -5, 5, 0];
 
 /** 部位は敷面から配分した実材料だけで描く。保存状態から読み、装飾用の抽選をしない。 */
 function drawNestFurnishings(ctx, nest, geometry, colors, abandoned = false) {
@@ -904,43 +954,47 @@ function drawNestFurnishings(ctx, nest, geometry, colors, abandoned = false) {
   const frame = f.frame / FURNISHING_CAPACITY.frame, decor = f.decor / FURNISHING_CAPACITY.decor;
   const order = abandoned ? f.order * 0.5 : f.order, loft = abandoned ? f.loft * 0.25 : f.loft;
   // 上側の短い枝は外周から少しずつ組まれる。両寸法とも本体と同じ論理px寸法に保つ。
-  const framePositions = [-20, 20, -15, 15, -10, 10, -5, 5, 0];
-  for (let i = 0; i < Math.ceil(frame * framePositions.length); i++) {
-    const dx = framePositions[i], bend = Math.round((materialForm(nest, 'branchSpread') - 0.5) * 2);
+  const bend = Math.round((materialForm(nest, 'branchSpread') - 0.5) * 2);
+  for (let i = 0; i < Math.ceil(frame * FRAME_POSITIONS.length); i++) {
+    const dx = FRAME_POSITIONS[i];
     const py = y - thickness - (Math.abs(dx) > 15 ? 4 : 5);
     const height = abandoned ? 2 : 3;
-    rect(ctx, colors.twig, x + dx, py - height + 1, 2, height + 2);
-    rect(ctx, colors.twigLight, x + dx, py - height + 1, 1, height + 1);
+    rect(ctx, colors.weave, x + dx - 1, py - height, 3, height + 3);
+    rect(ctx, colors.twigLight, x + dx - 1, py - height, 2, height + 1);
     const tilt = Math.round((1 - order) * ((i % 3) - 1)) + bend;
     treeLine((px, ly) => rect(ctx, colors.weave, px, ly),
       { x: x + dx - 3, y: py + tilt }, { x: x + dx + 3, y: py - 1 });
     rect(ctx, colors.twig, x + dx - 2, py - height + 1, 5, 1);
     rect(ctx, colors.weaveLight, x + dx - 1, py - 1, 3, 1);
+    rect(ctx, colors.weaveTip, x + dx - 1, py - height, 2);
   }
   // 足元の敷物は世界下端でも切れない高さに納める。数本ずつ編まれ、欠けも同じ順で現れる。
   for (let i = 0; i < Math.ceil(mat * 6); i++) {
     const shift = Math.round((1 - order) * (i % 2 ? 1 : -1));
     const py = y + 2 + i;
-    rect(ctx, colors.weave, x - 7 + shift, py, 15, 1);
-    rect(ctx, colors.twigLight, x - 5 + shift, py, 11, 1);
-    if (i % 2 === 0) {
-      rect(ctx, colors.twig, x - 4, py, 1, 1);
-      rect(ctx, colors.twig, x + 4, py, 1, 1);
+    rect(ctx, colors.weave, x - 7 + shift, py, 15);
+    if (i < 5) {
+      rect(ctx, colors.twigLight, x - 6 + shift, py, 13);
+      for (let j = -4; j <= 4; j += 2) {
+        rect(ctx, (i + j / 2) % 2 ? colors.weaveTip : colors.weaveLight, x + j, py, 2);
+      }
     }
   }
   if (pillow > 0) {
     const radius = Math.max(1, Math.round(pillow * 8));
     const height = Math.max(1, Math.round(pillow * (2 + loft * 3)));
     const px = x - 16, py = y - thickness - 2;
-    ellipse(ctx, colors.layerShade, px, py, radius + 1, 2);
+    ellipse(ctx, colors.leafShade, px, py, radius + 1, 2);
+    rect(ctx, colors.leafFold, px - radius, py - height, radius * 2 + 1, height);
     ellipse(ctx, colors.leaf, px, py - height, radius, Math.max(1, Math.round(height / 2)));
     ellipse(ctx, colors.leafLight, px, py - height - 1, Math.max(1, radius - 2), 1);
+    rect(ctx, colors.leafTip, px - Math.floor(radius / 2), py - height - 1, Math.max(1, radius - 2));
     const count = Math.ceil(pillow * 5);
     for (let i = 0; i < count; i++) {
       const h = hash(i, nest.x + 83, nest.y), spread = Math.max(1, radius * 2 - 2);
       const dx = h % spread - Math.floor(spread / 2);
       const dy = Math.round((1 - order) * (((h >>> 7) % 3) - 1));
-      rect(ctx, colors.leafShade, px + dx, py - height + dy, Math.min(radius, materialLeafWidth(nest, 3, h)), 1);
+      rect(ctx, colors.leafFold, px + dx, py - height + 1 + dy, Math.min(radius, materialLeafWidth(nest, 3, h)), 1);
     }
   }
   // 左右の葉束は敷面より外へ置き、ぴかりんが寝ていても端が見える。飾り0では1枚も出さない。
@@ -949,22 +1003,58 @@ function drawNestFurnishings(ctx, nest, geometry, colors, abandoned = false) {
     const h = hash(i, nest.y + 71, nest.x), leafWidth = materialLeafWidth(nest, 3, h);
     const px = x + side * (22 - row), py = y - thickness - 2 - row * 2;
     const dy = Math.round((1 - order) * ((h >>> 10) % 3 - 1));
-    rect(ctx, colors.leafShade, px - 1, py + dy, leafWidth + 1, 2);
-    rect(ctx, colors.leafLight, px, py - 1 + dy, leafWidth - 1, 1);
-    rect(ctx, colors.layer, px + 1, py + 1 + dy, 1, 2);
+    const tip = px + side * 2;
+    rect(ctx, colors.leafShade, px - 2, py + dy, 5, 2);
+    rect(ctx, colors.leafShade, tip - 1, py - 1 + dy, 3, 2);
+    rect(ctx, colors.leaf, px - Math.floor(leafWidth / 2), py + dy, leafWidth);
+    rect(ctx, colors.leafLight, tip - 1, py - 1 + dy, 2);
+    rect(ctx, colors.leafTip, tip, py - 2 + dy);
+  }
+}
+
+const RIM_X = [1, .84, .48, 0], RIM_Y = [0, .54, .88, 1];
+
+// 縁を四分して両脇から編む。追加の枝は一段低く重ね、敷面のない枝組みでも中央を開けておく。
+function drawTwigRim(ctx, nest, geometry, colors) {
+  const { x, y, radius, depth, twigs, extraTwigs, thickness } = geometry;
+  const bend = Math.round((architectureValue(nest, 'weave') + materialForm(nest, 'branchSpread') - 1) * 2);
+  const pieces = Math.round(Math.min(1, twigs) * 12);
+  const reach = Math.round(radius * Math.min(1, .36 + 1.8 * twigs));
+  for (let i = pieces + Math.floor(extraTwigs * 12 + 1e-9) - 1; i >= 0; i--) {
+    const side = i % 2 ? 1 : -1, front = i % 4 < 2 ? 1 : -1;
+    const part = Math.floor(i % 12 / 4), row = i >= 12 ? 1 : 0;
+    const lineY = y - thickness + row * Math.min(3, thickness);
+    const startX = Math.round((reach - row) * RIM_X[part]), endX = Math.round((reach - row) * RIM_X[part + 1]);
+    const arc = Math.max(depth - 1, 4);
+    const startY = Math.round(arc * RIM_Y[part]), endY = Math.round(arc * RIM_Y[part + 1]);
+    const steps = Math.max(1, startX - endX, endY - startY);
+    for (let step = 0; step <= steps; step++) {
+      const px = x + side * (startX - Math.round((startX - endX) * step / steps));
+      const py = lineY + front * (startY + Math.round((endY - startY) * step / steps));
+      rect(ctx, colors.weave, px, py - 1, 1, 3);
+      rect(ctx, row || side > 0 ? colors.weaveLight : colors.twigLight, px, py);
+    }
+    const tieX = x + side * (startX - 2), tieY = lineY + front * startY;
+    rect(ctx, colors.twig, tieX, tieY + 1);
+    rect(ctx, colors.twig, tieX - Math.round(bend / 2), tieY);
+    rect(ctx, colors.weaveTip, tieX - bend - (side > 0 ? 1 : 0), tieY - 1, 2);
   }
 }
 
 function drawNest(ctx, nest, tile, colors, decoration) {
   if (!nest || !Number.isFinite(nest.x) || !Number.isFinite(nest.y)) return;
   const geometry = nestGeometry(nest, tile);
-  const { x, y, leaves, twigs, extraLeaves, extraTwigs, thickness, radius, leafRadius, depth, furnishings } = geometry;
+  const { x, y, leaves, twigs, thickness, radius, leafRadius, depth, furnishings, rims } = geometry;
   if (decoration) {
-    const px = x + radius - 2, py = y - thickness - 7;
+    const px = x + Math.min(radius - 2, 24), py = y - thickness - 7;
     rect(ctx, '#52743a', px, py + 2, 1, 5);
     rect(ctx, '#81a951', px + 1, py + 3, 3, 2);
+    const light = mixColor(decoration.color, '#fff7dd', .6);
+    rect(ctx, mixColor(decoration.color, '#8b4643', .4), px - 2, py, 5, 3);
     rect(ctx, decoration.color, px - 3, py - 1, 7, 3);
     rect(ctx, decoration.color, px - 1, py - 3, 3, 7);
+    rect(ctx, light, px - 1, py - 3, 2);
+    rect(ctx, light, px - 3, py - 1, 2);
     rect(ctx, '#c6803c', px - 1, py, 3, 2);
     rect(ctx, '#fff4aa', px - 1, py - 1, 2, 2);
   }
@@ -973,16 +1063,26 @@ function drawNest(ctx, nest, tile, colors, decoration) {
     // 葉がない枝組みへ敷面を補わない。少量は薄く狭く、実際の葉が重なると厚い面になる。
     const spread = Math.min(1, leaves / 0.24), cushionRadius = Math.max(2, Math.round(leafRadius * spread));
     const cushionDepth = Math.max(1, Math.round(depth * spread));
+    const surface = y - thickness;
     ellipse(ctx, colors.base, x, y, cushionRadius, cushionDepth);
-    ellipse(ctx, colors.cushion, x, y - thickness, cushionRadius, cushionDepth);
-    if (leaves >= 0.12) {
-      ellipse(ctx, colors.top, x, y - thickness - 1, Math.max(2, cushionRadius - 3), Math.min(3, cushionDepth));
-      ellipse(ctx, colors.topLight, x, y - thickness - 1, Math.max(1, cushionRadius - 6), Math.min(2, cushionDepth));
+    const flat = Math.floor(cushionRadius / 3);
+    rect(ctx, colors.base, x - flat, y + cushionDepth, 2 * flat + 1);
+    // 葉の層を下から曲面に沿って重ね、敷面と底の隙間を埋める。
+    for (let row = thickness; row > 0; row -= 3) {
+      const span = Math.max(2, cushionRadius - Math.floor(row / 3));
+      const cy = surface + row - 1;
+      ellipse(ctx, colors.layerShade, x, cy, span, cushionDepth);
+      for (let dx = -span + 2; dx <= span - 2; dx += 5) {
+        const ly = cy + Math.round(cushionDepth * Math.sqrt(1 - (dx / span) ** 2));
+        rect(ctx, colors.leafShade, x + dx - 2, ly - 1, 4);
+        rect(ctx, colors.layer, x + dx - 1, ly - 2, 4);
+      }
     }
-    // 厚みが増えた側面にも葉の重なりを残し、平たい敷物だけを拡大しない。
-    for (let row = 0; row < Math.floor(extraLeaves * 4); row++) {
-      const ly = y - thickness + 3 + row * 2;
-      rect(ctx, row % 2 ? colors.layerShade : colors.layer, x - leafRadius + 3 + row % 2, ly, leafRadius * 2 - 6, 1);
+    ellipse(ctx, colors.leafFold, x, surface, cushionRadius, cushionDepth);
+    ellipse(ctx, colors.cushion, x, surface, cushionRadius - 1, Math.max(1, cushionDepth - 1));
+    if (leaves >= 0.12) {
+      ellipse(ctx, colors.top, x, surface, Math.max(2, cushionRadius - 3), Math.min(4, cushionDepth));
+      ellipse(ctx, colors.topLight, x - 1, surface - 1, Math.max(1, cushionRadius - 6), Math.min(2, cushionDepth));
     }
   }
   for (let i = 0; i < Math.round(leaves * 17); i += 1) {
@@ -993,27 +1093,12 @@ function drawNest(ctx, nest, tile, colors, decoration) {
     const lx = x + Math.round(looseX + (neatX - looseX) * furnishings.order);
     const ly = y - thickness + Math.round(looseY + (neatY - looseY) * furnishings.order);
     const leafWidth = materialLeafWidth(nest, 4, h);
-    rect(ctx, i % 2 ? colors.leafShade : colors.leaf, lx, ly, leafWidth, 2);
-    rect(ctx, colors.leafLight, lx + 1, ly, Math.max(1, leafWidth - 2), 1);
+    rect(ctx, i % 3 ? colors.layer : colors.leaf, lx, ly, leafWidth);
+    rect(ctx, i % 3 ? colors.leafTip : colors.leafLight, lx + 1, ly - 1, Math.max(1, leafWidth - 2));
+    rect(ctx, colors.layerShade, lx + (i % 2), ly + 1, leafWidth - 1);
   }
-  // 葉量とは独立した枝の縁。枝だけ多ければ中の地面が見える低い枠として残る。
-  for (let i = 0; i < Math.round(Math.min(twigs, 1) * 11); i += 1) {
-    const side = i % 2 ? -1 : 1;
-    const lx = x + side * (radius - 2 - Math.floor(i / 5));
-    const ly = y - thickness - 2 + i % 5;
-    const bend = Math.round(((architectureValue(nest, 'weave') - 0.5) + (materialForm(nest, 'branchSpread') - 0.5)) * 2);
-    if (bend === 0) rect(ctx, colors.twig, lx - 2, ly, 5, 1);
-    else treeLine((px, py) => rect(ctx, colors.twig, px, py), { x: lx - 2, y: ly + bend }, { x: lx + 2, y: ly - bend });
-    rect(ctx, colors.twigLight, lx, ly - 1, 3, 1);
-  }
-  for (let i = 0; i < Math.floor(extraTwigs * NEST_WEAVE_POINTS.length + 1e-9); i++) {
-    const [dx, dy] = NEST_WEAVE_POINTS[i];
-    const lx = x + Math.round(dx * radius), ly = y - thickness + Math.round(dy * 5);
-    rect(ctx, colors.weave, lx - 2, ly, 5, 1);
-    rect(ctx, colors.weaveLight, lx - 1, ly - 1, 3, 1);
-    rect(ctx, colors.weaveTip, lx + (i % 2 ? 1 : -1), ly - 2, 1, 3);
-  }
-  const rims = rimValues(nest), supply = Math.min(1, (leaves + twigs) / 1.2);
+  drawTwigRim(ctx, nest, geometry, colors);
+  const supply = Math.min(1, (leaves + twigs) / 1.2);
   for (let side = 0; side < 4; side++) {
     const lift = Math.round(rims[side] * supply * 5);
     if (!lift) continue;
@@ -1051,9 +1136,11 @@ function drawDeadwood(ctx, wood, world, tile, groundColor) {
   const branchAt = Math.max(3, Math.round(fullLength * (0.48 + ((shape >>> 10) % 3) * 0.08)));
   const thickness = Math.max(1, Math.round((1 + growth * 2) * unit * Math.sqrt(remaining)));
   const stumpHeight = Math.max(1, Math.round((3 + growth * 4) * unit * Math.sqrt(remaining)));
-  const stumpWidth = Math.max(1, Math.round((1 + growth * 2) * unit * Math.sqrt(remaining)));
-  const bark = mixColor(PALETTE.trunk, groundColor, (1 - remaining) * 0.55);
-  const cut = mixColor(PALETTE.trunkLight, groundColor, (1 - remaining) * 0.65);
+  const stumpWidth = thickness;
+  const fade = (1 - remaining) * .7;
+  const bark = mixColor('#624533', groundColor, fade);
+  const grain = mixColor('#9d653e', groundColor, fade);
+  const cut = mixColor('#e2a760', groundColor, fade);
   // 岸・地図端を越える部分だけ切る。乱数や世界状態、描画キャッシュは増やさない。
   const paint = (color, px, py, width, height = 1) => {
     const left = Math.max(0, px), right = Math.min(world.width * tile, px + width);
@@ -1089,27 +1176,40 @@ function drawDeadwood(ctx, wood, world, tile, groundColor) {
       }, from, to);
     }
   }
-  const stumpLeft = x - Math.floor(stumpWidth / 2);
+  const stumpLeft = x - stumpWidth + 1;
   if (remaining > 0.2) {
     const end = x + direction * (length + 1);
-    paint('rgba(57,83,48,0.13)', Math.min(stumpLeft, end), y + 1,
-      Math.max(stumpLeft + stumpWidth, end + 1) - Math.min(stumpLeft, end));
+    paint('rgba(57,83,48,0.18)', Math.min(stumpLeft, end), y + 1,
+      Math.max(x + stumpWidth, end + 1) - Math.min(stumpLeft, end));
   }
   for (let step = 1; step <= length; step++) {
     // 低い二段の傾きと折れ端も、元のshapeと最大長に固定する。
     const rise = Math.floor(step * 2 / (fullLength + 1));
     const top = y - thickness - rise + 1;
-    paint(bark, x + direction * step, top, 1, thickness);
-    if (thickness > 1 && step < length && step !== branchAt) paint(cut, x + direction * step, top, 1);
+    const px = x + direction * step;
+    paint(bark, px, top, 1, thickness);
+    if (thickness > 1) {
+      paint(grain, px, top, 1, thickness - 1);
+      if (step === length || (step + shape) % 5 < 3) paint(cut, px, top, 1);
+    }
     if (step === branchAt && thickness > 1) {
-      paint(bark, x + direction * step, top - 1, 1, 2);
+      paint(bark, px, top - 1, 1, 2);
       if (remaining > 0.55) paint(bark, x + direction * (step + 1), top - 2, 1, 2);
     }
   }
-  paint(bark, stumpLeft, y - stumpHeight + 1, stumpWidth, stumpHeight);
+  // 切り口を幹の上に残し、根張りも幹と同じ比率で小さくする。
+  const top = y - stumpHeight + 1;
+  paint(bark, stumpLeft, top, stumpWidth * 2 - 1, stumpHeight);
   if (stumpHeight > 2 && stumpWidth > 1) {
-    paint(cut, stumpLeft, y - stumpHeight + 1, stumpWidth - 1);
-    paint(cut, stumpLeft + 1, y - stumpHeight + 2, 1, stumpHeight - 2);
+    paint(bark, stumpLeft - 1, y, stumpWidth * 2 + 1);
+    paint(grain, stumpLeft, top + 1, stumpWidth, stumpHeight - 2);
+    paint(cut, stumpLeft, top, stumpWidth * 2 - 2);
+    paint(grain, stumpLeft - 1, y - 1, 2);
+    if (stumpWidth > 2) {
+      paint(grain, stumpLeft + 1, top - 1, 3);
+      paint(cut, stumpLeft + 1, top + 2, 1, 2);
+      paint(grain, x + 1, y - 2, 1, 3);
+    }
   }
 }
 
@@ -1349,7 +1449,10 @@ function drawFruit(ctx, lx, ly, portion) {
   if (portion >= 1) {
     rect(ctx, '#985c3e', lx + 1, ly + 2, 3, 3);
     rect(ctx, '#e3a46b', lx + 1, ly + 2, 2, 2);
-    rect(ctx, '#f3c68c', lx + 1, ly + 2, 1, 1);
+    rect(ctx, '#f3c68c', lx + 1, ly + 2);
+    rect(ctx, '#ffe393', lx + 2, ly + 2);
+    rect(ctx, '#ef8243', lx + 2, ly + 3, 2);
+    rect(ctx, '#bf5637', lx + 2, ly + 4);
   } else if (portion > 0) {
     const size = portion < 0.25 ? 1 : portion < 0.65 ? 2 : 3;
     const top = ly + 5 - size;
@@ -1427,12 +1530,23 @@ function plantOverlapsFlower(object, tile, flower, foliage, shapeForTree) {
 const BUSH_FLOWER_POINTS = [[-0.29, -0.3], [0.13, -0.58], [-0.06, -0.7], [0.3, -0.33],
   [-0.34, -0.5], [0.03, -0.27], [0.28, -0.57]];
 
-function drawBushFlower(ctx, stage, x, y, tint, compact, mirror) {
+const BUSH_PETALS = ['#f1dfb1', '#e7b3bc', '#bfc5e7'].map(tint => ({
+  tint, rim: mixColor(tint, '#fffde7', .62), shade: mixColor(tint, '#90466b', .36),
+  faded: mixColor(tint, '#ad9d7b', .3),
+}));
+const BUSH_LOBES = [
+  { dx: -0.28, dy: -0.29, rx: 0.22, ry: 0.29, start: 0.2 },
+  { dx: 0.25, dy: -0.36, rx: 0.23, ry: 0.36, start: 0.45 },
+  { dx: 0, dy: -0.57, rx: 0.28, ry: 0.4, start: 0 },
+];
+
+function drawBushFlower(ctx, stage, x, y, { tint, rim, shade, faded }, compact, mirror) {
   if (stage === 'bud') {
     rect(ctx, tint, x, y - 1, 1, 2);
   } else if (stage === 'swollen') {
-    rect(ctx, '#7f8265', x, y + 1);
+    rect(ctx, '#425d3f', x, y + 1);
     rect(ctx, tint, x - 1, y - 1, 2, 2);
+    rect(ctx, '#fff7dd', x - 1, y - 1);
   } else if (stage === 'green-seed' || stage === 'ripe-seed') {
     const ripe = stage === 'ripe-seed';
     rect(ctx, '#796c50', x, y - 1, 1, 4);
@@ -1445,7 +1559,6 @@ function drawBushFlower(ctx, stage, x, y, tint, compact, mirror) {
     rect(ctx, tint, x - 1, y + 1);
     rect(ctx, tint, x + 1, y);
   } else if (stage === 'fading') {
-    const faded = mixColor(tint, '#ad9d7b', 0.3);
     rect(ctx, faded, x - 1, y - 1, 3, 2);
     rect(ctx, faded, x - (compact ? 1 : 2), y, compact ? 3 : 5, 1);
     rect(ctx, faded, x + mirror, y + 1);
@@ -1453,17 +1566,23 @@ function drawBushFlower(ctx, stage, x, y, tint, compact, mirror) {
   } else if (stage === 'opening' || compact) {
     rect(ctx, tint, x - 1, y, 3, 1);
     rect(ctx, tint, x, y - 1, 1, 3);
-    // compactでも花の幅は3pxのまま、満開の花弁を5px十字より読める密度にする。
+    // 小画面では花の幅を3pxに抑え、上縁と下側の花弁を描き分ける。
     if (stage === 'open') {
-      rect(ctx, tint, x - 1, y - 1);
-      rect(ctx, tint, x + 1, y + 1);
+      rect(ctx, '#fff7dd', x - 1, y - 1);
+      rect(ctx, shade, x + 1, y + 1);
       rect(ctx, tint, x + mirror, y - mirror);
     }
-    rect(ctx, '#c49b5d', x, y);
+    rect(ctx, '#d38538', x, y);
   } else {
-    rect(ctx, tint, x - 2, y - 1, 5, 3);
-    rect(ctx, tint, x - 1, y - 2, 3, 5);
-    rect(ctx, '#c49b5d', x, y);
+    rect(ctx, tint, x - 2, y - 1, 5, 2);
+    rect(ctx, rim, x - 1, y - 2, 2);
+    rect(ctx, rim, x - 2, y - 1);
+    rect(ctx, tint, x - 1, y + 1, 3);
+    rect(ctx, shade, x - 1, y + 2);
+    rect(ctx, shade, x + 1, y + 2);
+    rect(ctx, '#fff5a6', x, y - 1);
+    rect(ctx, '#f7b540', x, y);
+    rect(ctx, '#bb6c3e', x, y + 1);
   }
 }
 
@@ -1474,22 +1593,19 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   const mirror = shape % 2 ? -1 : 1;
   const lean = ((shape >>> 8) % 3 - 1) * Math.max(1, Math.round(tile / 12));
   const sway = growth > 0.2 ? breeze(visualTime, (shape % 79) / 13, rainy) : 0;
-  const green = ['#4f7467', '#729582', '#9ab69c'].map((color, i) => {
-    const seasonal = mixColor(color, palette[['leavesDark', 'leaves', 'leavesTop'][i]], 0.35);
-    return mixColor(seasonal, '#9d967b', (1 - vitality) * 0.7);
-  });
   if (shoot <= 0.08) {
     // 地上部をほぼ失った株には、葉塊の最小半径を適用しない。
     rect(ctx, '#7f8265', x - 1, y, 3, 1);
     rect(ctx, '#7f8265', x, y - 1, 1, 2);
     return;
   }
-  const branchGrowth = [0.2, 0.45, 0].map(offset => clamp((shoot - offset) / (1 - offset), 0, 1));
+  const branchGrowth = BUSH_LOBES.map(({ start }) => clamp((shoot - start) / (1 - start), 0, 1));
   // 幹のない三本の短い枝。衰弱や冬で葉が減っても、株の向きと枝先を保つ。
-  for (const [index, [endX, endY]] of [[-0.28, -0.29], [0.25, -0.36], [0, -0.57]].entries()) {
+  const extent = shoot === 1 ? 1 : fullness + (1 - fullness) * shoot;
+  for (let index = 0; index < BUSH_LOBES.length; index++) {
     if (branchGrowth[index] <= 0.08) continue;
-    const extent = shoot === 1 ? 1 : fullness + (1 - fullness) * shoot;
-    const dx = Math.round(endX * width * extent) * mirror, dy = Math.round(endY * height * extent);
+    const lobe = BUSH_LOBES[index];
+    const dx = Math.round(lobe.dx * width * extent) * mirror, dy = Math.round(lobe.dy * height * extent);
     const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
     for (let step = 0; step <= steps; step++) {
       rect(ctx, '#7f8265', x + Math.round(dx * step / steps), y + Math.round(dy * step / steps));
@@ -1497,13 +1613,12 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   }
   // 地上部をほぼ失った休眠株には、再生を待つ低い根元だけを残す。
   if (bush.phase === 'dormant' && growth < 0.25 && vitality < 0.06) return;
+  const green = vitality < 1
+    ? palette.bushLeaves.map(color => mixColor(color, '#9d967b', (1 - vitality) * .7))
+    : palette.bushLeaves;
   const foliageWidth = width * fullness, foliageHeight = height * fullness;
-  const lobes = [
-    { dx: -0.28, dy: -0.29, rx: 0.22, ry: 0.29 },
-    { dx: 0.25, dy: -0.36, rx: 0.23, ry: 0.36 },
-    { dx: 0, dy: -0.57, rx: 0.28, ry: 0.4 },
-  ];
-  for (const [index, lobe] of lobes.entries()) {
+  for (let index = 0; index < BUSH_LOBES.length; index++) {
+    const lobe = BUSH_LOBES[index];
     const development = branchGrowth[index];
     if (development <= 0.08) continue;
     const lx = x + Math.round(lobe.dx * foliageWidth) * mirror + (index === 2 ? lean : 0) + sway;
@@ -1513,26 +1628,23 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
     if (rx < 2 || ry < 2) {
       // 幼い葉は短い枝の両側に付く。葉塊を縮小した丸だけにしない。
       rect(ctx, green[0], lx - 1, ly, 3, 1);
-      rect(ctx, green[1], lx - 2, ly - 2, 2, 2);
-      rect(ctx, green[1], lx + 1, ly - 2, 2, 2);
-      rect(ctx, green[2], lx - 2, ly - 2);
-      rect(ctx, green[2], lx + 2, ly - 2);
+      rect(ctx, green[2], lx - 2, ly - 2, 2, 2);
+      rect(ctx, green[2], lx + 1, ly - 2, 2, 2);
+      rect(ctx, green[4], lx - 2, ly - 2);
+      rect(ctx, green[4], lx + 2, ly - 2);
       continue;
     }
-    ellipse(ctx, green[0], lx, ly, rx, ry);
-    ellipse(ctx, green[1], lx - mirror, ly - 1, Math.max(1, rx - 1), Math.max(1, ry - 1));
-    // 広い葉面を残し、木の樹冠のような大きな頂部の円や全面の点描にしない。
-    rect(ctx, green[2], lx - Math.floor(rx / 2), ly - Math.floor(ry / 2), Math.max(2, Math.round(rx * 0.6)), 1);
+    drawBushLeaves(ctx, { x: lx, y: ly, rx, ry, reverse: index === 1 }, green);
   }
   const phase = bush.phase;
-  const tint = ['#f1dfb1', '#e7b3bc', '#bfc5e7'][clamp(Math.floor(finite(bush.kind)), 0, 2)];
+  const petals = BUSH_PETALS[clamp(Math.floor(finite(bush.kind)), 0, 2)];
+  const clusterScale = 1 - (inherited(bush, 'flowerCluster') - 0.5) * 0.5;
   for (const [i, stage] of bushFlowerStages(bush).entries()) {
     const [fx, fy] = BUSH_FLOWER_POINTS[i];
     const h = hash(i, 57, shape);
-    const clusterScale = 1 - (inherited(bush, 'flowerCluster') - 0.5) * 0.5;
     const hx = x + Math.round(fx * foliageWidth * clusterScale) * mirror + sway;
     const hy = y + Math.round((fy + (fy + 0.5) * (clusterScale - 1)) * foliageHeight) + ((h >>> 4) % 2);
-    drawBushFlower(ctx, stage, hx, hy, tint, tile <= 8, mirror);
+    drawBushFlower(ctx, stage, hx, hy, petals, tile <= 8, mirror);
   }
   if (phase === 'dormant' && shoot > 0.6) {
     for (const direction of [-1, 1]) {
@@ -1540,24 +1652,28 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
       rect(ctx, '#9b906c', sx, y - Math.round(foliageHeight * 0.6), 1, Math.max(2, Math.round(tile / 4)));
     }
   } else if (phase === 'sprout' && shoot > 0.85) {
-    rect(ctx, green[2], x + lean + sway, y - Math.round(foliageHeight * 0.82), 2, 1);
+    rect(ctx, green[4], x + lean + sway, y - Math.round(foliageHeight * 0.82), 2, 1);
   }
 }
 
-function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, season, rainCount, figures) {
-  const margin = WORLD_MARGIN;
-  const atmosphereWidth = width + margin.left + margin.right, atmosphereHeight = height + margin.top + margin.bottom;
-  const wash = color => rect(ctx, color, -margin.left, -margin.top, atmosphereWidth, atmosphereHeight);
+function skyLight(world, season) {
   const hour = ((finite(world.tick) % TICKS_PER_DAY) / TICKS_PER_DAY * 24 + 6) % 24;
   const dayLength = clamp(finite(season.dayLength, 14), 1, 24);
   const sunriseHour = 13 - dayLength / 2, sunsetHour = 13 + dayLength / 2;
   const darkness = hour < sunriseHour ? clamp((sunriseHour - hour) / 2, 0, 1)
     : clamp((hour - (sunsetHour - 2)) / 2, 0, 1);
-  const night = darkness * 0.42;
-  if (night > 0) wash(`rgba(28,46,76,${night.toFixed(3)})`);
   const sunset = clamp(1 - Math.abs(hour - (sunsetHour - 2)) / 2.5, 0, 1);
   const sunrise = clamp(1 - Math.abs(hour - (sunriseHour + 0.5)) / 1.5, 0, 1);
   const warmth = (sunset * 0.16 + sunrise * 0.06) * (world.weather === 'sunny' ? 1 : 0.35);
+  return { darkness, warmth };
+}
+
+function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, { darkness, warmth }, rainCount, figures, glow) {
+  const margin = WORLD_MARGIN;
+  const atmosphereWidth = width + margin.left + margin.right, atmosphereHeight = height + margin.top + margin.bottom;
+  const wash = color => rect(ctx, color, -margin.left, -margin.top, atmosphereWidth, atmosphereHeight);
+  const night = darkness * 0.42;
+  if (night > 0) wash(`rgba(21,33,102,${night.toFixed(3)})`);
   if (warmth > 0) wash(`rgba(239,172,99,${warmth.toFixed(3)})`);
   if (world.weather === 'cloudy') wash('rgba(78,103,109,0.07)');
   if (world.weather === 'rain') {
@@ -1586,9 +1702,21 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
   for (const figure of figures ?? [{ point: characterPoint, focused: true }]) {
     const actor = world.characters?.find(item => item.id === figure.id);
     const sunbathing = figure.focused && sunlight?.weather === 'sunny';
-    if (!figure.point || (!sunbathing && (night <= 0.12 || finite((actor?.character ?? world.character)?.light) <= 20))) continue;
+    const light = finite((actor?.character ?? world.character)?.light);
+    if (!figure.point || (!sunbathing && (night <= 0.12 || light <= 20))) continue;
     const { x, y } = figure.point;
     const hue = actor?.traits.hue ?? 0.5;
+    // 明るい面にだけ暖色を強く載せ、目と輪郭の暗さを残す。
+    if (night > 0 && light > 20) {
+      const scale = figure.scale ?? 1;
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y - 20 * scale));
+      ctx.scale(scale, scale);
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.globalAlpha = darkness * clamp((light - 20) / 140, 0, 1);
+      rect(ctx, glow, -42, -42, 84, 84);
+      ctx.restore();
+    }
     // 点滅は装飾のみ。光の回復・消耗は世界側の状態を読む。
     for (let i = 0; i < 3; i += 1) {
       const h = hash(i, 11, seed);
@@ -1680,18 +1808,18 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     wetness: character.wetness, visualTime: time, sunbath: sunlight,
     cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,
   };
-  // 呼吸や水滴も実Canvasの端を参照できるよう、本体だけは同じoffsetを座標へ足す。
-  const drawCharacter = context => {
+  // 本画面と局所合成用の座標を分け、手元や水滴も描画先の端に合わせる。
+  const drawCharacter = (context, dx = offsetX, dy = offsetY) => {
+    const x = characterPoint.x + dx, y = characterPoint.y + dy;
     context.save();
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (scale !== 1) {
-      const x = characterPoint.x + offsetX, y = characterPoint.y + offsetY;
       context.translate(x, y);
       context.scale(scale, scale);
       context.translate(-x, -y);
     }
-    drawPikarin(context, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions);
-    if (world.treasures) drawHeldTreasure(context, world, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions.facing);
+    drawPikarin(context, x, y, characterOptions);
+    if (world.treasures) drawHeldTreasure(context, world, x, y, characterOptions.facing);
     context.restore();
   };
   return { drawCharacter, action, sharing, sunlight, actionTicks: character.actionTicks };
@@ -1700,7 +1828,8 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
 /** CanvasのCSS整数倍はUIが担当する。内部解像度は世界計算と独立。 */
 export function createRenderer(canvas, { compact = false } = {}) {
   if (!canvas?.getContext) throw new TypeError('描画先のCanvasが必要です。');
-  const ctx = canvas.getContext('2d', { alpha: false });
+  // 表示・写真・透過マスクの転送で描画方式が切り替わると影や雨の丸めが変わる。
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) throw new Error('Canvas 2Dを利用できません。');
   // 画面の基準寸法と世界Canvasを分離し、広い庭でもドットを縮めない。
   const { viewWidth, viewHeight } = gardenSceneLayout(null, { compact });
@@ -1709,16 +1838,21 @@ export function createRenderer(canvas, { compact = false } = {}) {
   canvas.height = pixelHeight;
   ctx.imageSmoothingEnabled = false;
   if (canvas.style) canvas.style.imageRendering = 'pixelated';
+  const glow = ctx.createRadialGradient(0, 0, 9, 0, 0, 42);
+  glow.addColorStop(0, '#fff79c');
+  glow.addColorStop(1, 'rgba(255,208,111,0)');
   let wetPattern = null, wetPatternKey = '';
   let characterLayer, objectLayer;
 
-  function makeLayer() {
-    const layer = canvas.ownerDocument.createElement('canvas');
-    layer.width = pixelWidth;
-    layer.height = pixelHeight;
-    const context = layer.getContext('2d');
+  function prepareLayer(layer, width, height) {
+    const buffer = layer?.canvas ?? canvas.ownerDocument.createElement('canvas');
+    // 細かな揺れや1歩ごとに確保し直さず、必要な方向にだけ16px単位で広げる。
+    if (!layer || buffer.width < width) buffer.width = Math.ceil(width / 16) * 16;
+    if (!layer || buffer.height < height) buffer.height = Math.ceil(height / 16) * 16;
+    // マスクは描いた直後に毎回ほかのCanvasから読み取る。
+    const context = layer?.ctx ?? buffer.getContext('2d', { willReadFrequently: true });
     context.imageSmoothingEnabled = false;
-    return { canvas: layer, ctx: context };
+    return layer ?? { canvas: buffer, ctx: context };
   }
 
   function render(source, visualTime = 0, pose = null, { visibleBounds = null, layout } = {}) {
@@ -1731,11 +1865,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (world && Array.isArray(world.tiles) && (pixelWidth !== paddedWidth || pixelHeight !== paddedHeight)) {
       pixelWidth = paddedWidth; pixelHeight = paddedHeight;
       canvas.width = pixelWidth; canvas.height = pixelHeight;
-      // Canvasは増やさず、再開や世界切替でも本体と遮蔽の座標系をそろえる。
-      for (const layer of [characterLayer, objectLayer]) if (layer) {
-        layer.canvas.width = pixelWidth; layer.canvas.height = pixelHeight;
-        layer.ctx.imageSmoothingEnabled = false;
-      }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -1746,7 +1875,14 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const seed = seedNumber(world.config?.seed);
     const time = Math.max(0, finite(visualTime));
     const season = seasonInfo({ tick: Math.max(0, finite(world.tick)), config: world.config ?? {} });
+    const light = skyLight(world, season);
     const palette = seasonalPalette(season);
+    // 日が沈むにつれて草地だけ先に陰らせ、ぴかりんの近くでも蛍の芯を読み取れるようにする。
+    if (light.darkness > 0) {
+      for (const colors of [palette.grass, palette.shaded, palette.dry]) {
+        for (let i = 0; i < colors.length; i++) colors[i] = groundTint(colors[i], 0x235470, light.darkness * .16);
+      }
+    }
     const foliage = clamp(finite(season.foliage, 1), 0, 1);
     const patternKey = `${width}:${height}:${tile}:${seed}`;
     if (wetPatternKey !== patternKey) {
@@ -1784,7 +1920,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
     const paintTreeShape = treeShapesForFrame(scene, foliage, time, world.weather === 'rain', world.simulationVersion >= 39);
     // 粗い遮蔽範囲は従来の時刻0/雨なしを保つ。揺れる葉の形と混ぜない。
-    const overlapTreeShape = treeShapesForFrame(scene, foliage, 0, false, world.simulationVersion >= 39);
+    const overlapTreeShape = time === 0 && world.weather !== 'rain' ? paintTreeShape
+      : treeShapesForFrame(scene, foliage, 0, false, world.simulationVersion >= 39);
     for (const tree of trees) {
       if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) continue;
       const structure = paintTreeShape(tree);
@@ -1861,9 +1998,32 @@ export function createRenderer(canvas, { compact = false } = {}) {
     // 行動名が切り替わっても近くにいる間は保ち、離れる一歩で徐々に戻す。
     const nestVisibility = nest && characterPoint
       ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
-    const plants = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
-    plants.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
-    const objects = [...plants];
+    const objects = [];
+    const hasRoof = nest && furnishingsOf(nest).roof > 0;
+    const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
+    // 描画用の項目に遮蔽の有無を持たせる。対象ごとに植物の集合を複製しない。
+    let characterCovers = 0, nestCovers = 0, flowerCovers = 0;
+    function addPlant(kind, item) {
+      const object = { kind, y: finite(item.y) + 0.7, item, index: objects.length, obscures: false };
+      const overlaps = kind === 'tree' ? treeOverlaps : bushOverlaps;
+      if (characterPoint && object.y >= position.y + 0.8 && overlaps(item, tile, characterPoint, foliage, overlapTreeShape)) {
+        characterCovers++;
+        object.obscures = true;
+      }
+      if (nestVisibility > 0 && object.y >= nest.y + (hasRoof ? -1.3 : 0.7)
+        && plantOverlapsNest(object, tile, nest, foliage, overlapTreeShape)) {
+        nestCovers++;
+        object.obscures = true;
+      }
+      if (flower && plantOverlapsFlower(object, tile, flower, foliage, overlapTreeShape)) {
+        flowerCovers++;
+        object.obscures = true;
+      }
+      objects.push(object);
+    }
+    for (const tree of trees) addPlant('tree', tree);
+    for (const bush of bushes) addPlant('bush', bush);
+    const hasCovers = characterCovers + nestCovers + flowerCovers > 0;
     const figures = scene.figures ?? [];
     const foreground = [scene.characterBounds];
     for (let order = figures.length - 1; order >= 0; order--) {
@@ -1908,7 +2068,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
       objects.push({ kind: 'ornament', item, y: viewing ? height + 1 : item.y + 0.7, index: -1 });
     }
     if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2 });
-    const hasRoof = nest && furnishingsOf(nest).roof > 0;
     // 北1セルで働く本体より奥へ置き、正面を開けた屋根の下で顔と手仕事を読めるようにする。
     if (hasRoof) objects.push({ kind: 'roof', y: nest.y - 1.3, index: -2 });
     if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
@@ -1923,47 +2082,59 @@ export function createRenderer(canvas, { compact = false } = {}) {
     }
     if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3 });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
-    const characterObscuring = new Set(plants.filter(object => characterPoint && object.y >= position.y + 0.8
-      && (object.kind === 'tree' ? treeOverlaps : bushOverlaps)(object.item, tile, characterPoint, foliage, overlapTreeShape)));
-    const nestObscuring = new Set(plants.filter(object => nestVisibility > 0
-      && object.y >= nest.y + (hasRoof ? -1.3 : 0.7) && plantOverlapsNest(object, tile, nest, foliage, overlapTreeShape)));
-    const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
     const nearFlower = item => item && Math.abs(item.x - flower.x) <= 1 && Math.abs(item.y - flower.y) <= 1;
-    const laterFlowers = flower ? flowers.slice(flowers.indexOf(flower) + 1).filter(nearFlower) : [];
-    const flowerSeedlings = flower ? seedlings.filter(nearFlower) : [];
-    const flowerObscuring = new Set(flower ? plants.filter(object => plantOverlapsFlower(object, tile, flower, foliage, overlapTreeShape)) : []);
-    const existingObscuring = new Set([...characterObscuring, ...nestObscuring]);
-    const obscuring = new Set([...existingObscuring, ...flowerObscuring]);
+    const laterFlowers = flowerCovers && flowers.slice(flowers.indexOf(flower) + 1).filter(nearFlower);
+    const flowerSeedlings = flowerCovers && seedlings.filter(nearFlower);
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
-    const characterErase = Math.pow(0.68, 1 / Math.max(1, characterObscuring.size));
-    const nestErase = Math.pow(0.68, 1 / Math.max(1, nestObscuring.size));
-    const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerObscuring.size));
+    const characterErase = Math.pow(0.68, 1 / Math.max(1, characterCovers));
+    const nestErase = Math.pow(0.68, 1 / Math.max(1, nestCovers));
+    const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerCovers));
     const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
       object.item, tile, time, world.weather === 'rain', palette, foliage, paintTreeShape);
-    if (obscuring.size) {
-      characterLayer ??= makeLayer();
-      objectLayer ??= makeLayer();
-      for (const layer of [characterLayer, objectLayer]) layer.ctx.setTransform(1, 0, 0, 1, offsetX, offsetY);
-      characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+    // 主役と道具の周囲から始め、重なる株を丸ごと描ける範囲まで広げる。
+    // 透過に使わない地図の余白や遠くの木は合成用Canvasに含めない。
+    let layerX, layerY, layerWidth, layerHeight;
+    if (hasCovers) {
+      layerX = characterPoint.x - 52;
+      layerY = characterPoint.y - 68;
+      let right = characterPoint.x + 52, bottom = characterPoint.y + 20;
+      for (const object of objects) {
+        if (!object.obscures) continue;
+        const bounds = plantBounds(object, tile, foliage, paintTreeShape);
+        layerX = Math.min(layerX, Math.floor(bounds.left) - 8);
+        layerY = Math.min(layerY, Math.floor(bounds.top) - 8);
+        right = Math.max(right, Math.ceil(bounds.right) + 8);
+        bottom = Math.max(bottom, Math.ceil(bounds.bottom) + 8);
+      }
+      characterLayer = prepareLayer(characterLayer, right - layerX, bottom - layerY);
+      objectLayer = prepareLayer(objectLayer, right - layerX, bottom - layerY);
+      layerWidth = characterLayer.canvas.width;
+      layerHeight = characterLayer.canvas.height;
+      // 地図端では水滴の押し戻し位置を本画面と一致させる。
+      layerX = clamp(layerX, -offsetX, pixelWidth - layerWidth - offsetX);
+      layerY = clamp(layerY, -offsetY, pixelHeight - layerHeight - offsetY);
+      characterLayer.ctx.setTransform(1, 0, 0, 1, -layerX, -layerY);
+      objectLayer.ctx.setTransform(1, 0, 0, 1, -layerX, -layerY);
+      characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
     }
     let nestDrawn = false, roofDrawn = false, characterDrawn = false;
     const addNestMask = ({ roof = roofDrawn, bedding = nestDrawn } = {}) => {
-      if (!obscuring.size || nestVisibility === 0) return;
+      if (!hasCovers || nestVisibility === 0) return;
       const mask = characterLayer.ctx;
       // 片を半透明で重ねず、寝床全体を一度描いてから均一な強度で合成する。
-      objectLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+      objectLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
       if (roof) drawNestRoof(objectLayer.ctx, nest, nestGeometry(nest, tile), beddingColors);
       if (bedding) drawBedding(objectLayer.ctx);
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
       mask.globalAlpha = nestVisibility * nestErase;
-      mask.drawImage(objectLayer.canvas, -offsetX, -offsetY);
+      mask.drawImage(objectLayer.canvas, layerX, layerY);
       mask.restore();
     };
     const addFlowerMask = () => {
-      if (!flowerObscuring.size) return;
+      if (!flowerCovers) return;
       const mask = characterLayer.ctx, ink = objectLayer.ctx;
-      ink.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+      ink.clearRect(layerX, layerY, layerWidth, layerHeight);
       drawFlower(ink, flower, tile, time, world.weather === 'rain');
       // すでに手前へ描いた主役・寝床の透過率を花マスクで強めない。
       ink.save();
@@ -1971,14 +2142,14 @@ export function createRenderer(canvas, { compact = false } = {}) {
       // 花の後に描かれた別株や種の画素を、観察対象として透かさない。
       for (const other of laterFlowers) drawFlower(ink, other, tile, time, world.weather === 'rain');
       for (const seedling of flowerSeedlings) drawSeedling(ink, seedling, tile);
-      if (characterDrawn) drawCharacter(ink);
+      if (characterDrawn) drawCharacter(ink, -layerX, -layerY);
       if (roofDrawn) drawNestRoof(ink, nest, nestGeometry(nest, tile), beddingColors);
       if (nestDrawn) drawBedding(ink);
       ink.restore();
       mask.save();
       mask.globalCompositeOperation = 'destination-over';
       mask.globalAlpha = flowerErase;
-      mask.drawImage(objectLayer.canvas, -offsetX, -offsetY);
+      mask.drawImage(objectLayer.canvas, layerX, layerY);
       mask.restore();
     };
     const attenuateCharacterMask = () => {
@@ -1986,7 +2157,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       mask.save();
       mask.globalCompositeOperation = 'destination-in';
       mask.globalAlpha = characterErase;
-      rect(mask, '#000000', -offsetX, -offsetY, pixelWidth, pixelHeight);
+      rect(mask, '#000000', layerX, layerY, layerWidth, layerHeight);
       mask.restore();
     };
     addFlowerMask();
@@ -2007,10 +2178,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } else if (object.kind === 'roof') {
         drawNestRoof(ctx, nest, nestGeometry(nest, tile), beddingColors);
         roofDrawn = true;
-        if (flowerObscuring.size) {
-          characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+        if (flowerCovers) {
+          characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
           if (characterDrawn) {
-            drawCharacter(characterLayer.ctx);
+            drawCharacter(characterLayer.ctx, -layerX, -layerY);
             attenuateCharacterMask();
           }
         }
@@ -2019,33 +2190,33 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } else if (object.kind === 'nest') {
         drawBedding(ctx);
         nestDrawn = true;
-        if (flowerObscuring.size || (roofDrawn && obscuring.size)) {
+        if (flowerCovers || (roofDrawn && hasCovers)) {
           // 屋根と敷面を一度のマスクへ組み直し、重なる支柱で濃度を二重に蓄積しない。
           // 寝床の下にあった花マスクも除き、描画済みの対象だけで組み直す。
-          characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+          characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
           if (characterDrawn) {
-            drawCharacter(characterLayer.ctx);
+            drawCharacter(characterLayer.ctx, -layerX, -layerY);
             attenuateCharacterMask();
           }
         }
         addNestMask();
         addFlowerMask();
       } else if (object.kind !== 'character') {
-        if (obscuring.has(object)) {
+        if (object.obscures) {
           const layer = objectLayer.ctx;
-          layer.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+          layer.clearRect(layerX, layerY, layerWidth, layerHeight);
           drawObject(layer, object);
           layer.save();
           layer.globalCompositeOperation = 'destination-out';
-          layer.drawImage(characterLayer.canvas, -offsetX, -offsetY);
+          layer.drawImage(characterLayer.canvas, layerX, layerY);
           layer.restore();
-          ctx.drawImage(objectLayer.canvas, -offsetX, -offsetY);
+          ctx.drawImage(objectLayer.canvas, layerX, layerY);
         } else drawObject(ctx, object);
-      } else if (existingObscuring.size) {
+      } else if (characterCovers || nestCovers) {
         // この層はマスクも兼ねる。寝床を主役の深度で二重描画しない。
-        characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
-        drawCharacter(characterLayer.ctx);
-        ctx.drawImage(characterLayer.canvas, -offsetX, -offsetY);
+        characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
+        drawCharacter(characterLayer.ctx, -layerX, -layerY);
+        ctx.drawImage(characterLayer.canvas, layerX, layerY);
         attenuateCharacterMask();
         characterDrawn = true;
         if (nestDrawn || roofDrawn) addNestMask();
@@ -2053,16 +2224,16 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } else {
         drawCharacter(ctx);
         characterDrawn = true;
-        if (flowerObscuring.size) {
-          characterLayer.ctx.clearRect(-offsetX, -offsetY, pixelWidth, pixelHeight);
+        if (flowerCovers) {
+          characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
           if (nestDrawn || roofDrawn) addNestMask();
           addFlowerMask();
         }
       }
     }
     drawBird(ctx, world, tile, time, paintTreeShape);
-    drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, season,
-      Math.round(36 * width * height / (32 * 24)), scene.figures);
+    drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, light,
+      Math.round(36 * width * height / (32 * 24)), scene.figures, glow);
     farewell(ctx, world, tile);
     ctx.restore();
     if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
