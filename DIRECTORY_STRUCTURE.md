@@ -6,9 +6,9 @@
 
 | パス | 担当 |
 |---|---|
-| [src/core/](src/core/) | [共通設定とバージョン](src/core/config.js)、時計、シード付き乱数 |
-| [src/simulation/](src/simulation/) | [世界の生成と更新順序](src/simulation/world.js)、[個体と共有世界の参照](src/simulation/actors.js)、[寿命・繁殖・遺伝・定住](src/simulation/population.js)、[群れの記憶・独立・合流](src/simulation/groups.js)、地形・水・植物・来訪生物・寝床の状態 |
-| [src/character/](src/character/) | 身体・記憶に基づく行動選択、移動、採食、採集、寝床での作業、交流と模倣、余暇の集計、[癖・感情・夢の記憶](src/character/personality.js)、[宝物の発見・持ち帰り・観賞](src/character/treasures.js) |
+| [src/core/](src/core/) | [共通設定とバージョン](src/core/config.js)、時計、シード付き乱数、[花色と混色](src/core/color.js) |
+| [src/simulation/](src/simulation/) | [世界の生成と更新順序](src/simulation/world.js)、[個体と共有世界の参照](src/simulation/actors.js)、[寿命・繁殖・遺伝・定住](src/simulation/population.js)、[群れの記憶・独立・合流](src/simulation/groups.js)、地形・水・植物・来訪生物・寝床の状態、[地面に残る花あかり](src/simulation/flower-glow.js) |
+| [src/character/](src/character/) | 身体・記憶に基づく行動選択、移動、採食、採集、寝床での作業、交流と模倣、余暇の集計、[癖・感情・夢の記憶](src/character/personality.js)、[花の記憶と再会](src/character/flower-memory.js)、[宝物の発見・持ち帰り・観賞](src/character/treasures.js) |
 | [src/progression/](src/progression/) | 手入れの予告・予約・実行、能力と自動化、固定小数点の収支、種箱・交配・継承、追加状態の検証 |
 | [src/records/](src/records/) | 世界の出来事を受けて開花・受粉・共同作業の実績を確定し、報酬・希望・季節の記録に反映 |
 | [src/rendering/](src/rendering/) | 地面と生物のCanvas描画、スプライト合成、[表情](src/rendering/expressions.js)・[宝物](src/rendering/treasures.js)・[夢](src/rendering/dreams.js)の描画、移動補間、カメラと座標変換、季節の光 |

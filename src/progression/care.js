@@ -178,7 +178,10 @@ function specialCare(world, op, apply) {
     if (at(world.ornaments, op) || !distanceToHome(world, op) || at(world.abandonedNests, op)) {
       return failure('寝床や飾りのない場所を選んでください');
     }
-    if (apply) tile.stone = true;
+    if (apply) {
+      tile.stone = true;
+      delete tile.flowerGlow;
+    }
     return { ok: true, targets: [xy(op)], text: '飛び石を置きました' };
   }
   if (Object.hasOwn(ORNAMENTS, op.type)) return makeOrnament(world, op, apply);

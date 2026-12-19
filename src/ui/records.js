@@ -7,7 +7,7 @@ import { multiplier, formatLight } from '../progression/economy.js';
 import { button, el, pos, row, types } from './elements.js';
 import { download } from './backup.js';
 import { actorName } from '../simulation/actors.js';
-import { familyTree } from './companions.js';
+import { familyTree, flowerMemory } from './companions.js';
 
 function table(headings, entries) {
   const table = el('table');
@@ -40,6 +40,10 @@ export function ledger(world, content) {
 
 function favorites(world, content, focus) {
   const { recent, previous, favorites } = socialSummary(world);
+  const visits = world.actor.personality.flowerVisits ?? [];
+  content.append(el('h3', actorName(world.actor.id) + 'が覚えている花'));
+  if (!visits.length) content.append(el('p', '咲いた花を眺めると、ここに花の色と場所が残ります。'));
+  for (const visit of visits.toReversed()) content.append(flowerMemory(world, world.actor, visit, focus));
   content.append(el('h3', 'ぴかりんの好きなもの'));
   if (!favorites.length) content.append(el('p', 'よく選ぶ場所や遊びを見つけたら、ここに記録します。'));
   for (const choice of favorites) {
@@ -149,7 +153,7 @@ export function memories(world, content, actions, page = 'diary') {
       content.append(el('p', '今は庭に住む仲間がいません。これまでの仲間は家系図で見られます。'));
       return;
     }
-    content.append(el('p', actorName(world.actor.id), 'highlight'));
+    if (page === 'keepsakes') content.append(el('p', actorName(world.actor.id), 'highlight'));
   }
   if (page === 'keepsakes') return keepsakes(world, content, focus);
   if (page === 'choices') return favorites(world, content, focus);
@@ -172,7 +176,7 @@ export function memories(world, content, actions, page = 'diary') {
         + (entry.actorId ? '　' + actorName(entry.actorId) : ''));
       if (entry.color) {
         const swatch = el('span', '', 'flower-color');
-        swatch.title = '季節の花の色 ' + entry.color;
+        swatch.title = (entry.type === 'season' ? '季節の花の色 ' : '眺めた花の色 ') + entry.color;
         swatch.style.backgroundColor = entry.color;
         date.prepend(swatch);
       }

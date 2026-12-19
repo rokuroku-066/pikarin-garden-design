@@ -110,6 +110,12 @@ export function updateBird(world) {
   bird.phase = 'carry';
 }
 
+export function watchingBird(world) {
+  const bird = world.bird;
+  return bird?.phase === 'carry' && bird.watchUntil > world.tick
+    && (bird.watcherId == null || bird.watcherId === (world.actor ?? world.characters?.[0])?.id);
+}
+
 // 探索と散歩の途中だけ足を止める。目的地と経路はそのまま、見送りの後に続きを歩く。
 export function watchBird(world, needsCare) {
   const bird = world.bird, c = world.character;

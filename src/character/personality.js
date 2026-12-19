@@ -2,6 +2,9 @@ import { hashString } from '../core/random.js';
 import { recordEventAt } from '../simulation/events.js';
 import { distance, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
+import { leaveFlowerGlow } from '../simulation/flower-glow.js';
+import { currentVisit, rememberFlower, validFlowerMemory } from './flower-memory.js';
+import { flowerAtStop } from './walks.js';
 
 const habits = {
   hop: ['飛び石の最後に、ぴょん', '飛び石の最後に、高くぴょーん'],
@@ -90,6 +93,7 @@ export function updatePersonality(world, moved) {
   const g = p.gesture;
   if (g && (tick - g.tick >= gestureTicks(g.kind) || !inScene(world, g.kind))) p.gesture = null;
   if (p.feeling?.until <= tick) p.feeling = null;
+  if (moved) leaveFlowerGlow(world);
   // 到着時の歩行補間を待ち、同じ行動については一度だけ数える。
   if (moved && inScene(world, 'hop') && tileAt(world, c.previousX, c.previousY).stone && !tileAt(world, c.x, c.y).stone) {
     practice(world, 'hop');
@@ -99,7 +103,14 @@ export function updatePersonality(world, moved) {
     else if (inScene(world, 'pillow')) practice(world, 'pillow');
     else if (inScene(world, 'bow')) {
       practice(world, 'bow');
+      if (world.simulationVersion >= 48) rememberFlower(world, world.flowers.find(f => f.id === c.inspectFlowerId));
       remember(p, 'flower');
+    } else if (world.simulationVersion >= 48 && c.action === 'social' && world.social.task?.kind === 'stroll') {
+      const flower = flowerAtStop(world);
+      if (flower) {
+        rememberFlower(world, flower);
+        remember(p, 'flower');
+      }
     }
   }
   // 食べ終えたその場ですぐ眠ることもあるので、入眠判定より先に当日の体験を拾う。
@@ -113,6 +124,7 @@ export function updatePersonality(world, moved) {
   if (c.action === 'sleep') {
     p.feeling = null;
     if (c.actionTicks === 1) {
+      delete p.flowerGlow;
       p.dream = p.impression;
       p.impression = null;
     }
@@ -121,6 +133,7 @@ export function updatePersonality(world, moved) {
     }
     return;
   }
+  if (p.dream) delete p.flowerDreamColor;
   p.dream = null;
 }
 
@@ -134,6 +147,7 @@ export function emotion(world) {
   if (!p || ['sleep', 'eat', 'chop', 'gather', 'nestWork', 'build', 'shareLight', 'shake'].includes(c.action)) return null;
   const reaction = reactions[social?.response?.kind];
   if (reaction) return reaction;
+  if (currentVisit(world)?.visits > 1) return 'joy';
   if (world.treasures?.viewing || social?.task?.kind === 'play') return 'joy';
   if (p.feeling) return p.feeling.kind;
   if (c.hunger >= 75) return 'sad';
@@ -143,7 +157,7 @@ export function emotion(world) {
 
 export function validPersonality(world) {
   const p = world.personality;
-  if (!p?.practice) return false;
+  if (!p?.practice || !validFlowerMemory(world)) return false;
   for (const kind of Object.keys(habits)) {
     const count = p.practice[kind];
     if (!Number.isInteger(count) || count < 0 || count > habitStyle(world, kind).threshold) return false;

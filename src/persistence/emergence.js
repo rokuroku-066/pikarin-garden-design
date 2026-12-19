@@ -1,4 +1,5 @@
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME, FLOWER_SEED_FLIGHT } from '../simulation/dispersal.js';
+import { validColor, validStrength } from '../simulation/flower-glow.js';
 import { MAX_BUTTERFLIES, POLLINATION_TICKS, BUTTERFLY_MAX_STAY, BUTTERFLY_MAX_ROAM,
   BUTTERFLY_MAX_GAP, BUTTERFLY_MARGIN } from '../simulation/pollinators.js';
 
@@ -8,6 +9,10 @@ export function validateEmergence(world, checks) {
   number(world.hydrology.level, 0, 1, '池の水位');
   for (const tile of world.tiles) {
     requireThat(!Object.hasOwn(tile, 'snow'), '廃止した積雪項目');
+    if (tile.flowerGlow !== undefined) {
+      requireThat(tile.terrain === 'land' && !tile.stone && isRecord(tile.flowerGlow)
+        && validColor(tile.flowerGlow.color) && validStrength(tile.flowerGlow.strength), '地面の花あかり');
+    }
     number(tile.shallow, 0, 1, '浅瀬');
     if (tile.terrain === 'water') requireThat(tile.shallow === 0, '池と陸岸の区別');
     if (!tile.shore) requireThat(tile.shallow === 0, '岸以外の浅瀬');

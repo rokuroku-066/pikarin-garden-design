@@ -1,9 +1,11 @@
 import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
+import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
-import { flowerAtStop } from '../character/walks.js';
+import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
+import { currentVisit } from '../character/flower-memory.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
 import { TREASURE_NAMES } from '../character/treasures.js';
@@ -62,14 +64,13 @@ export function describeAction(world, pose) {
   if (reactions[reaction]) return reactions[reaction];
   const dream = currentDream(world);
   if (!walking && dream) return DREAMS[dream] + 'を見ています';
+  const visit = !walking && currentVisit(world);
+  if (visit?.visits > 1) return 'また会えたね！　この花を眺めるのは' + visit.visits + '回目';
   const gesture = world.personality?.gesture;
   if (gesture && (!walking || gesture.kind === 'hop')) return habitStyle(world, gesture.kind).label;
   const viewing = world.treasures?.viewing;
   if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
-  if (world.bird?.phase === 'carry' && world.bird.watchUntil > world.tick
-    && (world.bird.watcherId == null || world.bird.watcherId === (world.actor ?? world.characters?.[0])?.id)) {
-    return '木の実を運ぶ小鳥を見ています';
-  }
+  if (watchingBird(world)) return '木の実を運ぶ小鳥を見ています';
   const site = world.group?.split;
   if (site?.builders.includes(world.actor.id) && c.target && !distance(site, c.target)) {
     if (c.intent === 'build') return walking ? '材料を運んで、新しい寝床へ' : '独立に向けて寝床を作っています';
@@ -78,7 +79,8 @@ export function describeAction(world, pose) {
   if (c.intent === 'social' && social?.task) {
     const kind = social.task.kind;
     if (walking && kind === 'stroll' && social.task.detour) return '水たまりをよけて、回り道しています';
-    if (!walking && kind === 'stroll' && flowerAtStop(world)) return '回り道で見つけた花を眺めています';
+    if (!walking && kind === 'stroll' && flowerAtStop(world)) return detourFlowerAtStop(world)
+      ? '回り道で見つけた花を眺めています' : '覚えていた花のそばでひと休み';
     if (!walking && kind === 'ornament') {
       const item = ornamentAt(world, social.task.site);
       return (ORNAMENTS[item?.kind] ?? '庭の飾り') + 'を眺めています';
@@ -113,6 +115,7 @@ export function describeAction(world, pose) {
     return subject ? `雨宿りしながら${subject}を眺めています` : '雨宿りしながらあたりを見まわしています';
   }
   if (c.intent === 'inspect') {
+    if (visit) return '花の色が、ふわっと光に映りました';
     if (!walking && c.action === 'inspect' && c.inspectKind === 'flower'
       && Array.isArray(c.path) && c.path.length === 0 && c.target?.x === c.x && c.target?.y === c.y
       && Number.isInteger(c.inspectFlowerId)) {
@@ -123,6 +126,7 @@ export function describeAction(world, pose) {
     const subject = { flower: '花', bush: '花の茂み', water: '水面', nest: '寝床' }[c.inspectKind];
     if (subject) return walking ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
   }
+  if (walking && c.intent === 'explore' && world.personality?.flowerGlow) return '歩くたびに、足もとに花あかり';
   if (walking && c.target && familiarity(world, c.intent, c.target) >= 0.6) {
     if (c.intent === 'forage') return '何度か実を採った場所へ';
     if (c.intent === 'sunbathe') return 'ひかりを蓄えた場所へ';

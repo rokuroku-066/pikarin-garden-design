@@ -1,12 +1,13 @@
 import { distanceToHome } from '../simulation/actors.js';
 import { MAX_FLOWERS, MAX_TREES } from '../core/config.js';
+import { FLOWER_COLORS } from '../core/color.js';
 import { hashString, nextRandom } from '../core/random.js';
 import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { HERITAGE_FIELDS, inheritHeritage, initialHeritage } from '../simulation/heritage.js';
 import { recordEvent } from '../simulation/events.js';
 
 export const TRAITS = [...HERITAGE_FIELDS, 'color', 'bloomTime', 'retention'];
-const COLORS = ['#ff9588', '#fff3b0', '#c6a1ff', '#ffb6d8', '#9ddfff', '#ffb661'];
+const COLORS = Object.keys(FLOWER_COLORS);
 
 export function completeTraits(heritage) {
   const family = heritage.family;

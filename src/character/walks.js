@@ -1,7 +1,9 @@
 import { recordEvent } from '../simulation/events.js';
+import { watchingBird } from '../simulation/birds.js';
 import { footingWater } from '../simulation/hydrology.js';
 import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js';
 import { dayInfo, daylight } from '../simulation/time.js';
+import { flowerViewingPoints } from './flower-memory.js';
 
 export const STROLL_WATER_PENALTY = 8;
 const RANGE = 6;
@@ -17,15 +19,37 @@ function rememberedFlower(world) {
     && distance(spot, flower) === 1);
 }
 
-export function flowerAtStop(world) {
+// 同じ場所に新しい株が育っても、前に会った花には数えない。
+function familiarViews(world) {
+  const views = new Map();
+  for (const visit of world.personality?.flowerVisits ?? []) {
+    const flower = world.flowers.find(f => f.id === visit.id && f.phase === 'bloom');
+    if (!flower) continue;
+    for (const point of flowerViewingPoints(flower)) {
+      if (!isWalkable(world, point.x, point.y) || world.flowers.some(f => !distance(f, point))) continue;
+      const key = point.y * world.width + point.x;
+      if ((views.get(key)?.visits ?? 0) <= visit.visits) views.set(key, { flower, visits: visit.visits });
+    }
+  }
+  return views;
+}
+
+export function detourFlowerAtStop(world) {
   const spot = world.social.walks.flower;
   return spot && !distance(world.character, spot) && rememberedFlower(world);
+}
+
+export function flowerAtStop(world) {
+  if (watchingBird(world)) return null;
+  const c = world.character;
+  return detourFlowerAtStop(world) || familiarViews(world).get(c.y * world.width + c.x)?.flower;
 }
 
 export function strollPlan(world) {
   const c = world.character, walks = world.social.walks;
   if (walks.lastDay === dayInfo(world).day || !daylight(world) || c.hunger >= 43 || c.energy < 40) return null;
   const returning = rememberedFlower(world);
+  const views = familiarViews(world);
   const places = [];
   for (let y = c.y - RANGE; y <= c.y + RANGE; y++) {
     for (let x = c.x - RANGE; x <= c.x + RANGE; x++) {
@@ -36,7 +60,8 @@ export function strollPlan(world) {
       if (!flowerStop && tile.visits < 2) continue;
       const familiar = c.experiences.some(item => !distance(item, point));
       const interest = Math.min(10, tile.visits) + (familiar ? 3 : 0) + (tile.shore ? 1 : 0);
-      places.push({ point, score: flowerStop ? 20 : interest });
+      const visits = views.get(y * world.width + x)?.visits ?? 0;
+      places.push({ point, score: flowerStop ? Infinity : interest + Math.sqrt(visits * tile.visits) });
     }
   }
   places.sort((a, b) => b.score - a.score || distance(a.point, c) - distance(b.point, c));

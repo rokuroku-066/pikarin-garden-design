@@ -9,7 +9,7 @@ import { enjoyOrnament, ornamentPlan } from '../simulation/ornaments.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { dayInfo, daylight } from '../simulation/time.js';
 import { completePlay, plantingPlace, PLAY_STEPS, react, rememberChoice } from './social.js';
-import { flowerAtStop, strollPath, strollPlan, strollStep } from './walks.js';
+import { detourFlowerAtStop, flowerAtStop, strollPath, strollPlan, strollStep } from './walks.js';
 
 const PAUSE_TICKS = 12;
 const point = ({ x, y }) => ({ x, y });
@@ -192,7 +192,9 @@ function lookAround(world, task) {
     : subject.y > c.y ? 'front' : 'back';
   if (c.actionTicks < PAUSE_TICKS) return;
   if (flower) {
-    recordEvent(world, 'stroll-return', '回り道で見つけたお花、また見に来たよ。', { ...point(flower), flowerId: flower.id });
+    if (detourFlowerAtStop(world)) {
+      recordEvent(world, 'stroll-return', '回り道で見つけたお花、また見に来たよ。', { ...point(flower), flowerId: flower.id });
+    }
   } else if (enjoyOrnament(world, viewing)) {
     rememberChoice(world, 'ornament', viewing.site);
   }

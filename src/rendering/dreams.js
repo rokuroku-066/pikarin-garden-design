@@ -1,4 +1,5 @@
 import { PIKARIN_ANCHOR, PIKARIN_SIZE } from './pikarin.js';
+import { mixColor } from '../core/color.js';
 
 const WIDTH = 39, HEIGHT = 28;
 const EDGE = '#635786', MILK = '#fffdf5', SHADE = '#dbd8f7';
@@ -108,11 +109,11 @@ const flower = [
   '      rrr       ',
 ];
 
-function stamp(ctx, rows, x, y, direction = 1) {
+function stamp(ctx, rows, x, y, direction = 1, colors = palette) {
   rows.forEach((row, dy) => {
     for (let i = 0; i < row.length; i++) {
       if (row[i] === ' ') continue;
-      ctx.fillStyle = palette[row[i]];
+      ctx.fillStyle = colors[row[i]];
       ctx.fillRect(x + i * direction, y + dy, 1, 1);
     }
   });
@@ -147,7 +148,7 @@ function sparkle(ctx, x, y, bright) {
   ctx.fillRect(x - 1, y, 3, 1);
 }
 
-function scene(ctx, kind, x, y, time) {
+function scene(ctx, kind, x, y, time, color) {
   const bob = Math.round(Math.sin(time / 440));
   if (kind === 'butterfly') {
     const flap = Math.floor(time / 240) % 2;
@@ -161,7 +162,9 @@ function scene(ctx, kind, x, y, time) {
   }
   if (kind === 'flower') {
     stamp(ctx, ['     g    ', '     g  gg', 'gg   g gag', 'gag  gagg ', ' ggagg    ', '    gg    '], x + 19, y + 16);
-    stamp(ctx, flower, x + 16 + bob, y + 6);
+    const petals = color ? { ...palette, h: mixColor(color, '#ffffff', 0.52), f: color,
+      r: mixColor(color, '#4a224b', 0.57) } : palette;
+    stamp(ctx, flower, x + 16 + bob, y + 6, 1, petals);
   } else if (kind === 'fruit') {
     stamp(ctx, berry, x + 16, y + 6 + bob);
   } else {
@@ -176,7 +179,7 @@ function scene(ctx, kind, x, y, time) {
 }
 
 /** 空想の中は保存された題材と表示時刻だけで描く。座標はCanvas上の足元。 */
-export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null) {
+export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null, flowerColor = null) {
   if (!['butterfly', 'play', 'flower', 'fruit'].includes(kind)) return;
   const bubble = placement(Math.round(x), Math.round(y), visibleBounds
     ?? { left: 0, top: 0, right: ctx.canvas.width, bottom: ctx.canvas.height });
@@ -191,6 +194,6 @@ export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null)
   cloud(ctx, bubble.x, bubble.y);
   sparkle(ctx, bubble.x + 8, bubble.y + 8, twinkle);
   sparkle(ctx, bubble.x + 34, bubble.y + 15, !twinkle);
-  scene(ctx, kind, bubble.x, bubble.y, visualTime);
+  scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor);
   ctx.restore();
 }

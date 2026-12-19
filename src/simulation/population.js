@@ -5,6 +5,7 @@ import { initializeSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
 import { initializePersonality } from '../character/personality.js';
 import { initializeTreasures } from '../character/treasures.js';
+import { favoriteFlower, validVisit } from '../character/flower-memory.js';
 import { actorName, actorView, bindPrimary, stageOf } from './actors.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
 import { recordEvent } from './events.js';
@@ -247,7 +248,9 @@ function farewell(world, actor, cause) {
   returnMaterial(actorView(world, actor));
   if (c.carrying === 'fruit' || social.fruit) tile.fertility = clamp(tile.fertility + 0.015);
   if (social.seed) world.flowerSeeds.push({ ...social.seed, ...position(c) });
+  const flower = favoriteFlower(actor);
   world.population.history.push({ id, parents, generation, origin, bornTick, ageTicks, groupId, traits,
+    ...(flower ? { favoriteFlower: { ...flower } } : {}),
     ...position(c), deathTick: world.tick, cause });
   recordEvent(world, 'death', actorName(id) + 'は' + causes[cause] + '、光に還った。',
     { actorId: id, cause, ...position(c), important: true });
@@ -307,6 +310,7 @@ export function validPopulation(world) {
       || a.generation !== Math.max(-1, ...a.parents.map(id => all.get(id).generation)) + 1) return false;
   }
   if (p.history.some(a => !count(a.deathTick) || a.deathTick > world.tick || a.deathTick < a.bornTick
+    || (a.favoriteFlower !== undefined && !validVisit(world, a, a.favoriteFlower))
     || !Object.hasOwn(causes, a.cause) || !count(a.x) || !count(a.y) || !isWalkable(world, a.x, a.y))) return false;
   if (characters.some((a, i) => (i && a.id <= characters[i - 1].id) || !groupIds.has(a.groupId)
     || !count(a.lifespan) || a.lifespan < 11 * DAY || a.lifespan > 13 * DAY || a.ageTicks >= a.lifespan
