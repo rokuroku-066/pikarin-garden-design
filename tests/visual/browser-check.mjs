@@ -14,6 +14,7 @@ import { gardenWalksCase } from './garden-walks.mjs';
 import { personalityCase } from './personality.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
 import { seedJourneyCase } from './seed-journey.mjs';
+import { flowerMapCase, flowerRelativesCase } from './flower-map.mjs';
 import { shelterFlowerCase } from './shelter-flower.mjs';
 import { pathCloverCase } from './path-clover.mjs';
 import { familyHabitsCase } from './family-habits.mjs';
@@ -1817,6 +1818,7 @@ try {
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('花あかり・花との再会・思い出帳と家系図 ' + width, () => flowerMemoryCase(isolatedPage, screenshot, width));
     await check('旅した種・毛の綿毛と開花の案内と二つの場所 ' + width, () => seedJourneyCase(isolatedPage, screenshot, width));
+    await check('花の地図・運んだ株と開花後の選択と世界の保持 ' + width, () => flowerMapCase(isolatedPage, screenshot, width));
     await check('雨宿り・ふたりの花と追従の切替 ' + width, () => shelterFlowerCase(isolatedPage, screenshot, width));
     await check('シロツメクサ・道と草地の移り変わり ' + width, () => pathCloverCase(isolatedPage, screenshot, width));
     await check('親を見て覚える癖・仲間の続柄と家系図 ' + width, () => familyHabitsCase(isolatedPage, screenshot, width));
@@ -1824,6 +1826,7 @@ try {
     await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
     await check('飛び石・散歩・庭の飾り・小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
   }
+  await check('花の地図・親株と子株の往復・形質なし・横向き', () => flowerRelativesCase(isolatedPage));
   await check('手入れの予約・初花・写真・全景・観察と復帰', () => playerGardenCase(browser, origin, output));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
     { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {

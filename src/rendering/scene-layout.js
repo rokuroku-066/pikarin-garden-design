@@ -156,12 +156,24 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
     target, { width: layout.viewWidth, height: layout.viewHeight }, camera.center ? 0 : layout.partnerShift);
   if (camera.overview) {
     const space = Math.max(1, height - 200);
-    const fit = Math.min((width - 12) / layout.pixelWidth, space / layout.pixelHeight);
+    const bounds = camera.mapBounds;
+    let fit = Math.min((width - 12) / layout.pixelWidth, space / layout.pixelHeight);
+    let top = 0;
+    if (bounds) {
+      // 左右の案内の間とその下のうち、庭を広く置ける方を使う。樹冠用余白は重ねてもよい。
+      const fitHeight = y => (bounds.bottom - y) / (layout.pixelHeight - layout.offsetY);
+      const between = Math.min(bounds.gap / layout.pixelWidth, fitHeight(bounds.top));
+      const below = fitHeight(bounds.below);
+      top = between >= below ? bounds.top : bounds.below;
+      fit = Math.min(fit, Math.max(between, below));
+    }
     const scale = Math.max(0.1, fit);
     placement.width = layout.pixelWidth * scale;
     placement.height = layout.pixelHeight * scale;
     placement.left = Math.round((width - placement.width) / 2);
-    placement.top = Math.round((height - placement.height) / 2);
+    const centered = (height - placement.height) / 2;
+    placement.top = Math.round(bounds
+      ? clamp(centered, top - layout.offsetY * scale, bounds.bottom - placement.height) : centered);
   }
   const scale = placement.width / layout.pixelWidth;
   const visibleBounds = {

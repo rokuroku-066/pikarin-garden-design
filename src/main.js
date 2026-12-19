@@ -50,7 +50,7 @@ function sizeCanvas() {
   if (started) container.style.height = '';
   viewportWidth = container.clientWidth;
   viewportHeight = container.clientHeight;
-  if (started) return paintScene(lastVisualTime, lastPoses);
+  if (started) return game.fit();
   const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth), Math.ceil(viewportWidth / canvas.width));
   container.style.height = renderer.viewHeight * scale + 'px';
   canvas.style.width = canvas.width * scale + 'px';

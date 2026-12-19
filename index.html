@@ -43,9 +43,22 @@
               <button id="companions" data-open="companions" aria-label="仲間たち"><span class="portrait" aria-hidden="true"></span><span id="headcount">1匹</span></button>
             </div>
             <div id="map-layers" hidden aria-label="全景の表示">
-              <button data-layer="">風景</button><button data-layer="groups">群れ</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button><button data-layer="light">伝播</button>
+              <button data-layer="">風景</button><button data-layer="groups">群れ</button><button data-layer="flowers">花</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button><button data-layer="light">伝播</button>
             </div>
             <div id="group-key" hidden></div>
+            <div id="flower-key" hidden>
+              <div><span id="flower-count"></span><br><span id="flower-carrier"></span></div>
+              <button id="flower-parent"></button><button id="flower-child"></button>
+            </div>
+            <section id="flower-map" hidden aria-label="花の地図">
+              <button id="flower-prev" aria-label="前の株">‹</button>
+              <button id="flower-visit">
+                <canvas aria-hidden="true"></canvas>
+                <span aria-live="polite"><strong></strong><small></small></span>
+                <span>調べる</span>
+              </button>
+              <button id="flower-next" aria-label="次の株">›</button>
+            </section>
             <section id="lesson" hidden aria-label="最初の一粒">
               <button id="guide"></button><button id="skip" aria-label="案内をスキップ">×</button>
             </section>

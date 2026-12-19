@@ -3,7 +3,7 @@ import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
-import { mixColor } from '../core/color.js';
+import { mixColor, petalColor } from '../core/color.js';
 import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
 import { drawFamilyHearts } from './family-hearts.js';
 import { cloverExclusions, drawPathClover, pathClover, PATH_WEAR } from './path-clover.js';
@@ -140,6 +140,10 @@ function shadow(ctx, x, y, width, height) {
   ellipse(ctx, 'rgba(57,83,48,0.13)', x, y, width, height);
 }
 
+function flowerStemHeight(flower, tile) {
+  return (tile > 8 ? 5 : 4) + Math.round((inherited(flower, 'height') - 0.5) * 4);
+}
+
 function drawFlower(ctx, flower, tile, visualTime, rainy) {
   if (!flower || !Number.isFinite(flower.x) || !Number.isFinite(flower.y)) return;
   const h = hash(flower.x, flower.y, finite(flower.id));
@@ -181,7 +185,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     rect(ctx, '#aec683', rootX + 1, rootY - 3, progress > 0.5 ? 2 : 1, 1);
     return;
   }
-  const tall = (tile > 8 ? 5 : 4) + Math.round((inherited(flower, 'height') - 0.5) * 4);
+  const tall = flowerStemHeight(flower, tile);
   const headX = rootX + sway, headY = rootY - tall;
   rect(ctx, stem, rootX, headY + 2, 1, tall - 1);
   rect(ctx, stem, headX, headY + 1, 1, 2);
@@ -198,54 +202,64 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     rect(ctx, '#eadbb3', headX, headY - 2);
     return;
   }
-  const kind = clamp(Math.floor(finite(flower.kind)), 0, 2);
-  const tint = /^#[0-9a-f]{6}$/i.test(flower.heritage?.color)
-    ? flower.heritage.color : ['#f7e9c3', '#eab7b1', '#bcc0e6'][kind];
+  const tint = petalColor(flower);
   if (flower.phase === 'bud') {
     rect(ctx, stem, headX - 1, headY, 3, 2);
     rect(ctx, tint, headX, headY - 2, 1, progress > 0.5 ? 3 : 2);
     return;
   }
-  // 単花は同じ一輪の進み具合を使う。時刻や乱数で開花を増やさない。
-  if (flower.phase === 'bloom' && progress < 0.2) {
-    rect(ctx, tint, headX, headY - 2);
-    rect(ctx, tint, headX - 1, headY - 1, 3, 3);
-    rect(ctx, tint, headX, headY + 2);
-  } else if (flower.phase === 'bloom' && progress >= 0.75) {
-    const fading = flower.heritage?.color ? mixColor(tint, '#a3966b', 0.32) : ['#d6cb9f', '#c79c95', '#a4a3be'][kind];
-    if (progress >= 0.9) {
-      rect(ctx, fading, headX - 2, headY, 1, 2);
-      rect(ctx, fading, headX + 2, headY, 1, 2);
-      rect(ctx, '#7f905b', headX - 1, headY - 1, 3, 3);
-      rect(ctx, '#b0ba7e', headX, headY - 1, 1, 2);
-      return;
-    }
-    rect(ctx, fading, headX - 1, headY - 2, 3, 1);
-    rect(ctx, fading, headX - 2, headY - 1, 5, 2);
-    rect(ctx, fading, headX - 1, headY + 1, 3, 1);
-  } else {
-    rect(ctx, tint, headX - 1, headY - 2, 3, 1);
-    rect(ctx, tint, headX - 2, headY - 1, 5, 3);
-    rect(ctx, tint, headX - 1, headY + 2, 3, 1);
+  // 花色は株ごとに保ち、日を受ける上縁と下向きの花弁の陰だけに明暗をつける。
+  const petal = progress < 0.75 ? tint : mixColor(tint, '#a3966b', 0.32);
+  if (progress >= 0.9) {
+    rect(ctx, petal, headX - 2, headY, 1, 2);
+    rect(ctx, petal, headX + 2, headY, 1, 2);
+    rect(ctx, '#7f905b', headX - 1, headY - 1, 3, 3);
+    rect(ctx, '#b0ba7e', headX, headY - 1, 1, 2);
+    return;
   }
-  rect(ctx, '#ba8b4d', headX, headY, 2, 1);
-  rect(ctx, '#f3d87a', headX, headY - 1);
-  // 一株の花序。まとまりの形質が高い株は、同じ開花段階の短い脇花を持つ。
-  // 生存株数・散種数は描画から増やさない。
-  if (flower.phase === 'bloom' && progress >= 0.2 && progress < 0.75) {
+  const rim = mixColor(petal, '#fffced', 0.55);
+  const shade = mixColor(petal, '#704057', 0.36);
+  if (progress < 0.2) {
+    rect(ctx, rim, headX - 1, headY - 2);
+    rect(ctx, rim, headX + 1, headY - 2);
+    rect(ctx, petal, headX - 1, headY - 1, 3, 1);
+    rect(ctx, petal, headX - 2, headY, 5, 2);
+    rect(ctx, shade, headX - 1, headY + 2, 3, 1);
+  } else if (progress >= 0.75) {
+    rect(ctx, rim, headX - 1, headY - 2, 2, 1);
+    rect(ctx, petal, headX - 2, headY - 1, 5, 2);
+    rect(ctx, petal, headX - 1, headY + 1, 3, 1);
+    rect(ctx, shade, headX - 2, headY + 1);
+    rect(ctx, shade, headX + 2, headY + 1);
+  } else {
     const cluster = inherited(flower, 'flowerCluster');
+    // 花房の短い脇花は主花の奥に置き、茎が手前の花弁を横切らないようにする。
     if (cluster > 0.66) for (const side of [-1, 1]) {
       const sideX = headX + side * (compact ? 3 : 4), sideY = headY + 2;
       treeLine((px, py) => rect(ctx, stem, px, py), { x: rootX, y: rootY - 1 }, { x: sideX, y: sideY });
       rect(ctx, tint, sideX - 1, sideY, 3, 1);
-      rect(ctx, tint, sideX, sideY - 1, 1, 3);
-      rect(ctx, '#f3d87a', sideX, sideY);
+      rect(ctx, rim, sideX, sideY - 1);
+      rect(ctx, shade, sideX, sideY + 1);
+      rect(ctx, '#ffda62', sideX, sideY);
     }
-    else if (cluster < 0.34) {
-      rect(ctx, tint, headX - 3, headY, 1, 2);
-      rect(ctx, tint, headX + 3, headY, 1, 2);
+    // 上一枚、左右二枚、下二枚の間に切れ込みを残す。単輪は下の花弁が広く開く。
+    rect(ctx, tint, headX - 1, headY - 3, 3, 2);
+    rect(ctx, rim, headX - 1, headY - 3, 2, 1);
+    rect(ctx, tint, headX - 3, headY - 1, 7, 3);
+    for (const side of [-1, 1]) {
+      const edgeX = headX + side * 3;
+      rect(ctx, rim, edgeX, headY - 2);
+      rect(ctx, shade, edgeX, headY + 1);
+      const lowerX = headX + (side < 0 ? -2 : 1);
+      rect(ctx, tint, lowerX, headY + 2, 2, 1);
+      rect(ctx, shade, lowerX, headY + 3, 2, 1);
+      if (cluster < 0.34) rect(ctx, tint, edgeX, headY + 2);
     }
+    rect(ctx, '#ffb733', headX - 1, headY, 3, 1);
+    rect(ctx, '#fff4a3', headX, headY - 1);
   }
+  rect(ctx, '#ffdb55', headX, headY);
+  rect(ctx, '#b36c29', headX, headY + 1);
 }
 
 function observedFlower(world, pose) {
@@ -1454,10 +1468,12 @@ function plantOverlapsFlower(object, tile, flower, foliage, shapeForTree) {
   if (!bounds) return false;
   const x = Math.round((flower.x + 0.5) * tile), y = Math.round((flower.y + 0.7) * tile);
   // 根元の固定ずれ・風・頭部・茎・葉を含む。切り抜きには同時刻の実花画素を使う。
-  const reach = (tile > 8 ? 7 : 5) + (inherited(flower, 'leafWidth') > 0.66 ? 2 : 0);
-  const tall = Math.max(0, Math.round((inherited(flower, 'height') - 0.5) * 4));
+  const open = flower.phase === 'bloom' && flower.progress >= 0.2 && flower.progress < 0.75;
+  const leafReach = (tile > 8 ? 7 : 5) + (inherited(flower, 'leafWidth') > 0.66 ? 2 : 0);
+  const reach = open && inherited(flower, 'flowerCluster') > 0.66 ? Math.max(leafReach, 6) : leafReach;
+  const headY = y - flowerStemHeight(flower, tile);
   return bounds.right > x - reach && bounds.left < x + reach + 1
-    && bounds.bottom > y - (tile > 8 ? 8 : 7) - tall && bounds.top < y + 1;
+    && bounds.bottom > headY - 3 && bounds.top < (open ? Math.max(y, headY + 3) : y) + 1;
 }
 
 const BUSH_FLOWER_POINTS = [[-0.29, -0.3], [0.13, -0.58], [-0.06, -0.7], [0.3, -0.33],
