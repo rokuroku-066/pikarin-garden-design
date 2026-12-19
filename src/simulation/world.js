@@ -1,6 +1,8 @@
 import { LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONMENT_INTERVAL, normalizeConfig, clamp } from '../core/config.js';
 import { hashString, nextRandom, randomInt } from '../core/random.js';
 import { stepCharacter, observe } from '../character/behavior.js';
+import { updatePersonality } from '../character/personality.js';
+import { updateTreasures } from '../character/treasures.js';
 import { updateEnvironment, updateShade, changeWeather } from './environment.js';
 import { recordEventAt } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
@@ -141,7 +143,12 @@ export function stepWorld(world, count = 1) {
     if (world.simulationVersion >= 40) updatePollinators(world);
     if (world.simulationVersion >= 42) updateFireflies(world);
     if (world.simulationVersion >= 45) updateBird(world);
+    const steps = world.stats.steps;
     stepCharacter(world);
+    if (world.simulationVersion >= 46) {
+      updateTreasures(world);
+      updatePersonality(world, world.stats.steps !== steps);
+    }
     if (active) {
       settleEvents(world);
       passiveIncome(world);

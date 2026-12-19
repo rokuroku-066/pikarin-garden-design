@@ -234,6 +234,7 @@ export async function woodcuttingCase(page, output) {
           const plain = structuredClone(sample.world); plain.trees = plain.trees.filter(t => t.id === plain.character.cutTarget?.id);
           plain.bushes = []; plain.flowers = []; plain.seeds = []; plain.nest = null;
           const single = actor({ ...sample.world.character, cutReach: sample.world.character.action === 'chop' ? 3 * tile : undefined,
+            emotion: sample.label === 'completed' ? 'proud' : null,
             visualTime: 0, moving: sample.world.character.path.length > 0 });
           const isolated = render(plain), footX = worldBounds.left + Math.round((plain.character.x + .5) * tile);
           const footY = worldBounds.top + Math.round((plain.character.y + .8) * tile);

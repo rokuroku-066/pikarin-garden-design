@@ -271,6 +271,20 @@ body.observing { overflow: hidden; }
 #sheet .row label { flex: 1; min-width: 100px; }
 #sheet .row input { flex: 1; }
 #sheet .row button, #sheet .tool-grid button { margin: 0; }
+#sheet .treasure-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#sheet .treasure-shelf > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 1px;
+  margin: 0;
+  border-radius: 11px;
+}
+#sheet .treasure-shelf canvas { width: 48px; height: 48px; }
+#sheet .treasure-space { border: 1px dashed #becba6; color: #718562; }
+#sheet .treasure-space span { font-size: 22px; }
+#sheet .habit-note { border-left: 3px solid #e6bb63; padding-left: 9px; }
 #sheet img { width: 100%; display: block; image-rendering: pixelated; }
 #sheet table { width: 100%; text-align: right; font-size: 12px; border-collapse: collapse; }
 #sheet td, #sheet th { border-bottom: 1px solid var(--line); padding: 6px 2px; }

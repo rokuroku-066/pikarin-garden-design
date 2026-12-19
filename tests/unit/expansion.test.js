@@ -58,6 +58,9 @@ test('新規世界は旧初期地域を保って40×30へ広がり、内部検�
     expected.abandonedNests = [];
     expected.ornaments = [];
     expected.bird = null;
+    expected.personality = { practice: { hop: 0, fruit: 0, pillow: 0, bow: 0 },
+      gesture: null, feeling: null, impression: null, dream: null };
+    expected.treasures = { items: [], carrying: null, viewing: null };
     expected.deadwood = [];
     expected.stats.nestMoves = 0;
     expected.stats.leafHeaps = 0;

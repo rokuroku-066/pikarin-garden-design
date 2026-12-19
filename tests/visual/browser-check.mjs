@@ -11,6 +11,7 @@ import { validateWorld } from '../../src/persistence/storage.js';
 import { seedGarden, savedWorld } from './saved-garden.mjs';
 import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
 import { gardenWalksCase } from './garden-walks.mjs';
+import { personalityCase } from './personality.mjs';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -1806,6 +1807,7 @@ try {
   browser = await loadBrowser();
   await startServer();
   for (const width of [1280, 375]) {
+    await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
     await check('飛び石・散歩・庭の飾り・小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
   }

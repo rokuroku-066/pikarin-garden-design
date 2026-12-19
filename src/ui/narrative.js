@@ -5,6 +5,8 @@ import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
 import { flowerAtStop } from '../character/walks.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
+import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
+import { TREASURE_NAMES } from '../character/treasures.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   stockForage: '蓄えるための実を採っています', storeFruit: '食料置き場に実を置いています',
@@ -57,6 +59,12 @@ export function describeAction(world, pose) {
   const reaction = social?.response?.kind;
   if (reaction === 'pet') return c.action === 'sleep' ? '小さく寝息をたてています' : 'なでられて、目を細めています';
   if (reactions[reaction]) return reactions[reaction];
+  const dream = currentDream(world);
+  if (!walking && dream) return DREAMS[dream] + 'を見ています';
+  const gesture = world.personality?.gesture;
+  if (gesture && (!walking || gesture.kind === 'hop')) return habitStyle(world, gesture.kind).label;
+  const viewing = world.treasures?.viewing;
+  if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
   if (world.bird?.phase === 'carry' && world.bird.watchUntil > world.tick) return '木の実を運ぶ小鳥を見ています';
   if (c.intent === 'social' && social?.task) {
     const kind = social.task.kind;
