@@ -1,3 +1,4 @@
+import { distanceToHome } from '../simulation/actors.js';
 import { MAX_FLOWERS, MAX_TREES } from '../core/config.js';
 import { hashString, nextRandom } from '../core/random.js';
 import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
@@ -59,7 +60,7 @@ export function canPlant(world, point, kind = 'flower') {
   const { x, y } = point;
   if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
   const tile = tileAt(world, x, y);
-  if (tile?.terrain !== 'land' || distance(point, world.nest) < 2 || tile.shallow >= 0.35 || ornamentAt(world, point)) return false;
+  if (tile?.terrain !== 'land' || distanceToHome(world, point) < 2 || tile.shallow >= 0.35 || ornamentAt(world, point)) return false;
   if (world.trees.some(tree => distance(tree, point) < (kind === 'tree' ? 4 : 1))) return false;
   if (world.bushes.some(plant => distance(plant, point) === 0)
     || world.flowers.some(plant => distance(plant, point) === 0)) return false;
@@ -68,7 +69,7 @@ export function canPlant(world, point, kind = 'flower') {
 }
 
 export function plantingSite(world) {
-  const near = world.character;
+  const near = world.character ?? world.nest;
   const candidates = [];
   for (let index = 0; index < world.tiles.length; index++) {
     const tile = world.tiles[index];

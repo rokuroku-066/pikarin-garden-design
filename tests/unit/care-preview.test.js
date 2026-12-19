@@ -4,6 +4,20 @@ import { care, groundChange } from '../../src/progression/care.js';
 import { previewOperation } from '../../src/progression/garden.js';
 import { tileAt, neighbors } from '../../src/simulation/spatial.js';
 import { createWorld } from '../../src/simulation/world.js';
+import { actorView } from '../../src/simulation/actors.js';
+
+test('仲間に追従中も共鳴の予告に庭の地形を使い、光の残高や花を変えない', () => {
+  const world = createWorld();
+  world.progress.powers.resonance = true;
+  const flower = world.flowers[0];
+  flower.lightReserve = 0;
+  const op = { type: 'light', id: flower.id };
+  const before = structuredClone(world);
+  const preview = previewOperation(actorView(world, world.characters[0]), op);
+  assert.equal(preview.ok, true);
+  assert.deepEqual(preview, previewOperation(world, op));
+  assert.deepEqual(world, before);
+});
 
 test('地面の予告は水たまりを先に乾かし、水分・肥沃度・草・踏み固めを範囲内に収める', () => {
   const tile = Object.freeze({ terrain: 'land', moisture: 0.95, puddle: 0.25,

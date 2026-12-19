@@ -37,7 +37,7 @@ export function canStartLightSharing(world) {
 export function lightSharingPlans(world, flower) {
   const c = world.character;
   if (!canStartLightSharing(world) || distance(c, flower) > 5 || !suitableFlower(world, flower)
-    || flower.lightReserve > 0.04) return [];
+    || flower.lightReserve > 0.04 || world.characters?.some(a => a.character.lightTarget?.id === flower.id)) return [];
   const plans = [];
   for (const x of [flower.x - 3, flower.x + 3]) {
     const point = { x, y: flower.y };
@@ -95,6 +95,7 @@ export function completeLightSharing(world) {
   c.light -= amount;
   world.stats.lightGifts += 1;
   if (world.simulationVersion >= 44) flower.lightGifts = (flower.lightGifts ?? 0) + 1;
+  if (world.actor && !world.social.caredFlowers.includes(flower.id)) world.social.caredFlowers.push(flower.id);
   recordEventAt(world, 'light-gift', `小花へ光を分けた（${flower.x + 1}, ${flower.y + 1}）。`, flower, { flowerId: flower.id });
   return { flower, amount, received };
 }

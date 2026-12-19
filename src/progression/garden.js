@@ -1,9 +1,9 @@
 import { dayInfo } from '../simulation/time.js';
 import { tileAt } from '../simulation/spatial.js';
-import { initializeSocial, validateSocial } from '../character/social.js';
+import { initializeSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
-import { initializePersonality, validPersonality } from '../character/personality.js';
-import { initializeTreasures, validTreasures } from '../character/treasures.js';
+import { initializePersonality } from '../character/personality.js';
+import { initializeTreasures } from '../character/treasures.js';
 import { completeTraits, plantingSite, registerFamily, stockWildSeed, TRAITS } from './lineage.js';
 import { HERITAGE_FIELDS } from '../simulation/heritage.js';
 import { validBird } from '../simulation/birds.js';
@@ -19,18 +19,7 @@ export { formatLight, grantAbsence } from './economy.js';
 export { plantingSite } from './lineage.js';
 export { TOOLS, propagation } from './care.js';
 
-export function initializeOutdoors(world) {
-  world.bird = null;
-  world.ornaments = [];
-  initializeWalks(world);
-}
-
-export function initializeLife(world) {
-  initializePersonality(world);
-  initializeTreasures(world);
-}
-
-export function initializeProgression(world, { migrated = false } = {}) {
+export function initializeProgression(world) {
   if (world.progress) return world;
   const p = world.progress = {
     balance: String(micro(20)), total: '0', today: {}, yesterday: {}, fraction: '0',
@@ -38,33 +27,26 @@ export function initializeProgression(world, { migrated = false } = {}) {
     seeds: [], nextSeed: 1, families: {}, cycles: '0', wind: null,
     powers: { spread: false, resonance: false, watch: 0, inherit: false },
     successes: {}, rules: [null, null, null], slotSpent: [0, 0, 0], unlocked: {
-      bloom: migrated && world.stats.flowersBloomed > 0, puddle: false, nest: false, cross: false, child: false,
+      bloom: false, puddle: false, nest: false, cross: false, child: false,
     },
     firstUsed: false, firstSite: null, tutorial: 'sow', wishes: [], seasonal: [], seasonalTotal: '0',
     queue: [], nextSeq: 1, lastResult: null, saveTick: world.tick,
   };
   initializeSocial(world);
-  if (world.simulationVersion >= 45) initializeOutdoors(world);
-  if (world.simulationVersion >= 46) initializeLife(world);
+  world.bird = null;
+  world.ornaments = [];
+  initializeWalks(world);
+  initializePersonality(world);
+  initializeTreasures(world);
   let nextId = 1;
   for (const entry of world.diary) entry.id = nextId++;
   world.records = { nextId, processed: nextId - 1, pending: [], memories: [], photos: [], colors: {}, visits: {} };
-  const observed = new Set();
   for (const flower of world.flowers) {
     completeTraits(flower.heritage);
-    const family = registerFamily(world, flower);
+    registerFamily(world, flower);
     if (flower.phase !== 'bloom' && flower.phase !== 'seed') continue;
     flower.bloomed = true;
-    if (migrated) {
-      observed.add(flower.heritage.family);
-      family.blooms++;
-      flower.cycleSeen = family.cycles;
-      family.seen = true;
-      p.unlocked.bloom = true;
-      if (flower.heritage.generation > 0) p.unlocked.child = true;
-    }
   }
-  p.unlocked.cross = observed.size >= 2;
   for (const seed of world.flowerSeeds) if (seed.heritage) completeTraits(seed.heritage);
   for (let i = 0; i < 3; i++) stockWildSeed(world);
   p.firstSite = plantingSite(world);
@@ -128,6 +110,12 @@ function validRecords(world, point) {
     || !records.visits || !Object.values(records.visits).every(count)
     || !records.colors || !Object.values(records.colors).every(color)
     || !Array.isArray(records.pending) || !Array.isArray(records.photos) || !Array.isArray(records.memories)) return false;
+  // 亡くなった子も家系に残る。採番していない個体や群れの記録だけを拒否する。
+  for (const list of [world.diary, records.photos, records.memories, records.pending]) {
+    if (list.some(item => !item
+      || (item.actorId !== undefined && (!count(item.actorId) || !item.actorId || item.actorId >= world.population.nextId))
+      || (item.groupId !== undefined && (!count(item.groupId) || !item.groupId || item.groupId >= world.population.nextGroupId)))) return false;
+  }
   for (const list of [records.photos, records.memories]) {
     const ids = new Set();
     for (const entry of list) {
@@ -155,9 +143,8 @@ function validRecords(world, point) {
 
 export function validateProgression(world) {
   const p = world.progress, records = world.records;
-  if (!p || !records || !validateSocial(world) || !validPlants(world)
-    || !validBird(world, validHeritage) || !validOrnaments(world)
-    || !validPersonality(world) || !validTreasures(world)) return false;
+  if (!p || !records || !validPlants(world)
+    || !validBird(world, validHeritage) || !validOrnaments(world)) return false;
   const point = item => item && count(item.x) && count(item.y) && !!tileAt(world, item.x, item.y);
   if (![p.balance, p.total, p.cycles, p.fraction, p.seasonalTotal].every(decimal)
     || BigInt(p.fraction) >= 12000n || !count(p.day) || !count(p.saveTick)

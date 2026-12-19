@@ -21,7 +21,7 @@ function hasFruit(tree) {
 function arrive(world) {
   // 朝に一度、近くで実が余っている木を探す。採った後も最低一つは木に残す。
   if (world.tick % TICKS_PER_DAY !== 200 || world.weather === 'rain' || daylight(world) <= 0) return;
-  const c = world.character;
+  const c = world.character ?? world.nest;
   const tree = world.trees.filter(hasFruit).sort((a, b) => distance(c, a) - distance(c, b) || a.id - b.id)[0];
   if (!tree) return;
   world.bird = {
@@ -35,6 +35,7 @@ function leave(world, bird) {
   bird.target = { x: outsideX(world, bird.x), y: bird.y };
   bird.rest = 0;
   bird.watchUntil = 0;
+  delete bird.watcherId;
 }
 
 function fly(bird) {
@@ -113,12 +114,15 @@ export function updateBird(world) {
 export function watchBird(world, needsCare) {
   const bird = world.bird, c = world.character;
   if (bird?.phase !== 'carry') return false;
+  const watcherId = world.actor?.id ?? world.characters?.[0]?.id;
+  if (bird.watcherId !== undefined && bird.watcherId !== watcherId) return false;
   const free = c.intent === 'explore' || world.social?.task?.kind === 'stroll';
   if (!free || c.carrying || world.social?.response || needsCare(world) || distance(c, bird) > 5) {
     if (bird.watchUntil > world.tick) bird.watchUntil = world.tick;
     return false;
   }
   if (!bird.watchUntil) {
+    if (watcherId !== undefined) bird.watcherId = watcherId;
     bird.watchUntil = world.tick + WATCH_TICKS;
     recordEventAt(world, 'bird-watch', '木の実をくわえた小鳥を見送った。', c, bird);
   }
@@ -130,6 +134,8 @@ export function watchBird(world, needsCare) {
 export function validBird(world, validHeritage) {
   const b = world.bird;
   if (b === null) return true;
+  if (b?.watcherId !== undefined && (b.phase !== 'carry' || !Number.isSafeInteger(b.watcherId)
+    || b.watcherId < 1 || b.watcherId >= world.population.nextId)) return false;
   if (!b || !Number.isSafeInteger(b.treeId) || b.treeId < 0 || b.treeId >= world.nextTreeId
     || !Number.isFinite(b.x) || b.x < -3 || b.x > world.width + 2
     || !Number.isFinite(b.y) || b.y < 0 || b.y >= world.height

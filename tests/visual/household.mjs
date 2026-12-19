@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { actorName } from '../../src/simulation/actors.js';
+import { updateGroups } from '../../src/simulation/groups.js';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { savedWorld } from './saved-garden.mjs';
+import { waitUntil } from '../support/wait-until.js';
+
+export async function overlapCase(isolatedPage, output) {
+  // 昼の開けた庭で、左端の同じマスに成体4匹、寝床で成体2匹の間に幼体を置く。
+  const world = createWorld();
+  world.tick = 600;
+  world.trees = [];
+  world.bushes = [];
+  world.character.x = 0;
+  for (const x of [0, 0, 0, world.nest.x - 1, world.nest.x + 1, world.nest.x]) {
+    const actor = structuredClone(world.characters[0]);
+    actor.id = world.population.nextId++;
+    actor.character.x = x;
+    world.characters.push(actor);
+  }
+  world.characters.at(-1).ageTicks = 0;
+  const checks = [];
+  for (const width of [1280, 375]) {
+    const { page, context } = await isolatedPage({ width, height: 800 });
+    try {
+      const { image, ...result } = await page.evaluate(async w => {
+        const { gardenSceneLayout, gardenPoint } = await import('/src/rendering/scene-layout.js');
+        const { createRenderer } = await import('/src/rendering/renderer.js');
+        const before = JSON.stringify(w);
+        const compact = innerWidth < 384;
+        const layout = gardenSceneLayout(w, { compact });
+        const canvas = document.createElement('canvas');
+        const renderer = createRenderer(canvas, { compact });
+        const ctx = canvas.getContext('2d');
+        const pixels = (source, scene = layout) => {
+          renderer.render(source, 0, null, { layout: scene });
+          return new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+        };
+        const base = pixels(w), image = canvas.toDataURL();
+        const rect = { left: 0, top: 0, width: canvas.width, height: canvas.height };
+        // 1匹ずつ体色だけを変え、実際に見えているその子の画素をタップできるか確かめる。
+        const visible = w.characters.map(({ id }, i) => {
+          const variant = structuredClone(w);
+          variant.characters[i].traits.hue = 1;
+          const tinted = pixels(variant);
+          let count = 0;
+          for (let p = 0; p < base.length; p++) {
+            if (base[p] === tinted[p]) continue;
+            const x = p % canvas.width, y = Math.floor(p / canvas.width);
+            if (gardenPoint(layout, rect, x + 0.5, y + 0.5).actorIds?.includes(id)) count++;
+          }
+          return count;
+        });
+        // 主役のすぐ下で別々の高さにいる2匹。IDを交換しても足元順と描画結果は変わらない。
+        const crossing = structuredClone(w);
+        crossing.characters.length = 3;
+        crossing.characters.forEach(({ character, traits }, i) => {
+          Object.assign(character, { x: 10 + i, y: [10, 12, 11][i], action: 'gather' });
+          traits.hue = i / 2;
+        });
+        const drawCrossing = () => pixels(crossing, gardenSceneLayout(crossing, { compact }));
+        const first = drawCrossing();
+        const [, front, back] = crossing.characters;
+        [front.id, back.id] = [back.id, front.id];
+        const second = drawCrossing();
+        // 右端から中央へ追従を変えても、左端と中央の重なり方は同じ。
+        const poses = new Map([[1, { x: 8, y: 8 }], [2, { x: 5, y: 9 }], [3, { x: 7, y: 10 }]]);
+        for (const actor of crossing.characters) actor.character.action = 'idle';
+        const right = gardenSceneLayout(crossing, { compact, poses, actorId: 1 });
+        const middle = gardenSceneLayout(crossing, { compact, poses, actorId: 3 });
+        const a = pixels(crossing, right), b = pixels(crossing, middle);
+        const chain = a.every((v, i) => i % canvas.width >= right.characterBounds.left || v === b[i]);
+        return { image, visible, chain, sameDepth: first.every((v, i) => v === second[i]),
+          unchanged: JSON.stringify(w) === before };
+      }, world);
+      await writeFile(resolve(output, `overlap-${width}.png`), Buffer.from(image.split(',')[1], 'base64'));
+      checks.push({ width, ...result });
+    } finally { await context.close(); }
+  }
+  for (const { width, visible, chain, sameDepth, unchanged } of checks) {
+    assert(unchanged, `${width}pxの描画で世界・乱数を変更しない`);
+    assert(sameDepth, `${width}pxで仲間の前後関係を足元の高さで決める`);
+    assert(chain, `${width}pxで3匹が連なっても仲間の前後を逆転させない`);
+    assert(visible.every(count => count > 0), `${width}pxで各自の体色が見え、タップできること ${visible}`);
+  }
+  return checks;
+}
+
+async function splitCase(isolatedPage, screenshot) {
+  const world = createWorld();
+  world.tick = 400;
+  world.nest.leaves = world.nest.twigs = 1.2;
+  // 同じ寝床の成体5匹から、実際に材料を運んで独立するまで進める。
+  while (world.characters.length < 5) {
+    const actor = structuredClone(world.characters[0]);
+    actor.id = world.population.nextId++;
+    actor.origin = 'visitor';
+    actor.traits.independence = actor.id / 5;
+    world.population.arrivals++;
+    world.characters.push(actor);
+  }
+  world.groups[0].crowdedTicks = 280;
+  updateGroups(world);
+  for (let i = 0; i < 160 && world.groups.length < 2; i++) stepWorld(world);
+  assert.equal(world.nests.length, 2);
+  assert.deepEqual(validateWorld(world), { ok: true });
+  const { page, context } = await isolatedPage({ width: 375, height: 800 }, { world, reducedMotion: 'reduce' });
+  try {
+    await page.locator('#companions').click();
+    assert.equal(await page.locator('.group-title').count(), 2);
+    await page.locator('#close-sheet').click();
+    await page.locator('#overview').click();
+    await page.locator('[data-layer="groups"]').click();
+    assert.match(await page.locator('#group-key').textContent(), /2群れ · 5匹/);
+    await screenshot(page, 'split-map-375');
+    const target = world.characters.find(a => a.groupId === world.groups[1].id);
+    const point = await page.evaluate(async ({ world, id }) => {
+      const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
+      const layout = gardenSceneLayout(world, { compact: true });
+      const box = document.getElementById('garden').getBoundingClientRect();
+      const { point, scale } = layout.figures.find(actor => actor.id === id);
+      return { x: box.x + (layout.offsetX + point.x) * box.width / layout.pixelWidth,
+        y: box.y + (layout.offsetY + point.y - 20 * scale) * box.height / layout.pixelHeight };
+    }, { world, id: target.id });
+    await page.mouse.click(point.x, point.y);
+    if (await page.locator('.companion').count()) await page.locator('[data-actor="' + target.id + '"]').click();
+    assert.equal(await page.locator('#sheet-title').textContent(), actorName(target.id));
+    assert.match(await page.locator('#sheet-content').textContent(), /群れ 2/);
+    await screenshot(page, 'split-child-375');
+  } finally { await context.close(); }
+}
+
+export async function householdCase(isolatedPage, screenshot) {
+  const world = createWorld();
+  for (let day = 0; day < 7 && world.characters.length < 3; day++) stepWorld(world, TICKS_PER_DAY);
+  const child = world.characters.find(actor => actor.parents.length === 2);
+  assert(child, '親子のいる庭');
+  assert.deepEqual(validateWorld(world), { ok: true });
+  const checks = [];
+  for (const width of [1280, 375]) {
+    const { page, context } = await isolatedPage({ width, height: 800 }, { world, reducedMotion: 'reduce' });
+    try {
+      const click = selector => page.locator(selector).click();
+      await click('#pause');
+      const saved = await savedWorld(page);
+      const figures = await page.evaluate(async ({ w, id }) => {
+        const { gardenSceneLayout, gardenPoint } = await import('/src/rendering/scene-layout.js');
+        const { createRenderer } = await import('/src/rendering/renderer.js');
+        const { drawPikarin, loadPikarinSprites } = await import('/src/rendering/pikarin.js');
+        await loadPikarinSprites();
+        const portrait = hue => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 48;
+          const ctx = canvas.getContext('2d');
+          drawPikarin(ctx, 24, 44, { hue });
+          return ctx.getImageData(0, 0, 48, 48).data;
+        };
+        const honey = portrait(0), lemon = portrait(1);
+        let coat = 0;
+        for (let i = 0; i < honey.length; i += 4) {
+          if (honey[i + 3] !== lemon[i + 3]) throw new Error('体色でシルエットが変わる');
+          if (honey[i + 1] !== lemon[i + 1] && honey[i + 3] === 255) coat++;
+        }
+        if (coat < 100) throw new Error('遺伝した黄色の違いが体に表れない');
+        const before = JSON.stringify(w);
+        const canvas = document.createElement('canvas');
+        const compact = innerWidth < 384;
+        const renderer = createRenderer(canvas, { compact });
+        const layout = gardenSceneLayout(w, { compact, actorId: id });
+        renderer.render(w, 1000, null, { layout });
+        const actor = layout.figures.find(item => item.focused);
+        const point = gardenPoint(layout, { left: 0, top: 0, width: canvas.width, height: canvas.height },
+          actor.point.x + layout.offsetX, actor.point.y + layout.offsetY - 10);
+        return { unchanged: JSON.stringify(w) === before, scale: actor.scale,
+          selected: point.actorIds[0], count: layout.figures.length };
+      }, { w: saved, id: child.id });
+      assert(figures.unchanged && figures.scale < 1 && figures.selected === child.id);
+      assert.equal(figures.count, world.characters.length);
+      await click('#companions');
+      assert.equal(await page.locator('.companion').count(), world.characters.length);
+      await screenshot(page, 'companions-' + width);
+      await click('[data-actor="' + child.id + '"]');
+      assert.equal(await page.locator('#sheet-title').textContent(), actorName(child.id));
+      assert((await page.locator('#current-action').textContent()).includes(actorName(child.id)));
+      assert((await page.locator('#garden').getAttribute('aria-label')).includes(actorName(child.id) + 'は'));
+      await page.getByRole('button', { name: '家系図', exact: true }).click();
+      for (const parentId of child.parents) {
+        assert((await page.locator('.kin-tree').textContent()).includes(actorName(parentId)));
+      }
+      const notice = await page.locator('#message').boundingBox();
+      if (width === 375) assert(notice && notice.height < 40 && notice.y + notice.height <= 110,
+        '停止の通知は1行に収め、家系図の上にいる子を隠さない');
+      await screenshot(page, 'family-tree-' + width);
+      await click('#close-sheet');
+      await click('#overview');
+      await click('[data-layer="groups"]');
+      assert(await page.locator('#group-key').isVisible());
+      const key = await page.locator('#group-key').boundingBox();
+      const message = await page.locator('#message').boundingBox();
+      assert(!message || message.y >= key.y + key.height, '凡例に停止中のメッセージが重ならない');
+      await screenshot(page, 'group-map-' + width);
+      await click('#overview');
+      await click('#companions');
+      await click('[data-actor="' + child.id + '"]');
+      await page.getByRole('button', { name: 'なでる', exact: true }).click();
+      await waitUntil(async () => (await savedWorld(page)).progress.queue.length === 1, '対象付きの予約を保存');
+      const after = await savedWorld(page);
+      assert.equal(after.progress.queue[0].op.actorId, child.id);
+      for (const key of ['rngState', 'characters', 'groups', 'nests', 'population', 'tick']) {
+        assert.deepEqual(after[key], saved[key], '停止中の選択と閲覧で変更しない ' + key);
+      }
+      checks.push({ width, ...figures });
+    } finally { await context.close(); }
+  }
+  await splitCase(isolatedPage, screenshot);
+  const lastDay = structuredClone(world);
+  const oldest = lastDay.characters[0];
+  oldest.ageTicks = oldest.lifespan - 1;
+  const active = await isolatedPage({ width: 375, height: 800 }, { world: lastDay });
+  try {
+    await active.page.clock.runFor(500);
+    const caption = await active.page.locator('#current-action').textContent();
+    assert(caption.includes(actorName(child.id)), '観察していた親の死後は家族の子へ追従');
+    await screenshot(active.page, 'follow-after-farewell');
+  } finally { await active.context.close(); }
+  for (const actor of world.characters) actor.ageTicks = actor.lifespan - 1;
+  stepWorld(world);
+  assert.equal(world.characters.length, 0);
+  assert.deepEqual(validateWorld(world), { ok: true });
+  const { page, context } = await isolatedPage({ width: 375, height: 800 }, { world });
+  try {
+    assert(await page.locator('#map-layers').isVisible());
+    await page.locator('#overview').click();
+    await page.locator('#care').click();
+    assert.equal(await page.getByRole('button', { name: 'ぴかりんと遊ぶ' }).count(), 0);
+    await page.locator('#close-sheet').click();
+    await page.locator('#memories').click();
+    await page.getByRole('button', { name: '家系図', exact: true }).click();
+    assert.match(await page.locator('.kin-tree').textContent(), /光に還った/);
+    await screenshot(page, 'empty-garden');
+  } finally { await context.close(); }
+  return checks;
+}

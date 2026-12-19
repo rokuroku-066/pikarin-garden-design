@@ -1,10 +1,12 @@
 import { clamp, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent, recordEventAt } from '../simulation/events.js';
+import { isClaimed, stageOf } from '../simulation/actors.js';
+import { beginSplitWork, deliverSplitMaterial, sharedFood } from '../simulation/groups.js';
 import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
-import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
+import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates, restingPlace,
   canRelocateTo, completeRelocation, nestMaterialCapacity, recordNestRepair } from '../simulation/homes.js';
 import { inheritHeritage, neutralHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
@@ -109,7 +111,7 @@ function start(world, intent, target, plannedPath) {
 }
 
 // 材料の採取は一度だけ。中断時は地面へ戻し、空腹のまま運び続けない。
-function returnMaterial(world) {
+export function returnMaterial(world) {
   const character = world.character;
   if (!isMaterial(character.carrying)) return true;
   const field = materialField(character.carrying);
@@ -184,7 +186,7 @@ function nestHasRoom(world, kind) {
 function materialStock(world, point, kind, source = null) {
   if (!isMaterial(kind) || !point || !isWalkable(world, point.x, point.y)) return null;
   if (source === 'abandonedNest') {
-    if (world.simulationVersion < 22 || (world.social?.rest && distance(world.social.rest, point) === 0)) return null;
+    if (world.simulationVersion < 22 || restingPlace(world, point)) return null;
     const store = world.abandonedNests.find(nest => distance(nest, point) === 0);
     return store ? { store, field: nestField(kind) } : null;
   }
@@ -213,6 +215,7 @@ function gatherMaterials(world) {
   const candidates = [];
   const consider = (point, kind, source = null, plantTarget = null) => {
     if (!materialAvailable(world, point, kind, source, plantTarget)) return;
+    if (isClaimed(world, 'gather', plantTarget ?? point)) return;
     if (world.simulationVersion >= 32 && kind === 'leaf' && source === null && distance(c, point) > 0
       && tileAt(world, point.x, point.y).litter - 0.02 < MATERIAL_BUNDLE) return;
     const learned = world.social?.roofMemory;
@@ -290,7 +293,8 @@ function beginWoodcutting(world) {
 
 function beginNestCare(world) {
   const plan = nestCarePlan(world);
-  if (!plan || !start(world, 'nestWork', plan.target, plan.path)) return false;
+  if (!plan || isClaimed(world, 'nestWork', plan.target)
+    || !start(world, 'nestWork', plan.target, plan.path)) return false;
   world.character.nestTask = plan.task;
   world.character.lastNestWorkTick = world.tick;
   return true;
@@ -482,7 +486,9 @@ function findSun(world, requireGain = false) {
 
 function explore(world) {
   const character = world.character;
-  const radius = { curious: 12, balanced: 9, cautious: 6 }[world.config.personality];
+  const activity = world.actor?.traits.activity ?? 0.5;
+  const range = { curious: 12, balanced: 9, cautious: 6 }[world.config.personality];
+  const radius = Math.round(range * (0.75 + activity * 0.5));
   const candidates = [];
   for (let attempt = 0; attempt < 36; attempt += 1) {
     const point = { x: character.x + randomInt(world, radius * 2 + 1) - radius,
@@ -492,16 +498,58 @@ function explore(world) {
     const unfamiliar = neighbors(world, point.x, point.y)
       .filter(neighbor => tileAt(world, neighbor.x, neighbor.y).visits === 0).length;
     const caution = world.config.personality === 'cautious' ? distance(point, world.nest) * 0.055 : 0;
+    const crowd = world.actor?.stress > 0.2 ? world.characters.filter(a => distance(a.character, point) <= 3).length : 0;
     candidates.push({ ...point, score: 2 / (1 + tile.visits) + unfamiliar * 0.35
-      + nextRandom(world) * 1.4 - distance(character, point) * 0.055 - caution });
+      + nextRandom(world) * 1.4 - distance(character, point) * 0.055 - caution - crowd * 0.7 });
   }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) if (start(world, 'explore', point)) return;
   start(world, 'explore', character);
 }
 
+// 幼体は生きている親、ほかの仲間は近くを歩く同居者を優先する。
+// 行き先が長い経路でも少しずつ追い、食事や遊びの誘いを妨げない。
+function followCompanion(world, baby) {
+  const { actor, character: c } = world;
+  if (!actor || world.characters.length < 2 || world.social.invitationUntil > world.tick
+    || actor.stress > 0.3 || needsCare(world) || (!baby && nextRandom(world) >= 0.1 + actor.traits.sociality * 0.5)) return false;
+  const companions = world.characters.filter(a => a !== actor && a.groupId === actor.groupId);
+  const parent = a => baby && actor.parents.includes(a.id);
+  const rank = a => distance(c, a.character) - (parent(a) ? 40 : 0);
+  companions.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+  for (const other of companions) {
+    const friend = other.character;
+    if (!baby && (distance(c, friend) > 7 || friend.intent !== 'explore' && other.social.task?.kind !== 'stroll')) continue;
+    if (baby && stageOf(other) === 'baby') continue;
+    const lead = friend.path[2] ?? friend.path.at(-1) ?? friend;
+    const points = neighbors(world, lead.x, lead.y)
+      .filter(p => !world.characters.some(a => a !== actor && !distance(a.character, p)))
+      .sort((a, b) => distance(c, a) - distance(c, b));
+    for (const p of points) {
+      if (!baby && !distance(c, p)) continue;
+      const path = findPath(world, c, p);
+      if (!path) continue;
+      return start(world, 'explore', path[4] ?? p, path.slice(0, 5));
+    }
+  }
+  return false;
+}
+
+function sleep(world) {
+  const { nest, character } = world;
+  // 寝床の中心が埋まったら、乾いた縁で休む。空いた足場がなければ一緒に眠る。
+  if (isClaimed(world, 'sleep', nest)) {
+    for (const point of neighbors(world, nest.x, nest.y)) {
+      if (surfaceWater(tileAt(world, point.x, point.y)) <= 0.2 && !isClaimed(world, 'sleep', point)
+        && start(world, 'sleep', point)) return;
+    }
+  }
+  if (!start(world, 'sleep', nest)) start(world, 'sleep', character);
+}
+
 function decide(world) {
   const character = world.character;
+  const stage = world.actor ? stageOf(world.actor) : 'adult';
   observe(world);
   if (character.carrying === 'fruit') {
     eatingPlace(world);
@@ -513,9 +561,8 @@ function decide(world) {
     if (!returnMaterial(world)) return;
   }
   const night = dayInfo(world).phase === '夜';
-  if (character.energy < 25 || (night && character.energy < 88 && character.hunger < 88)) {
-    if (start(world, 'sleep', world.nest)) return;
-    start(world, 'sleep', character);
+  if (character.energy < (stage === 'elder' ? 40 : 25) || (night && character.energy < 88 && character.hunger < 88)) {
+    sleep(world);
     return;
   }
   if (character.light < 28 && (world.simulationVersion < 35 || character.hunger < 83)
@@ -525,9 +572,10 @@ function decide(world) {
     if (cachePlan && start(world, 'retrieveFruit', cachePlan.target, cachePlan.path)) return;
     const foodCost = point => distance(character, point)
       - (character.hunger < 80 ? familiarity(world, 'forage', point) * 3 : 0);
-    const knownFood = character.memory.filter(memory => memory.fruit >= 1)
+    const knownFood = sharedFood(world).filter(memory => memory.fruit >= 1)
       .sort((a, b) => foodCost(a) - foodCost(b) || b.lastSeen - a.lastSeen);
     for (const food of knownFood) {
+      if (isClaimed(world, 'forage', food) || isClaimed(world, 'stockForage', food)) continue;
       if (start(world, 'forage', food)) return;
       food.fruit = 0;
     }
@@ -548,15 +596,22 @@ function decide(world) {
     for (const plan of socialCandidates(world, true)) if (startSocial(world, plan.task, start)) return;
   }
   if (night && character.energy < 97) {
-    if (start(world, 'sleep', world.nest)) return;
+    sleep(world);
+    return;
   }
-  if (!needsCare(world)) {
+  if (stage === 'baby') {
+    if (!followCompanion(world, true) && !leisure(world)) explore(world);
+    return;
+  }
+  if (!needsCare(world) && stage === 'adult') {
+    if (beginSplitWork(world, start)) return;
     for (const candidate of relocationCandidates(world)) if (startMove(world, candidate, start)) return;
   }
-  if (beginNestCare(world)) return;
+  if (stage !== 'young' && beginNestCare(world)) return;
   const needsRepairs = world.social && world.nest.comfort < 0.12;
-  if (needsRepairs && (beginWoodcutting(world) || gatherMaterials(world))) return;
-  if (leisure(world) || (!needsRepairs && (beginWoodcutting(world) || gatherMaterials(world)))) return;
+  const gather = () => (stage === 'adult' && beginWoodcutting(world)) || gatherMaterials(world);
+  if (needsRepairs && gather()) return;
+  if (leisure(world) || followCompanion(world, false) || (!needsRepairs && gather())) return;
   const stockPlan = foodStockPlan(world);
   if (stockPlan && start(world, 'stockForage', stockPlan.tree, stockPlan.path)) {
     character.cacheTarget = stockPlan.target;
@@ -566,10 +621,12 @@ function decide(world) {
   explore(world);
 }
 
+const crossedStones = world => world.records.memories.some(entry => entry.type === 'stone-crossing');
+
 // 水のある石に乗る直前、同じ目的地へ石なしで選ぶ道より短いかを比べる。
 function checkShortcut(world, next) {
   const c = world.character;
-  if (c.shortcut || !c.target || world.records.memories.some(entry => entry.type === 'stone-crossing')) return;
+  if (c.shortcut || !c.target || crossedStones(world)) return;
   const waterPenalty = world.social.task?.kind === 'stroll' ? STROLL_WATER_PENALTY : 1;
   const detour = findPath(world, c, c.target, { waterPenalty, ignoreStones: true });
   if (detour && detour.length > c.path.length) {
@@ -611,8 +668,10 @@ function move(world) {
   observe(world);
   if (!character.path.length) {
     if (character.shortcut) {
-      recordEvent(world, 'stone-crossing', '飛び石を渡って、' + character.shortcut.savedSteps + '歩ぶん近道できたよ！',
-        { ...character.shortcut, important: true });
+      if (!crossedStones(world)) {
+        recordEvent(world, 'stone-crossing', '飛び石を渡って、' + character.shortcut.savedSteps + '歩ぶん近道できたよ！',
+          { ...character.shortcut, important: true });
+      }
       delete character.shortcut;
     }
     character.action = character.intent === 'carry' ? 'eat' : character.intent;
@@ -631,8 +690,11 @@ function updateBody(world) {
   const sunbathing = character.action === 'sunbathe';
   const sheltering = character.action === 'shelter';
   const hungry = character.hunger > 90;
-  character.hunger = clamp(character.hunger + (sleeping ? 0.009 : sunbathing || sheltering ? 0.02 : 0.035), 0, 100);
-  const sleepRecovery = 0.22 + (distance(character, world.nest) === 0 ? world.nest.comfort * 0.06 : 0);
+  const metabolism = world.actor ? 0.8 + world.actor.traits.metabolism * 0.4 : 1;
+  character.hunger = clamp(character.hunger + (sleeping ? 0.009 : sunbathing || sheltering ? 0.02 : 0.035) * metabolism, 0, 100);
+  const occupants = sleeping && world.actor ? world.characters.filter(a => a.groupId === world.actor.groupId).length : 1;
+  const sleepRecovery = (0.22 + (distance(character, world.nest) <= (occupants > 1 ? 1 : 0) ? world.nest.comfort * 0.06 : 0))
+    / (1 + Math.max(0, occupants - 3) * 0.15);
   const energyChange = sleeping ? sleepRecovery : sheltering ? 0.065 : sunbathing ? 0.025 : -0.03;
   character.energy = clamp(character.energy + energyChange * (hungry && energyChange > 0 ? 0.6 : 1), 0, 100);
   const sunlight = daylight(world) * (1 - tile.shade);
@@ -845,6 +907,11 @@ export function stepCharacter(world) {
     } else if (character.intent === 'build') {
       faceNestTarget(world);
       if (character.actionTicks < 24) return;
+      if (deliverSplitMaterial(world)) {
+        finish(character);
+        decide(world);
+        return;
+      }
       if (isMaterial(character.carrying) && isNestBuildingPoint(world, character)) {
         const kind = character.carrying, field = nestField(kind);
         if (!nestHasRoom(world, kind)) {

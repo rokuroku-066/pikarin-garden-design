@@ -1,26 +1,5 @@
-import { SAVE_VERSION, SIMULATION_VERSION } from '../core/config.js';
-import { initializeProgression } from '../progression/garden.js';
-import { neutralHeritage } from '../simulation/heritage.js';
-import { upgradeGarden, validateLegacyWorld, validateWorld } from './storage.js';
-
-export function migrateWorld(legacy) {
-  const validation = validateLegacyWorld(legacy);
-  if (!validation.ok) throw new Error(validation.error);
-  const world = structuredClone(legacy);
-  world.version = SAVE_VERSION;
-  world.simulationVersion = SIMULATION_VERSION;
-  // v1 で自由に追加できた値を、新設された残高や交流履歴として扱わない。
-  delete world.progress;
-  delete world.social;
-  delete world.records;
-  delete world.character.shortcut;
-  for (const tile of world.tiles) delete tile.stone;
-  for (const flower of world.flowers) flower.heritage ??= neutralHeritage();
-  initializeProgression(world, { migrated: true });
-  const migrated = validateWorld(world);
-  if (!migrated.ok) throw new Error(migrated.error);
-  return world;
-}
+import { validateWorld } from './storage.js';
+import { bindPrimary } from '../simulation/actors.js';
 
 function imageData(blob) {
   return new Promise((resolve, reject) => {
@@ -53,9 +32,9 @@ function decodeImages(values) {
 
 export async function decodeBackup(file) {
   const data = JSON.parse(await file.text());
-  const original = data?.world ?? data;
-  const world = original?.version === 1 ? migrateWorld(original) : upgradeGarden(original);
+  const world = data?.world ?? data;
   const validation = validateWorld(world);
   if (!validation.ok) throw new Error(validation.error);
+  bindPrimary(world);
   return { world, photos: decodeImages(data.photos ?? []) };
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { ENVIRONMENT_INTERVAL, MAX_FLOWERS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { validateWorld } from '../../src/persistence/storage.js';
+import { MAX_RESIDENTS } from '../../src/simulation/population.js';
 
 const DAYS = Number(process.env.PIKARIN_LONG_DAYS ?? 240);
 assert.ok(Number.isSafeInteger(DAYS) && DAYS >= 120,
@@ -145,6 +146,8 @@ for (const config of scenarios) {
     let flowerSeedsAtHalf = 0, flowerDeathsAtHalf = 0;
     let flowersAtHalf = new Set();
     let flowerObservation;
+    let occupied = true, peak = 0, highestGeneration = 0, maxGroups = 0, emptyDays = 0;
+    let previousId = world.population.nextId, residents = 0, stress = 0, food = 0;
     const halfDay = Math.floor(DAYS / 2);
     for (let day = 1; day <= DAYS; day += 1) {
       if (day <= halfDay) stepWorld(world, TICKS_PER_DAY);
@@ -155,6 +158,19 @@ for (const config of scenarios) {
       }
       const validation = validateWorld(world);
       assert.equal(validation.ok, true, `day ${day}: ${validation.error}`);
+      const current = world.characters.length;
+      assert.ok(world.population.nextId - previousId <= 1);
+      previousId = world.population.nextId;
+      peak = Math.max(peak, current);
+      maxGroups = Math.max(maxGroups, world.groups.length);
+      highestGeneration = Math.max(highestGeneration, ...world.characters.map(a => a.generation));
+      residents += current;
+      stress += world.characters.reduce((total, a) => total + a.stress, 0);
+      food += world.population.foodPerHead;
+      if (!current) {
+        emptyDays++;
+        occupied = false;
+      }
       minTrees = Math.min(minTrees, world.trees.length);
       maxTrees = Math.max(maxTrees, world.trees.length);
       assert.ok(world.trees.length > 0, `day ${day}: 全木の消失`);
@@ -177,12 +193,23 @@ for (const config of scenarios) {
         buildsBeforeLastYear = world.stats.nestBuilds;
       }
       if (day % 5 === 0) {
-        assert.ok(world.stats.meals > previousMeals, `day ${day}: 5日間食事がない`);
-        assert.ok(world.stats.steps > previousSteps, `day ${day}: 5日間移動がない`);
+        if (occupied) {
+          assert.ok(world.stats.meals > previousMeals, `day ${day}: 5日間食事がない`);
+          assert.ok(world.stats.steps > previousSteps, `day ${day}: 5日間移動がない`);
+        }
+        occupied = true;
         previousMeals = world.stats.meals;
         previousSteps = world.stats.steps;
       }
     }
+    const { births: offspring, arrivals, history } = world.population;
+    const deaths = { age: 0, hunger: 0, crowding: 0 };
+    for (const a of history) deaths[a.cause]++;
+    context.diagnostic(JSON.stringify({ climate: config.climate, peak, maxGroups, highestGeneration,
+      offspring, arrivals, deaths, emptyDays, meanPopulation: residents / DAYS,
+      meanStress: stress / residents, meanFood: food / DAYS }));
+    assert.ok(peak < MAX_RESIDENTS && emptyDays < DAYS / 5);
+    assert.equal(1 + arrivals + offspring - history.length, world.characters.length);
     const flowerTotals = {
       births: world.stats.flowersSeeded - flowerSeedsAtHalf,
       deaths: world.stats.flowersWithered - flowerDeathsAtHalf,

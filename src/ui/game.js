@@ -7,13 +7,16 @@ import { powers, ruleEditor } from './powers.js';
 import { ledger, memories } from './records.js';
 import { exportGarden } from './backup.js';
 import { paintIcons } from './icons.js';
+import { actorName, actorView } from '../simulation/actors.js';
+import { companions, friend } from './companions.js';
 
 const titles = {
   care: '手入れ', seeds: '種箱', powers: '光の力', memories: '思い出帳', ledger: '光の収支',
-  home: '寝床', friend: 'ぴかりん', inspect: '土地と植物', confirm: '手入れの確認',
+  home: '寝床', friend: 'ぴかりん', companions: '仲間たち', inspect: '土地と植物', confirm: '手入れの確認',
   wind: 'そよ風の向き', move: '移すもの', options: '庭の設定', rule: '見守りの設定', season: '季節の光',
 };
-const panels = { care, seeds: seedBox, powers, memories, ledger, home, inspect, rule: ruleEditor };
+const panels = { care, seeds: seedBox, powers, memories, ledger, home, inspect, rule: ruleEditor, companions };
+const personal = ['pet', 'call', 'play', 'gift', 'supply', 'suggest', 'rest'];
 const guideText = { sow: '最初の種をまいてみよう', light: '種に光を注いでみよう', bloom: '芽が出たよ。見に行く' };
 const toolHints = { light: '花か、まいた種を選んでね', gift: '咲いている花を選んでね',
   stone: '水たまりか浅瀬を選んでね', pinwheel: '空き地を選んでね', mobile: '空き地を選んでね',
@@ -36,6 +39,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   let confirming;
   let seenReport;
   let lastGuide;
+  let refreshMembers;
+  let listKey;
   const scene = createScene(canvas, {
     tap, redraw, isQuiet: () => controls.hidden, restore: () => setDisplay('normal'), dragStart: () => {
       if (page) close();
@@ -43,8 +48,38 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     },
   });
   const camera = scene.camera;
-  const actions = { session, open, queue, focus, aim, confirm, get paused() { return paused; } };
+  const actions = { session, open, queue, focus, aim, confirm, selectActor, get paused() { return paused; } };
   paintIcons();
+
+  function view() {
+    const world = getWorld();
+    return actorView(world, world.characters.find(actor => actor.id === camera.actorId));
+  }
+
+  function selectActor(id, point) {
+    if (!getWorld().characters.some(actor => actor.id === id)) return announce('この子の記録は家系図で見られます。');
+    camera.actorId = id;
+    open('friend', point);
+  }
+
+  function syncActor() {
+    const { characters, population } = getWorld();
+    if (characters.some(actor => actor.id === camera.actorId)) return;
+    if (!characters.length && camera.actorId == null) return;
+    const lost = population.history.find(item => item.id === camera.actorId);
+    const family = lost && characters.find(actor => actor.parents.includes(lost.id) || lost.parents.includes(actor.id)
+      || actor.parents.some(id => lost.parents.includes(id)));
+    camera.actorId = (family ?? characters[0])?.id;
+    // 追従先が変わっても、選んだ相手への操作を別の子へ転送しない。
+    if (lost && (['friend', 'home', 'inspect', 'memories'].includes(page) || tool?.actorId || confirming?.actorId)) clear();
+    if (!characters.length) {
+      clear();
+      camera.center = null;
+      camera.overview = true;
+      document.body.classList.add('overview');
+    } else if (!lost && camera.overview) clear();
+    if (lost) announce(actorName(lost.id) + 'が光に還りました。家系図に記録が残ります。', 5000);
+  }
 
   function announce(text, duration = 3000) {
     clearTimeout(hideMessage);
@@ -54,7 +89,16 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
 
   function update() {
-    const world = getWorld(), p = world.progress;
+    syncActor();
+    const world = view(), p = world.progress;
+    byId('headcount').textContent = world.characters.length + '匹';
+    if (page === 'companions') {
+      const key = world.characters.map(a => [a.id, a.groupId]).join('/') +
+        world.groups.map(g => [g.id, !!g.split]).join('/') + world.nests.map(n => [n.x, n.y]).join('/');
+      if (listKey != null && key !== listKey) return open('companions');
+      listKey = key;
+    }
+    if (page === 'companions' || page === 'friend') refreshMembers?.();
     byId('light-count').textContent = formatLight(p.balance);
     byId('speed').textContent = world.config.speed + '倍';
     const tutorial = p.tutorial;
@@ -66,10 +110,17 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     guide.textContent = guideText[tutorial] ?? '';
     const busy = Boolean(page || tool || camera.overview || controls.hidden || session.readOnly);
     byId('lesson').hidden = busy || !guideText[tutorial];
-    byId('report').hidden = busy || !byId('lesson').hidden || !world.social.report || seenReport === world.social.report;
-    byId('follow').hidden = !camera.center && !camera.overview;
+    byId('report').hidden = busy || !byId('lesson').hidden || !world.social?.report || seenReport === world.social.report;
+    byId('follow').hidden = !world.character || (!camera.center && !camera.overview);
     byId('overview').lastChild.textContent = camera.overview ? '戻る' : '全景';
     byId('map-layers').hidden = !camera.overview;
+    const key = byId('group-key');
+    key.hidden = camera.layer !== 'groups';
+    if (!key.hidden) {
+      const meals = world.population.samples.at(-1).stock;
+      key.textContent = world.groups.length + '群れ · ' + world.characters.length + '匹 · 食料 ' + meals +
+        '個　家は寝床、丸は仲間。赤は混雑による疲れ';
+    }
     for (const layer of document.querySelectorAll('[data-layer]')) {
       layer.setAttribute('aria-pressed', String(layer.dataset.layer === camera.layer));
       layer.disabled = (layer.dataset.layer === 'visits' && !p.unlocked.puddle)
@@ -96,6 +147,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
 
   function clear() {
     page = '';
+    refreshMembers = null;
+    listKey = null;
     confirming = null;
     sheet.hidden = true;
     document.body.classList.remove('panel-open', 'overview');
@@ -139,7 +192,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
   function aim(op) {
     clear();
-    tool = op;
+    tool = target(op);
     let hint = toolHints[op.type] ?? '場所を選んでね';
     if (op.type === 'move') hint = op.kind === 'twig' ? '小枝を選んでね' : '落ちた実を選んでね';
     aimLabel.firstElementChild.textContent = (TOOLS[op.type]?.label ?? labels[op.type]) + '　' + hint;
@@ -147,8 +200,12 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     fit();
   }
 
+  function target(op) {
+    return personal.includes(op.type) && op.actorId == null ? { ...op, actorId: camera.actorId } : op;
+  }
   function queue(op) {
     if (session.readOnly) return announce('このタブは閲覧専用です。');
+    op = target(op);
     const result = enqueueOperation(getWorld(), op);
     if (!result.ok) return announce(result.reason);
     pending = { seq: result.seq, op };
@@ -163,7 +220,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     if (!outcome.ok) return announce(outcome.reason);
     if (outcome.targets?.length) scene.flash(outcome.targets[0], getTime());
     if (op?.type === 'inspect' && !page && !controls.hidden) {
-      if (here(getWorld().nest)(op)) open('home');
+      if (getWorld().nests.some(here(op))) open('home', op);
       else open('inspect', xy(op));
     }
     const feedback = outcome.text ?? notices[op?.type];
@@ -171,9 +228,17 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
 
   function confirm(op) {
-    open('confirm', op);
+    open('confirm', target(op));
   }
   function open(name, arg) {
+    if (name === 'home' && arg) {
+      const root = getWorld();
+      const nest = root.nests.find(here(arg));
+      const group = root.groups.find(item => item.nestId === nest?.id);
+      if (group && group.id !== view().actor?.groupId) {
+        camera.actorId = root.characters.find(item => item.groupId === group.id)?.id;
+      }
+    }
     clear();
     page = name;
     sheet.hidden = false;
@@ -181,22 +246,25 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     content.replaceChildren();
     content.scrollTop = 0;
     byId('sheet-title').textContent = titles[name] + (name === 'inspect' ? pos(arg) : '');
-    const world = getWorld();
-    if (['memories', 'powers', 'ledger', 'options'].includes(name)) camera.center = null;
+    const world = view();
+    if (['memories', 'powers', 'ledger', 'options', 'companions'].includes(name)) camera.center = null;
     const place = name === 'home' ? world.nest : arg;
-    if (Number.isInteger(place?.x) && Number.isInteger(place?.y)) {
+    if (name !== 'friend' && Number.isInteger(place?.x) && Number.isInteger(place?.y)) {
       camera.center = xy(place);
       camera.selection = xy(place);
     }
-    if (panels[name]) panels[name](world, content, actions, arg);
+    if (panels[name]) refreshMembers = panels[name](world, content, actions, arg);
     else if (name === 'confirm') {
       confirming = arg;
       camera.targets = confirmation(world, content, actions, arg);
     }
     else if (name === 'friend') {
       camera.center = null;
+      byId('sheet-title').textContent = actorName(world.actor.id);
       content.append(row(button('なでる', () => queue({ type: 'pet' })), button('呼ぶ', () => queue({ type: 'call' }))),
         button('光遊びに誘う', () => queue({ type: 'play' }), 'primary'));
+      if (world.progress.unlocked.nest) content.append(button('花を贈る', () => aim({ type: 'gift' })));
+      refreshMembers = friend(world, content, actions);
       if (arg) content.append(button('足元を調べる', () => open('inspect', arg)));
     } else if (name === 'wind') {
       const directions = { N: '↑ 北へ', E: '→ 東へ', S: '↓ 南へ', W: '← 西へ' };
@@ -212,7 +280,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       const manage = el('a', '復元・庭の削除');
       manage.href = '/reset';
       content.append(el('p', '世界のたね　' + world.config.seed),
-        button('バックアップを書き出す', () => exportGarden(session, world).catch(error => announce(error.message))),
+        button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
         manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
         el('p', '「UIを隠す」で庭だけを表示し、庭を押すと元に戻ります。H キーでも切り替えられます。'));
       if (document.fullscreenEnabled) {
@@ -255,16 +323,16 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     confirm(op);
   }
 
-  function tap(point, actor, fireflyId) {
+  function tap(point, actorIds, fireflyId) {
     if (camera.overview && camera.layer === 'light' && point) {
       camera.selection = point;
       return redraw();
     }
     if (tool) return point ? applyTool(point) : announce('庭の中を選んでね');
     if (!camera.overview && fireflyId !== undefined) return queue({ type: 'firefly', id: fireflyId });
-    if (!camera.overview && actor) {
-      if (!session.readOnly) queue({ type: 'pet' });
-      return open('friend', point);
+    if ((!camera.overview || camera.layer === 'groups') && actorIds?.length) {
+      if (actorIds.length > 1) return open('companions', actorIds);
+      return selectActor(actorIds[0], point);
     }
     if (point) open('inspect', point);
   }
@@ -282,18 +350,18 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   };
   byId('skip').onclick = () => queue({ type: 'skip' });
   byId('report').onclick = () => {
-    const report = getWorld().social.report;
+    const report = view().social.report;
     seenReport = report;
     focus(report, report.type === 'own-sprout' ? 'ぴかりんが植えた種から芽が出ました。' : 'ここにお花が咲いたよ！');
   };
   byId('cancel-tool').onclick = byId('close-sheet').onclick = close;
-  byId('overview').onclick = () => {
-    const show = !camera.overview;
+  function overview(show) {
     clear();
     camera.overview = show;
     document.body.classList.toggle('overview', show);
     fit();
-  };
+  }
+  byId('overview').onclick = () => overview(!camera.overview);
   byId('watch').onclick = () => follow('watch');
   byId('follow').onclick = () => follow();
   byId('hide-ui').onclick = toggleUI;
@@ -330,8 +398,10 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   function start(absence) {
     pending = null;
     lastGuide = getWorld().progress.tutorial;
+    if (!getWorld().characters.length) camera.actorId = null;
     follow();
+    if (!getWorld().characters.length) overview(true);
     if (absence) announce('庭に光が' + absence + 'たまったよ', 5000);
   }
-  return { camera, draw: scene.draw, update, start, result, get paused() { return paused; } };
+  return { camera, draw: scene.draw, update, view, start, result, get paused() { return paused; } };
 }

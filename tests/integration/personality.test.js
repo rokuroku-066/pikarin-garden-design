@@ -37,7 +37,7 @@ test('食事ごとに一度だけ練習し、覚えた癖と食事の残り時�
   assert.deepEqual(habitStyle(createWorld(), 'fruit'), style);
   assert.deepEqual(learnedHabits(w), []);
   for (let n = 1; n <= style.threshold + 1; n++) {
-    w.character = structuredClone(initial);
+    Object.assign(w.character, structuredClone(initial));
     meal(w, 0);
     stepWorld(w, 3);
     assert.equal(w.personality.practice.fruit, Math.min(n, style.threshold));
@@ -182,20 +182,19 @@ test('ふれあい、達成、空腹や疲れを表情に反映し、睡眠と�
   assert.equal(emotion(w), 'sleepy');
 });
 
-test('計算45の庭と予約を保ち、旧版の任意項目は癖・夢・宝物として引き継がない', async () => {
+test('書き出した個体の交流予約と癖・夢・宝物は再開してもその子に反映する', async () => {
   const w = createWorld();
-  tileAt(w, 16, 14).stone = true;
   assert.ok(enqueueOperation(w, { type: 'pet' }).ok);
-  const old = { ...w, simulationVersion: 45, personality: { impression: 'play' }, treasures: { items: [1] } };
-  const raw = JSON.stringify(old);
-  for (const key of [SAVE_KEY, BACKUP_KEY]) {
-    const storage = memoryStorage({ [key]: raw });
-    const loaded = loadWorld(storage);
-    assert.deepEqual(loaded.world, w);
-    assert.equal(storage.getItem(key), raw);
-    assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
+  const raw = JSON.stringify(w);
+  const { world } = await decodeBackup(new Blob([raw]));
+  for (const key of ['character', 'social', 'personality', 'treasures']) {
+    assert.equal(world[key], world.characters[0][key]);
   }
-  assert.deepEqual((await decodeBackup(new Blob([raw]))).world, w);
+  assert.equal(world.nest, world.nests[0]);
+  stepWorld(world);
+  assert.equal(emotion(world), 'shy');
+  stepWorld(w);
+  assert.deepEqual(world, w);
 });
 
 test('不正な癖・表情・夢は保存せず、主保存が壊れたら正常な予備に戻る', () => {

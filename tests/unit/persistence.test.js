@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { saveWorld, loadWorld, resetWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 
@@ -73,6 +74,37 @@ test('初期状態を損失なく保存し、別オブジェクトとして読�
   assert.equal(storage.getItem(BACKUP_KEY), null);
 });
 
+test('2匹目の行動・記憶、親子と所属の参照、先頭個体との矛盾を検査し予備から再開できる', () => {
+  const world = createWorld();
+  stepWorld(world, TICKS_PER_DAY + 10);
+  assert.equal(world.characters.length, 2);
+  const backup = JSON.stringify(world);
+  for (const corrupt of [
+    w => { w.character.energy = 0; },
+    w => { w.nest.x++; },
+    w => { w.characters[1].character.lastCacheTick = w.tick + 1; },
+    w => { w.characters[1].social.task = { kind: 'play' }; },
+    w => { w.characters[1].personality.dream = 'unknown'; },
+    w => { w.characters[1].treasures.items = null; },
+    w => { w.characters[1].character.hunger = -1; },
+    w => { w.characters[1].traits.metabolism = 2; },
+    w => { w.characters[1].parents = [1, 2]; },
+    w => { w.characters[1].groupId = 0; },
+    w => { w.groups[0].nestId = 0; },
+    w => { w.population.rngState = -1; },
+    w => { w.diary[0].actorId = w.population.nextId; },
+  ]) {
+    const changed = JSON.parse(backup);
+    corrupt(changed);
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(changed), [BACKUP_KEY]: backup });
+    const loaded = loadWorld(storage);
+    assert.equal(loaded.source, 'backup', String(corrupt));
+    assert.deepEqual(loaded.world, world);
+    assert.equal(loaded.world.character, loaded.world.characters[0].character);
+    assert.equal(loaded.world.nest, loaded.world.nests[0]);
+  }
+});
+
 test('二度目の保存前に一つ前の正常データを予備へ残す', () => {
   const world = worldForTest();
   const storage = memoryStorage();
@@ -107,10 +139,9 @@ test('主保存が消えた場合にも正常な予備を復元する', () => {
   assert.match(loaded.error, /主保存/);
 });
 
-test('保存v2で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
+test('保存v3で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
   const current = worldForTest(), backup = JSON.stringify(current);
   for (let version = 1; version < current.simulationVersion; version++) {
-    if (version === 44 || version === 45) continue;
     const raw = JSON.stringify({ ...current, simulationVersion: version });
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const recovered = loadWorld(storage);

@@ -1,3 +1,4 @@
+import { distanceToHome } from './actors.js';
 import { clamp, MAX_BUSHES } from '../core/config.js';
 import { hashString, randomInt } from '../core/random.js';
 import { distance, ornamentAt, tileAt } from './spatial.js';
@@ -36,7 +37,7 @@ function siteQuality(tile, kind, heritage = null, simulationVersion = 39) {
 function hasRoom(world, point, bushes) {
   return point.x >= 2 && point.y >= 2 && point.x < world.width - 2 && point.y < world.height - 2
     && tileAt(world, point.x, point.y)?.terrain === 'land'
-    && distance(point, world.nest) >= 3 && !ornamentAt(world, point)
+    && distanceToHome(world, point) >= 3 && !ornamentAt(world, point)
     && world.trees.every(tree => distance(point, tree) >= 3)
     && bushes.every(bush => distance(point, bush) >= 4)
     && world.flowers.every(flower => distance(point, flower) !== 0);

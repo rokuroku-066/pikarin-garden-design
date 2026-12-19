@@ -45,8 +45,10 @@ export function care(world, content, { open, aim, queue, focus }) {
     choice.append(el('small', locked ? hint : tool.cost ? '光 ' + tool.cost : materials));
     grid.append(choice);
   }
-  content.append(grid, row(button('ぴかりんと遊ぶ', () => open('friend')),
+  content.append(grid);
+  if (world.character) content.append(row(button('ぴかりんと遊ぶ', () => open('friend')),
     button('寝床を見る', () => open('home'))));
+  else content.append(el('p', '実のなる木と乾いた場所を残して、旅の仲間を待ちましょう。'));
   for (const wish of p.wishes) {
     const item = el('article');
     item.append(el('small', wish.status === 'hold' ? '保留中の希望' : 'ぴかりんの希望'), el('p', wish.text));
@@ -145,7 +147,7 @@ function plantDetails(world, content, actions, plant, kind) {
     item.append(el('p', '光を分けた回数 ' + (plant.lightGifts ?? 0) + '回　' + (seed || plant.phase === 'seed' ? '種あり' : '種なし')));
     if (plant.pollen) item.append(el('small', '花粉親　株 ' + plant.pollen.id));
     item.append(button('光を注ぐ', () => confirm({ type: 'light', id: plant.id, x: plant.x, y: plant.y })));
-    if (plant.phase === 'bloom' && p.unlocked.nest) {
+    if (world.character && plant.phase === 'bloom' && p.unlocked.nest) {
       item.append(button('花を贈る', () => confirm({ type: 'gift', id: plant.id })));
     }
   }
@@ -166,7 +168,7 @@ export function inspect(world, content, actions, point) {
   const { open, queue, confirm } = actions;
   const tile = tileAt(world, point.x, point.y);
   const at = here(point);
-  const nest = at(world.nest);
+  const nest = world.nests.some(at);
   const ornament = ornamentAt(world, point);
   if (ornament) {
     const detail = el('article');
@@ -175,7 +177,7 @@ export function inspect(world, content, actions, point) {
     else if (ornament.lastVisit !== null) detail.append(el('p', 'ぴかりんが眺めに来ました。'));
     content.append(detail);
   }
-  if (nest || world.abandonedNests.some(at)) content.append(button('寝床を見る', () => open('home')));
+  if (nest || (world.character && world.abandonedNests.some(at))) content.append(button('寝床を見る', () => open('home', point)));
   for (const [kind, plants] of [['flower', world.flowers], ['tree', world.trees], ['bush', world.bushes]]) {
     const plant = plants.find(at);
     if (plant) plantDetails(world, content, actions, plant, kind);

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { bindPrimary } from '../../src/simulation/actors.js';
 import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
@@ -55,7 +56,7 @@ function learnedGarden() {
 test('見た種の開花を重複なく覚え、再開後も落ちた種だけで列を延ばし、発芽した場所と親を残す', () => {
   const w = learnedGarden(), stock = structuredClone(w.progress.seeds);
   assert.deepEqual(validateWorld(w), { ok: true });
-  const resumed = JSON.parse(JSON.stringify(w));
+  const resumed = bindPrimary(JSON.parse(JSON.stringify(w)));
   for (const world of [w, resumed]) {
     until(world, () => Boolean(world.social.seed));
     assert.equal(world.flowerSeeds.length, 0);
@@ -81,7 +82,7 @@ test('種の運搬中の空腹で足元に戻し、塞がれた目的地には�
   const w = learnedGarden();
   until(w, () => Boolean(w.social.seed));
   const seed = w.social.seed, site = w.social.task.site;
-  const changed = JSON.parse(JSON.stringify(w));
+  const changed = bindPrimary(JSON.parse(JSON.stringify(w)));
   changed.flowers.push({ ...changed.flowers[0], ...site, id: changed.nextFlowerId++ });
   until(changed, () => changed.social.planted.length === 1);
   assert.notDeepEqual({ x: changed.flowerSeeds[0].x, y: changed.flowerSeeds[0].y }, site);
@@ -102,7 +103,7 @@ test('一度の誘いで複数の場所へ光を追い、途中の再開で完�
   until(w, () => w.social.task?.remaining === 2);
   assert.notDeepEqual(w.social.task.target, initial);
   assert.deepEqual(validateWorld(w), { ok: true });
-  const resumed = JSON.parse(JSON.stringify(w));
+  const resumed = bindPrimary(JSON.parse(JSON.stringify(w)));
   const hungry = structuredClone(w);
   hungry.character.hunger = 80;
   until(hungry, () => hungry.social.task === null, 1);
@@ -203,6 +204,8 @@ test('旧居での再会は贈った母株・系統・位置・本人の目撃�
     garden => { garden.character.action = 'sleep'; },
     garden => { garden.character.x = garden.flowers.at(-1).x = old.x + 5; },
     garden => { garden.records.memories = garden.records.memories.filter(entry => entry.type !== 'gift'); },
+    garden => { garden.records.memories.find(entry => entry.type === 'nest-move').actorId = 2; },
+    garden => { garden.records.memories.find(entry => entry.type === 'gift').actorId = 2; },
   ]) {
     const copy = structuredClone(w);
     change(copy);
@@ -250,7 +253,7 @@ test('3日贈られた後で木の実を届け、運ぶ途中の再開でも元�
   until(w, () => w.social.task?.kind === 'deliver');
   assert.equal(tree.fruit, 2);
   assert.deepEqual(validateWorld(w), { ok: true });
-  const resumed = JSON.parse(JSON.stringify(w));
+  const resumed = bindPrimary(JSON.parse(JSON.stringify(w)));
   for (const world of [w, resumed]) {
     until(world, () => world.diary.some(entry => entry.type === 'return-gift'));
     assert.equal(world.progress.seeds.filter(seed => seed.kind === 'tree').length, 1);

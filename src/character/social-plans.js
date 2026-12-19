@@ -1,4 +1,5 @@
 import { nextRandom } from '../core/random.js';
+import { isClaimed } from '../simulation/actors.js';
 import { addToBox, canPlant } from '../progression/lineage.js';
 import { flowerSiteQuality } from '../simulation/ecology.js';
 import { recordEvent } from '../simulation/events.js';
@@ -62,6 +63,7 @@ function plantingPlan(world) {
   if (!seeds.length) return null;
   const sites = plantingSites(world);
   for (const seed of seeds) {
+    if (world.characters?.some(a => a.social.task?.seedId === seed.id)) continue;
     const site = sites.find(p => suitable(world, p, seed) && findPath(world, seed, p));
     if (site && findPath(world, c, seed)) return { kind: 'pick', seedId: seed.id, target: point(seed), site };
   }
@@ -105,7 +107,9 @@ export function socialCandidates(world, night = false) {
   }
   offer(plantingPlan(world), 2.6);
   if (s.history.gift.days >= 3 && s.lastReturn < s.history.gift.lastDay && distance(c, world.nest) <= 8) {
-    const choices = world.trees.filter(tree => !tree.dormant && tree.fruit >= 2 && distance(tree, c) <= 6);
+    const choices = world.trees.filter(tree => !tree.dormant && tree.fruit >= 2 && distance(tree, c) <= 6
+      && !isClaimed(world, 'forage', tree) && !isClaimed(world, 'stockForage', tree)
+      && !world.characters?.some(a => a.social.task?.kind === 'return' && a.social.task.id === tree.id));
     const chosen = s.choices.filter(item => item.kind === 'tree' && choices.some(tree => tree.id === item.id))
       .sort((a, b) => b.count - a.count)[0];
     const tree = choices.find(item => item.id === chosen?.id) ?? choices[0];

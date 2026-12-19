@@ -1,5 +1,6 @@
 import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js';
-import { nestMaterialCapacity } from '../simulation/homes.js';
+import { nestMaterialCapacity, restingPlace } from '../simulation/homes.js';
+import { isClaimed } from '../simulation/actors.js';
 import { leaveDeadwood } from '../simulation/deadwood.js';
 import { updateShade } from '../simulation/environment.js';
 import { recordEventAt } from '../simulation/events.js';
@@ -56,7 +57,7 @@ function looseTwigCost(world) {
     if (isWalkable(world, point.x, point.y) && tileAt(world, point.x, point.y).twigs >= LEAF_BUNDLE) consider(point);
   }
   for (const nest of world.abandonedNests) {
-    if (world.social?.rest && distance(world.social.rest, nest) === 0) continue;
+    if (restingPlace(world, nest)) continue;
     if (distance(c, nest) <= 6 && nest.twigs >= LEAF_BUNDLE && isWalkable(world, nest.x, nest.y)) consider(nest);
   }
   return best;
@@ -70,7 +71,7 @@ export function woodcuttingPlan(world) {
   const looseCost = looseTwigCost(world);
   const candidates = [];
   for (const tree of world.trees) {
-    if (distance(c, tree) > 6 || !suitableTree(world, tree)) continue;
+    if (distance(c, tree) > 6 || !suitableTree(world, tree) || isClaimed(world, 'chop', tree)) continue;
     for (const dx of world.simulationVersion >= 24 ? [-3, 3] : [-1, 1]) {
       const target = { x: tree.x + dx, y: tree.y };
       if (!cuttingFootIsClear(world, tree, target) || !foodRemains(world, target, c)) continue;

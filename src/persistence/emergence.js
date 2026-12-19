@@ -31,6 +31,13 @@ export function validateEmergence(world, checks) {
     if (seed.flight === 0) point(seed, '着地した種');
     heritage(seed.heritage, '飛行種の形質');
   }
+  for (const actor of world.characters) {
+    const seed = actor.social.seed;
+    if (!seed) continue;
+    requireThat(!seedIds.has(seed.id), '運搬中の花の種IDの一意性');
+    seedIds.add(seed.id);
+  }
+  requireThat(seedIds.size <= MAX_FLOWER_SEEDS, '運搬中を含めた花の種の数');
   for (const flower of world.flowers) {
     // 既存の疎な個体表現は「未受粉」。記録された値の破損は受け入れない。
     if (flower.pollination !== undefined) number(flower.pollination, 0, 1, '花の受粉');
@@ -96,6 +103,12 @@ export function validateEmergence(world, checks) {
       heritage(fruit.heritage, '蓄えた実の形質', false);
     }
   }
+  for (const key of ['windSeedsReleased', 'butterflyVisits', 'fruitStored', 'fruitRecovered', 'fruitSpoiled']) {
+    integer(world.stats[key], `統計.${key}`);
+  }
+}
+
+export function validateCacheTask(world, { requireThat, integer, point }) {
   const c = world.character;
   integer(c.lastCacheTick, '貯蔵の時刻', world.tick);
   if (c.cacheTarget !== null) point(c.cacheTarget, '貯蔵の行き先');
@@ -110,7 +123,4 @@ export function validateEmergence(world, checks) {
   }
   if (c.intent === 'stockForage') requireThat(c.cacheTarget !== null, '採集後の貯蔵先');
   else requireThat(c.cacheTarget === null, '貯蔵採集以外の行き先');
-  for (const key of ['windSeedsReleased', 'butterflyVisits', 'fruitStored', 'fruitRecovered', 'fruitSpoiled']) {
-    integer(world.stats[key], `統計.${key}`);
-  }
 }

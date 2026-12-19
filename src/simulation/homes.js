@@ -5,6 +5,7 @@ import { recordEvent } from './events.js';
 import { materialProfile, mixMaterial } from './heritage.js';
 import { emptyFurnishings, furnishingsOf, weatherNest } from './nest-furnishing.js';
 import { surfaceWater } from './hydrology.js';
+import { distanceToHome } from './actors.js';
 
 const homeWater = (world, tile) => world.simulationVersion >= 40 ? surfaceWater(tile) : tile?.puddle ?? 0;
 
@@ -63,6 +64,11 @@ export const homeObservationRadius = world => world.config.personality === 'curi
 export function updateHomeExperience(world) {
   if (!Number.isFinite(world.nest.dampExposure) || world.tick % ENVIRONMENT_INTERVAL !== 0
     || distance(world.character, world.nest) > 2) return;
+  // 同じ寝床で複数が雨を観測しても1回分。
+  if (world.group) {
+    if (world.group.observedAt === world.tick) return;
+    world.group.observedAt = world.tick;
+  }
   const wet = homeWater(world, tileAt(world, world.nest.x, world.nest.y));
   world.nest.dampExposure = clamp(world.nest.dampExposure + (wet - world.nest.dampExposure) * 0.015);
   if (world.simulationVersion >= 36) {
@@ -78,8 +84,9 @@ export function updateHomeExperience(world) {
 
 export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
-    || distance(point, world.nest) < 4) return false;
-  if (ornamentAt(world, point) || (world.social?.rest && distance(world.social.rest, point) === 0)) return false;
+    || distanceToHome(world, point) < 4 || world.groups?.some(g => g.split && distance(point, g.split) < 4)) return false;
+  if (ornamentAt(world, point) || restingPlace(world, point)
+    || world.foodCaches?.some(cache => !distance(cache, point))) return false;
   const tile = tileAt(world, point.x, point.y);
   if (homeWater(world, tile) > 0.22 || world.nest.dampExposure - homeWater(world, tile) < 0.35
     || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone) return false;
@@ -88,6 +95,8 @@ export function canRelocateTo(world, point) {
 
 export function relocationCandidates(world) {
   if (!(world.nest.dampExposure >= 0.55) || world.character.carrying !== null) return [];
+  if (world.group?.split || world.characters?.some(other => other.groupId === world.actor?.groupId
+    && other !== world.actor && (other.character.intent === 'relocate' || other.social.task?.kind === 'pack'))) return [];
   const c = world.character, radius = homeObservationRadius(world), candidates = [];
   const food = c.memory.filter(memory => memory.fruit >= 1);
   const suggestion = world.social?.suggestion;
@@ -111,8 +120,8 @@ export function relocationCandidates(world) {
   return candidates.sort((a, b) => b.score - a.score || a.y - b.y || a.x - b.x);
 }
 
-// 居住跡を整理する時も、残材はその場所だけへ戻す。満杯分は土へ還元する。
-function returnRemains(world, nest) {
+// 旧居の整理や独立の中断時は、残材をその場所だけへ戻す。満杯分は土へ還元する。
+export function returnNestMaterials(world, nest) {
   const tile = tileAt(world, nest.x, nest.y);
   for (const [source, field] of [['leaves', 'litter'], ['twigs', 'twigs']]) {
     if (world.simulationVersion >= 39 && source === 'leaves') {
@@ -128,14 +137,12 @@ function returnRemains(world, nest) {
   }
 }
 
-export function completeRelocation(world) {
-  const c = world.character;
-  if (c.intent !== 'relocate' || !c.target || c.path.length || c.carrying !== null
-    || distance(c, c.target) !== 0 || !canRelocateTo(world, c.target)) return false;
-  const previous = world.nest;
-  const reusable = world.abandonedNests.find(nest => distance(nest, c.target) === 0);
-  // 再利用する跡を先に外す。同じ材料を新居と旧居へ二重に残さない。
-  world.abandonedNests = world.abandonedNests.filter(nest => nest !== reusable);
+export function restingPlace(world, point) {
+  if (world.characters) return world.characters.some(a => a.social?.rest && !distance(a.social.rest, point));
+  return Boolean(world.social?.rest && !distance(world.social.rest, point));
+}
+
+export function abandonNest(world, previous) {
   if (previous.leaves > 0 || previous.twigs > 0) {
     world.abandonedNests.push({ x: previous.x, y: previous.y, leaves: previous.leaves, twigs: previous.twigs,
       ...(world.simulationVersion >= 36 ? { architecture: structuredClone(previous.architecture ?? neutralArchitecture()),
@@ -145,12 +152,57 @@ export function completeRelocation(world) {
         ? { furnishings: structuredClone(previous.furnishings) } : {}) });
   }
   while (world.abandonedNests.length > MAX_ABANDONED_NESTS) {
-    const rest = world.social?.rest;
-    const index = world.abandonedNests.findIndex(nest => !rest || distance(nest, rest) !== 0);
-    returnRemains(world, world.abandonedNests.splice(index, 1)[0]);
+    const index = world.abandonedNests.findIndex(nest => !restingPlace(world, nest));
+    returnNestMaterials(world, world.abandonedNests.splice(index, 1)[0]);
   }
+}
+
+// 旧住所への作業だけ取り消す。運んでいる食料と材料は次の判断で使えるよう手元に残す。
+export function changeHome(actor) {
+  const { character: c, social: s, personality, treasures } = actor;
+  s.supplied = s.packed = false;
+  s.suggestion = null;
+  treasures.viewing = null;
+  if (personality.gesture?.kind === 'pillow') personality.gesture = null;
+  if (['pack', 'deliver'].includes(s.task?.kind)) {
+    if (s.fruit) {
+      c.carrying = 'fruit';
+      c.carryingFrom = { x: s.fruit.x, y: s.fruit.y };
+      c.fruitHeritage = s.fruit.heritage;
+      s.fruit = null;
+    }
+    s.task = null;
+  } else if (!['build', 'nestWork', 'relocate'].includes(c.intent)
+    && !(c.intent === 'sleep' && c.path.length) && c.inspectKind !== 'nest') return;
+  c.nestTask = c.inspectKind = c.target = null;
+  c.action = 'rest';
+  c.intent = 'explore';
+  c.path = [];
+  c.actionTicks = 0;
+  delete c.shortcut;
+}
+
+export function completeRelocation(world) {
+  const c = world.character;
+  if (c.intent !== 'relocate' || !c.target || c.path.length || c.carrying !== null
+    || distance(c, c.target) !== 0 || !canRelocateTo(world, c.target)) return false;
+  const previous = world.nest;
+  const reusable = world.abandonedNests.find(nest => distance(nest, c.target) === 0);
+  // 再利用する跡を先に外す。同じ材料を新居と旧居へ二重に残さない。
+  world.abandonedNests = world.abandonedNests.filter(nest => nest !== reusable);
+  abandonNest(world, previous);
   world.nest = { x: c.x, y: c.y, leaves: reusable?.leaves ?? 0, twigs: reusable?.twigs ?? 0,
     repairs: 0, comfort: 0, dampExposure: 0 };
+  if (previous.id !== undefined && world.nests) {
+    // 単体試験など、個体ビューを介さず呼ぶ場合にも同じ住所を反映する。
+    if (!world.actor) {
+      world.nest.id = previous.id;
+      world.nests[world.nests.indexOf(previous)] = world.nest;
+    }
+    for (const other of world.characters) {
+      if (other.groupId === previous.id && other.character !== c) changeHome(other);
+    }
+  }
   if (world.simulationVersion >= 36) {
     const previousDesign = previous.architecture ?? neutralArchitecture();
     const a = structuredClone(previousDesign);
@@ -192,7 +244,7 @@ export function updateAbandonedNests(world) {
   const rain = world.weather === 'rain';
   const capacity = nestMaterialCapacity(world);
   for (const nest of world.abandonedNests) {
-    if (world.social?.rest && distance(nest, world.social.rest) === 0) continue;
+    if (restingPlace(world, nest)) continue;
     if (world.simulationVersion >= 37) {
       weatherNest(world, nest, { abandoned: true });
       continue;

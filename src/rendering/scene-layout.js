@@ -1,13 +1,79 @@
 import { PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
 import { gardenViewport } from './viewport.js';
+import { TICKS_PER_DAY } from '../core/config.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const SLIDE_SPEED = 0.08; // 標準速度で横の補正を動かす上限（px/ms）
+
+// 道具を使う子より周囲の子を動かす。通常の立ち位置では地図の外にはみ出す分を内側に回す。
+function horizontalRange(x, action, width) {
+  if (action === 'chop') return { min: x, max: x };
+  if (action === 'gather' || action === 'shareLight') return { min: x - 4, max: x + 4 };
+  if (['sleep', 'build', 'nestWork'].includes(action)) {
+    return { min: Math.max(0, x - 27), max: Math.min(width, x + 27) };
+  }
+  const span = Math.min(90, width);
+  const min = clamp(x - span / 2, 0, width - span);
+  return { min, max: min + span };
+}
+
+// 左端の候補ごとに、重なりが連なる区間の必要幅を求める。
+// 右端の子の可動範囲までに収まらない区間だけ、各組の間隔を同じ比率で詰める。
+function fitGaps(row, pairs, reversed) {
+  for (let start = 0; start < row.length - 1; start++) {
+    const span = row.map(() => -Infinity);
+    span[start] = 0;
+    for (const { i, j, gap } of pairs) span[j] = Math.max(span[j], span[i] + gap);
+    const ratio = span.map((length, end) => length > 0
+      ? Math.min(1, (row[end].range.max - row[start].range.min) / length) : 1);
+    for (const pair of reversed) {
+      const { i, j } = pair;
+      if (span[i] < 0) continue;
+      pair.ratio = Math.min(pair.ratio, ratio[j]);
+      ratio[i] = Math.min(ratio[i], ratio[j]);
+    }
+  }
+}
+
+// 丸い体の中心を基準に、顔が隠れない程度まで横に寄り合えるようにする。
+// 追従先によらず、同じ列では個体IDを左右の順序に使う。
+function spreadFigures(figures) {
+  const row = figures.slice().sort((a, b) => a.position.x - b.position.x || a.id - b.id);
+  const pairs = [];
+  for (let i = 0; i < row.length; i++) {
+    for (let j = i + 1; j < row.length; j++) {
+      const a = row[i], b = row[j];
+      const dy = (a.point.y - 20 * a.scale) - (b.point.y - 20 * b.scale);
+      const distance = 16 * (a.scale + b.scale);
+      if (Math.abs(dy) >= distance || b.range.min - a.range.max >= distance) continue;
+      pairs.push({ i, j, gap: Math.sqrt(distance ** 2 - dy ** 2), ratio: 1 });
+    }
+  }
+  if (!pairs.length) return;
+  const reversed = pairs.slice().reverse();
+  fitGaps(row, pairs, reversed);
+  // 左右それぞれから詰め、端にはみ出す分を反対側へ戻す。両案の中点なら間隔を保ちつつ偏らない。
+  const right = row.map(f => f.point.x), left = right.slice();
+  function pushRight(xs) {
+    for (let i = 0; i < xs.length; i++) xs[i] = Math.max(row[i].range.min, xs[i]);
+    for (const { i, j, gap, ratio } of pairs) xs[j] = Math.max(xs[j], xs[i] + gap * ratio);
+  }
+  function pushLeft(xs) {
+    for (let i = 0; i < xs.length; i++) xs[i] = Math.min(row[i].range.max, xs[i]);
+    for (const { i, j, gap, ratio } of reversed) xs[i] = Math.min(xs[i], xs[j] - gap * ratio);
+  }
+  pushRight(right);
+  pushLeft(right);
+  pushLeft(left);
+  pushRight(left);
+  row.forEach((figure, i) => { figure.point.x = (left[i] + right[i]) / 2; });
+}
 
 /** 描画と同じ寸法・丸めで、現在のposeから配置用の形だけを求める。 */
-export function gardenSceneLayout(world, { compact = false, pose = null } = {}) {
+export function gardenSceneLayout(world, { compact = false, pose = null, poses, actorId, previous, elapsed } = {}) {
   const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
   const height = clamp(Math.floor(finite(world?.height, 24)), 1, 256);
   const tile = compact ? 8 : 12;
@@ -17,18 +83,49 @@ export function gardenSceneLayout(world, { compact = false, pose = null } = {}) 
   const offsetX = WORLD_MARGIN.left, offsetY = WORLD_MARGIN.top;
   const pixelWidth = worldWidth + offsetX + WORLD_MARGIN.right;
   const pixelHeight = worldHeight + offsetY + WORLD_MARGIN.bottom;
-  const character = world?.character;
-  const position = pose ?? character;
-  const characterPoint = character && Number.isFinite(character.x) && Number.isFinite(character.y)
-    ? { x: Math.round((position.x + 0.5) * tile), y: Math.round((position.y + 0.8) * tile) } : null;
   const worldBounds = { left: offsetX, top: offsetY, width: worldWidth, height: worldHeight };
-  const characterBounds = characterPoint ? {
-    left: characterPoint.x + offsetX - PIKARIN_ANCHOR.x,
-    top: characterPoint.y + offsetY - PIKARIN_ANCHOR.y - 1,
-    width: PIKARIN_SIZE, height: PIKARIN_SIZE + 2,
-  } : null;
-  return { width, height, tile, viewWidth, viewHeight, worldWidth, worldHeight,
-    offsetX, offsetY, pixelWidth, pixelHeight, worldBounds, characterPoint, characterBounds };
+  const scene = { width, height, tile, viewWidth, viewHeight, worldWidth, worldHeight,
+    offsetX, offsetY, pixelWidth, pixelHeight, worldBounds, characterPoint: null, characterBounds: null };
+  const c = world?.character;
+  if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return scene;
+  const actors = world.characters ?? [{ character: c }];
+  const selected = actors.find(a => a.id === actorId) ?? actors[0];
+  const figures = actors.map(actor => {
+    const focused = actor === selected;
+    const frame = poses?.get(actor.id) ?? (focused ? pose : null);
+    const position = frame ?? (actors.length === 1 ? c : actor.character);
+    const age = actor.ageTicks ?? 2 * TICKS_PER_DAY;
+    const scale = Math.min(1, 0.55 + age / (2 * TICKS_PER_DAY) * 0.45);
+    const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
+    // 最後の一歩を補間している間から、到着後の作業に合わせて手元を戻す。
+    const range = horizontalRange(point.x, actor.character.action, worldWidth);
+    return { id: actor.id, focused, pose: frame, position, scale, point, range };
+  });
+  if (figures.length > 1) spreadFigures(figures);
+  for (const figure of figures) {
+    const { point, scale, position } = figure;
+    // 左右の順序が変わっても一瞬で反対側へ飛ばない。歩行とは別に横の補正だけを補間する。
+    const x = (position.x + 0.5) * tile;
+    const last = previous?.figures?.find(other => other.id === figure.id);
+    let shift = point.x - x;
+    if (last && elapsed >= 0) {
+      const step = elapsed * (world.config?.speed ?? 1) * SLIDE_SPEED;
+      shift = clamp(shift, last.shift - step, last.shift + step);
+    }
+    figure.shift = clamp(shift, -x, worldWidth - x);
+    point.x = Math.round(x + figure.shift);
+    point.y = Math.round(point.y);
+    figure.bounds = { left: point.x + offsetX - PIKARIN_ANCHOR.x * scale,
+      top: point.y + offsetY - (PIKARIN_ANCHOR.y + 1) * scale,
+      width: PIKARIN_SIZE * scale, height: (PIKARIN_SIZE + 2) * scale };
+    if (figure.focused) {
+      scene.characterPoint = point;
+      scene.characterBounds = figure.bounds;
+    }
+  }
+  if (world.characters) scene.figures = figures.sort((a, b) => Number(a.focused) - Number(b.focused)
+    || a.position.y - b.position.y || a.id - b.id);
+  return scene;
 }
 
 /** CSS配置を同じframeのCanvas座標へ戻す。端の部分画素は丸めない。 */
@@ -69,9 +166,11 @@ export function gardenPoint(layout, rect, clientX, clientY) {
   const py = (clientY - rect.top) * layout.pixelHeight / rect.height;
   const x = Math.floor((px - layout.offsetX) / layout.tile);
   const y = Math.floor((py - layout.offsetY) / layout.tile);
-  const bounds = layout.characterBounds;
-  const actor = bounds && px >= bounds.left && px < bounds.left + bounds.width
+  const contains = bounds => bounds && px >= bounds.left && px < bounds.left + bounds.width
     && py >= bounds.top && py < bounds.top + bounds.height;
+  const hits = layout.figures?.filter(figure => contains(figure.bounds)).reverse();
+  const actor = hits ? hits.length > 0 : contains(layout.characterBounds);
   const tile = x >= 0 && x < layout.width && y >= 0 && y < layout.height ? { x, y } : null;
-  return { px: px - layout.offsetX, py: py - layout.offsetY, tile, actor };
+  return { px: px - layout.offsetX, py: py - layout.offsetY, tile, actor,
+    ...(hits?.length ? { actorIds: hits.map(figure => figure.id) } : {}) };
 }

@@ -4,8 +4,7 @@ import { TICK_MS } from '../core/config.js';
 export function createCharacterMotion() {
   let state = null;
   function reset() { state = null; }
-  function sample(world, now, reducedMotion = false) {
-    const c = world.character;
+  function sample(world, now, reducedMotion = false, c = world.character) {
     const position = { x: c.x, y: c.y };
     const previous = state;
     if (!previous || previous.world !== world || world.tick < previous.tick || reducedMotion) {
@@ -28,4 +27,19 @@ export function createCharacterMotion() {
       y: state.from.y + (state.to.y - state.from.y) * progress, moving, facing };
   }
   return { sample, reset };
+}
+
+// 追従の切替で他の子の補間を失わない。死亡した子の状態は次のフレームで外す。
+export function createGardenMotion() {
+  const motions = new Map();
+  function sample(world, now, reducedMotion) {
+    const poses = new Map();
+    for (const actor of world.characters) {
+      if (!motions.has(actor.id)) motions.set(actor.id, createCharacterMotion());
+      poses.set(actor.id, motions.get(actor.id).sample(world, now, reducedMotion, actor.character));
+    }
+    for (const id of motions.keys()) if (!poses.has(id)) motions.delete(id);
+    return poses;
+  }
+  return { sample, reset: () => motions.clear() };
 }

@@ -44,7 +44,10 @@ export function initializePersonality(world) {
 
 // 性格とたねが同じなら、覚える早さとしぐさの調子は何度再開しても同じ。
 export function habitStyle(world, kind) {
-  const hash = hashString(JSON.stringify([world.config.seed, world.config.personality, kind]));
+  const actor = world.actor ?? world.characters?.[0];
+  const identity = [world.config.seed, world.config.personality, kind];
+  if (actor && actor.origin !== 'founder') identity.push(actor.id);
+  const hash = hashString(JSON.stringify(identity));
   const double = Boolean(hash >>> 31);
   return { double, label: habits[kind][Number(double)], threshold: 2 + (hash & 0x7fffffff) % 3 };
 }
@@ -101,6 +104,8 @@ export function updatePersonality(world, moved) {
   }
   // 食べ終えたその場ですぐ眠ることもあるので、入眠判定より先に当日の体験を拾う。
   for (let i = diary.length - 1; i >= 0 && diary[i].tick === tick; i--) {
+    if (diary[i].actorId !== undefined && diary[i].actorId !== (world.actor ?? world.characters?.[0])?.id) continue;
+    if (world.characters?.length > 1 && diary[i].actorId === undefined) continue;
     const type = diary[i].type;
     if (Object.hasOwn(subjects, type)) remember(p, subjects[type]);
     if (Object.hasOwn(feelings, type)) p.feeling = { kind: feelings[type], until: tick + feelingTicks };
@@ -121,7 +126,7 @@ export function updatePersonality(world, moved) {
 
 export function currentDream(world) {
   const c = world.character;
-  return c.action === 'sleep' && c.actionTicks >= 12 ? world.personality?.dream : null;
+  return c?.action === 'sleep' && c.actionTicks >= 12 ? world.personality?.dream : null;
 }
 
 export function emotion(world) {

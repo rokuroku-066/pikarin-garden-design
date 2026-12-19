@@ -54,6 +54,7 @@ const reactions = {
 
 export function describeAction(world, pose) {
   const c = world.character;
+  if (!c) return '木の実と乾いた居場所がそろうと、旅の仲間が訪れます';
   const walking = pose?.moving || c.action === 'walk';
   const social = world.social;
   const reaction = social?.response?.kind;
@@ -65,7 +66,15 @@ export function describeAction(world, pose) {
   if (gesture && (!walking || gesture.kind === 'hop')) return habitStyle(world, gesture.kind).label;
   const viewing = world.treasures?.viewing;
   if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
-  if (world.bird?.phase === 'carry' && world.bird.watchUntil > world.tick) return '木の実を運ぶ小鳥を見ています';
+  if (world.bird?.phase === 'carry' && world.bird.watchUntil > world.tick
+    && (world.bird.watcherId == null || world.bird.watcherId === (world.actor ?? world.characters?.[0])?.id)) {
+    return '木の実を運ぶ小鳥を見ています';
+  }
+  const site = world.group?.split;
+  if (site?.builders.includes(world.actor.id) && c.target && !distance(site, c.target)) {
+    if (c.intent === 'build') return walking ? '材料を運んで、新しい寝床へ' : '独立に向けて寝床を作っています';
+    if (c.intent === 'explore') return '新しい寝床の場所に集まっています';
+  }
   if (c.intent === 'social' && social?.task) {
     const kind = social.task.kind;
     if (walking && kind === 'stroll' && social.task.detour) return '水たまりをよけて、回り道しています';

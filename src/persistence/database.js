@@ -1,4 +1,4 @@
-export const DATABASE_NAME = 'pikarin-garden.v2';
+export const DATABASE_NAME = 'pikarin-garden.v3';
 
 export function openGardenDatabase() {
   return new Promise((resolve, reject) => {
