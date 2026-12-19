@@ -5,7 +5,7 @@ export function habitMomentsOf(actor) {
   return (actor.cause ? actor.habitMoments : actor.personality?.habitMoments) ?? {};
 }
 
-// 初回から、本人が覚えるまでの分だけ残す。旧版で始めた練習の光は推測しない。
+// 本人が覚えるまでの分だけ残す。初回の記録がない練習に光を補わない。
 export function rememberPractice(world, kind, threshold) {
   const { personality: p, character: c, tick, weather } = world;
   if (p.practice[kind] === 1) {

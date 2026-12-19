@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { createWorld } from '../../src/simulation/world.js';
 import { initializeGarden, updateFlowers as updateFlowersRaw, updateGarden, updateNestComfort } from '../../src/simulation/ecology.js';
 import { seasonInfo, daylight } from '../../src/simulation/time.js';
 import { updateEnvironment } from '../../src/simulation/environment.js';
-import { DAYS_PER_SEASON, MAX_FLOWERS, FLOWER_LIGHT_CAPACITY, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
+import { DAYS_PER_SEASON, FLOWER_LIGHT_CAPACITY, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
 
 // 各既存シナリオの実更新後に、未初期化の受取光がNaNになっていないことも確認する。
 function updateFlowers(world, ...args) {
@@ -26,34 +26,21 @@ function flowerWorld() {
   return world;
 }
 
-test('庭の初期化は新項目だけを補い、乱数・tick・旧履歴を維持し再実行も不変', () => {
-  const original = createWorld({ seed: '移行の地形' });
-  stepWorld(original, 61);
-  delete original.config.season;
-  delete original.flowers;
-  delete original.nextFlowerId;
-  for (const tile of original.tiles) {
-    for (const key of ['puddle', 'footprints', 'litter', 'twigs']) delete tile[key];
-  }
-  for (const key of ['leaves', 'twigs', 'comfort', 'repairs']) delete original.nest[key];
-  for (const key of ['materialKind', 'inspectKind', 'lastLeisureTick', 'lastBuildTick', 'wetness']) delete original.character[key];
-  for (const key of ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes']) delete original.stats[key];
-  const before = structuredClone(original);
-  const migrated = initializeGarden(structuredClone(original));
-  assert.equal(migrated.rngState, before.rngState);
-  assert.equal(migrated.tick, before.tick);
-  assert.deepEqual(migrated.trees, before.trees);
-  assert.deepEqual(migrated.seeds, before.seeds);
-  assert.deepEqual(migrated.diary, before.diary);
-  assert.deepEqual(migrated.character.path, before.character.path);
-  for (let index = 0; index < before.tiles.length; index += 1) {
-    for (const [key, value] of Object.entries(before.tiles[index])) assert.deepEqual(migrated.tiles[index][key], value);
-  }
-  assert.equal(migrated.config.season, 'spring');
-  assert.ok(migrated.flowers.length >= 16);
-  assert.ok(new Set(migrated.flowers.map(flower => flower.phase)).size >= 3);
-  assert.deepEqual(initializeGarden(structuredClone(original)), migrated);
-  assert.deepEqual(initializeGarden(structuredClone(migrated)), migrated);
+test('庭の初期配置は地形とたねから決まり、世界の乱数や木の配置を変えない', () => {
+  const world = createWorld({ seed: '初期配置の地形' });
+  const { rngState, trees, diary } = structuredClone(world);
+  initializeGarden(world);
+  assert.equal(world.rngState, rngState);
+  assert.deepEqual(world.trees, trees);
+  assert.deepEqual(world.diary, diary);
+  assert.ok(world.flowers.length >= 16);
+  assert.ok(new Set(world.flowers.map(flower => flower.phase)).size >= 3);
+  assert.ok(world.flowers.every(flower => flower.reserve === 0.65));
+  assert.equal(world.stats.flowersWithered, 0);
+  assert.equal(world.nextFlowerId, world.flowers.length);
+  const repeated = structuredClone(world);
+  initializeGarden(repeated);
+  assert.deepEqual(repeated, world);
 });
 
 test('花は水・日照・踏圧に応じて育ち、実際の開花だけを記録する', () => {
@@ -105,39 +92,6 @@ test('乾燥型の花は痩せた土と部分的な木陰でも回復し、冬�
   at(harmed, harmed.flowers[0]).wear = 1;
   for (let i = 0; i < 120; i += 1) updateFlowers(harmed, 1, spring);
   assert.ok(harmed.flowers[0].progress < 0.6, '実際に強い踏圧を受ける土地では蓄積が弱まる');
-});
-
-// 旧39の即時散種は移行前の契約として保持。現行の飛行/着地/上限はwind-seedsで検査する。
-test('旧39の花の種は隣接陸地へ一度だけ増え、株の上限と一セル一株を守る', () => {
-  const world = flowerWorld();
-  world.simulationVersion = 39;
-  const flower = world.flowers[0];
-  Object.assign(flower, { phase: 'seed', progress: 0.9999 });
-  for (const tile of world.tiles) if (tile.terrain === 'land') {
-    Object.assign(tile, { moisture: 0.55, fertility: 0.8, shade: 0, wear: 0, puddle: 0 });
-  }
-  updateFlowers(world, 1);
-  assert.equal(world.flowers.length, 2);
-  assert.equal(world.stats.flowersSeeded, 1);
-  assert.equal(flower.phase, 'dormant');
-  const child = world.flowers[1];
-  assert.equal(child.phase, 'sprout');
-  assert.notEqual(child.id, flower.id);
-  assert.equal(at(world, child).terrain, 'land');
-  assert.ok(Math.abs(child.x - flower.x) <= 3 && Math.abs(child.y - flower.y) <= 3);
-  updateFlowers(world, 1);
-  assert.equal(world.stats.flowersSeeded, 1);
-  for (let index = 0; world.flowers.length < MAX_FLOWERS; index += 1) {
-    const tile = world.tiles[index];
-    const x = index % world.width;
-    const y = Math.floor(index / world.width);
-    if (tile.terrain !== 'land' || world.flowers.some(item => item.x === x && item.y === y)) continue;
-    world.flowers.push({ lightReserve: 0, id: world.nextFlowerId++, x, y, kind: 0, phase: 'seed', progress: 0.9999, vitality: 1, reserve: 0.65 });
-  }
-  updateFlowers(world, 1);
-  assert.equal(world.flowers.length, MAX_FLOWERS);
-  assert.equal(new Set(world.flowers.map(item => item.y * world.width + item.x)).size, MAX_FLOWERS);
-  assert.equal(new Set(world.flowers.map(item => item.id)).size, MAX_FLOWERS);
 });
 
 test('雨は排水差のある水たまりを残し、晴天では水と足跡が消える', () => {

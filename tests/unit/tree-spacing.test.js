@@ -14,9 +14,9 @@ function tree(id, x, growth = 1) {
 }
 
 // 成長・空間の局所比較。昼の条件を保つため自然経過の日数には数えない。
-function clearing({ growth = 0.6, crowded = false, version = 39 } = {}) {
+function clearing({ growth = 0.6, crowded = false } = {}) {
   const world = createWorld({ seed: 'tree-space-control' });
-  world.simulationVersion = version; world.tick = 600; world.weather = 'sunny';
+  world.tick = 600; world.weather = 'sunny';
   world.seeds = []; world.deadwood = []; world.bushes = []; world.flowers = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, moisture: .58,
     fertility: .8, grass: .2, wear: 0, footprints: 0, litter: 0, twigs: 0, puddle: 0 });
@@ -98,11 +98,7 @@ test('4セル間隔だけでは許していた密集の隙間と通い道で発�
   assert.equal(world.trees.length, 1); assert.equal(world.stats.germinations, 1);
 });
 
-test('計算38では既存の成長規則を保ち、39の地面に落葉被覆の草抑制を持ち込まない（CHECK-92/93）', () => {
-  const old = clearing({ crowded: true, version: 38 }), current = structuredClone(old);
-  current.simulationVersion = 39;
-  grow(old, 700); grow(current, 700);
-  assert.ok(old.trees[0].growth > current.trees[0].growth + .1);
+test('地面に残った葉で草の成長を抑制しない（CHECK-93）', () => {
   const dry = clearing(), thick = structuredClone(dry);
   dry.trees = []; thick.trees = []; updateShade(dry); updateShade(thick);
   for (const tile of thick.tiles) tile.litter = 1;

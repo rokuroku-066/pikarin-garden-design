@@ -1,4 +1,3 @@
-// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -251,7 +250,7 @@ export async function rainInspectionCase(page, output) {
         }, { expected: sample.world, saved: await savedWorld(resumed) });
         const first = await inspect();
         const uiCheck = { viewport, label: sample.label, first, again: null, reloadPixelsEqual: null };
-        uiChecks.push(uiCheck); await writeUiDiagnostics();
+        uiChecks.push(uiCheck);
         assert(first.stateEqual, '実UIの再開直後に保存状態が変化');
         assert(first.sameDimensions, '実UIと直接描画の全Canvas寸法が一致');
         assert(first.viewportGeometryValid && first.comparedPixels > 0, '実DOMから全可視画素の比較範囲を得る');
@@ -262,10 +261,10 @@ export async function rainInspectionCase(page, output) {
         await resumed.reload({ waitUntil: 'load' }); await resumed.waitForSelector('body.observing', { state: 'attached' });
         await resumed.clock.runFor(64);
         const after = await resumed.locator('#garden').evaluate(c => c.toDataURL());
-        uiCheck.reloadPixelsEqual = before === after; await writeUiDiagnostics();
+        uiCheck.reloadPixelsEqual = before === after;
         assert.equal(before, after, '動き低減の実UIを再開しても姿勢・位置が一致');
         const again = await inspect();
-        uiCheck.again = again; await writeUiDiagnostics();
+        uiCheck.again = again;
         assert(again.stateEqual && again.text === sample.text, '実UI再開後の保存状態/文言');
         assert(again.sameDimensions, '実UI再開後も全Canvas寸法が一致');
         assert(again.viewportGeometryValid && again.comparedPixels > 0, '再開後も実DOMの全可視範囲を比較');
@@ -273,6 +272,9 @@ export async function rainInspectionCase(page, output) {
         assert.equal(first.differingVisible, 0, '実UIと同状態・同poseの直接full描画が全可視RGBAで一致');
         assert.equal(again.differingVisible, 0, '実UI再開後も同状態・同poseの直接full描画が全可視RGBAで一致');
         await resumed.screenshot({ path: resolve(output, `rain-inspection-ui-${sample.label}-${viewport.width}.png`) });
+      } catch (error) {
+        await writeUiDiagnostics();
+        throw error;
       } finally { await context.close(); }
     }
   }

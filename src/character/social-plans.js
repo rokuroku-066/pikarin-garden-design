@@ -26,7 +26,7 @@ function suitable(world, location, seed) {
   if (!canPlant(world, location)) return false;
   const tile = tileAt(world, location.x, location.y);
   return tile.wear < 0.5 && tile.moisture >= 0.18 && tile.fertility >= 0.2 && tile.shade <= 0.75
-    && flowerSiteQuality(tile, seed.kind, seed.heritage, world.simulationVersion) > 0.18;
+    && flowerSiteQuality(tile, seed.kind, seed.heritage) > 0.18;
 }
 
 // 道の上は避け、道に沿った花の列の両端を探す。
@@ -84,7 +84,7 @@ function chase(world, night) {
 
 export function socialCandidates(world, night = false) {
   const c = world.character, s = world.social, plans = [];
-  if (world.simulationVersion < 44 || !s || c.carrying || world.weather === 'rain') return plans;
+  if (!s || c.carrying || world.weather === 'rain') return plans;
   const day = dayInfo(world).day;
   const offer = (task, interest = 0) => {
     if (!task) return;
@@ -126,7 +126,7 @@ export function socialCandidates(world, night = false) {
       offer({ kind: 'visit', target: point(target) }, 0.4);
     }
   }
-  if (world.simulationVersion >= 45 && s.invitationUntil <= world.tick) {
+  if (s.invitationUntil <= world.tick) {
     offer(strollPlan(world), 1.1);
     offer(ornamentPlan(world), 1.1);
   }

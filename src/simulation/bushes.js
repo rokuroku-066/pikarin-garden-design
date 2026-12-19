@@ -13,7 +13,7 @@ const INITIAL_GROWTH = [0.82, 0.62, 0.35, 0.72, 0.5];
 // 地上部の葉量を既存状態から読む。回復して増えた葉も、後の衰えで土や暮らしへ戻る。
 const leafMass = bush => bush.growth * (0.12 + 0.88 * bush.vitality);
 
-// 株の形から南縁の落下先を固定する。水際でも既存の落葉や乱数は動かさない。
+// 株の形から南縁の落下先を固定する。水際でも乱数は使わない。
 function returnLeaves(world, bush, amount) {
   if (amount <= 0) return;
   let ground = tileAt(world, bush.x, bush.y);
@@ -23,15 +23,14 @@ function returnLeaves(world, bush, amount) {
     ground = tile;
     break;
   }
-  addGroundMaterial(world, ground, 'leaf', amount, bush);
+  addGroundMaterial(ground, 'leaf', amount, bush);
 }
 
-function siteQuality(tile, kind, heritage = null, simulationVersion = 39) {
+function siteQuality(tile, kind, heritage = null) {
   const water = heritageWater(heritage, tile.moisture, [0.34, 0.52, 0.68][kind], 2.4)
     * clamp(tile.moisture / 0.18);
   return water * (0.55 + tile.fertility * 0.45) * (1 - tile.shade * 0.7)
-    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.4) * heritageGrowthFactor(heritage, tile.shade)
-    * (simulationVersion >= 40 ? 1 - (tile.shallow ?? 0) * 0.25 : 1);
+    * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.4) * heritageGrowthFactor(heritage, tile.shade);
 }
 
 function hasRoom(world, point, bushes) {
@@ -72,7 +71,7 @@ function initialBushes(world) {
   return bushes;
 }
 
-/** 新項目だけを初期化する。過去の活動や消耗は推測せず、世界用乱数を進めない。 */
+/** 茂みの配置は世界用乱数を進めない。 */
 export function initializeBushes(world) {
   world.bushes ??= initialBushes(world);
   world.nextBushId ??= Math.max(-1, ...world.bushes.map(bush => bush.id)) + 1;
@@ -99,19 +98,19 @@ export function bushCrowdsPoint(world, point) {
 
 function spreadBush(world, bush, survivors, newborn) {
   if (survivors.length + newborn.length >= MAX_BUSHES || bush.growth < 0.45 || bush.reserve < 0.25) return;
-  const attempts = world.simulationVersion >= 36 ? 16 + Math.round((traitValue(bush, 'flowerCluster') - 0.5) * 8) : 16;
+  const attempts = 16 + Math.round((traitValue(bush, 'flowerCluster') - 0.5) * 8);
   for (let attempt = 0; attempt < attempts; attempt++) {
     const point = { x: bush.x + randomInt(world, 13) - 6, y: bush.y + randomInt(world, 13) - 6 };
     const range = distance(point, bush);
     if (range < 4 || range > 6 || !hasRoom(world, point, [...survivors, ...newborn])) continue;
     const tile = tileAt(world, point.x, point.y);
-    if (world.simulationVersion >= 40 && (tile.shallow ?? 0) >= 0.35) continue;
+    if ((tile.shallow ?? 0) >= 0.35) continue;
     if (tile.wear >= 0.4 || siteQuality(tile, bush.kind) <= 0.16) continue;
     const id = world.nextBushId++;
     newborn.push({ id, ...point, kind: bush.kind,
       shape: hashString(`${world.config.seed}:bush-child:${id}:${point.x}:${point.y}`),
       growth: 0.12, vitality: 0.55, reserve: 0.45, phase: 'sprout', progress: 0,
-      ...(world.simulationVersion >= 36 && bush.heritage ? { heritage: inheritHeritage(world, bush) } : {}) });
+      ...(bush.heritage ? { heritage: inheritHeritage(world, bush) } : {}) });
     world.stats.bushesSeeded += 1;
     return;
   }
@@ -129,8 +128,8 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
       + Math.max(0, 1 - distance(bush, tree) / 4) * tree.growth * tree.vitality, 0)
       + previous.reduce((sum, other) => other.id === bush.id ? sum : sum
         + Math.max(0, 1 - distance(bush, other) / 4) * other.growth * other.vitality, 0);
-    const quality = siteQuality(tile, bush.kind, world.simulationVersion >= 36 ? bush.heritage : null,
-      world.simulationVersion) / (1 + pressure * 0.45);
+    const quality = siteQuality(tile, bush.kind, bush.heritage) * (1 - (tile.shallow ?? 0) * 0.25)
+      / (1 + pressure * 0.45);
     const warmth = clamp((season.temperature - (5 + bush.kind * 2)) / 9);
     const capacity = quality * (0.3 + warmth * 0.7);
     bush.vitality = clamp(bush.vitality + (capacity - bush.vitality) * 0.01);
@@ -153,10 +152,9 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     }
     world.stats.bushesWithered += withered.length;
     const first = withered[0];
-    const remains = world.simulationVersion >= 39 ? '土へ還った' : '落ち葉が残った';
     recordEventAt(world, 'bush-wither', withered.length === 1
-      ? `花の茂みが枯れ、${remains}（${first.x + 1}, ${first.y + 1}）。`
-      : `${withered.length}株の花の茂みが枯れ、${remains}。`, withered.length === 1 ? first : null);
+      ? `花の茂みが枯れ、土へ還った（${first.x + 1}, ${first.y + 1}）。`
+      : `${withered.length}株の花の茂みが枯れ、土へ還った。`, withered.length === 1 ? first : null);
   }
   const newborn = [];
   const blossomed = [];

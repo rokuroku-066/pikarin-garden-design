@@ -1,4 +1,3 @@
-// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -190,24 +189,24 @@ export async function nestWorkCase(page, output) {
       check(aborted.character.carrying === null && aborted.character.intent !== 'build' && validateWorld(aborted).ok, `${kind}: 身体必要性の実中断`);
       captures.set('aborted', { offset: null, world: aborted });
       for (const [label, sample] of captures) samples.push({ kind, label, ...sample });
-      // 旧版が保存していた中心計画の形を構築時に残す。保存直前には補正しない。
-      const legacy = structuredClone(captures.get('build-0')?.world ?? w);
-      Object.assign(legacy.character, { ...home, previousX: home.x, previousY: home.y, facing: 'right',
+      // 北の縁が使えない時の作業位置である寝床の中心でも、途中再開を確かめる。
+      const center = structuredClone(captures.get('build-0')?.world ?? w);
+      Object.assign(center.character, { ...home, previousX: home.x, previousY: home.y, facing: 'right',
         target: { ...home }, path: [], action: 'build', intent: 'build', actionTicks: 0 });
-      check(validateWorld(legacy).ok, `${kind}: 旧中心計画も有効`);
-      const legacyBuilds = legacy.stats.nestBuilds;
-      stepWorld(legacy, 12);
-      check(legacy.character.x === home.x && legacy.character.y === home.y && legacy.character.carrying === kind
-        && legacy.character.action === 'build' && legacy.character.actionTicks === 12, `${kind}: 旧中心作業を途中で北へ移さない`);
-      samples.push({ kind, label: 'legacy-center-12', world: structuredClone(legacy) });
-      const legacyLoaded = restored(legacy); stepWorld(legacy, 12);
-      if (legacyLoaded) {
-        stepWorld(legacyLoaded, 12); check(JSON.stringify(legacyLoaded) === JSON.stringify(legacy), `${kind}: 旧中心作業も再開一致`);
+      check(validateWorld(center).ok, `${kind}: 中心計画も有効`);
+      const centerBuilds = center.stats.nestBuilds;
+      stepWorld(center, 12);
+      check(center.character.x === home.x && center.character.y === home.y && center.character.carrying === kind
+        && center.character.action === 'build' && center.character.actionTicks === 12, `${kind}: 中心作業を途中で北へ移さない`);
+      samples.push({ kind, label: 'center-12', world: structuredClone(center) });
+      const centerLoaded = restored(center); stepWorld(center, 12);
+      if (centerLoaded) {
+        stepWorld(centerLoaded, 12); check(JSON.stringify(centerLoaded) === JSON.stringify(center), `${kind}: 中心作業も再開一致`);
       }
-      check(legacy.stats.nestBuilds === legacyBuilds + 1 && legacy.character.carrying === null
-        && legacy.character.x === home.x && legacy.character.y === home.y, `${kind}: 旧中心でも一度だけ完了`);
-      samples.push({ kind, label: 'legacy-center-completed', world: structuredClone(legacy) });
-      episodes.push({ kind, acquired, arrived, built, elapsed: offset, states: [...captures.keys()], legacyCenterPreserved: true });
+      check(center.stats.nestBuilds === centerBuilds + 1 && center.character.carrying === null
+        && center.character.x === home.x && center.character.y === home.y, `${kind}: 中心でも一度だけ完了`);
+      samples.push({ kind, label: 'center-completed', world: structuredClone(center) });
+      episodes.push({ kind, acquired, arrived, built, elapsed: offset, states: [...captures.keys()], centerPreserved: true });
     }
 
     const bodyGallery = document.createElement('canvas'); bodyGallery.width = 720; bodyGallery.height = 4 * 126;
@@ -282,8 +281,8 @@ export async function nestWorkCase(page, output) {
           bundleWorldChecks += bundlePixels;
           check(wrong === 0 && (options.carrying ? bundlePixels > 0 : bundlePixels === 0),
             `${size}/${sample.kind}/${sample.label}: 世界内の本体/束が実所持・進捗と不一致 (${wrong}/${bundlePixels})`);
-          if (['gather-6', 'carrying', 'build-12', 'completed', 'legacy-center-12', 'legacy-center-completed'].includes(sample.label)) {
-            const label = sample.label.replace('legacy-center-completed', 'center-done').replace('legacy-center-12', 'center-12');
+          if (['gather-6', 'carrying', 'build-12', 'completed', 'center-12', 'center-completed'].includes(sample.label)) {
+            const label = sample.label;
             frames.push({ pixels, label: `${sample.kind} ${label}`, point: sample.world.character });
           }
         }
@@ -332,7 +331,7 @@ export async function nestWorkCase(page, output) {
       } finally { document.createElement = originalCreate; }
     }
     return { failures, poses, episodes, renderChecks, actorDraws, scenes,
-      scope: '制御配置・実stepWorldと実保存再開。全進捗の原形/束/時刻不変、通常compactの全画面再現と遮蔽。自然頻度・旧版対象外画素の比較は含めない。' };
+      scope: '制御配置・実stepWorldと実保存再開。全進捗の原形/束/時刻不変、通常compactの全画面再現と遮蔽。' };
   });
   await mkdir(output, { recursive: true });
   for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));

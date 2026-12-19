@@ -12,24 +12,7 @@ import { restoreWorld } from '../../src/persistence/storage.js';
 const totals = () => Object.fromEntries(HABIT_KINDS.map(kind => [kind, 0]));
 const year = SEASONS.length * DAYS_PER_SEASON * TICKS_PER_DAY;
 
-// 癖の日記本文としぐさの調子、親と本人の記憶だけが違ってよい。食事や道、資源を含めて比較する。
-function dailyState(world) {
-  const copy = structuredClone(world);
-  delete copy.simulationVersion;
-  for (const actor of copy.characters) {
-    delete actor.personality.familyHabits;
-    delete actor.personality.habitMoments;
-    if (actor.personality.gesture) delete actor.personality.gesture.double;
-  }
-  for (const actor of copy.population.history) {
-    delete actor.familyHabits;
-    delete actor.habitMoments;
-  }
-  for (const entry of copy.diary) if (entry.type === 'habit') delete entry.text;
-  return copy;
-}
-
-// 比較用の版48で回数が増えた瞬間を控える。tick末には出産で親の光が変わることがある。
+// 出産で親の光が変わる前に、癖の経験が増えた瞬間の値を控える。
 function watchPractice(world, actor) {
   const moments = {};
   for (const kind of HABIT_KINDS) {
@@ -49,7 +32,7 @@ function watchPractice(world, actor) {
       },
     });
   }
-  return { moments, family: {}, previous: {} };
+  return { moments, family: {}, learned: new Set() };
 }
 
 function ownDouble(lights, fallback) {
@@ -64,13 +47,9 @@ function retained(actor, entries) {
 
 test('2つのたねと3気候で1年間、光から覚えた癖と親から伝わったしぐさを照合する', context => {
   const summary = { groups: 0, mixedBefore: 0, mixedNow: 0, self: 0, changedSelf: 0,
-    changedAll: 0, witnessed: 0, inherited: 0, continued: 0, overrides: 0 };
+    witnessed: 0, inherited: 0, continued: 0, overrides: 0 };
   for (const seed of [DEFAULT_CONFIG.seed, 'ふと似てきたところ']) for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed, climate });
-    // 癖だけの差を調べる。種の移送と根の競合が入る前の生態に両方をそろえる。
-    world.simulationVersion = 50;
-    const prior = structuredClone(world);
-    prior.simulationVersion = 48;
     const seen = totals(), learned = totals();
     const self = totals(), before = totals(), now = totals();
     const records = new Map();
@@ -78,20 +57,14 @@ test('2つのたねと3気候で1年間、光から覚えた癖と親から伝�
     for (let tick = 1; tick <= year; tick++) {
       // 行動したあとに光に還る子もいる。誕生したばかりの子は次のtickから観測する。
       const actors = world.characters;
-      const previousActors = prior.characters;
-      for (const actor of previousActors) {
-        if (!records.has(actor.id)) records.set(actor.id, watchPractice(prior, actor));
+      for (const actor of actors) {
+        if (!records.has(actor.id)) records.set(actor.id, watchPractice(world, actor));
       }
       stepWorld(world);
-      stepWorld(prior);
-      assert.equal(world.rngState, prior.rngState);
-      assert.equal(world.population.rngState, prior.population.rngState);
-      if (!(tick % TICKS_PER_DAY)) assert.deepEqual(dailyState(world), dailyState(prior), [seed, climate, tick].join(' '));
-      for (let i = 0; i < actors.length; i++) {
-        const actor = actors[i];
+      for (const actor of actors) {
         if (actor.bornTick === tick) continue;
         const habits = familyHabitsOf(actor);
-        const { family: past, moments, previous } = records.get(actor.id);
+        const { family: past, moments, learned: started } = records.get(actor.id);
         for (const kind in habits) {
           const entry = habits[kind];
           if (entry.seenTick !== tick) continue;
@@ -111,13 +84,10 @@ test('2つのたねと3気候で1年間、光から覚えた癖と親から伝�
         }
 
         const gesture = actor.personality.gesture;
-        const oldGesture = previousActors[i].personality.gesture;
-        assert.equal(gesture?.tick === tick, oldGesture?.tick === tick);
         if (gesture?.tick !== tick) continue;
         const { kind, double } = gesture, first = past[kind];
         const base = baseHabitStyle(world, actor, kind);
         const moment = moments[kind];
-        assert.deepEqual(oldGesture, { kind, tick, double: base.double });
         assert.deepEqual(habitMomentsOf(actor)[kind], moment);
         assert.equal(moment.lights.length, base.threshold);
         assert.equal(actor.personality.practice[kind], base.threshold);
@@ -132,10 +102,7 @@ test('2つのたねと3気候で1年間、光から覚えた癖と親から伝�
           }
         }
         if (moment.learnedTick !== tick) continue;
-        // 計算版49では自力の調子だけが従来のまま。その親を見た子にも以前の調子を伝える。
-        previous[kind] = first ? records.get(first.parentId).previous[kind] : base.double;
-        assert.equal(typeof previous[kind], 'boolean');
-        if (previous[kind] !== double) summary.changedAll++;
+        started.add(kind);
         if (!first) {
           self[kind]++;
           before[kind] += Number(base.double);
@@ -158,12 +125,12 @@ test('2つのたねと3気候で1年間、光から覚えた癖と親から伝�
     }
     // 日記が流れた後も、生存中の記憶と光に還った後に残す習得済みの癖を区別する。
     for (const actor of [...world.characters, ...world.population.history]) {
-      const { family, moments, previous } = records.get(actor.id) ?? { family: {}, moments: {}, previous: {} };
+      const { family, moments, learned: started } = records.get(actor.id) ?? { family: {}, moments: {} };
       assert.deepEqual(familyHabitsOf(actor), retained(actor, family));
       assert.deepEqual(habitMomentsOf(actor), retained(actor, moments));
       for (const [kind, moment] of Object.entries(moments)) {
         if (!moment.learnedTick) continue;
-        assert.ok(Object.hasOwn(previous, kind), '覚えた日にしぐさが始まる');
+        assert.ok(started.has(kind), '覚えた日にしぐさが始まる');
         const own = ownDouble(moment.lights, baseHabitStyle(world, actor, kind).double);
         assert.equal(habitStyleFor(world, actor, kind).double, family[kind]?.double ?? own);
       }

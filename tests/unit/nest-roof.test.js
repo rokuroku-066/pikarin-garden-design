@@ -12,7 +12,6 @@ const close = (actual, expected, label = '') => assert.ok(Math.abs(actual - expe
   `${label}: ${actual} ≈ ${expected}`);
 function garden() {
   const world = furnishingWorld();
-  world.simulationVersion = 38;
   world.nest.leaves = world.nest.twigs = 2.4;
   Object.assign(world.nest.furnishings, FURNISHING_CAPACITY, { roof: 0, loft: .8, order: .8 });
   return world;
@@ -104,7 +103,7 @@ test('CHECK-89: 屋根は完成直前の雨・空腹・疲労・光不足・夜�
   }
 });
 
-test('CHECK-89: 覆いと支えの実量から最大60%の防雨率を純粋に求め、旧37は使わない', () => {
+test('CHECK-89: 覆いと支えの実量から最大60%の防雨率を純粋に求める', () => {
   const world = covered(), before = structuredClone(world);
   close(nestRoofProtection(world), .6);
   assert.deepEqual(world, before);
@@ -117,10 +116,6 @@ test('CHECK-89: 覆いと支えの実量から最大60%の防雨率を純粋に�
   world.nest.furnishings.frame = .48;
   world.nest.leaves = 0;
   assert.equal(nestRoofProtection(world), 0);
-  const legacy = covered(); legacy.simulationVersion = 37;
-  assert.equal(nestRoofProtection(legacy), 0);
-  assert.equal(canDoNestTask(legacy, 'roof'), false);
-  assert.equal(furnishingsOf(legacy.nest, 37).roof, 0);
 });
 
 test('CHECK-89: 屋根は内部の雨追加風化だけを抑え、屋根/外飾りの損失と土還元を二重に数えない', () => {

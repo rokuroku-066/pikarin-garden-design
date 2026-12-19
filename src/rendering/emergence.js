@@ -38,10 +38,8 @@ const folded = ['   ss', '  sws', '#smms', ' #ms ', ' #ms ', ' #s  '];
 
 export function drawButterfly(ctx, butterfly, world, tile, time) {
   const active = butterfliesActive(world);
-  const flying = world.simulationVersion >= 41
-    ? butterfly.phase === 'wander' || butterfly.phase === 'leave'
-      || (butterfly.phase === 'flower' && butterfly.visitTicks === 0)
-    : active && butterfly.targetFlowerId !== null && butterfly.visitTicks === 0;
+  const flying = butterfly.phase === 'wander' || butterfly.phase === 'leave'
+    || (butterfly.phase === 'flower' && butterfly.visitTicks === 0);
   const x = Math.round((butterfly.x + 0.5) * tile);
   const y = Math.round((butterfly.y + 0.5) * tile) - (flying ? 8 : 4);
   const open = (active || flying) && Math.floor(time / 140 + butterfly.id) % 2 === 0;

@@ -9,7 +9,6 @@ import { memoryStorage } from '../support/memory-storage.js';
 
 test('落下の前/直後/種の待ちから保存再開し、実環境と生活が全状態一致する（CHECK-08/74）', () => {
   const w = garden();
-  for (const tile of w.tiles) tile.litter = 0;
   w.rngState = falling.initial; w.tick = 619;
   const states = [structuredClone(w)]; stepWorld(w); states.push(structuredClone(w));
   stepWorld(w, 119); states.push(structuredClone(w));

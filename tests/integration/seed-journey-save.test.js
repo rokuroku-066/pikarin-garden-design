@@ -44,15 +44,6 @@ function checkRecovery(world, changes) {
   }
 }
 
-test('計算版50で通り過ぎた種に旅の記録を補わない', () => {
-  const old = onPath();
-  old.simulationVersion = 50;
-  stepWorld(old, 4);
-  assert.equal(old.flowerSeeds.length, 1);
-  const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(old) }));
-  assert.deepEqual(loaded.world, { ...old, simulationVersion: 51 });
-});
-
 test('毛についたままの種を含めて再開し、経過時間が寿命に達した更新で消える', () => {
   const world = carrying();
   world.tick = ENVIRONMENT_INTERVAL - 1;

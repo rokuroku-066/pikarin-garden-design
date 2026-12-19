@@ -38,7 +38,7 @@ export async function visibleGroundCase(page, output) {
       // 地形と自然に生成された木・花・茂み・寝床は保持し、地表の表示条件だけを整える。
       for (const cell of world.tiles) if (cell.terrain === 'land') {
         Object.assign(cell, { grass: .95, moisture: .55, fertility: .7, wear: 0,
-          puddle: 0, footprints: 0, litter: .05, twigs: .05 });
+          puddle: 0, footprints: 0, litter: 0, twigs: .05 });
       }
       const land = (x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height
         && world.tiles[y * world.width + x].terrain === 'land';

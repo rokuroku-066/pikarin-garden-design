@@ -10,8 +10,7 @@ test('対応外の保存とバックアップをv3の庭として開かない', 
   assert.equal(current.version, 3);
   assert.equal(current.simulationVersion, 51);
   for (const [version, simulationVersion] of [
-    [1, 43], [2, 44], [2, 45], [2, 46], [2, 47], [2, 48], [2, 49], [2, 50],
-    [3, 46], [3, 52], [4, 47], [4, 48], [4, 49], [4, 50],
+    [1, 43], [2, 51], [4, 51], [3, 47], [3, 48], [3, 49], [3, 50], [3, 52],
   ]) {
     const world = { ...current, version, simulationVersion };
     assert.equal(validateWorld(world).ok, false);
@@ -72,44 +71,41 @@ function sessionWithRecords(t, records, full = () => false) {
   return session;
 }
 
-function oldSnapshot(current, simulationVersion) {
+function snapshot(world) {
   const savedAt = Date.now();
-  const flowers = current.flowers.filter(flower => flower.phase === 'bloom').length;
-  return { generation: 1, savedAt, paidThrough: savedAt, awayAt: null, flowers,
-    world: { ...current, simulationVersion } };
+  const flowers = world.flowers.filter(flower => flower.phase === 'bloom').length;
+  return { generation: 1, savedAt, paidThrough: savedAt, awayAt: null, flowers, world };
 }
 
-for (const simulationVersion of [47, 48, 49, 50]) {
-  test(`v3の計算版${simulationVersion}のバックアップは先頭個体の参照を復元し、破損は補正せず拒否する`, async () => {
-    const current = createWorld();
-    const world = { ...current, simulationVersion };
-    for (const data of [world, { world, photos: [] }]) {
-      const restored = await decodeBackup(new Blob([JSON.stringify(data)]));
-      assert.deepEqual(restored.world, current);
-      assert.equal(restored.world.personality, restored.world.characters[0].personality);
-    }
-    world.character = { ...world.character, energy: 0 };
-    await assert.rejects(decodeBackup(new Blob([JSON.stringify(world)])), /先頭個体/);
-  });
-
-  for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
-    test(`IndexedDBの計算版${simulationVersion}を${name}から再開し、計算版51に移行する`, async t => {
-      const current = createWorld(), original = oldSnapshot(current, simulationVersion);
-      const records = new Map([[source, original]]);
-      if (source === 'backup') records.set('primary', { ...original, world: { ...original.world, rngState: -1 } });
-      const session = sessionWithRecords(t, records);
-      const restored = await session.open();
-      assert.equal(restored.source, source);
-      assert.deepEqual(restored.world, current);
-      assert.deepEqual(records.get('primary').world, current);
-      assert.deepEqual(records.get('backup'), original);
-    });
+test('現行バックアップは先頭個体の参照を復元し、破損は補正せず拒否する', async () => {
+  const current = createWorld();
+  const world = { ...current };
+  for (const data of [world, { world, photos: [] }]) {
+    const restored = await decodeBackup(new Blob([JSON.stringify(data)]));
+    assert.deepEqual(restored.world, current);
+    assert.equal(restored.world.personality, restored.world.characters[0].personality);
   }
+  world.character = { ...world.character, energy: 0 };
+  await assert.rejects(decodeBackup(new Blob([JSON.stringify(world)])), /先頭個体/);
+});
+
+for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
+  test('IndexedDBの' + name + 'から現行の庭を再開する', async t => {
+    const current = createWorld(), original = snapshot(current);
+    const records = new Map([[source, original]]);
+    if (source === 'backup') records.set('primary', { ...original, world: { ...original.world, rngState: -1 } });
+    const session = sessionWithRecords(t, records);
+    const restored = await session.open();
+    assert.equal(restored.source, source);
+    assert.deepEqual(restored.world, current);
+    assert.deepEqual(records.get('primary').world, current);
+    assert.deepEqual(records.get('backup'), original);
+  });
 }
 
-for (const simulationVersion of [46, 52]) {
+for (const simulationVersion of [47, 48, 49, 50, 52]) {
   test('IndexedDBの主保存が計算版' + simulationVersion + 'なら予備を閲覧専用で開き、どちらも上書きしない', async t => {
-    const current = createWorld(), backup = oldSnapshot(current, 50);
+    const current = createWorld(), backup = snapshot(current);
     const primary = { ...backup, generation: 2, world: { ...current, simulationVersion } };
     const records = new Map([['primary', primary], ['backup', backup]]);
     const session = sessionWithRecords(t, records);
@@ -122,6 +118,19 @@ for (const simulationVersion of [46, 52]) {
     assert.deepEqual(records.get('backup'), backup);
   });
 }
+
+test('対応外の庭しかないときは新規開始を止め、復元を試しても保存内容を変えない', async t => {
+  const old = snapshot({ ...createWorld(), simulationVersion: 50 });
+  const records = new Map([['primary', old], ['backup', old]]);
+  const session = sessionWithRecords(t, records);
+  const result = await session.open();
+  assert.equal(result.world, null);
+  assert.match(result.error, /復元できません/);
+  const file = new Blob([JSON.stringify({ world: old.world, photos: [] })]);
+  assert.equal((await session.importBackup(file)).ok, false);
+  assert.deepEqual(records.get('primary'), old);
+  assert.deepEqual(records.get('backup'), old);
+});
 
 test('再開時の書き込みが容量不足でも手動書き出しでき、再試行の成功時だけ不在報酬を使える', async t => {
   const world = createWorld({ seed: '容量不足から復旧' });

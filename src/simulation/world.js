@@ -1,4 +1,4 @@
-import { LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONMENT_INTERVAL, normalizeConfig, clamp } from '../core/config.js';
+import { INITIAL_WIDTH, INITIAL_HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONMENT_INTERVAL, normalizeConfig, clamp } from '../core/config.js';
 import { hashString, nextRandom, randomInt } from '../core/random.js';
 import { stepCharacter, observe } from '../character/behavior.js';
 import { updatePersonality } from '../character/personality.js';
@@ -29,27 +29,20 @@ import { actorView } from './actors.js';
 import { initialBody, initializePopulation, updatePopulation } from './population.js';
 export { dayInfo, seasonInfo } from './time.js';
 
-// legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
-export function createWorld(input = {}, { legacySize = false } = {}) {
+export function createWorld(input = {}) {
   const config = normalizeConfig(input);
   const initialSeed = hashString(config.seed);
+  // 初期領域の生成後に周囲を座標別の乱数で埋め、資源の配置と世界の乱数列を保つ。
   const world = {
-    version: SAVE_VERSION, simulationVersion: legacySize ? 6 : SIMULATION_VERSION,
+    version: SAVE_VERSION, simulationVersion: SIMULATION_VERSION,
     id: `garden-${hashString(JSON.stringify(config)).toString(16)}`,
-    config, width: LEGACY_WIDTH, height: LEGACY_HEIGHT, tick: 0, rngState: initialSeed,
+    config, width: INITIAL_WIDTH, height: INITIAL_HEIGHT, tick: 0, rngState: initialSeed,
     tiles: [], trees: [], seeds: [], nest: { x: 15, y: 14 },
     character: initialBody({ x: 15, y: 14 }),
     weather: 'sunny', diary: [], nextTreeId: 0,
     stats: { steps: 0, meals: 0, seedsDropped: 0, germinations: 0, matured: 0,
-      sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0, withered: 0 },
+      sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0, withered: 0, treesFelled: 0 },
   };
-
-  if (world.simulationVersion >= 22) world.character.gatherSource = null;
-  if (world.simulationVersion >= 39) world.character.gatherTarget = null;
-  if (world.simulationVersion >= 23) {
-    world.character.cutTarget = null;
-    world.stats.treesFelled = 0;
-  }
 
   const pond = { x: 23 + randomInt(world, 4), y: 6 + randomInt(world, 4) };
   const radiusX = config.terrain === 'waterside' ? 7 : config.terrain === 'grove' ? 3 : 4;
@@ -85,7 +78,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     const shape = Math.floor(nextRandom(world) * 4294967296) >>> 0;
     world.trees.push({ id: world.nextTreeId++, x, y, growth, fruit, shape,
       vitality: 1, exhaustion: 0.05 + shape / 4294967296 * 0.45 });
-    if (world.simulationVersion >= 27) initializeTreeStructure(world.trees.at(-1));
+    initializeTreeStructure(world.trees.at(-1));
   };
   addTree(11, 13);
   for (let attempt = 0; attempt < 2000 && world.trees.length < count; attempt += 1) {
@@ -101,29 +94,23 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   world.tiles[tileIndex(world, world.nest.x, world.nest.y)].visits = 1;
   observe(world);
   recordEventAt(world, 'start', 'ぴかりんが、この庭で暮らしはじめた。', world.character);
-  if (!legacySize) {
-    expandWorld(world);
-    initializeHomes(world);
-    world.deadwood = [];
-    world.character.inspectFlowerId = null;
-    world.stats.leafHeaps = 0;
-  }
-  if (world.simulationVersion >= 30) initializeFlowerLight(world);
-  if (world.simulationVersion >= 36) {
-    initializeHeritage(world);
-    initializeNestArchitecture(world);
-    updateShade(world);
-  }
-  if (world.simulationVersion >= 37) initializeFurnishings(world);
-  if (world.simulationVersion >= 40) {
-    initializeHydrology(world);
-    initializeDispersal(world);
-    initializePollinators(world);
-    initializeFoodCaches(world);
-  }
-  if (world.simulationVersion >= 42) initializeFireflies(world);
-  if (world.simulationVersion >= 44) initializeProgression(world);
-  if (world.simulationVersion >= 47) initializePopulation(world);
+  expandWorld(world);
+  initializeHomes(world);
+  world.deadwood = [];
+  world.character.inspectFlowerId = null;
+  world.stats.leafHeaps = 0;
+  initializeFlowerLight(world);
+  initializeHeritage(world);
+  initializeNestArchitecture(world);
+  updateShade(world);
+  initializeFurnishings(world);
+  initializeHydrology(world);
+  initializeDispersal(world);
+  initializePollinators(world);
+  initializeFoodCaches(world);
+  initializeFireflies(world);
+  initializeProgression(world);
+  initializePopulation(world);
   return world;
 }
 
@@ -131,43 +118,31 @@ export function stepWorld(world, count = 1) {
   if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('tick数は0以上の整数にしてください。');
   for (let index = 0; index < count; index += 1) {
     world.tick += 1;
-    const active = world.simulationVersion >= 44 && world.progress;
-    const occupied = active ? applyOperations(world) : null;
+    const occupied = applyOperations(world);
     if (world.tick % 400 === 0) changeWeather(world);
-    if (active) automate(world, occupied);
+    automate(world, occupied);
     if (world.tick % ENVIRONMENT_INTERVAL === 0) {
       updateEnvironment(world);
-      if (world.simulationVersion >= 40) updateFoodCaches(world);
+      updateFoodCaches(world);
     }
-    if (world.simulationVersion >= 40) updatePollinators(world);
-    if (world.simulationVersion >= 42) updateFireflies(world);
-    if (world.simulationVersion >= 45) updateBird(world);
-    if (world.simulationVersion >= 47) {
-      for (const actor of world.characters) {
-        const view = actorView(world, actor);
-        // 行動後にほかの子の引っ越しで道が途切れたなら、次の行き先を決める前に落とす。
-        if (actor.travellingSeed && !actor.character.path.length) updateTravellingSeed(world, actor, false);
-        const steps = world.stats.steps;
-        stepCharacter(view);
-        updateTreasures(view);
-        const moved = world.stats.steps !== steps;
-        updatePersonality(view, moved);
-        if (world.simulationVersion >= 51) updateTravellingSeed(world, actor, moved);
-      }
-      if (world.simulationVersion >= 49) observeFamilyHabits(world);
-      updatePopulation(world);
-    } else {
+    updatePollinators(world);
+    updateFireflies(world);
+    updateBird(world);
+    for (const actor of world.characters) {
+      const view = actorView(world, actor);
+      // 行動後にほかの子の引っ越しで道が途切れたなら、次の行き先を決める前に落とす。
+      if (actor.travellingSeed && !actor.character.path.length) updateTravellingSeed(world, actor, false);
       const steps = world.stats.steps;
-      stepCharacter(world);
-      if (world.simulationVersion >= 46) {
-        updateTreasures(world);
-        updatePersonality(world, world.stats.steps !== steps);
-      }
+      stepCharacter(view);
+      updateTreasures(view);
+      const moved = world.stats.steps !== steps;
+      updatePersonality(view, moved);
+      updateTravellingSeed(world, actor, moved);
     }
-    if (active) {
-      settleEvents(world);
-      passiveIncome(world);
-    }
+    observeFamilyHabits(world);
+    updatePopulation(world);
+    settleEvents(world);
+    passiveIncome(world);
   }
   return world;
 }

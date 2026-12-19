@@ -16,7 +16,6 @@ function survey(world) {
   const live = new Map(), riding = new Map(), sprouts = new Map(), latest = new Map();
   const trips = { taken: 0, returned: 0, lost: 0, landed: 0, nextGeneration: 0, afterFounder: 0,
     sprouted: 0, bloomed: 0, posthumous: 0, expired: 0, blownAway: 0 };
-  const samples = {};
   const initial = world.flowers.length;
   let peakResidents = 0, peakFlowers = 0, peakSeeds = 0, fullDays = 0;
   for (let tick = 1; tick <= year; tick++) {
@@ -92,11 +91,6 @@ function survey(world) {
       trips.landed++;
       if (carrier.generation > 0) trips.nextGeneration++;
       if (world.population.history.some(a => a.origin === 'founder')) trips.afterFounder++;
-      const scene = { seedId: id, ...item.journey, to: item.to };
-      samples.first ??= scene;
-      if (!samples.farthest || distance(seed, journey.from) > distance(samples.farthest.to, samples.farthest.from)) {
-        samples.farthest = scene;
-      }
     }
     for (const actor of world.characters) {
       const seed = actor.travellingSeed;
@@ -119,10 +113,8 @@ function survey(world) {
       opened.push(flower.id);
       latest.set(record.actorId, record);
       trips.bloomed++;
-      samples.bloom ??= record;
       if (world.population.history.some(a => a.id === record.actorId && a.deathTick < tick)) {
         trips.posthumous++;
-        samples.posthumous ??= record;
       }
     }
     const notes = world.diary.filter(e => e.tick === tick && e.type === 'seed-bloom');
@@ -144,7 +136,7 @@ function survey(world) {
   assert.equal(trips.taken, trips.returned + trips.lost + trips.landed + riding.size);
   assert.ok(peakSeeds <= MAX_FLOWER_SEEDS && peakFlowers <= MAX_FLOWERS && peakResidents < MAX_RESIDENTS);
   assert.ok(fullDays < year / TICKS_PER_DAY && world.stats.flowersSeeded > 0);
-  return { trips, samples, peakResidents, peakFlowers, peakSeeds, now: summary(world, fullDays), seeds: live.size };
+  return { trips, peakResidents, peakFlowers, peakSeeds, now: summary(world, fullDays), seeds: live.size };
 }
 
 function summary(world, fullDays) {
@@ -160,15 +152,8 @@ test('風の種が毛から地面、株、開花の記録へ移る様子を2つ�
   settings.push({ seed: 'ふと似てきたところ', climate: 'mild' });
   for (const config of settings) {
     const world = createWorld(config);
-    const prior = structuredClone(world);
-    prior.simulationVersion = 50;
     const result = survey(world);
-    let fullDays = 0;
-    while (prior.tick < year) {
-      stepWorld(prior, TICKS_PER_DAY);
-      if (prior.flowers.length === MAX_FLOWERS) fullDays++;
-    }
-    context.diagnostic(JSON.stringify({ ...config, tick: year, before: summary(prior, fullDays), ...result }));
+    context.diagnostic(JSON.stringify({ ...config, tick: year, ...result }));
     assert.ok(result.trips.landed > 0 && world.characters.length > 0);
     nextGeneration += result.trips.nextGeneration;
     afterFounder += result.trips.afterFounder;

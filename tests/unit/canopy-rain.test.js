@@ -12,11 +12,8 @@ const initial = createWorld({ seed: '樹冠と雨の回帰' });
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-12,
   `${message}: ${actual} / ${expected}`);
 
-function ground({ season = 'spring', weather = 'sunny', night = false, shade = 0, wear = 0.5, puddle = 0.4,
-  simulationVersion = 39 } = {}) {
+function ground({ season = 'spring', weather = 'sunny', night = false, shade = 0, wear = 0.5, puddle = 0.4 } = {}) {
   const world = structuredClone(initial);
-  // 計算39の遮雨・日射係数を回帰として保持。現行の四季の降雨は末尾で同時刻対照と比べる。
-  world.simulationVersion = simulationVersion;
   world.config.season = season; world.tick = night ? 1800 : 600; world.weather = weather;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
@@ -160,13 +157,9 @@ test('最大の日陰でも水量の上限・水域を保ち、無雨で乾き�
   }
 });
 
-test('CHECK-104: 現行の四季・昼夜の雨は温度で分割されず、従来の全量の降雨と一致する', () => {
-  for (const season of SEASONS) for (const night of [false, true]) for (const shade of [0, 0.5, 1]) {
-    const options = { season, night, shade, weather: 'rain' };
-    const oldRain = waterAfter({ ...options, simulationVersion: 39 });
-    const current = ground({ ...options, simulationVersion: 43 });
-    updateGarden(current);
-    assert.equal(tileAt(current, POINT.x, POINT.y).puddle, oldRain);
-    assert.ok(current.tiles.every(tile => !Object.hasOwn(tile, 'snow')));
+test('四季の夜の雨は温度にかかわらず全量が地面へ届く', () => {
+  for (const shade of [0, 0.5, 1]) {
+    const levels = SEASONS.map(season => waterAfter({ season, night: true, shade, weather: 'rain' }));
+    assert.ok(levels.every(level => level > 0.4 && level === levels[0]));
   }
 });

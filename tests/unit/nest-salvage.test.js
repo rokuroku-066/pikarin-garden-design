@@ -100,7 +100,7 @@ test('同セルの地上材は同点で先に選ばれ、旧居指定では旧�
 
 test('選択後の実風化・消失・満床は地上材へ替えず中断し、最後の一束を取った空の旧居だけを除く', () => {
   for (const change of ['weathered', 'gone', 'full']) {
-    const world = garden('leaf', .16); arrived(world); tileAt(world, 12, 10).litter = .48;
+    const world = garden('leaf', .16); arrived(world); tileAt(world, 12, 10).twigs = .48;
     if (change === 'weathered') {
       updateAbandonedNests(world);
       assert.ok(world.abandonedNests[0].leaves < .16); assert.ok(tileAt(world, 12, 10).fertility > .4);
@@ -110,7 +110,7 @@ test('選択後の実風化・消失・満床は地上材へ替えず中断し�
     advance(world);
     assert.equal(world.character.gatherSource, null); assert.notEqual(world.character.intent, 'gather');
     assert.equal(world.character.carrying, null); assert.equal(world.stats.materialsGathered, 0);
-    assert.equal(tileAt(world, 12, 10).litter, .48); assert.deepEqual(world.abandonedNests, stock);
+    assert.equal(tileAt(world, 12, 10).twigs, .48); assert.deepEqual(world.abandonedNests, stock);
   }
   for (const otherAmount of [0, .08]) {
     const world = garden('leaf', .16); world.abandonedNests[0].twigs = otherAmount; arrived(world);
@@ -157,13 +157,13 @@ test('認知6セル・寝床から12セル・作業間隔120tickと一束分の�
   }
   const boundary = garden(); boundary.character.lastBuildTick = boundary.tick - 119;
   advance(boundary); assert.equal(boundary.character.gatherSource, 'abandonedNest');
-  for (const version of [31, 32]) for (const amount of [.16, .18]) {
-    const closerGround = garden(); closerGround.simulationVersion = version;
-    tileAt(closerGround, 11, 10).litter = amount; advance(closerGround);
-    const usesGround = version === 31 || amount >= .18;
+  for (const amount of [.15, .16]) {
+    const closerGround = garden('twig');
+    tileAt(closerGround, 11, 10).twigs = amount; advance(closerGround);
+    const usesGround = amount >= .16;
     assert.equal(closerGround.character.gatherSource, usesGround ? null : 'abandonedNest');
     assert.deepEqual(closerGround.character.target, { x: usesGround ? 11 : 12, y: 10 },
-      '32は一歩後も一束残る地上材だけを優先し、不足時は実在する旧居在庫を使う');
+      '近くの小枝が一束に満たない時だけ旧居へ回収に行く');
   }
 });
 
@@ -246,7 +246,7 @@ test('同じ空腹と直線距離でも、実迂回と残った移動待ちを�
   }
 });
 
-test('上位旧居を見送って次候補へ進み、地上材の出発境界と既存採取計画を版に従って保つ', () => {
+test('旧居への往復を見積もって次候補へ進み、採取途中は実際の空腹度で判断する', () => {
   const shorter = garden(); shorter.character.hunger = 45;
   // 直線距離では最初の旧居が上位だが、そちらへは大回りが必要。
   for (let y = 4; y <= 16; y++) tileAt(shorter, 11, y).terrain = 'water';
@@ -262,28 +262,10 @@ test('上位旧居を見送って次候補へ進み、地上材の出発境界�
   assert.equal(shorter.abandonedNests[0].leaves, .48); close(shorter.abandonedNests[1].leaves, .32);
   assert.ok(shorter.character.hunger < 48); assert.equal(shorter.stats.materialsGathered, 1);
 
-  for (const version of [30, 31]) {
-    const ground = garden(); ground.simulationVersion = version; ground.character.hunger = 47.5;
-    tileAt(ground, 13, 10).litter = .48;
-    const noOld = structuredClone(ground); noOld.abandonedNests = [];
-    advance(ground); advance(noOld);
-    if (version === 30) {
-      assert.equal(ground.character.intent, 'gather');
-      assert.deepEqual(ground.character.target, { x: 13, y: 10 });
-    } else {
-      assert.notEqual(ground.character.intent, 'gather', '31は同じ空腹境界を地上材にも適用する');
-      assert.equal(ground.character.lastBuildTick, 0);
-    }
-    assert.equal(ground.character.gatherSource, null);
-    assert.deepEqual(ground.character, noOld.character); assert.equal(ground.rngState, noOld.rngState);
-    assert.equal(ground.abandonedNests[0].leaves, .48);
-    assert.equal(tileAt(ground, 13, 10).litter, .48);
-  }
-
   const underway = garden(); arrived(underway); underway.character.hunger = 47.9;
   advance(underway);
   assert.equal(underway.character.carrying, 'leaf'); close(underway.abandonedNests[0].leaves, .32);
-  assert.equal(underway.character.gatherSource, null, '保存済み等の採取途中は従来の必要性判定で継続する');
+  assert.equal(underway.character.gatherSource, null, '空腹になる前に採取を完了する');
   until(underway, () => underway.character.carrying === null);
   assert.equal(underway.stats.nestBuilds, 0); assert.equal(underway.stats.materialsGathered, 1);
   close(underway.tiles.reduce((sum, tile) => sum + tile.litter, 0), 0);

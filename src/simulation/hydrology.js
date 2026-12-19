@@ -20,7 +20,6 @@ export function shoreSill(world, x, y) {
 
 /** 固定の環境更新でだけ呼ぶ。浅瀬は通れる陸地を維持し、池を孤立障害物にしない。 */
 export function updateHydrology(world) {
-  if (world.simulationVersion < 40) return;
   const light = daylight(world), rain = world.weather === 'rain';
   // 気温にかかわらず雨で増水し、無雨・日射で徐々に水際が戻る。
   world.hydrology.level = clamp(world.hydrology.level + (rain ? 0.008 : 0) - 0.0012 - light * 0.0013);

@@ -205,7 +205,7 @@ export async function flowerViewCase(page, output) {
       }, { expected: sample.world, saved: await savedWorld(resumed) });
       const first = await inspect();
       const uiCheck = { viewport, direction: sample.label, first, again: null, reloadPixelsEqual: null };
-      uiChecks.push(uiCheck); await writeUiDiagnostics();
+      uiChecks.push(uiCheck);
       assert(first.stateEqual && first.targetId === 0, '実UI再開で世界/対象IDが変化');
       assert(first.sameDimensions, '実UIと直接描画の全Canvas寸法が一致');
       assert(first.viewportGeometryValid && first.comparedPixels > 0, '実DOMから全可視画素の比較範囲を得る');
@@ -214,15 +214,18 @@ export async function flowerViewCase(page, output) {
       const before = await resumed.locator('#garden').evaluate(c => c.toDataURL());
       await resumed.reload({ waitUntil: 'load' }); await resumed.waitForSelector('body.observing', { state: 'attached' }); await resumed.clock.runFor(96);
       const after = await resumed.locator('#garden').evaluate(c => c.toDataURL());
-      uiCheck.reloadPixelsEqual = before === after; await writeUiDiagnostics();
+      uiCheck.reloadPixelsEqual = before === after;
       assert.equal(after, before, '実UI再読込後の姿勢/位置一致');
       const again = await inspect();
-      uiCheck.again = again; await writeUiDiagnostics();
+      uiCheck.again = again;
       assert(again.stateEqual && again.text === first.text && again.facing === first.facing && again.targetId === 0, '実UI再開後の対象/向き/行動文');
       assert(again.sameDimensions, '再開後も全Canvas寸法が一致');
       assert(again.viewportGeometryValid && again.comparedPixels > 0, '再開後も実DOMの全可視範囲を比較');
       assert.equal(again.differingVisible, 0, '再開後も直接full描画と全可視RGBAが一致'); assert.equal(again.compact, viewport.width === 375);
       await resumed.screenshot({ path: resolve(output, `flower-view-ui-${sample.label}-${viewport.width}.png`) });
+    } catch (error) {
+      await writeUiDiagnostics();
+      throw error;
     } finally { await context.close(); }
   }
   const report = { checks: facts.checks, uiChecks, scenes: facts.scenes.map(s => s.name), failures: facts.failures, errors,

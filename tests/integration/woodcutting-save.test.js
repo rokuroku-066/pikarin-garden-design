@@ -11,7 +11,7 @@ import { memoryStorage } from '../support/memory-storage.js';
 function garden() {
   const world = createWorld({ seed: '伐採と実運搬の保存再開', season: 'spring' });
   world.tick = 601; world.weather = 'sunny';
-  // 現行37の保存契約を使い、伐採の工程だけを作業間隔で隔離する。
+  // 伐採の工程だけを作業間隔で隔離する。
   world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .8, fertility: .5, grass: .6, shade: 0, wear: 0, visits: 0,
@@ -43,10 +43,10 @@ function garden() {
 
 function planned(stage = 'walking') {
   const world = garden(), c = world.character;
-  Object.assign(c, { action: 'walk', intent: 'chop', target: { x: 13, y: 10 },
-    path: [{ x: 11, y: 10 }, { x: 12, y: 10 }, { x: 13, y: 10 }], actionTicks: 5,
+  Object.assign(c, { action: 'walk', intent: 'chop', target: { x: 11, y: 10 },
+    path: [{ x: 11, y: 10 }], actionTicks: 5,
     lastBuildTick: world.tick, materialKind: 'twig', cutTarget: { id: 0, x: 14, y: 10 } });
-  if (stage === 'chopping') Object.assign(c, { x: 13, y: 10, previousX: 13, previousY: 10,
+  if (stage === 'chopping') Object.assign(c, { x: 11, y: 10, previousX: 11, previousY: 10,
     action: 'chop', path: [], actionTicks: 47, facing: 'right' });
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
@@ -167,14 +167,14 @@ function atCuttingStance(span, side = -1, dy = 0) {
   return world;
 }
 
-test('24の左右1/3セルの作業は保存再開でき、2セルや斜めを受け入れない（CHECK-52）', () => {
-  for (const side of [-1, 1]) for (const span of [1, 3]) {
-    const world = atCuttingStance(span, side), loaded = resume(world);
+test('木の左右3セルで伐採を再開でき、距離の違う足場や斜めを受け入れない（CHECK-52）', () => {
+  for (const side of [-1, 1]) {
+    const world = atCuttingStance(3, side), loaded = resume(world);
     stepWorld(world); stepWorld(loaded);
-    assert.deepEqual(loaded, world, `${side}/${span}: 作業完了直前の再開一致`);
+    assert.deepEqual(loaded, world, `${side}: 作業完了直前の再開一致`);
     assert.equal(world.stats.treesFelled, 1); assert.equal(world.character.carrying, 'twig');
   }
-  for (const side of [-1, 1]) for (const [span, dy] of [[0, 0], [2, 0], [4, 0], [1, 1], [3, -1]]) {
+  for (const side of [-1, 1]) for (const [span, dy] of [[0, 0], [1, 0], [2, 0], [4, 0], [1, 1], [3, -1]]) {
     const world = atCuttingStance(span, side, dy), raw = JSON.stringify(world), storage = memoryStorage({ [SAVE_KEY]: raw });
     assert.equal(validateWorld(world).ok, false, `${side}/${span}/${dy}`);
     assert.equal(loadWorld(storage).world, null); assert.equal(saveWorld(world, storage).ok, false);
@@ -183,8 +183,8 @@ test('24の左右1/3セルの作業は保存再開でき、2セルや斜めを�
 });
 
 test('消失対象と3セル歩行・対象消失直後を保存しても参照や伐採数を補正しない', () => {
-  for (const span of [1, 3]) {
-    const world = atCuttingStance(span);
+  for (const side of [-1, 1]) {
+    const world = atCuttingStance(3, side);
     world.stats.treesFelled = 4;
     world.trees = world.trees.filter(tree => tree.id !== world.character.cutTarget.id);
     const raw = JSON.stringify(world), expected = structuredClone(world);

@@ -6,7 +6,7 @@ import { nextRandom, randomInt } from '../../src/core/random.js';
 export function fruitFallGarden() {
   const w = createWorld({ seed: '余剰熟実の有限落下' }); w.tick = 620; w.weather = 'sunny';
   for (const t of w.tiles) Object.assign(t, { terrain: 'land', shore: false, moisture: .58,
-    fertility: .7, grass: .5, shade: 0, wear: 0, litter: .1, twigs: .2, puddle: 0, footprints: 0 });
+    fertility: .7, grass: .5, shade: 0, wear: 0, litter: 0, twigs: .2, puddle: 0, footprints: 0 });
   w.trees = [{ id: 0, x: 18, y: 14, growth: 1, fruit: 4, vitality: .85, exhaustion: .2, shape: 1234 }];
   initializeTreeStructure(w.trees[0]); w.nextTreeId = 1;
   w.flowers = []; w.bushes = []; w.seeds = []; w.deadwood = []; w.abandonedNests = []; w.diary = [];

@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, LEGACY_WIDTH, LEGACY_HEIGHT, clamp } from '../core/config.js';
+import { WIDTH, HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT, clamp } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { isWalkable, reachableIndices, tileAt } from './spatial.js';
 
@@ -12,31 +12,31 @@ function addedGround(config, x, y) {
     puddle: 0, footprints: 0, litter: 0, twigs: 0 };
 }
 
-/** 旧地域をそのまま残して右と下へ草地を加える。版の更新は呼出元で行う。 */
+/** 初期領域の右と下へ、座標とたねから決まる草地を加える。 */
 export function expandWorld(world) {
   if (world.width === WIDTH && world.height === HEIGHT) return world;
-  if (world.width !== LEGACY_WIDTH || world.height !== LEGACY_HEIGHT
-    || !Array.isArray(world.tiles) || world.tiles.length !== LEGACY_WIDTH * LEGACY_HEIGHT) {
-    throw new Error('地図を拡張できません。旧地図のサイズが不正です。');
+  if (world.width !== INITIAL_WIDTH || world.height !== INITIAL_HEIGHT
+    || !Array.isArray(world.tiles) || world.tiles.length !== INITIAL_WIDTH * INITIAL_HEIGHT) {
+    throw new Error('地図を拡張できません。初期領域のサイズが不正です。');
   }
   const boundary = isWalkable(world, world.nest.x, world.nest.y)
-    && [...reachableIndices(world, world.nest)].some(index => index % LEGACY_WIDTH === LEGACY_WIDTH - 1
-      || Math.floor(index / LEGACY_WIDTH) === LEGACY_HEIGHT - 1);
+    && [...reachableIndices(world, world.nest)].some(index => index % INITIAL_WIDTH === INITIAL_WIDTH - 1
+      || Math.floor(index / INITIAL_WIDTH) === INITIAL_HEIGHT - 1);
   if (!boundary) throw new Error('地図を拡張できません。追加の草地へつながる東・南の陸地がありません。');
 
   const tiles = new Array(WIDTH * HEIGHT);
   const added = [];
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
-      if (x < LEGACY_WIDTH && y < LEGACY_HEIGHT) {
-        tiles[y * WIDTH + x] = world.tiles[y * LEGACY_WIDTH + x];
+      if (x < INITIAL_WIDTH && y < INITIAL_HEIGHT) {
+        tiles[y * WIDTH + x] = world.tiles[y * INITIAL_WIDTH + x];
       } else {
         tiles[y * WIDTH + x] = addedGround(world.config, x, y);
         added.push({ x, y });
       }
     }
   }
-  // 旧セルの岸・木陰・履歴は再計算しない。追加した陸地だけ既存の池に接する。
+  // 初期領域の岸・木陰・履歴は再計算しない。追加した陸地だけ既存の池に接する。
   const expanded = { width: WIDTH, height: HEIGHT, tiles };
   for (const { x, y } of added) {
     tiles[y * WIDTH + x].shore = [[0, -1], [1, 0], [0, 1], [-1, 0]]

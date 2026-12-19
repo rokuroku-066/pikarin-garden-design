@@ -1,7 +1,7 @@
 export const WIDTH = 40;
 export const HEIGHT = 30;
-export const LEGACY_WIDTH = 32;
-export const LEGACY_HEIGHT = 24;
+export const INITIAL_WIDTH = 32;
+export const INITIAL_HEIGHT = 24;
 export const TICK_MS = 250;
 export const TICKS_PER_DAY = 2400;
 export const SIMULATION_VERSION = 51;

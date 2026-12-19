@@ -41,32 +41,22 @@ function snapshots(trees) {
 function grow(world, assimilation = .8, canopies = snapshots(world.trees)) {
   return growTreeBranches(world, subject(world), { assimilation, season: SEASON, canopies });
 }
-function legacyState(world) {
-  const copy = structuredClone(world); copy.simulationVersion = 26;
-  for (const tree of [...copy.trees, ...copy.deadwood]) delete tree.branches;
-  return copy;
-}
 
-test('中立な2主枝は乱数と日陰を変えず、若木の実成長と旧状態を保つ（CHECK-60）', () => {
+test('中立な2主枝は乱数と日陰を変えず、若木の成長に合わせて伸びる（CHECK-60）', () => {
   const world = clearing({ growth: .3 }), tree = subject(world);
-  // 旧26との分枝比較に37の寝床分解による土の還元を混ぜない。
-  world.simulationVersion = 36;
-  // 中立枝の旧経路との比較に、34の葉輸送だけを混ぜない。
-  for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = 1;
   const initial = structuredClone(world);
   initializeTreeStructure(tree);
   assert.deepEqual(world, initial, '初期化の再実行では状態を変更しない');
   assert.deepEqual(tree.branches, [{ parent: -1, direction: 4, length: .3 },
     { parent: -1, direction: 0, length: .3 }]);
-  const old = legacyState(world);
-  updateShade(old); updateShade(world);
-  assert.deepEqual(legacyState(world), old, '中立枝の有無で日陰や乱数を変えない');
+  updateShade(world);
+  assert.deepEqual(world, initial, '主枝の再計算で日陰や乱数を変えない');
   for (let i = 0; i < 40; i++) {
-    world.tick += 20; old.tick += 20;
-    updateEnvironment(world); updateEnvironment(old);
+    world.tick += 20;
+    updateEnvironment(world);
     assert.equal(tree.branches.length, 2);
     assert.ok(tree.branches.every(branch => branch.length === tree.growth));
-    assert.deepEqual(legacyState(world), old, '主枝だけの間は既存の生育・資源・乱数も同じ');
+    assert.equal(world.rngState, initial.rngState);
   }
   assert.ok(tree.growth > initial.trees[0].growth);
 });

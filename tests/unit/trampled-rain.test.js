@@ -2,12 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { updateGarden } from '../../src/simulation/ecology.js';
-import { expandWorld } from '../../src/simulation/expansion.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { LEGACY_WIDTH, LEGACY_HEIGHT } from '../../src/core/config.js';
 
-function ground({ season = 'spring', weather = 'rain', tick = 600, wear = 0, puddle = 0.4, legacy = false } = {}) {
-  const world = createWorld({ seed: 'trampled-rain-regression', season }, { legacySize: legacy });
+function ground({ season = 'spring', weather = 'rain', tick = 600, wear = 0, puddle = 0.4 } = {}) {
+  const world = createWorld({ seed: 'trampled-rain-regression', season });
   world.tick = tick; world.weather = weather;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.abandonedNests = [];
   world.character.memory = [];
@@ -17,8 +15,8 @@ function ground({ season = 'spring', weather = 'rain', tick = 600, wear = 0, pud
   return world;
 }
 
-test('未通行の地面は昼の雨・晴天・冬の夜で版11の既知水量を保つ（CHECK-28）', () => {
-  // 変更前HEAD36826efの実updateGardenから取得。旧領域の両端と拡張域の端を含む。
+test('未通行の地面は昼の雨・晴天・冬の夜で既知水量を保つ（CHECK-28）', () => {
+  // 初期領域の両端と拡張域の端を含む。
   const points = [[0, 0], [31, 23], [39, 29]];
   const cases = [
     [{ weather: 'rain' }, [0.4040444182524651, 0.4103093533174002, 0.4085638987719457]],
@@ -27,8 +25,6 @@ test('未通行の地面は昼の雨・晴天・冬の夜で版11の既知水量
   ];
   for (const [options, expected] of cases) {
     const world = ground(options);
-    // 固定実測値は雪のない39までの液体降水。40の雪/雨配分はhydrology/canopy-rainで検証する。
-    world.simulationVersion = 39;
     updateGarden(world);
     assert.deepEqual(points.map(([x, y]) => tileAt(world, x, y).puddle), expected);
   }
@@ -47,7 +43,7 @@ test('雨の蓄積は踏圧に応じて増え、同じ材料の寝床にも実�
     assert.ok(worlds[2].nest.comfort < worlds[0].nest.comfort,
       '同量の材料でも、踏まれて雨が溜まった寝床の居心地は低くなる');
     if (season === 'spring') assert.equal(worlds[2].tiles[0].puddle, 0.4053698727979197,
-      '暫定採用した雨だけ.20の試案と同じ一更新。排水も変える第一案へ戻さない');
+      '踏圧は雨の流入だけに作用する');
   }
 });
 
@@ -84,19 +80,6 @@ test('最大踏圧でも上限を越えず、水域セルは更新せず、無�
   updateGarden(world);
   assert.equal(land.puddle, 0);
   assert.deepEqual(world.tiles[0], waterBefore);
-});
-
-test('地図を広げても同じ旧座標の雨と排水は一致し、追加領域で添字を取り違えない', () => {
-  const legacy = ground({ legacy: true });
-  legacy.tiles.forEach((cell, index) => { cell.wear = [0, 0.5, 1][index % 3]; cell.shore = index % 2 === 0; });
-  const expanded = expandWorld(structuredClone(legacy));
-  for (const weather of ['rain', 'sunny']) {
-    legacy.weather = weather; expanded.weather = weather;
-    updateGarden(legacy); updateGarden(expanded);
-    for (let y = 0; y < LEGACY_HEIGHT; y++) for (let x = 0; x < LEGACY_WIDTH; x++) {
-      assert.deepEqual(tileAt(expanded, x, y), tileAt(legacy, x, y), `旧座標(${x},${y})`);
-    }
-  }
 });
 
 test('雨の地面更新は既存経路・行動・乱数・統計を変えず、同じ状態なら同じ結果になる', () => {

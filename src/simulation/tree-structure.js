@@ -18,7 +18,7 @@ function neutralBranches(tree) {
   return [{ parent: -1, direction: 4, length }, { parent: -1, direction: 0, length }];
 }
 
-/** 初期/旧保存の中立な2主枝。未知の過去を推測せず、乱数と日陰に触れない。 */
+/** 最初の主枝を2本用意する。乱数と日陰に触れない。 */
 export function initializeTreeStructure(tree, { overwrite = false } = {}) {
   if (overwrite || !Array.isArray(tree.branches)) tree.branches = neutralBranches(tree);
   return tree.branches;
@@ -42,7 +42,7 @@ export function branchSegments(tree) {
   return segments;
 }
 
-/** 子の実伸長だけで旧形から移る。主枝だけなら厳密に0。 */
+/** 子枝の伸びに合わせて主枝だけの形から移る。主枝だけなら厳密に0。 */
 export function structureBlend(tree) {
   return clamp((tree.branches ?? []).reduce((sum, branch) => sum + (branch.parent < 0 ? 0 : branch.length), 0) / 2);
 }
@@ -67,9 +67,9 @@ export function treeCrownLobes(tree, seasonalFoliage = 1) {
 
 /** 落葉の名目量3.4を保存枝の地面座標へ配る。世界・枝・乱数は変更しない。 */
 export function treeLitterCoefficients(tree) {
-  const legacy = [[0, 0, 1], [-1, 0, 0.6], [1, 0, 0.6], [0, -1, 0.6], [0, 1, 0.6]];
+  const cross = [[0, 0, 1], [-1, 0, 0.6], [1, 0, 0.6], [0, -1, 0.6], [0, 1, 0.6]];
   const blend = structureBlend(tree);
-  if (blend === 0) return legacy.map(([dx, dy, coefficient]) => ({ dx, dy, coefficient }));
+  if (blend === 0) return cross.map(([dx, dy, coefficient]) => ({ dx, dy, coefficient }));
   const cells = new Map();
   const add = (dx, dy, coefficient) => {
     if (coefficient <= 0) return;
@@ -77,7 +77,7 @@ export function treeLitterCoefficients(tree) {
     if (previous) previous.coefficient += coefficient;
     else cells.set(key, { dx, dy, coefficient });
   };
-  for (const [dx, dy, coefficient] of legacy) add(dx, dy, coefficient * (1 - blend));
+  for (const [dx, dy, coefficient] of cross) add(dx, dy, coefficient * (1 - blend));
   // zや表示用の揺れは使わず、小数xyを隣接4セルへ連続的に配分する。
   for (const lobe of treeCrownLobes(tree)) {
     const left = Math.floor(lobe.x), top = Math.floor(lobe.y);
@@ -93,26 +93,26 @@ export function treeLitterCoefficients(tree) {
 /** 一環境更新だけ共有する派生形。世界や永続キャッシュへ保存しない。 */
 export function prepareTreeCrown(tree, seasonalFoliage = 1) {
   const foliage = clamp(finite(tree.growth)) * Math.sqrt(clamp(finite(tree.vitality, 1))) * clamp(seasonalFoliage);
-  const blend = structureBlend(tree), legacyRadius = foliage * 3.5
+  const blend = structureBlend(tree), radius = foliage * 3.5
     * (1 + (traitValue(tree, 'leafWidth') - 0.5) * 0.16);
   const lobes = blend > 0 ? treeCrownLobes(tree, seasonalFoliage) : [];
-  const extent = lobes.reduce((maximum, lobe) => Math.max(maximum, Math.hypot(lobe.x, lobe.y) + legacyRadius), legacyRadius);
-  return { x: tree.x, y: tree.y, foliage, blend, legacyRadius, lobes, bounds: Math.ceil(extent) };
+  const extent = lobes.reduce((maximum, lobe) => Math.max(maximum, Math.hypot(lobe.x, lobe.y) + radius), radius);
+  return { x: tree.x, y: tree.y, foliage, blend, radius, lobes, bounds: Math.ceil(extent) };
 }
 
-/** 他木だけの評価にも使う純粋関数。中立では従来の演算順と円形日陰を保つ。 */
+/** 他木だけの評価にも使う純粋関数。主枝だけのときは円形の日陰になる。 */
 export function treeShadeAt(tree, x, y, seasonalFoliage = 1, prepared = null) {
   const crown = prepared ?? prepareTreeCrown(tree, seasonalFoliage);
-  const dx = x - crown.x, dy = y - crown.y, radius = crown.legacyRadius;
+  const dx = x - crown.x, dy = y - crown.y, radius = crown.radius;
   const range = Math.sqrt(dx * dx + dy * dy);
-  const legacy = range <= radius ? (1 - range / (radius + 0.5)) * crown.foliage * 0.78 : 0;
-  if (crown.blend === 0) return legacy;
+  const circular = range <= radius ? (1 - range / (radius + 0.5)) * crown.foliage * 0.78 : 0;
+  if (crown.blend === 0) return circular;
   let structured = 0;
   for (const lobe of crown.lobes) {
     const lx = dx - lobe.x, ly = dy - lobe.y, distance = Math.sqrt(lx * lx + ly * ly);
     if (distance <= radius) structured += (1 - distance / (radius + 0.5)) * crown.foliage * 0.78 * lobe.weight;
   }
-  return legacy + (structured - legacy) * crown.blend;
+  return circular + (structured - circular) * crown.blend;
 }
 
 function otherConditions(tree, point, canopies, foliage) {

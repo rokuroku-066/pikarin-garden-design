@@ -1,12 +1,4 @@
 import { waitUntil } from '../support/wait-until.js';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
-
-// 当時の親子や雨宿りの出会いを同じ時刻まで再現し、ブラウザでは現行版に移行して続きを見る。
-export function gardenAtVersion50(tick, config) {
-  const world = createWorld(config);
-  world.simulationVersion = 50;
-  return stepWorld(world, tick);
-}
 
 // 製品の初期化より先に同一オリジンの隔離 DB に試料を用意する。
 export async function openStoragePage(page, origin) {

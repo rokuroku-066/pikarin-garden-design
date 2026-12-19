@@ -31,6 +31,7 @@ export function initialBody({ x, y }) {
     target: null, path: [], hunger: 25, energy: 90, light: 65, carrying: null, carryingFrom: null,
     memory: [], actionTicks: 0, moveCooldown: 0, lastDecisionTick: 0,
     experiences: [], sunbathGain: 0, sunbathRecorded: false,
+    gatherSource: null, gatherTarget: null, cutTarget: null,
   };
 }
 
@@ -75,7 +76,7 @@ export function initializePopulation(world) {
 function join(world, group, parents, point) {
   const origin = parents.length ? 'birth' : 'visitor';
   const actor = makeActor(world, group.id, origin, parents);
-  actor.character = { ...initialBody(point), gatherSource: null, gatherTarget: null, cutTarget: null,
+  actor.character = { ...initialBody(point),
     materialKind: null, inspectKind: null, lastLeisureTick: world.tick, lastBuildTick: world.tick,
     wetness: 0, inspectFlowerId: null, lightTarget: null, fruitHeritage: null, carriedTraits: null,
     nestTask: null, lastNestWorkTick: world.tick, cacheTarget: null, lastCacheTick: world.tick };

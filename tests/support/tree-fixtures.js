@@ -5,10 +5,3 @@ export function initializeFixtureBranches(world) {
   for (const tree of [...world.trees, ...(world.deadwood ?? [])]) initializeTreeStructure(tree, { overwrite: true });
   return world;
 }
-
-/** 旧版の全既存フィールド比較。計算27で追加した枝だけを比較対象から除く。 */
-export function withoutTreeBranches(world) {
-  const copy = structuredClone(world);
-  for (const tree of [...copy.trees, ...(Array.isArray(copy.deadwood) ? copy.deadwood : [])]) delete tree.branches;
-  return copy;
-}

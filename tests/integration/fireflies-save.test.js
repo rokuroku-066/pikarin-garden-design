@@ -6,19 +6,11 @@ import { SIMULATION_VERSION, TICKS_PER_DAY } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 
-function withoutFireflies(world) {
-  const result = structuredClone(world);
-  delete result.fireflies;
-  delete result.fireflyTraffic;
-  result.simulationVersion = 41;
-  return result;
-}
-
 // 出現・飛行・消灯は実更新から採取する。保存後の未来は環境/暮らしを含めて通常更新する。
 function lifecycleSnapshots() {
   const world = createWorld({ seed: '夜の蛍の保存', season: 'summer', terrain: 'waterside' });
   world.tick = 1500; world.weather = 'cloudy';
-  initializeFireflies(world, { overwrite: true });
+  initializeFireflies(world);
   const states = new Map([['waiting', structuredClone(world)]]);
   const advance = () => { world.tick++; updateFireflies(world); };
   for (let count = 0; count <= FIREFLY_MAX_GAP && !world.fireflies.length; count++) advance();
@@ -140,20 +132,6 @@ test('CHECK-102: 蛍のいる未来版を読込・上書きせず、正常な予
   assert.equal(saveWorld(loaded.world, storage).ok, false);
   assert.equal(storage.getItem(SAVE_KEY), raw);
   assert.equal(storage.getItem(BACKUP_KEY), backup);
-});
-
-test('CHECK-102: 計算43で蛍を加えても旧41の生態・生活・乱数の未来を変えない', () => {
-  const current = createWorld({ seed: '蛍がいても暮らしは同じ', season: 'summer', terrain: 'waterside' });
-  // 44からは本人が蛍を追えるので、登場時の独立性を調べる比較版を固定する。
-  current.simulationVersion = 43;
-  const old = withoutFireflies(current);
-  let observed = false;
-  for (let tick = 0; tick < 2 * TICKS_PER_DAY; tick++) {
-    stepWorld(current); stepWorld(old);
-    if (current.fireflies.length) observed = true;
-  }
-  assert(observed, '通常の世界更新で蛍が出現した');
-  assert.deepEqual(withoutFireflies(current), old, '共用RNG・植物・ぴかりん・記録が一致する');
 });
 
 test('CHECK-102: 複数気候の自然な夜に出現と消灯が続き、保存と個体数の上限を保つ', () => {

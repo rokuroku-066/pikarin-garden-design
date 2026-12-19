@@ -1,4 +1,3 @@
-// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -62,25 +61,9 @@ export async function woodcuttingCase(page, output) {
       }
       return result;
     };
-    // c9c6919の未変更原稿・従来斧を96×88pxへ描いたRGBAのSHA-256。
-    // 旧隣接作業の外見を、新しい距離の導入で書き換えないための固定比較。
-    const legacyFrames = {
-      right: ['440cb69b5d1f1001be636b66defd4ac9900baf4a4a0f682eab88fa5202b1266c',
-        '7c284d1c26fa69bd2501952614fc44857f9a4f624fdb43dc2afb959a6170462a',
-        '56849c8cb49ab8da23096c049f7ef2905770bc29ba89779ea8d40ed466551a6d',
-        'f317be2a737ca6cdee97d05a54c45a588a0f33e83c3262e7da04bb5d5a688e36',
-        '122d2efd16ceb2fe87e72606f540b2e1dd513344b51bb6a303fe9704f1c240cb',
-        '8f05335cc9bf11660e4b88d606cc3a771e9e56b0d2b8ef8b5fcc9cbd4f6de3e2'],
-      left: ['4eba40856c1fce6e32a891a39affd63dcadab9029193ee604aa165623a0284e8',
-        '2c2923c7039cf84e401c833a2d1bd860dc5fbc7eddf806c6526676ba3ce07d40',
-        '99be173d89eac45c6c39a6652ed452705823d39b008c2c372bda3c4600ad9b01',
-        'b10c3e1a5a9aade1ed513fed323fe447c69d9643fb7b9605c960d9fdb60b8f55',
-        'd9f3bf9360fdac5dba4259387b19515fa7f72bf45eccc49e751e6ab4c642cb1d',
-        '84194edc4173292cf3ad8cc6aa729e973651fae128bc6efd91f6a85bbcefa76f'],
-    };
     check(PIKARIN_SIZE === 44 && PIKARIN_ANCHOR.x === 22 && PIKARIN_ANCHOR.y === 42, '44px・共通アンカー維持');
-    for (const cutReach of [undefined, 24, 36]) for (const facing of ['right', 'left']) {
-      const mode = cutReach === undefined ? 'legacy' : `reach-${cutReach}`;
+    for (const cutReach of [24, 36]) for (const facing of ['right', 'left']) {
+      const mode = `reach-${cutReach}`;
       const idle = actor({ action: 'rest', facing, visualTime: 0 }), initial = bounds(idle.body), progress = [];
       for (let tick = 0; tick < 48; tick++) {
         const options = { action: 'chop', actionTicks: tick, facing, moving: false, carrying: null, materialKind: 'twig', cutReach, visualTime: 0 };
@@ -92,15 +75,7 @@ export async function woodcuttingCase(page, output) {
           && b.top >= ay - 42 && b.bottom < ay + 2, `${mode}/${facing}/${tick}: 本体の向きと44px枠`);
         check(total.left >= 0 && total.right < aw && total.top >= 0 && total.bottom < ah,
           `${mode}/${facing}/${tick}: 外側の道具も検査Canvas内`);
-        if (cutReach === undefined) for (const legacyReach of [8, 12]) {
-          check(equal(frame.pixels, actor({ ...options, cutReach: legacyReach }).pixels), `${facing}/${tick}: 旧隣接斧の画素維持`);
-        }
-        if (cutReach === undefined && tick < 12 && tick % 2 === 0) {
-          const digest = await crypto.subtle.digest('SHA-256', frame.pixels);
-          const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('');
-          check(hash === legacyFrames[facing][tick / 2], `${facing}/${tick}: c9c6919の旧隣接画像と一致`);
-        }
-        if (cutReach && tick % 12 === 6) check(facing === 'right' ? total.right >= ax + cutReach - 2 : total.left <= ax - cutReach + 1,
+        if (tick % 12 === 6) check(facing === 'right' ? total.right >= ax + cutReach - 2 : total.left <= ax - cutReach + 1,
           `${mode}/${facing}/${tick}: 刃が幹の近側まで届く`);
         check(frame.calls.some(c => c.color === '#a9b9ae') && !frame.calls.some(c => c.color === '#785b3f'), `${facing}/${tick}: 斧だけを所持表示`);
         check(equal(frame.pixels, actor({ ...options, visualTime: 1200 }).pixels), `${facing}/${tick}: 作業進捗は装飾時間に非依存`);
@@ -114,7 +89,7 @@ export async function woodcuttingCase(page, output) {
       check(equal(actor(moving).pixels, actor({ ...moving, action: 'walk' }).pixels), `${facing}: 移動中は斧と作業姿勢を消す`);
       check(actor({ ...moving, moving: false, action: 'rest' }).calls.length === 0, `${facing}: 中断後に斧を残さない`);
     }
-    for (const cutReach of [undefined, 24, 36]) for (let tick = 0; tick < 48; tick++) {
+    for (const cutReach of [24, 36]) for (let tick = 0; tick < 48; tick++) {
       const right = actor({ action: 'chop', facing: 'right', actionTicks: tick, cutReach, visualTime: 0 }).pixels;
       const left = actor({ action: 'chop', facing: 'left', actionTicks: tick, cutReach, visualTime: 0 }).pixels;
       let mismatch = 0;
@@ -198,7 +173,7 @@ export async function woodcuttingCase(page, output) {
       for (const [label, sample] of captures) samples.push({ facing, label, ...sample });
       episodes.push({ facing, elapsed, chopTicks, fellAt, builtAt, states: [...captures.keys()] });
     }
-    const bodyGallery = document.createElement('canvas'); bodyGallery.width = 1008; bodyGallery.height = 6 * 144;
+    const bodyGallery = document.createElement('canvas'); bodyGallery.width = 1008; bodyGallery.height = Math.ceil(bodyFrames.length / 6) * 144;
     const bg = bodyGallery.getContext('2d'); bg.imageSmoothingEnabled = false; bg.fillStyle = '#eef0e4'; bg.fillRect(0, 0, bodyGallery.width, bodyGallery.height); bg.font = '11px sans-serif';
     for (const [i, frame] of bodyFrames.entries()) {
       ac.putImageData(new ImageData(frame.pixels, aw, ah), 0, 0); const x = i % 6 * 168, y = Math.floor(i / 6) * 144;
@@ -290,9 +265,9 @@ export async function woodcuttingCase(page, output) {
         }
         const hit = samples.find(s => s.facing === 'right' && s.label === 'chop-6');
         if (hit) {
-          // 旧1セルや失効した対象は長い斧へ変えない。比較側だけ対象を解除し、現行の木の輪郭は揃える。
+          // 対象が無効なら斧を描かない。比較側だけ対象を解除し、木の輪郭は揃える。
           const invalidTargets = [
-            ['old-adjacent', w => { const c = w.character; c.x = c.cutTarget.x - 1; c.target.x = c.x; }],
+            ['one-cell', w => { const c = w.character; c.x = c.cutTarget.x - 1; c.target.x = c.x; }],
             ['missing-tree', w => { w.trees = w.trees.filter(t => t.id !== w.character.cutTarget.id); }],
             ['wrong-id', w => { w.character.cutTarget.id = 999; }],
             ['wrong-y', w => { w.character.cutTarget.y++; }],
@@ -305,7 +280,7 @@ export async function woodcuttingCase(page, output) {
           for (const [label, change] of invalidTargets) {
             const w = structuredClone(hit.world); change(w);
             const previous = structuredClone(w); previous.character.cutTarget = null;
-            check(equal(render(w), render(previous)), `${size}/${label}: 新斧の適用条件外は旧描画`); gateChecks++;
+            check(equal(render(w), render(previous)), `${size}/${label}: 無効な伐採先は対象なしと同じ描画`); gateChecks++;
           }
           // 木と足場を上下左右の端へ配置する制御診断。実原画と斧の全画素でclipを検出する。
           for (const facing of ['left', 'right']) for (const row of [0, hit.world.height - 1]) for (const actionTicks of [0, 2, 4, 6, 8, 10]) {

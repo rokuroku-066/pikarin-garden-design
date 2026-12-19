@@ -82,13 +82,13 @@ test('空床も満床も北2/左右5へ実際に歩き、寝床へ向いて20tic
   }
 });
 
-test('寝床の認知5セルと立ち位置まで4セルを別に制限し、端や近い旧地点へ補正しない', () => {
+test('寝床の認知5セルと立ち位置まで4セルを別に制限し、端や隣接地点へ補正しない', () => {
   for (const [x, y, expected] of [[11, 12, true], [10, 12, false], [16, 14, true], [16, 15, false]]) {
     const world = garden(x, y); advance(world);
     assert.equal(world.character.inspectKind === 'nest', expected, `${x},${y}`);
     if (expected) {
       assert.ok(distance({ x, y }, world.character.target) <= 4);
-      assert.ok(distance(world.character.target, world.nest) > 1, '新規選択は旧根元/隣接へ戻らない');
+      assert.ok(distance(world.character.target, world.nest) > 1, '根元や隣接地点を避ける');
     }
   }
   const edge = garden(0, 0); Object.assign(edge.nest, { x: 0, y: 0 }); advance(edge);

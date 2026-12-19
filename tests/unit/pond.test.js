@@ -26,7 +26,7 @@ function sample(tile, world, h = 1, time = 0) {
 
 test('孤立した池も中央に水面を残し、隣が水か浅瀬になれば岸を開く', () => {
   for (const tile of [8, 12]) {
-    const world = { width: 3, height: 3, simulationVersion: 51, weather: 'sunny',
+    const world = { width: 3, height: 3, weather: 'sunny',
       tiles: Array.from({ length: 9 }, () => ({ terrain: 'water' })) };
     const open = sample(tile, world);
     for (const [i, cell] of world.tiles.entries()) if (i !== 4) cell.terrain = 'land';

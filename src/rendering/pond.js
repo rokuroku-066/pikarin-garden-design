@@ -35,7 +35,7 @@ function neighbor(world, x, y) {
 
 function isBank(world, x, y) {
   const cell = neighbor(world, x, y);
-  return cell?.terrain === 'land' && !(world.simulationVersion >= 40 && cell.shallow > .035);
+  return cell?.terrain === 'land' && !(cell.shallow > .035);
 }
 
 // 隣り合う二辺に陸のある出っ張りと、斜めだけに陸のある入り江を逆向きの弧でつなぐ。

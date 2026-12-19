@@ -1,20 +1,21 @@
 import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js';
-import { nestMaterialCapacity, restingPlace } from '../simulation/homes.js';
+import { NEST_MATERIAL_CAPACITY } from '../core/config.js';
+import { restingPlace } from '../simulation/homes.js';
 import { isClaimed } from '../simulation/actors.js';
 import { leaveDeadwood } from '../simulation/deadwood.js';
 import { updateShade } from '../simulation/environment.js';
 import { recordEventAt } from '../simulation/events.js';
-import { LEAF_BUNDLE } from './leaf-piles.js';
+import { LEAF_BUNDLE } from './plant-leaves.js';
 import { nestBuildingPlan } from './nest-work.js';
 import { addGroundMaterial, materialProfile } from '../simulation/heritage.js';
 
 export const CUT_TICKS = 48;
 
-// 新規は木から離れた足場へ歩く。保存済みの隣接作業はそのまま続けられる。
+// 木の左右3マスの足場と、木との間の地面を確かめる。
 function cuttingFootIsClear(world, tree, foot) {
   if (!tree || !foot || tree.y !== foot.y) return false;
   const dx = foot.x - tree.x, span = Math.abs(dx);
-  if (span !== 1 && !(world.simulationVersion >= 24 && span === 3)) return false;
+  if (span !== 3) return false;
   for (let step = 1; step <= span; step++) {
     if (!isWalkable(world, tree.x + Math.sign(dx) * step, tree.y)) return false;
   }
@@ -22,7 +23,7 @@ function cuttingFootIsClear(world, tree, foot) {
 }
 
 function hasRoom(world) {
-  const capacity = nestMaterialCapacity(world);
+  const capacity = NEST_MATERIAL_CAPACITY;
   return world.nest.twigs <= capacity - LEAF_BUNDLE + Number.EPSILON * capacity;
 }
 
@@ -66,13 +67,13 @@ function looseTwigCost(world) {
 /** 見えている食料を残し、拾える枝より行きやすい木を実経路から選ぶ。 */
 export function woodcuttingPlan(world) {
   const c = world.character;
-  if (world.simulationVersion < 23 || world.tick - c.lastBuildTick < 120 || distance(c, world.nest) > 12
+  if (world.tick - c.lastBuildTick < 120 || distance(c, world.nest) > 12
     || !hasRoom(world) || world.nest.twigs > world.nest.leaves || !foodRemains(world)) return null;
   const looseCost = looseTwigCost(world);
   const candidates = [];
   for (const tree of world.trees) {
     if (distance(c, tree) > 6 || !suitableTree(world, tree) || isClaimed(world, 'chop', tree)) continue;
-    for (const dx of world.simulationVersion >= 24 ? [-3, 3] : [-1, 1]) {
+    for (const dx of [-3, 3]) {
       const target = { x: tree.x + dx, y: tree.y };
       if (!cuttingFootIsClear(world, tree, target) || !foodRemains(world, target, c)) continue;
       const path = findPath(world, c, target), homePath = nestBuildingPlan(world, target)?.path;
@@ -91,7 +92,7 @@ export function woodcuttingPlan(world) {
 
 export function cuttingAvailable(world) {
   const c = world.character, target = c.cutTarget;
-  if (!target || world.simulationVersion < 23 || !hasRoom(world)) return false;
+  if (!target || !hasRoom(world)) return false;
   // 迂回中に見えなくなった木やその周囲の変化は、近づいてから確かめる。
   if (distance(c, target) > 6) return true;
   const tree = world.trees.find(tree => tree.id === target.id && tree.x === target.x && tree.y === target.y);
@@ -107,10 +108,10 @@ export function completeWoodcutting(world) {
   if (!wood) return false;
   world.trees = world.trees.filter(item => item.id !== tree.id);
   const root = tileAt(world, tree.x, tree.y);
-  addGroundMaterial(world, root, 'leaf', tree.growth * 0.3, tree);
+  addGroundMaterial(root, 'leaf', tree.growth * 0.3, tree);
   updateShade(world);
   c.carrying = 'twig'; c.materialKind = 'twig';
-  if (world.simulationVersion >= 36) c.carriedTraits = materialProfile(tree.heritage);
+  c.carriedTraits = materialProfile(tree.heritage);
   c.carryingFrom = { x: tree.x, y: tree.y };
   world.stats.materialsGathered += 1;
   world.stats.treesFelled += 1;
