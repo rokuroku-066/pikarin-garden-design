@@ -141,13 +141,14 @@ function seedCarrier(content, { open }, { actorId }, sprouted) {
 function plantDetails(world, content, actions, plant, kind) {
   const { confirm, queue } = actions;
   const p = world.progress;
-  const family = p.families[plant.heritage.family];
+  const family = plant.heritage && p.families[plant.heritage.family];
   const flower = kind === 'flower';
-  const name = flower ? familyName(world, plant) : kind === 'tree' ? '果樹' : '花の茂み';
+  const name = flower ? (plant.heritage ? familyName(world, plant) : '小花') : kind === 'tree' ? '果樹' : '花の茂み';
   const stage = plant.dormant ? '休眠' : phases[plant.phase];
   const title = stage ? name + '　' + stage : name;
   const item = el('article');
-  item.append(el('h3', title + '　株 ' + plant.id), el('p', '第' + plant.heritage.generation + '世代'));
+  item.append(el('h3', title + '　株 ' + plant.id));
+  if (plant.heritage) item.append(el('p', '第' + plant.heritage.generation + '世代'));
   if (plant.parents?.length) item.append(el('small', '親株 ' + plant.parents.join('・')));
   if (flower) {
     if (plant.journey) seedCarrier(item, actions, plant.journey, true);
@@ -162,9 +163,11 @@ function plantDetails(world, content, actions, plant, kind) {
   }
   item.append(button(plant.protected ? '保護を外す' : '保護する',
     () => queue({ type: 'protect', kind, id: plant.id })));
-  const details = el('details');
-  details.append(el('summary', '特徴を見る'), traits(plant.heritage));
-  item.append(details);
+  if (plant.heritage) {
+    const details = el('details');
+    details.append(el('summary', '特徴を見る'), traits(plant.heritage));
+    item.append(details);
+  }
   if (flower && family && p.powers.inherit) {
     const trait = select('残す特徴', types);
     item.append(el('p', '今回の開花 ' + family.blooms + ' / 5株　' + family.achievements.join('、')), trait,

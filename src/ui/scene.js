@@ -3,6 +3,7 @@ import { daylight } from '../simulation/time.js';
 import { propagation } from '../progression/garden.js';
 import { drawSeasonLight } from '../rendering/season-light.js';
 import { groupColor } from './companions.js';
+import { drawFlowerMap } from '../rendering/flower-map.js';
 
 const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
 const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f', light: '#ffeeb0' };
@@ -52,17 +53,23 @@ function groupMap(ctx, world, layout) {
   }
 }
 
-function mapLayer(ctx, world, layer, layout, focus) {
+function mapLayer(ctx, world, layer, layout, focus, flowerId) {
   const { tile } = layout;
+  ctx.fillStyle = '#192d29';
+  if (layer === 'flowers') {
+    ctx.globalAlpha = 0.46;
+    ctx.fillRect(-layout.offsetX, -layout.offsetY, layout.pixelWidth, layout.pixelHeight);
+    ctx.globalAlpha = 1;
+    return drawFlowerMap(ctx, world, tile, flowerId);
+  }
+  ctx.globalAlpha = 0.35;
+  ctx.fillRect(0, 0, world.width * tile, world.height * tile);
+  if (layer === 'groups') return groupMap(ctx, world, layout);
   const sun = daylight(world);
   const flowers = layer === 'light' ? world.flowers.filter(flower => flower.phase === 'bloom') : [];
   const source = flowers.find(flower => flower.x === focus?.x && flower.y === focus?.y) ?? flowers[0];
   const lit = source ? [source, ...propagation(world, source)] : [];
   const receivers = new Set(lit.map(point => point.x + point.y * world.width));
-  ctx.fillStyle = '#192d29';
-  ctx.globalAlpha = 0.35;
-  ctx.fillRect(0, 0, world.width * tile, world.height * tile);
-  if (layer === 'groups') return groupMap(ctx, world, layout);
   for (const [i, cell] of world.tiles.entries()) {
     const strength = {
       water: cell.moisture, sun: sun * (1 - cell.shade),
@@ -94,7 +101,7 @@ function mark(ctx, point, tile, color) {
 export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }) {
   const overlay = document.getElementById('garden-overlay');
   const ctx = overlay.getContext('2d');
-  const camera = { center: null, overview: false, layer: '', selection: null, targets: [] };
+  const camera = { center: null, overview: false, layer: '', selection: null, flowerId: null, targets: [] };
   let layout;
   let pointer;
   let trails = [];
@@ -123,7 +130,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     if (flash && (time - flash.start > 900 || reduced)) flash = null;
     const { selection, targets } = camera;
     const layer = isQuiet() ? '' : camera.layer;
-    const key = layer && layer !== 'groups' && [layer, world.tick, selection?.x, selection?.y].join('/');
+    const key = layer && layer !== 'groups' && [layer, world.tick, selection?.x, selection?.y, camera.flowerId].join('/');
     if (key && key === lastMap && !flash) return;
     lastMap = flash ? '' : key;
     const used = Boolean(layer || selection || targets.length || flash || trails.length || world.progress?.seasonal.length);
@@ -133,7 +140,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     ctx.save();
     ctx.translate(layout.offsetX, layout.offsetY);
     const tile = layout.tile;
-    if (layer) mapLayer(ctx, world, layer, layout, selection);
+    if (layer) mapLayer(ctx, world, layer, layout, selection, camera.flowerId);
     if (!layer && daylight(world) === 0) drawSeasonLight(ctx, world.progress.seasonal, tile, time);
     ctx.fillStyle = '#fff9a9';
     for (const point of trails) {
@@ -194,6 +201,15 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   });
   return {
     camera, draw,
+    selectionBounds() {
+      if (!layout || !camera.selection) return null;
+      const rect = canvas.getBoundingClientRect();
+      const scale = rect.width / layout.pixelWidth;
+      const { tile, offsetX, offsetY } = layout;
+      const x = rect.left + (offsetX + camera.selection.x * tile) * scale;
+      const y = rect.top + (offsetY + camera.selection.y * tile) * scale;
+      return new DOMRect(x - scale, y - scale, (tile + 2) * scale, (tile + 2) * scale);
+    },
     cancelPointer() { pointer = null; },
     flash(point, start) { flash = { x: point.x, y: point.y, start }; },
   };
