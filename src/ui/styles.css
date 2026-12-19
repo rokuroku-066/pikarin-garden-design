@@ -276,7 +276,8 @@ body.observing { overflow: hidden; }
   font-size: 13px;
 }
 #manage-panel button + button, #sheet button + button { margin-left: 4px; }
-#sheet-content > button, #sheet-content > a { width: 100%; display: block; margin-left: 0; text-align: center; }
+#sheet-content > button, #sheet-content > a { width: 100%; display: block; text-align: center; }
+#sheet-content > button + button { margin-left: 0; }
 #sheet-content button.primary { display: block; width: 100%; background: var(--green); color: var(--paper); }
 #controls #sheet-content button.primary:hover { background: #41734f; }
 #sheet .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -298,6 +299,19 @@ body.observing { overflow: hidden; }
 #sheet .treasure-shelf canvas { width: 48px; height: 48px; }
 #sheet .treasure-space { border: 1px dashed #becba6; color: #718562; }
 #sheet .treasure-space span { font-size: 22px; }
+#sheet-content button.flower-memory {
+  display: grid;
+  grid-template-columns: 48px 1fr max-content;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: #f3f4de;
+  border: 1px solid var(--line);
+}
+#sheet-content .flower-memory canvas { width: 48px; height: 48px; }
+#sheet-content .flower-memory small { color: #4c603b; font-weight: 400; }
+.visit-flower { color: var(--green); font-size: 12px; border-bottom: 1px solid; }
 #sheet .habit-note { border-left: 3px solid #e6bb63; padding-left: 9px; }
 #sheet img { width: 100%; display: block; image-rendering: pixelated; }
 #sheet table { width: 100%; text-align: right; font-size: 12px; border-collapse: collapse; }

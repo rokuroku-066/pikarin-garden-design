@@ -139,9 +139,29 @@ test('主保存が消えた場合にも正常な予備を復元する', () => {
   assert.match(loaded.error, /主保存/);
 });
 
+test('計算版47は移動途中の状態を保ったまま再開し、最初の保存で変更前の原文を予備に残す', () => {
+  const original = createWorld();
+  original.simulationVersion = 47;
+  stepWorld(original, 1);
+  assert.ok(original.character.path.length);
+  const raw = JSON.stringify(original);
+  const storage = memoryStorage({ [SAVE_KEY]: raw });
+  const loaded = loadWorld(storage);
+  assert.equal(loaded.source, 'primary');
+  assert.equal(storage.getItem(SAVE_KEY), raw);
+  const expected = { ...original, simulationVersion: 48 };
+  assert.deepEqual(loaded.world, expected);
+  assert.equal(saveWorld(loaded.world, storage).ok, true);
+  assert.equal(storage.getItem(BACKUP_KEY), raw);
+  storage.setItem(SAVE_KEY, JSON.stringify({ ...original, rngState: -1 }));
+  const recovered = loadWorld(storage);
+  assert.equal(recovered.source, 'backup');
+  assert.deepEqual(stepWorld(recovered.world, 100), stepWorld(expected, 100));
+});
+
 test('保存v3で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
   const current = worldForTest(), backup = JSON.stringify(current);
-  for (let version = 1; version < current.simulationVersion; version++) {
+  for (let version = 1; version < 47; version++) {
     const raw = JSON.stringify({ ...current, simulationVersion: version });
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const recovered = loadWorld(storage);

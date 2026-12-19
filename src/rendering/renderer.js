@@ -1,10 +1,13 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
 import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
+import { currentVisit } from '../character/flower-memory.js';
+import { mixColor } from '../core/color.js';
+import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
 import { drawDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
-import { seasonInfo } from '../simulation/time.js';
+import { daylight, seasonInfo } from '../simulation/time.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { mealPose } from '../character/meal-pose.js';
@@ -64,12 +67,6 @@ const SEASON_PALETTES = Object.freeze({
     shaded: ['#96a18f', '#9ea997', '#a6b19f', '#aeb7a7', '#b4bcae'],
     tuft: '#8f9b81', tuftLight: '#c6cbb4', leavesDark: '#7c8064', leaves: '#949b77', leavesLight: '#adb18e', leavesTop: '#c3c6a7' },
 });
-
-function mixColor(from, to, ratio) {
-  const component = offset => Math.round(parseInt(from.slice(offset, offset + 2), 16) * (1 - ratio)
-    + parseInt(to.slice(offset, offset + 2), 16) * ratio).toString(16).padStart(2, '0');
-  return `#${component(1)}${component(3)}${component(5)}`;
-}
 
 const GRASS_SOIL_RGB = Object.freeze([parseInt(PALETTE.soil.slice(1), 16), 0xb8b18a]);
 
@@ -493,6 +490,7 @@ function drawSteppingStone(ctx, x, y, tile, wet) {
 }
 
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
+  const night = world.simulationVersion >= 48 && !daylight(world);
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
   const wetColor = mixColor(seasonPalette.grass[2], '#7caaa9', 0.56);
@@ -620,6 +618,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         rect(ctx, '#c1c8a4', px + 3, py + tile - 5, 2, 1);
       }
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor, !(world.simulationVersion >= 39));
+      if (cell.flowerGlow) drawTrail(ctx, cell.flowerGlow, centerX, centerY, tile, h, visualTime, night);
       if (cell.stone) drawSteppingStone(ctx, centerX, centerY + 1, tile, surfaceWater(cell) > 0.05);
     }
   }
@@ -1690,11 +1689,14 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   const gesture = world.personality?.gesture;
   const characterOptions = {
     hue: figure.hue,
-    facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
+    facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing :
+      figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
     interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
-    emotion: emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
+    emotion: figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
+    flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
+    flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
     habitTicks: gesture ? world.tick - gesture.tick : 0,
     socialTask: social?.task?.kind, seed: Boolean(social?.seed),
     decoration: social?.packed ? social.decoration : null,
@@ -1854,10 +1856,12 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const decoration = social?.packed ? null : social?.decoration;
     const position = focus?.position ?? pose ?? character;
     const characterPoint = scene.characterPoint;
+    const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
     const drawing = figure => {
       const actor = source.characters?.find(item => item.id === figure.id);
       const view = figure.focused ? world : actorView(source, actor);
-      return actorDrawing(view, { ...figure, hue: actor?.traits.hue }, scene, trees, bushes, time);
+      const partnerFacing = figure === pair?.left ? 'right' : figure === pair?.right ? 'left' : null;
+      return actorDrawing(view, { ...figure, hue: actor?.traits.hue, partnerFacing }, scene, trees, bushes, time);
     };
     const { drawCharacter, action, sunlight, sharing } = characterPoint
       ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
@@ -2083,9 +2087,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
       Math.round(36 * width * height / (32 * 24)), scene.figures);
     farewell(ctx, world, tile);
     ctx.restore();
+    if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
     const dream = characterPoint && action === 'sleep' && currentDream(world);
     if (dream) drawDream(ctx, dream, characterPoint.x + offsetX,
-      characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds);
+      characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
+      world.personality.flowerDreamColor);
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds };
 

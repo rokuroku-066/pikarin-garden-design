@@ -1,5 +1,4 @@
-import { validateWorld } from './storage.js';
-import { bindPrimary } from '../simulation/actors.js';
+import { restoreWorld } from './storage.js';
 
 function imageData(blob) {
   return new Promise((resolve, reject) => {
@@ -32,9 +31,7 @@ function decodeImages(values) {
 
 export async function decodeBackup(file) {
   const data = JSON.parse(await file.text());
-  const world = data?.world ?? data;
-  const validation = validateWorld(world);
-  if (!validation.ok) throw new Error(validation.error);
-  bindPrimary(world);
+  const { world, error } = restoreWorld(data?.world ?? data);
+  if (error) throw new Error(error);
   return { world, photos: decodeImages(data.photos ?? []) };
 }

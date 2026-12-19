@@ -5,6 +5,23 @@ const palette = {
 };
 
 const icons = {
+  flower: [
+    '      xxxx',
+    '     xwpppx',
+    '  xxxxppppxxxx',
+    ' xwpppxppxpwppx',
+    ' xppppxxxxppppx',
+    ' xpppxwlyyxpppx',
+    '  xxxxyyyoxxxx',
+    '   xppxxxxppx',
+    '  xwpppxpppppx',
+    '  xppppxxppppx',
+    '   xxxxggxxxx',
+    '  ggg  gg  ggg',
+    '  gvvg gg gvvg',
+    '   ggvgggvvgg',
+    '      gggg',
+  ],
   water: [
     '          xxx',
     '         xbbbx',
@@ -118,17 +135,24 @@ const icons = {
   ],
 };
 
+function paint(canvas, rows, colors) {
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext('2d');
+  rows.forEach((line, y) => {
+    for (let x = 0; x < line.length; x++) {
+      if (line[x] === ' ') continue;
+      ctx.fillStyle = colors[line[x]];
+      ctx.fillRect(x, y + 1, 1, 1);
+    }
+  });
+}
+
+export function paintFlower(canvas, color) {
+  paint(canvas, icons.flower, { ...palette, p: color });
+}
+
 export function paintIcons() {
   for (const canvas of document.querySelectorAll('canvas[data-icon]')) {
-    canvas.width = canvas.height = 16;
-    const ctx = canvas.getContext('2d');
-    const rows = icons[canvas.dataset.icon];
-    rows.forEach((line, y) => {
-      for (let x = 0; x < line.length; x++) {
-        if (line[x] === ' ') continue;
-        ctx.fillStyle = palette[line[x]];
-        ctx.fillRect(x, y + 1, 1, 1);
-      }
-    });
+    paint(canvas, icons[canvas.dataset.icon], palette);
   }
 }

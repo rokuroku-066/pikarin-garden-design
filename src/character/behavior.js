@@ -23,6 +23,7 @@ import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
 import { surfaceWater } from '../simulation/hydrology.js';
 import { watchBird } from '../simulation/birds.js';
 import { STROLL_WATER_PENALTY } from './walks.js';
+import { flowerViewingPoints } from './flower-memory.js';
 import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
   canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
 import { rememberChoice, sharedRepair, tickSocial } from './social.js';
@@ -304,12 +305,6 @@ const observableBush = bush => bush.growth >= 0.45 && bush.vitality >= 0.2 && bu
   && (bush.phase === 'bud' || bush.phase === 'bloom');
 
 const observableFlower = flower => flower.phase === 'bud' || flower.phase === 'bloom';
-
-function flowerViewingPoints(flower) {
-  // 体や背中で小花を覆わない地点。通常/compactで共通の世界座標を使う。
-  return [{ x: flower.x, y: flower.y - 1 }, { x: flower.x - 3, y: flower.y },
-    { x: flower.x + 3, y: flower.y }];
-}
 
 function bushViewingGround(world, point) {
   return isWalkable(world, point.x, point.y) && !bushCrowdsPoint(world, point)

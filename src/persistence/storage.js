@@ -500,6 +500,21 @@ function inspectCharacter(world, checks) {
   requireThat(typeof character.sunbathRecorded === 'boolean', '日光浴中の経験記録状態');
 }
 
+const garden47 = saved => isRecord(saved) && saved.version === 3 && saved.simulationVersion === 47;
+
+export function unsupportedVersion(saved) {
+  return isRecord(saved) && !garden47(saved)
+    && ((Number.isInteger(saved.version) && saved.version !== SAVE_VERSION)
+      || (Number.isInteger(saved.simulationVersion) && saved.simulationVersion !== SIMULATION_VERSION));
+}
+
+// 計算版48で増えた花の記憶と光は任意。元の保存を予備に残し、過去の体験は補わない。
+export function restoreWorld(saved) {
+  const world = garden47(saved) ? { ...saved, simulationVersion: 48 } : saved;
+  const result = validateWorld(world);
+  return result.ok ? { world: bindPrimary(world), error: null } : { world: null, error: result.error };
+}
+
 function decode(raw) {
   let world;
   try {
@@ -507,20 +522,7 @@ function decode(raw) {
   } catch {
     return { world: null, error: '保存データのJSONが破損しています。' };
   }
-  const result = validateWorld(world);
-  if (result.ok) bindPrimary(world);
-  return result.ok ? { world, error: null } : { world: null, error: result.error };
-}
-
-function incompatibleVersion(raw) {
-  if (raw === null) return false;
-  try {
-    const value = JSON.parse(raw);
-    return isRecord(value) && ((Number.isInteger(value.version) && value.version !== SAVE_VERSION)
-      || (Number.isInteger(value.simulationVersion) && value.simulationVersion !== SIMULATION_VERSION));
-  } catch {
-    return false;
-  }
+  return { ...restoreWorld(world), unsupported: unsupportedVersion(world) };
 }
 
 /** 前回の正常保存だけを予備へ退避する。書き込み失敗時に成功を返さない。 */
@@ -529,11 +531,12 @@ export function saveWorld(world, storage) {
   if (!validation.ok) return validation;
   try {
     const previous = storage.getItem(SAVE_KEY);
-    if (incompatibleVersion(previous)) {
+    const decoded = previous === null ? null : decode(previous);
+    if (decoded?.unsupported) {
       return { ok: false, error: '対応していない版の保存データを保護するため、上書きしませんでした。' };
     }
     const serialized = JSON.stringify(world);
-    if (previous !== null && decode(previous).world !== null) {
+    if (decoded?.world) {
       storage.setItem(BACKUP_KEY, previous);
     }
     storage.setItem(SAVE_KEY, serialized);
@@ -565,7 +568,7 @@ export function loadWorld(storage) {
     primary = storage.getItem(SAVE_KEY);
     if (primary !== null) {
       const result = decode(primary);
-      if (result.world) return { ...result, source: 'primary' };
+      if (result.world) return { world: result.world, error: null, source: 'primary' };
       primaryError = result.error;
     }
   } catch {

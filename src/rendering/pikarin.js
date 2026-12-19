@@ -1,4 +1,5 @@
 import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
+import { drawFlowerLight } from './flower-glow.js';
 
 // 指定された基本三面原稿の実測範囲。画像幅の等分ではなく、不透明な輪郭から測定。
 export const PIKARIN_SIZE = 44;
@@ -303,6 +304,9 @@ export function drawPikarin(ctx, x, y, options = {}) {
   if (facing === 'left') ctx.scale(-1, 1);
   ctx.drawImage(frame, 0, 0);
   if (emotion) drawExpressionLight(ctx, emotion, time);
+  if (options.flowerGlow && !sleeping && !progressing && action !== 'eat') {
+    drawFlowerLight(ctx, options.flowerColor, options.flowerGlow, time, options.reunion);
+  }
   if (gesture?.pat) {
     ctx.fillStyle = '#fffab4';
     ctx.fillRect(-2, 29, 2, 1);

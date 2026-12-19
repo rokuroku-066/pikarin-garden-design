@@ -1,9 +1,12 @@
 import { TICKS_PER_DAY } from '../core/config.js';
+import { FLOWER_COLORS } from '../core/color.js';
 import { actorName, actorView, stageOf } from '../simulation/actors.js';
-import { dayInfo } from '../simulation/time.js';
+import { dayInfo, seasonInfo } from '../simulation/time.js';
+import { favoriteFlower } from '../character/flower-memory.js';
 import { drawPikarin } from '../rendering/pikarin.js';
 import { describeAction } from './narrative.js';
-import { button, el, percent, pos, row } from './elements.js';
+import { button, el, here, percent, pos, row } from './elements.js';
+import { paintFlower } from './icons.js';
 
 const stages = { baby: '幼体', young: '若体', adult: '成体', elder: '老体' };
 const causes = { age: '寿命', hunger: '飢え', crowding: '過密' };
@@ -94,6 +97,31 @@ export function companions(world, content, { selectActor, open }, ids) {
   return update;
 }
 
+// 花色と行き先は眺めた当時の記録を使う。同じ場所に別の株が育つこともある。
+export function flowerMemory(world, actor, visit, focus) {
+  const date = tick => seasonInfo({ tick, config: world.config }).label + ' ' + dayInfo({ tick }).day + '日目';
+  const first = date(visit.firstTick), last = date(visit.lastTick);
+  const plant = world.flowers.find(here(visit));
+  const place = !plant ? '咲いていた場所' : plant.id === visit.id ? '花の場所' : '今は別の株';
+  const name = FLOWER_COLORS[visit.color.toLowerCase()];
+  const title = name ? name + 'の花' : '小花';
+  const card = button('', () => {
+    const note = actorName(actor.id) + 'が' + title + 'を眺めた場所' + pos(visit);
+    const current = world.flowers.find(here(visit));
+    focus(visit, current && current.id !== visit.id ? note + '。今は別の株が育っています。' : note);
+  }, 'flower-memory');
+  card.dataset.flower = visit.id;
+  const icon = el('canvas');
+  paintFlower(icon, visit.color);
+  icon.setAttribute('aria-hidden', 'true');
+  const text = el('span');
+  text.append(el('strong', title + '　' + visit.visits + '回'),
+    el('small', first === last ? first : first + ' → ' + last),
+    el('small', place + pos(visit)));
+  card.append(icon, text, el('span', '訪ねる', 'visit-flower'));
+  return card;
+}
+
 export function familyTree(world, content, { selectActor, open, focus }, id) {
   const all = [...world.characters, ...world.population.history];
   const current = all.find(item => item.id === id) ?? world.actor ?? all.at(-1);
@@ -116,6 +144,8 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
     card.append(el('p', when(current.deathTick) + 'に光に還った（' + causes[current.cause] + '）'),
       button('最後の場所を見る', () => focus(current, actorName(current.id) + 'の思い出')));
   } else card.append(button('この子を見る', () => selectActor(current.id)));
+  const flower = favoriteFlower(current);
+  if (flower) card.append(el('h3', 'お気に入りの一輪'), flowerMemory(world, current, flower, focus));
   card.append(nature(current));
   tree.append(card);
   const children = all.filter(actor => actor.parents.includes(current.id)).sort((a, b) => a.id - b.id);

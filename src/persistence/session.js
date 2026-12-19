@@ -1,7 +1,5 @@
-import { SAVE_VERSION, SIMULATION_VERSION } from '../core/config.js';
 import { grantAbsence } from '../progression/garden.js';
-import { validateWorld } from './storage.js';
-import { bindPrimary } from '../simulation/actors.js';
+import { restoreWorld, unsupportedVersion, validateWorld } from './storage.js';
 import { createWriter, openGardenDatabase, readSnapshots, requested, transact } from './database.js';
 import { decodeBackup, encodeBackup } from './backup.js';
 
@@ -26,19 +24,16 @@ function readSnapshot(saved) {
   if (!(saved && timestamp(saved.generation) && saved.generation > 0
     && timestamp(saved.savedAt) && timestamp(saved.paidThrough)
     && (saved.awayAt === null || saved.awayAt === saved.savedAt))) return null;
-  const { world } = saved;
-  if (!validateWorld(world).ok || saved.flowers !== blooms(world)) return null;
-  bindPrimary(world);
-  return world;
+  const { world } = restoreWorld(saved.world);
+  return world && saved.flowers === blooms(world) ? world : null;
 }
 
 function chooseSnapshot({ primary, backup }) {
   if (primary === undefined && backup === undefined) return { world: null, source: null, error: null };
   const world = readSnapshot(primary);
   if (world) return { saved: primary, world, source: 'primary' };
-  const newer = primary?.world?.version > SAVE_VERSION || primary?.world?.simulationVersion > SIMULATION_VERSION;
   const fallback = readSnapshot(backup);
-  if (fallback) return { saved: backup, world: fallback, source: 'backup', newer };
+  if (fallback) return { saved: backup, world: fallback, source: 'backup', unsupported: unsupportedVersion(primary?.world) };
   return { error: '主保存と予備から庭を復元できませんでした。データを書き出すか、バックアップから復元してください。' };
 }
 
@@ -99,7 +94,7 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
       const { primary, backup } = await readSnapshots(store);
       const valid = readSnapshot(primary);
       const previous = valid ? primary : readSnapshot(backup) ? backup : null;
-      if ((previous?.generation ?? 0) !== generation
+      if (unsupportedVersion(primary?.world) || (previous?.generation ?? 0) !== generation
           || (!previous && (primary !== undefined || backup !== undefined))) {
         setReadOnly(true);
         throw new Error('保存先の庭が変わりました。再読み込みしてください。');
@@ -113,10 +108,10 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
   async function restore() {
     setReadOnly(!await writer.acquire());
     const loaded = await load();
-    const { world, saved, source, error, newer } = loaded;
-    if (newer) {
+    const { world, saved, source, error, unsupported } = loaded;
+    if (unsupported) {
       setReadOnly(true);
-      onNotice('新しい版の主保存があるため、予備を閲覧専用で開きました。');
+      onNotice('主保存が対応外の版のため、予備を閲覧専用で開きました。');
     } else if (source === 'backup') onNotice('前回の予備保存から再開しました。');
     if (!world || readOnly) return { world: world ?? null, source, readOnly, error, absence: 0 };
 

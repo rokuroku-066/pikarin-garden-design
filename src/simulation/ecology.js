@@ -12,6 +12,7 @@ import { applyLeafDrift } from './leaf-drift.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 import { weatherNest } from './nest-furnishing.js';
 import { releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
+import { fadeFlowerGlow } from './flower-glow.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -92,6 +93,7 @@ function updateGround(world, light, season) {
     // 無人で乾いた住みかを失った庭では、踏まれなくなった水はけの良い土から回復する。
     const infiltration = recovering && !tile.shore && tile.wear < 0.1 ? Math.max(0, 0.39 - retention) * 0.2 : 0;
     tile.puddle = clamp(tile.puddle + added - drainage - infiltration);
+    if (tile.flowerGlow) fadeFlowerGlow(tile, rain);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
     const decomposed = world.simulationVersion >= 39 ? 0 : Math.min(tile.litter, 0.00012 + tile.moisture * 0.00018);
     tile.litter = clamp(tile.litter - decomposed);
