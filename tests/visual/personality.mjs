@@ -39,7 +39,7 @@ export async function personalityCase(isolatedPage, output, width) {
     assert.match(await page.locator('#message').textContent(), /花びらを拾った場所（15, 16）/);
 
     const result = await page.evaluate(async ({ world, compact }) => {
-      const { drawPikarin } = await import('/src/rendering/pikarin.js');
+      const { drawPikarin, pikarinScale } = await import('/src/rendering/pikarin.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const canvas = document.createElement('canvas');
       const renderer = createRenderer(canvas, { compact });
@@ -68,9 +68,12 @@ export async function personalityCase(isolatedPage, output, width) {
         sources.add(source);
         draw(source, ...args);
       };
-      function frame(options, i, j) {
+      function drawFrame(options) {
         ctx.clearRect(0, 0, 52, 52);
         drawPikarin(ctx, 26, 47, options);
+      }
+      function frame(options, i, j) {
+        drawFrame(options);
         ink.drawImage(sprite, i * 52, j * 52);
         return sprite.toDataURL();
       }
@@ -85,13 +88,50 @@ export async function personalityCase(isolatedPage, output, width) {
         right: '49488c0623f05afba4232d06abc34d29b842862379c7d70659da6afc2d7921ee',
         back: '7453cc8b09b29e58baa5c6c622b8c712c70f91b0871790db85128f33972a3d79',
       };
-      for (const facing of directions) {
+      // 頭上の呼吸の印を避けて中央の高さと接地面を比べる。
+      function shape(options) {
+        drawFrame(options);
+        const column = new Uint32Array(ctx.getImageData(26, 0, 1, 52).data.buffer);
+        const base = new Uint32Array(ctx.getImageData(0, 44, 52, 3).data.buffer);
+        return { top: column.findIndex(Boolean), contact: base.filter(Boolean).length, base };
+      }
+      // 顔の中央を左右に分け、幼体でも閉じた目が消えず、背面に残らないことを確認。
+      function checkEyelids(facing, scale) {
         ctx.clearRect(0, 0, 52, 52);
-        drawPikarin(ctx, 26, 47, { facing });
+        ctx.save();
+        ctx.translate(26, 47);
+        ctx.scale(scale, scale);
+        drawPikarin(ctx, 0, 0, { facing, action: 'sleep' });
+        ctx.restore();
+        const half = Math.round(12 * scale);
+        for (const side of ['left', 'right']) {
+          const x = side === 'left' ? 26 - half : 26;
+          const face = ctx.getImageData(x, 47 - Math.round(16 * scale), half, Math.round(4 * scale)).data;
+          const eye = face.some((v, i) => i % 4 === 0 && v < 140 && face[i + 3]);
+          if (eye !== (facing === 'front' || facing === side)) throw new Error(`${facing}/${scale} の寝顔の${side}側の目`);
+        }
+      }
+      for (const facing of directions) {
+        const standing = shape({ facing });
         const pixels = ctx.getImageData(0, 0, 52, 52).data;
         const digest = await crypto.subtle.digest('SHA-256', pixels);
         const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
         if (hash !== baseViews[facing]) throw new Error(`${facing} の普段の姿が基本原稿と異なります`);
+        const asleep = shape({ facing, action: 'sleep' });
+        const breath = shape({ facing, action: 'sleep', visualTime: 2800 });
+        if (asleep.top <= standing.top || asleep.contact <= standing.contact) {
+          throw new Error(`${facing} の寝姿で背が低くならないか、お腹が地面についていません`);
+        }
+        if (Math.abs(asleep.top - breath.top) !== 1 || !asleep.base.every((v, i) => v === breath.base[i])) {
+          throw new Error(`${facing} の呼吸で背が動かないか、接地面がずれています`);
+        }
+        drawFrame({ facing, action: 'walk' });
+        const walk = sprite.toDataURL();
+        drawFrame({ facing, action: 'sleep', moving: true });
+        if (sprite.toDataURL() !== walk) throw new Error(`${facing} で寝床への移動中に寝ています`);
+        const bow = shape({ facing, habit: 'bow', habitTicks: 3, action: 'inspect' });
+        if (bow.top >= asleep.top) throw new Error(`${facing} でおじぎが寝姿になっています`);
+        for (const scale of [pikarinScale(0), 1]) checkEyelids(facing, scale);
       }
       const faces = directions.map((facing, j) => {
         const details = new Set();
@@ -100,9 +140,14 @@ export async function personalityCase(isolatedPage, output, width) {
           // 光や上下動を除いて目・口だけでも表情を区別できる。背中には顔を描かない。
           const { data } = ctx.getImageData(0, 0, 52, 52);
           const foot = Math.floor(data.findLastIndex((a, p) => p % 4 === 3 && a) / (52 * 4));
+          const asleep = pose.action === 'sleep';
+          if (asleep) {
+            if (foot !== 46) throw new Error(`${facing} の寝姿で足元の基準点がずれています`);
+            if (facing === 'back') return image;
+          }
           const x = facing === 'front' ? 13 : facing === 'left' ? 10 : 25;
           const width = facing === 'front' ? 25 : 17;
-          details.add(ctx.getImageData(x, foot - 29, width, 14).data.join(','));
+          details.add(ctx.getImageData(x, foot - (asleep ? 19 : 29), width, 14).data.join(','));
           return image;
         });
         if (details.size !== (facing === 'back' ? 1 : poses.length)) {

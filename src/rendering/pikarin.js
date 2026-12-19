@@ -1,5 +1,6 @@
 import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
 import { drawFlowerLight } from './flower-glow.js';
+import { paintSleepBase, SLEEP_BASE_HEIGHT } from './sleep-pose.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 
 export function pikarinScale(ageTicks = 2 * TICKS_PER_DAY) {
@@ -22,6 +23,7 @@ const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
 const NEST_SWEEP = Object.freeze([0, -1, -2, 2, 1, 0]);
 const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
 const VIEW_ROW = { front: 0, right: 1, back: 2 };
+const SLEEP_BASE_Y = PIKARIN_SIZE * 3;
 const FACE = { x: 5, y: 12, width: 34, height: 14 };
 let bodies, faces, loading;
 
@@ -45,8 +47,11 @@ function prepareBody(ctx, source, crop, facing, row) {
   crop.drawImage(source, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
   ctx.drawImage(crop.canvas, 0, 0, bounds.width, bounds.height,
     Math.floor((size - width) / 2), top + 2, width, BODY_HEIGHT);
-  // 輪郭の透明度を確定し、同じ作業領域で蜂蜜色からレモン色まで9色を作る。
-  const image = ctx.getImageData(0, top, size, size);
+}
+
+// 左端の一列に並べた立ち姿と寝姿の透明度を確定し、同じ配色で9色に展開する。
+function prepareColors(ctx) {
+  const image = ctx.getImageData(0, 0, PIKARIN_SIZE, ctx.canvas.height);
   const pixels = image.data;
   for (let p = 3; p < pixels.length; p += 4) pixels[p] = pixels[p] < 128 ? 0 : 255;
   const base = pixels.slice();
@@ -57,17 +62,18 @@ function prepareBody(ctx, source, crop, facing, row) {
       pixels[p + 1] = base[p + 1] + step * 5;
       pixels[p + 2] = base[p + 2] + step * 6;
     }
-    ctx.putImageData(image, (step + 4) * size, top);
+    ctx.putImageData(image, (step + 4) * PIKARIN_SIZE, 0);
   }
 }
 
 // 体色と表情の全組み合わせを持たず、どの子にも同じ2枚を使う。
 function prepareSheets(source) {
-  const body = sheet(PIKARIN_SIZE * 9, PIKARIN_SIZE * 3);
+  const body = sheet(PIKARIN_SIZE * 9, SLEEP_BASE_Y + SLEEP_BASE_HEIGHT * 3);
   const face = sheet(FACE.width * EXPRESSIONS.length, FACE.height * 2);
   const crop = sheet(PIKARIN_VIEWS.front.width, PIKARIN_VIEWS.front.height);
   for (const [facing, row] of Object.entries(VIEW_ROW)) {
     prepareBody(body, source, crop, facing, row);
+    paintSleepBase(body, facing, SLEEP_BASE_Y + row * SLEEP_BASE_HEIGHT);
     if (facing === 'back') continue;
     EXPRESSIONS.forEach((name, column) => {
       face.setTransform(1, 0, 0, 1, column * FACE.width - FACE.x, row * FACE.height - FACE.y);
@@ -75,14 +81,25 @@ function prepareSheets(source) {
     });
   }
   crop.canvas.width = 0;
+  prepareColors(body);
   bodies = body.canvas;
   faces = face.canvas;
 }
 
-function drawSprite(ctx, facing, expression, hue = 0.5) {
+function drawSprite(ctx, facing, expression, sleeping, time, hue = 0.5) {
   const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
   const color = Math.max(0, Math.min(8, Math.round(hue * 8)));
   const size = PIKARIN_SIZE;
+  if (sleeping) {
+    // 伏せた手とお腹を接地させたまま、三面原稿の丸い背だけが呼吸する。
+    const top = PIKARIN_ANCHOR.y - SLEEP_BASE_HEIGHT;
+    const height = time % 3600 > 2200 ? 14 : 15;
+    ctx.drawImage(bodies, color * size + 4, VIEW_ROW.back * size + 2, 36, height,
+      3, top - height, 38, height);
+    ctx.drawImage(bodies, color * size, SLEEP_BASE_Y + row * SLEEP_BASE_HEIGHT, size, SLEEP_BASE_HEIGHT,
+      0, top, size, SLEEP_BASE_HEIGHT);
+    return;
+  }
   ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
   if (facing === 'back' || expression === 'normal') return;
   const column = EXPRESSIONS.indexOf(expression);
@@ -235,8 +252,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const action = moving && ['gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
-  const sleeping = action === 'sleep';
-  const patting = sleeping && options.habit === 'pillow' && !moving;
+  const sleeping = action === 'sleep' && !moving;
+  const patting = sleeping && options.habit === 'pillow';
   const facing = !patting && ['back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
   const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
@@ -270,7 +287,6 @@ export function drawPikarin(ctx, x, y, options = {}) {
     && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
   const bob = gesture ? gesture.bob : moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
     : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks ?? 0) / 4))
-    : sleeping && time % 3600 > 2200 ? 1
     : progressing ? workBob
     : emotion ? emotionBob(emotion, time)
     : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
@@ -285,7 +301,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
   if (facing === 'left') ctx.scale(-1, 1);
-  drawSprite(ctx, facing, expression, options.hue);
+  drawSprite(ctx, facing, expression, sleeping, time, options.hue);
   if (gesture) habitSpark(ctx, gesture, options);
   if (options.travellingSeed) drawTravellingSeed(ctx, time);
   if (emotion) drawExpressionLight(ctx, emotion, time);
@@ -318,15 +334,16 @@ export function drawPikarin(ctx, x, y, options = {}) {
     }
   }
 
-  // 呼吸のしるし。既存の全身を上下させ、独立した手足や別の顔を追加しない。
+  // 伏せた背のすぐ上に呼吸のしるしを添える。
   if (sleeping) {
     const phase = Math.floor(time / (stroked ? 450 : 900)) % 4;
     ctx.fillStyle = '#e4e8cb';
-    const sx = Math.min(ctx.canvas.width - 7, Math.max(2, ox + 35));
-    const sy = Math.max(3, oy + 5 - phase * 2);
-    ctx.fillRect(sx, sy, 3, 1);
-    ctx.fillRect(sx + 1, sy + 1, 1, 1);
-    ctx.fillRect(sx, sy + 2, 3, 1);
+    const sx = ox + 36;
+    const sy = oy + 11 - phase * 2;
+    ctx.fillRect(sx, sy, 4, 1);
+    ctx.fillRect(sx + 2, sy + 1, 1, 1);
+    ctx.fillRect(sx + 1, sy + 2, 1, 1);
+    ctx.fillRect(sx, sy + 3, 4, 1);
   }
 
   if (options.seed || options.decoration) {
