@@ -95,7 +95,7 @@ export async function personalityCase(isolatedPage, output, width) {
         const base = new Uint32Array(ctx.getImageData(0, 44, 52, 3).data.buffer);
         return { top: column.findIndex(Boolean), contact: base.filter(Boolean).length, base };
       }
-      // 顔の中央を左右に分け、幼体でも閉じた目が消えず、背面に残らないことを確認。
+      // 横寝した正面の両目は斜めに並ぶ。幼体の横顔でも手や輪郭を含めずにまぶたを調べる。
       function checkEyelids(facing, scale) {
         ctx.clearRect(0, 0, 52, 52);
         ctx.save();
@@ -103,13 +103,15 @@ export async function personalityCase(isolatedPage, output, width) {
         ctx.scale(scale, scale);
         drawPikarin(ctx, 0, 0, { facing, action: 'sleep' });
         ctx.restore();
-        const half = Math.round(12 * scale);
-        for (const side of ['left', 'right']) {
-          const x = side === 'left' ? 26 - half : 26;
-          const face = ctx.getImageData(x, 47 - Math.round(16 * scale), half, Math.round(4 * scale)).data;
-          const eye = face.some((v, i) => i % 4 === 0 && v < 140 && face[i + 3]);
-          if (eye !== (facing === 'front' || facing === side)) throw new Error(`${facing}/${scale} の寝顔の${side}側の目`);
+        function hasInk(x, y, w, h) {
+          const left = 26 + Math.round((x - 22) * scale), top = 47 + Math.round((y - 42) * scale);
+          const face = ctx.getImageData(left, top, Math.round(w * scale), Math.round(h * scale)).data;
+          return face.some((v, i) => i % 4 === 0 && v < 140 && face[i + 3]);
         }
+        const valid = facing === 'front' ? hasInk(7, 25, 6, 6) && hasInk(16, 16, 6, 6)
+          : facing === 'back' ? !hasInk(8, 17, 26, 14)
+          : hasInk(8, 23, 7, 4) === (facing === 'left') && hasInk(29, 23, 7, 4) === (facing === 'right');
+        if (!valid) throw new Error(`${facing}/${scale} の寝顔のまぶたの位置が不正です`);
       }
       for (const facing of directions) {
         const standing = shape({ facing });
@@ -145,9 +147,10 @@ export async function personalityCase(isolatedPage, output, width) {
             if (foot !== 46) throw new Error(`${facing} の寝姿で足元の基準点がずれています`);
             if (facing === 'back') return image;
           }
-          const x = facing === 'front' ? 13 : facing === 'left' ? 10 : 25;
-          const width = facing === 'front' ? 25 : 17;
-          details.add(ctx.getImageData(x, foot - (asleep ? 19 : 29), width, 14).data.join(','));
+          const front = facing === 'front';
+          const x = front ? (asleep ? 11 : 13) : facing === 'left' ? 10 : 25;
+          const y = foot - (asleep ? (front ? 24 : 22) : 29);
+          details.add(ctx.getImageData(x, y, front ? 25 : 17, 14).data.join(','));
           return image;
         });
         if (details.size !== (facing === 'back' ? 1 : poses.length)) {

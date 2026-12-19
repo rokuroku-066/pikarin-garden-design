@@ -91,9 +91,9 @@ function drawSprite(ctx, facing, expression, sleeping, time, hue = 0.5) {
   const color = Math.max(0, Math.min(8, Math.round(hue * 8)));
   const size = PIKARIN_SIZE;
   if (sleeping) {
-    // 伏せた手とお腹を接地させたまま、三面原稿の丸い背だけが呼吸する。
+    // 横寝した頬と手足の位置を保ち、三面原稿の丸い背だけが呼吸する。
     const top = PIKARIN_ANCHOR.y - SLEEP_BASE_HEIGHT;
-    const height = time % 3600 > 2200 ? 14 : 15;
+    const height = time % 3600 > 2200 ? 6 : 7;
     ctx.drawImage(bodies, color * size + 4, VIEW_ROW.back * size + 2, 36, height,
       3, top - height, 38, height);
     ctx.drawImage(bodies, color * size, SLEEP_BASE_Y + row * SLEEP_BASE_HEIGHT, size, SLEEP_BASE_HEIGHT,
@@ -334,12 +334,12 @@ export function drawPikarin(ctx, x, y, options = {}) {
     }
   }
 
-  // 伏せた背のすぐ上に呼吸のしるしを添える。
+  // 丸い背のすぐ上に呼吸のしるしを添える。
   if (sleeping) {
     const phase = Math.floor(time / (stroked ? 450 : 900)) % 4;
     ctx.fillStyle = '#e4e8cb';
     const sx = ox + 36;
-    const sy = oy + 11 - phase * 2;
+    const sy = oy + 9 - phase * 2;
     ctx.fillRect(sx, sy, 4, 1);
     ctx.fillRect(sx + 2, sy + 1, 1, 1);
     ctx.fillRect(sx + 1, sy + 2, 1, 1);
