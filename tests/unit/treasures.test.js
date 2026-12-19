@@ -1,9 +1,9 @@
 import test from 'node:test';
-import { bindPrimary } from '../../src/simulation/actors.js';
+import { actorView, bindPrimary } from '../../src/simulation/actors.js';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { heldTreasure, updateTreasures, validTreasures } from '../../src/character/treasures.js';
-import { drawHeldTreasure, drawTreasure, drawTreasureShelf } from '../../src/rendering/treasures.js';
+import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents } from '../../src/rendering/treasures.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 
 function garden() {
@@ -152,6 +152,42 @@ test('手がふさがった状態の観賞を拒否し、花びら以外の色�
   const color = '#abcdef';
   const ctx = { fillRect() { assert.notEqual(this.fillStyle, color); } };
   for (const kind of ['leaf', 'stone']) drawTreasure(ctx, { kind, color }, 4, 4);
+});
+
+test('見守る子が手ぶらでも同居する仲間の宝物が並び、独立と合流に合わせて移る', () => {
+  const w = garden(), first = w.characters[0];
+  const second = structuredClone(first);
+  second.id = w.population.nextId++;
+  w.characters.push(second);
+  const stone = { kind: 'stone', tick: 10 }, leaf = { kind: 'leaf', tick: 12 };
+  second.treasures.items.push(stone, leaf);
+  first.treasures.carrying = { kind: 'petal', tick: 20, color: '#ff9588' };
+  assert.deepEqual(shelfContents(w), [[stone], [leaf]]);
+  second.groupId++;
+  assert.deepEqual(shelfContents(w), []);
+  assert.deepEqual(shelfContents(actorView(w, second)), [[stone], [leaf]]);
+  second.groupId = first.groupId;
+  second.treasures.viewing = { kind: 'stone' };
+  assert.deepEqual(shelfContents(w), [[], [leaf]]);
+});
+
+test('宝物は最近触れた三つを手前へ。同時なら番号で決め、手に取ると奥が見える', () => {
+  const w = garden();
+  const items = ['#ff9588', '#9ddfff', '#ffb661', '#c6a1ff'].map((color, i) => {
+    const actor = i ? structuredClone(w.characters[0]) : w.characters[0];
+    if (i) { actor.id = w.population.nextId++; w.characters.push(actor); }
+    const item = { kind: 'petal', tick: 10 + i, color };
+    actor.treasures.items = [item];
+    return item;
+  });
+  const [a, b, c, d] = items;
+  assert.deepEqual(shelfContents(w), [[d, c, b]]);
+  a.viewedAt = b.viewedAt = 100;
+  assert.deepEqual(shelfContents(w), [[a, b, d]]);
+  w.treasures.viewing = { kind: 'petal' };
+  const before = structuredClone(w);
+  for (const actor of w.characters) assert.deepEqual(shelfContents(actorView(w, actor)), [[b, d, c]]);
+  assert.deepEqual(w, before);
 });
 
 test('通常・小画面とも地図の四隅で台と手元が切れず、観賞中は台に同じ品を描かない', () => {

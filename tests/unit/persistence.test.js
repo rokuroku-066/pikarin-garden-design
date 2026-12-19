@@ -163,7 +163,7 @@ test('現行の癖・記憶・移動経路を保って再開し、原文を予�
 
 test('保存v3で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
   const current = worldForTest(), backup = JSON.stringify(current);
-  for (let version = 1; version < current.simulationVersion; version++) {
+  for (let version = 1; version <= 50; version++) {
     const raw = JSON.stringify({ ...current, simulationVersion: version });
     const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
     const recovered = loadWorld(storage);

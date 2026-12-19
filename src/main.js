@@ -79,13 +79,13 @@ function paintScene(visualTime, poses) {
   const bounds = view.visibleBounds;
   document.body.classList.toggle('dreaming-pair', duet);
   document.body.classList.toggle('low-dream', duet && layout.characterBounds.top > (bounds.top + bounds.bottom) / 2);
-  renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds });
+  const { dreamBounds } = renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds });
   for (const [property, value] of Object.entries(view.placement)) {
     const pixels = value + 'px';
     if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
     if (overlay.style[property] !== pixels) overlay.style[property] = pixels;
   }
-  game.draw(world, layout, visualTime, motionPreference.matches);
+  game.draw(world, { ...layout, placement: view.placement, dreamBounds }, visualTime, motionPreference.matches);
 }
 
 function preview() {

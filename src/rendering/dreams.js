@@ -207,6 +207,7 @@ export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null,
   sparkle(ctx, bubble.x + 34, bubble.y + 15, !twinkle);
   scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor);
   ctx.restore();
+  return { left: bubble.x, top: bubble.y, width: WIDTH, height: HEIGHT };
 }
 
 const twinCloud = [2, 2, 2, 3, 3, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 5, 6, 6, 7, 8, 9, 11, 13];
@@ -276,5 +277,5 @@ export function drawPairedDream(ctx, world, scene, time, bounds) {
     }
   }
   ctx.restore();
-  return true;
+  return { left: x, top: y, width: DREAM_WIDTH, height: DREAM_HEIGHT };
 }

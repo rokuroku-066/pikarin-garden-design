@@ -62,16 +62,43 @@ export function drawTreasure(ctx, item, x, y) {
 const shelf = [' bhhhhhlllld ', 'blldllllldddb', ' bddlbddlldb ', '  bbbbbbbbb  '];
 const wood = { b: '#68432e', h: '#ffe09a', l: '#da9952', d: '#a0643f' };
 const positions = [-16, 16, 0];
+const layers = [[0, 0], [-2, -3], [2, -3]];
 
-// 置き場所を今の寝床に結びつける。手に取った品の台は空けておく。
+// 見守る子によらず、同じ家の子たちが持ち帰った品を拾った順に台に置く。
+export function shelfContents(world) {
+  const owner = world.actor ?? world.characters?.[0];
+  const pieces = [];
+  for (const actor of world.characters ?? [world]) {
+    if (actor.groupId !== owner?.groupId) continue;
+    const treasures = actor === owner ? world.treasures : actor.treasures;
+    for (const item of treasures?.items ?? []) {
+      pieces.push({ item, id: actor.id, held: treasures.viewing?.kind === item.kind });
+    }
+  }
+  pieces.sort((a, b) => a.item.tick - b.item.tick || a.id - b.id);
+  const shelves = new Map();
+  for (const piece of pieces) {
+    const { kind } = piece.item;
+    if (!shelves.has(kind)) shelves.set(kind, []);
+    if (!piece.held) shelves.get(kind).push(piece);
+  }
+  const recent = ({ item }) => item.viewedAt ?? item.tick;
+  return Array.from(shelves.values(), stack => stack.sort((a, b) => recent(b) - recent(a) || a.id - b.id)
+    .slice(0, layers.length).map(piece => piece.item));
+}
+
 export function drawTreasureShelf(ctx, world, tile) {
-  const { nest, treasures } = world;
-  if (!treasures?.items.length) return;
+  const { nest } = world;
+  if (!nest) return;
+  const shelves = shelfContents(world);
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-  for (let index = 0; index < treasures.items.length; index++) {
-    const item = treasures.items[index], px = x + positions[index];
+  for (const [index, stack] of shelves.entries()) {
+    const px = x + positions[index];
     paintPixels(ctx, shelf, wood, px - 6, y + 4);
-    if (treasures.viewing?.kind !== item.kind) drawTreasure(ctx, item, px, y + 1);
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const [dx, dy] = layers[i];
+      drawTreasure(ctx, stack[i], px + dx, y + 1 + dy);
+    }
   }
 }
 

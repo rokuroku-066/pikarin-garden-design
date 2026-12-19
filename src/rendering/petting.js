@@ -1,0 +1,52 @@
+import { drawHeart } from './expressions.js';
+import { paintPixels } from './pixels.js';
+
+const colors = { '#': '#592503', '.': '#fcec9c', s: '#f4d379' };
+const side = ['     #...', '     ##..', '      #..', '      ##.', '       #.', '       ##', '        #'];
+const hand = [
+  '   #### ',
+  '  ##..##',
+  ' ##....#',
+  ' #.....#',
+  '##.....#',
+  '#s....##',
+  '##sss## ',
+  ' #####  ',
+];
+// 小さな体では等倍の輪郭を間引かず、手先の幅に収まる絵から拡大する。
+const mediumHand = ['  ### ', ' #...#', ' #...#', '#...s#', '#sss# ', ' ###  '];
+const smallHand = [' ## ', '#..#', '#.s#', ' ## '];
+const hands = [{ pixels: hand, x: 0 }, { pixels: mediumHand, x: 16 }, { pixels: smallHand, x: 28 }];
+const armY = 26;
+export const PETTING_SHEET_HEIGHT = side.length + hand.length;
+
+// 手のある高さだけ、原稿の左右の輪郭をつないだ帯と左右の手を用意する。
+export function paintPettingParts(ctx, top) {
+  ctx.drawImage(ctx.canvas, 9, armY, 26, side.length, 9, top, 26, side.length);
+  paintPixels(ctx, side, colors, 0, top);
+  paintPixels(ctx, side, colors, 35, top, true);
+  for (const { pixels, x } of hands) {
+    paintPixels(ctx, pixels, colors, x, top + side.length);
+    paintPixels(ctx, pixels, colors, x + pixels.length, top + side.length, true);
+  }
+}
+
+export function drawPettingBody(ctx, sheet, x, top) {
+  const below = armY + side.length;
+  ctx.drawImage(sheet, x, 0, 44, armY, 0, 0, 44, armY);
+  ctx.drawImage(sheet, x, top, 44, side.length, 0, armY, 44, side.length);
+  ctx.drawImage(sheet, x, below, 44, 44 - below, 0, below, 44, 44 - below);
+}
+
+// 頬の赤みが手先にはみ出さないよう、顔より後に重ねる。
+export function drawPettingHands(ctx, sheet, x, top, { lift, rise }) {
+  if (lift) {
+    const inward = Math.round(4 * lift), y = 25 - inward;
+    const width = hand.length * ctx.getTransform().d;
+    const part = hands.find(h => h.pixels.length <= width) ?? hands.at(-1);
+    const size = part.pixels.length, left = x + part.x;
+    ctx.drawImage(sheet, left, top + side.length, size, size, 2 + inward, y, 8, 8);
+    ctx.drawImage(sheet, left + size, top + side.length, size, size, 34 - inward, y, 8, 8);
+  }
+  drawHeart(ctx, 40 - Math.round(rise / 2), 9 - rise);
+}
