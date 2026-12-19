@@ -7,6 +7,7 @@ import { canPlant } from '../progression/lineage.js';
 import { AUTOMATIC, groundChange } from '../progression/care.js';
 import { POWERS, TOOLS, previewOperation } from '../progression/garden.js';
 import { el, button, row, select, pos, traits, phases, percent, types, familyName, here } from './elements.js';
+import { showPollen } from './pollen.js';
 
 const effects = {
   dry: '水たまりを先に乾かします。',
@@ -147,6 +148,7 @@ function plantDetails(world, content, actions, plant, kind) {
   const stage = plant.dormant ? '休眠' : phases[plant.phase];
   const title = stage ? name + '　' + stage : name;
   const item = el('article');
+  let refreshPollen;
   item.append(el('h3', title + '　株 ' + plant.id));
   if (plant.heritage) item.append(el('p', '第' + plant.heritage.generation + '世代'));
   if (plant.parents?.length) item.append(el('small', '親株 ' + plant.parents.join('・')));
@@ -155,7 +157,7 @@ function plantDetails(world, content, actions, plant, kind) {
     const seed = world.flowerSeeds.some(item => item.parents?.includes(plant.id))
       || world.characters.some(a => a.travellingSeed?.parents?.includes(plant.id));
     item.append(el('p', '光を分けた回数 ' + (plant.lightGifts ?? 0) + '回　' + (seed || plant.phase === 'seed' ? '種あり' : '種なし')));
-    if (plant.pollen) item.append(el('small', '花粉親　株 ' + plant.pollen.id));
+    refreshPollen = showPollen(world, item, plant, actions.open);
     item.append(button('光を注ぐ', () => confirm({ type: 'light', id: plant.id, x: plant.x, y: plant.y })));
     if (world.character && plant.phase === 'bloom' && p.unlocked.nest) {
       item.append(button('花を贈る', () => confirm({ type: 'gift', id: plant.id })));
@@ -174,6 +176,7 @@ function plantDetails(world, content, actions, plant, kind) {
       button('次の代へ', () => confirm({ type: 'inherit', id: plant.id, trait: trait.lastChild.value })));
   }
   content.append(item);
+  return refreshPollen;
 }
 
 export function inspect(world, content, actions, point) {
@@ -190,9 +193,10 @@ export function inspect(world, content, actions, point) {
     content.append(detail);
   }
   if (nest || (world.character && world.abandonedNests.some(at))) content.append(button('寝床を見る', () => open('home', point)));
+  let refreshPollen;
   for (const [kind, plants] of [['flower', world.flowers], ['tree', world.trees], ['bush', world.bushes]]) {
     const plant = plants.find(at);
-    if (plant) plantDetails(world, content, actions, plant, kind);
+    if (plant) refreshPollen = plantDetails(world, content, actions, plant, kind) ?? refreshPollen;
   }
   if (tile.terrain === 'water') {
     content.append(el('p', '池の水面'));
@@ -221,6 +225,7 @@ export function inspect(world, content, actions, point) {
     choices.append(button(TOOLS[type].label, () => confirm({ type, ...point })));
   }
   content.append(choices);
+  return refreshPollen;
 }
 
 const groundNames = { moisture: '水分', puddle: '水たまり', fertility: '肥沃度', grass: '草', wear: '踏み固め' };

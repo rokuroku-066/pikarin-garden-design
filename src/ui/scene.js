@@ -99,7 +99,14 @@ function mark(ctx, point, tile, color) {
 }
 
 export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }) {
+  const wrap = canvas.parentElement;
   const overlay = document.getElementById('garden-overlay');
+  const lesson = document.getElementById('lesson');
+  const clock = document.querySelector('.garden-caption');
+  const status = document.querySelector('.status-controls');
+  const cameras = document.querySelector('.camera-controls');
+  const caption = document.getElementById('observation-panel');
+  const tools = document.getElementById('tools');
   const ctx = overlay.getContext('2d');
   const camera = { center: null, overview: false, layer: '', selection: null, flowerId: null, targets: [] };
   let layout;
@@ -110,8 +117,41 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   let lastMap = '';
   let overlayUsed = false;
 
+  function positionLabels() {
+    const { placement, characterBounds, dreamBounds } = layout;
+    const scale = placement.width / layout.pixelWidth;
+    let bottom;
+    function shift(label) {
+      if (camera.center || camera.overview || camera.bottom || camera.right || !label.offsetWidth) return '';
+      // translate を含まない元の位置で判定し、再描画のたびに上下しないようにする。
+      const left = label.offsetLeft, width = label.offsetWidth;
+      const top = label.offsetTop, height = label.offsetHeight;
+      const covers = (x, y, box) => box
+        && placement.left + box.left * scale < x + width && placement.left + (box.left + box.width) * scale > x
+        && placement.top + box.top * scale < y + height && placement.top + (box.top + box.height) * scale > y;
+      const blocked = (x, y) => covers(x, y, characterBounds) || covers(x, y, dreamBounds);
+      if (!blocked(left, top)) return '';
+      let x = Math.round((wrap.clientWidth - width) / 2);
+      const gap = 6;
+      if (label === clock && x + width + gap <= (status.offsetLeft || wrap.clientWidth) && !blocked(x, top)) {
+        return `${x - left}px`;
+      }
+      // 案内を先に置き、時刻欄もよける場合はその上の空きを使う。
+      const y = (bottom ?? Math.min(caption.offsetTop, tools.offsetTop || Infinity)) - height - gap;
+      if (label === clock && !bottom && y < lesson.offsetTop + lesson.offsetHeight + gap) return '';
+      if (y < cameras.offsetTop + cameras.offsetHeight) x = Math.min(x, cameras.offsetLeft - width - gap);
+      if (y <= top + height || x < 0 || blocked(x, y)) return '';
+      bottom = y;
+      return `${x - left}px ${y - top}px`;
+    }
+    const guideShift = shift(lesson), clockShift = shift(clock);
+    if (lesson.style.translate !== guideShift) lesson.style.translate = guideShift;
+    if (clock.style.translate !== clockShift) clock.style.translate = clockShift;
+  }
+
   function draw(world, current, time, reduced) {
     layout = current;
+    positionLabels();
     if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
       overlay.width = canvas.width;
       overlay.height = canvas.height;
@@ -168,7 +208,6 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     ctx.restore();
   }
 
-  const wrap = canvas.parentElement;
   // 庭は pointerup で操作済み。指の下に開いたパネルへ同じタップの click を送らない。
   wrap.addEventListener('touchend', event => event.preventDefault(), { passive: false });
   wrap.addEventListener('pointerdown', event => {

@@ -1,4 +1,5 @@
-import { butterfliesActive } from '../simulation/pollinators.js';
+import { butterfliesActive, POLLINATION_TICKS } from '../simulation/pollinators.js';
+import { mixColor } from '../core/color.js';
 import { paintPixels } from './pixels.js';
 
 const mark = (ctx, color, x, y, width = 1, height = 1) => {
@@ -33,8 +34,8 @@ const wings = [
   { '#': '#654056', s: '#c95875', m: '#ff9fae', w: '#fff0d8' },
   { '#': '#443e64', s: '#7861bb', m: '#b6baff', w: '#edfaff' },
 ];
-const spread = ['ss     ss', 'swm# #mws', 'smms#smms', ' ssm#mss ', ' sms#sms ', '  s # s  '];
-const folded = ['   ss', '  sws', '#smms', ' #ms ', ' #ms ', ' #s  '];
+const spread = ['ss     ss', 'swm# #mws', 'smms#smms', ' ssp#pss ', ' sps#sps ', '  s # s  '];
+const folded = ['   ss', '  sws', '#smms', ' #ps ', ' #ps ', ' #s  '];
 
 export function drawButterfly(ctx, butterfly, world, tile, time) {
   const active = butterfliesActive(world);
@@ -43,7 +44,25 @@ export function drawButterfly(ctx, butterfly, world, tile, time) {
   const x = Math.round((butterfly.x + 0.5) * tile);
   const y = Math.round((butterfly.y + 0.5) * tile) - (flying ? 8 : 4);
   const open = (active || flying) && Math.floor(time / 140 + butterfly.id) % 2 === 0;
-  paintPixels(ctx, open ? spread : folded, wings[butterfly.id % 3], x - (open ? 4 : 1), y - 4);
+  const base = wings[butterfly.id % wings.length];
+  const previous = butterfly.phase !== 'leave' && butterfly.lastFlowerId != null
+    ? world.flowers.find(flower => flower.id === butterfly.lastFlowerId) : null;
+  const color = previous?.heritage?.color;
+  if (color) {
+    // 今の羽ばたきと滞在の進みから描く。滞在を終えるまでは前の花の色。
+    const scatter = 1 - butterfly.visitTicks / POLLINATION_TICKS;
+    const shade = mixColor(color, '#613757', .45);
+    for (const side of [-1, 1]) {
+      const wave = Math.sin(time / 360 + butterfly.id + side);
+      const px = x + side * Math.round(2 + (4 + wave) * scatter);
+      const py = y + Math.round((side + 1 + wave) * scatter) + 2;
+      mark(ctx, shade, px - 1, py, 3);
+      mark(ctx, color, px - 1, py - 1, 3);
+      mark(ctx, '#fff8dc', px, py - 2);
+    }
+  }
+  const pattern = open ? spread : folded;
+  paintPixels(ctx, pattern, { ...base, p: color ?? base.m }, x - (open ? 4 : 1), y - 4);
 }
 
 const cachePositions = [[-3, 0], [1, 0], [-1, -3]];

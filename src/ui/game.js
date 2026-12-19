@@ -43,7 +43,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   let confirming;
   let seenReport;
   let lastGuide;
-  let refreshMembers;
+  let refreshPanel;
   let listKey;
   const scene = createScene(canvas, {
     tap, redraw, isQuiet: () => controls.hidden, restore: () => setDisplay('normal'), dragStart: () => {
@@ -129,7 +129,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       if (listKey != null && key !== listKey) return open('companions');
       listKey = key;
     }
-    if (page === 'companions' || page === 'friend' || page === 'memories') refreshMembers?.();
+    refreshPanel?.();
     byId('light-count').textContent = formatLight(p.balance);
     byId('speed').textContent = world.config.speed + '倍';
     const tutorial = p.tutorial;
@@ -207,7 +207,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
   function clear() {
     page = '';
-    refreshMembers = null;
+    refreshPanel = null;
     listKey = null;
     confirming = null;
     sheet.hidden = true;
@@ -313,7 +313,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       camera.center = xy(place);
       camera.selection = xy(place);
     }
-    if (panels[name]) refreshMembers = panels[name](world, content, actions, arg);
+    if (panels[name]) refreshPanel = panels[name](world, content, actions, arg);
     else if (name === 'confirm') {
       confirming = arg;
       camera.targets = confirmation(world, content, actions, arg);
@@ -324,7 +324,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       content.append(row(button('なでる', () => queue({ type: 'pet' })), button('呼ぶ', () => queue({ type: 'call' }))),
         button('光遊びに誘う', () => queue({ type: 'play' }), 'primary'));
       if (world.progress.unlocked.nest) content.append(button('花を贈る', () => aim({ type: 'gift' })));
-      refreshMembers = friend(world, content, actions);
+      refreshPanel = friend(world, content, actions);
       if (arg) content.append(button('足元を調べる', () => open('inspect', arg)));
     } else if (name === 'wind') {
       const directions = { N: '↑ 北へ', E: '→ 東へ', S: '↓ 南へ', W: '← 西へ' };

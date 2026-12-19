@@ -8,8 +8,10 @@ const colors = {
 };
 
 // 基本の瞳に合わせ、白い光は左上の小さな一か所に留める。
+const smiling = ['  ###  ', ' ##### ', '##   ##', '#     #'];
 const eyes = {
-  joy: ['  ###  ', ' ##### ', '##   ##', '#     #'],
+  joy: smiling,
+  grin: smiling,
   shy: ['##     ', ' ###   ', '   ### ', ' ##### ', '##     '],
   surprise: ['  ###  ', ' #ww## ', '#www###', '#ww####', '#######', '#######', ' ##### ', '  ###  '],
   proud: ['     ##', '  #### ', '###### ', '     ##'],
@@ -24,6 +26,7 @@ const eyes = {
 const profile = ['#   #', ' ### ', '#mmm#', '#ppp#', ' #l# ', '  #  '];
 // 口は正面と横顔で別々に設計し、横顔の外周との間に本体の色を残す。
 const mouths = {
+  grin: [['######', '#mmmm#', '#mppm#', ' #ll# ', '  ##  '], profile],
   joy: [['#      #', '###  ###', '#mm##mm#', '#mmmmmm#', ' #pppp# ', ' #llll# ', '  #ll#  ', '   ##   '], profile],
   shy: [['#  ##  #', ' ##  ## '], ['#  #', ' ## ']],
   surprise: [['  ##  ', ' #mm# ', '#mmmm#', '#mppm#', '#pllp#', ' #ll# ', '  ##  '], [' ## ', '#mm#', '#mp#', '#pl#', ' ## ']],
@@ -50,7 +53,7 @@ export function drawHeart(ctx, x, y) {
 
 export function drawFace(ctx, facing, name) {
   const front = facing === 'front';
-  const cheek = name === 'shy' ? blush : name === 'chew' ? puff : null;
+  const cheek = name === 'shy' || name === 'grin' ? blush : name === 'chew' ? puff : null;
   if (cheek) {
     const padding = name === 'chew' ? 1 : 0;
     if (front) paint(ctx, cheek, 6 - padding, 19, true);

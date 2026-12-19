@@ -1,5 +1,5 @@
 import {
-  WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
+  WIDTH, HEIGHT, SAVE_VERSION, supportsSimulation,
   MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
 import { validateProgression } from '../progression/garden.js';
@@ -135,7 +135,7 @@ export function validateWorld(world) {
     requireThat(isRecord(world), '世界');
     requireThat(!['root', 'actor', 'group'].some(key => Object.hasOwn(world, key)), '一時的な個体ビュー');
     requireThat(world.version === SAVE_VERSION, '保存形式の版（対応外）');
-    requireThat(world.simulationVersion === SIMULATION_VERSION, 'シミュレーションの版（対応外）');
+    requireThat(supportsSimulation(world.simulationVersion), 'シミュレーションの版（対応外）');
     inspectJson(world, new Set(), 0);
     text(world.id, '世界ID', 256);
     const width = WIDTH;
@@ -502,7 +502,7 @@ function inspectCharacter(world, checks) {
 export function unsupportedVersion(saved) {
   return isRecord(saved)
     && ((Number.isInteger(saved.version) && saved.version !== SAVE_VERSION)
-      || (Number.isInteger(saved.simulationVersion) && saved.simulationVersion !== SIMULATION_VERSION));
+      || (Number.isInteger(saved.simulationVersion) && !supportsSimulation(saved.simulationVersion)));
 }
 
 export function restoreWorld(world) {

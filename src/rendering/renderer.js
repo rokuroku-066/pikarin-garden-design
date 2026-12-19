@@ -1,4 +1,5 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
+import { pettingPose } from '../character/petting.js';
 import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
 import { currentVisit } from '../character/flower-memory.js';
@@ -27,6 +28,7 @@ import { drawOrnament } from './ornaments.js';
 import { flowerAtStop } from '../character/walks.js';
 import { drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
 import { drawPond, drawShallow } from './pond.js';
+import { lilyPad } from './lily-pads.js';
 import { paintPixels } from './pixels.js';
 import { drawFirefly } from './fireflies.js';
 
@@ -555,8 +557,9 @@ function drawSteppingStone(ctx, x, y, tile, wet) {
 
 const SHORE_DIRECTIONS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
-function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
-  const night = !daylight(world);
+function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange, foliage) {
+  const light = daylight(world);
+  const night = !light;
   const reserved = cloverExclusions(world);
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
@@ -572,7 +575,8 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const px = x * tile, py = y * tile;
       const h = hash(x, y, seed);
       if (cell.terrain === 'water') {
-        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern);
+        const pad = lilyPad(world, x, y, h, foliage, light);
+        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern, pad);
         continue;
       }
 
@@ -1528,6 +1532,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
     interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
+    petting: greeting && shelter?.kind !== 'shake' ? pettingPose(world, time === 0) : null,
     emotion: watching ? 'gaze' : figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
     flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
     flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
@@ -1648,7 +1653,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     ctx.save();
     ctx.translate(offsetX, offsetY);
     drawOuterGround(ctx, world, tile, width, height, seed, time, palette, visibleRange);
-    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange);
+    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage);
 
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
     const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
@@ -1712,7 +1717,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const beddingColors = nestColors(surfaceWater(beddingCell));
     const drawBedding = context => {
       drawNest(context, nest, tile, beddingColors, decoration);
-      if (world.treasures?.items.length) drawTreasureShelf(context, world, tile);
+      if (nest) drawTreasureShelf(context, world, tile);
     };
     const watchingNest = nest && !pose?.moving && character?.action === 'inspect'
       && character.intent === 'inspect' && character.inspectKind === 'nest'
@@ -1895,12 +1900,15 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
     if (witness) drawFamilyHearts(ctx, witness, figures, validBounds ? visibleBounds : null, time);
     const dream = characterPoint && action === 'sleep' && currentDream(world);
-    const paired = dream && scene.dreamNeighborId && drawPairedDream(ctx, world, scene, time, visibleBounds);
-    if (dream && !paired) drawDream(ctx, dream, characterPoint.x + offsetX,
-      characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
-      world.personality.flowerDreamColor);
+    let dreamBounds;
+    if (dream) {
+      dreamBounds = scene.dreamNeighborId && drawPairedDream(ctx, world, scene, time, visibleBounds);
+      if (!dreamBounds) dreamBounds = drawDream(ctx, dream, characterPoint.x + offsetX,
+        characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
+        world.personality.flowerDreamColor);
+    }
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds };
+    return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds, dreamBounds };
 
   }
 

@@ -14,6 +14,7 @@ import { validWalks } from './walks.js';
 const PLACES = { path: '道のそば', home: '寝床の縁', shore: '水辺' };
 const FIELDS = ['play', 'gift', 'care'];
 export const PLAY_STEPS = 3;
+export const RESPONSE_TICKS = 8;
 const HOBBIES = { play: '光遊び', butterfly: '蝶を追う', firefly: '蛍を追う', stroll: '寄り道コース', ornament: '飾りを眺める' };
 const CHOICES = ['tree', 'leaf', 'twig', ...Object.keys(HOBBIES)];
 const TASKS = [...Object.keys(HOBBIES), 'invite', 'visit', 'pick', 'plant', 'return', 'deliver', 'report', 'pack'];
@@ -34,7 +35,7 @@ export function initializeSocial(world) {
   return world;
 }
 
-export function react(world, kind, duration = 8) {
+export function react(world, kind, duration = RESPONSE_TICKS) {
   world.social.response = { kind, until: world.tick + duration };
 }
 

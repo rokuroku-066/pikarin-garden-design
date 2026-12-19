@@ -1,3 +1,5 @@
+import { drawLilyPad } from './lily-pads.js';
+
 function line(ctx, color, x, y, length) {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, length, 1);
@@ -60,12 +62,13 @@ function bankColor(dx, dy, diagonal, tile, grain, h, along, back, palette) {
   return null;
 }
 
-export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern) {
+export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad) {
   const px = x * tile, py = y * tile;
   ctx.fillStyle = '#61bdcf';
   ctx.fillRect(px, py, tile, tile);
   surface(ctx, px, py, tile, h, time, world.weather);
   if (!pattern) return; // 地図の余白には草岸を複製しない。
+  if (pad) drawLilyPad(ctx, pad, px, py, tile, h);
 
   const n = isBank(world, x, y - 1), s = isBank(world, x, y + 1);
   const w = isBank(world, x - 1, y), e = isBank(world, x + 1, y);

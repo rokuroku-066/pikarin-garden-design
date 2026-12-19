@@ -1,18 +1,45 @@
 import { clamp } from '../core/config.js';
 import { daylight } from '../simulation/time.js';
-import { FIREFLY_FADE_TICKS } from '../simulation/fireflies.js';
+import { FIREFLY_FADE_TICKS, FIREFLY_RADIUS } from '../simulation/fireflies.js';
 
-/** 保存された個体の年齢・消灯時間から描く。装飾時刻や描画回数で点滅を進めない。 */
-export function drawFirefly(ctx, firefly, world, tile) {
+function visibility(firefly) {
   // 出現途中で雨が来た場合も、消灯開始時の明るさから減らしていく。
   const enteredAtAge = firefly.age - (FIREFLY_FADE_TICKS - firefly.fadeTicks);
-  const appearance = firefly.phase === 'fade'
+  return firefly.phase === 'fade'
     ? clamp(enteredAtAge / FIREFLY_FADE_TICKS) * clamp(firefly.fadeTicks / FIREFLY_FADE_TICKS)
     : clamp(firefly.age / FIREFLY_FADE_TICKS);
+}
+
+function rhythm(tick, id, delay = 0) {
+  const period = 32 + id % 13;
+  const phase = ((tick + id * 11) % period) / period - delay;
+  return (1 + Math.sin(phase * Math.PI * 2)) / 2;
+}
+
+/** 先に来た蛍の元の調子を聞く。描画順や前のコマには依存しない。 */
+export function fireflyPulse(firefly, world) {
+  let pulse = 0, remaining = 1, company = 0;
+  const byArrival = world.fireflies.slice().sort((a, b) => a.id - b.id);
+  for (const other of byArrival) {
+    if (other.id === firefly.id) continue;
+    const distance = Math.hypot(firefly.x - other.x, firefly.y - other.y) / (2 * FIREFLY_RADIUS);
+    if (distance >= 1) continue;
+    const strength = (1 - distance * distance) * visibility(other);
+    company = Math.max(company, strength);
+    if (other.id < firefly.id) {
+      // 近くでほぼ同時、飛行圏の端で最大四分の一拍遅れて光る。
+      const share = remaining * strength;
+      pulse += share * rhythm(world.tick, other.id, distance / 4);
+      remaining -= share;
+    }
+  }
+  return { pulse: pulse + remaining * rhythm(world.tick, firefly.id), company };
+}
+
+export function drawFirefly(ctx, firefly, world, tile) {
+  const appearance = visibility(firefly);
   if (appearance === 0) return;
-  const phase = ((world.tick + firefly.id * 11) % (32 + firefly.id % 13))
-    / (32 + firefly.id % 13) * Math.PI * 2;
-  const pulse = (1 + Math.sin(phase)) / 2;
+  const { pulse, company } = fireflyPulse(firefly, world);
   const glow = (0.16 + 0.84 * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
   const compact = tile <= 8;
   const x = Math.round((firefly.x + 0.5) * tile);
@@ -23,6 +50,21 @@ export function drawFirefly(ctx, firefly, world, tile) {
   };
   // 夜の暗転後も光を読めるよう、整数ドットの芯と段階的な光を広げる。
   const radius = compact ? 3 : 4;
+  if (company > 0) {
+    const halo = company * glow * pulse;
+    // 外側は明滅の山でだけふくらませ、芯の近くほど明るくする。
+    const light = (size, alpha) => {
+      ctx.fillStyle = `rgba(255,212,78,${alpha.toFixed(3)})`;
+      for (let row = -size; row <= size; row++) {
+        const span = Math.round(Math.sqrt(size * size - row * row));
+        ctx.fillRect(x - span, y + row, span * 2 + 1, 1);
+      }
+    };
+    light(radius * 2, halo * pulse * 0.12);
+    light(Math.round(radius * 1.4), halo * 0.24);
+    mark('255,243,152', halo * 0.62, -radius, 0, radius * 2 + 1);
+    mark('255,243,152', halo * 0.62, 0, -radius, 1, radius * 2 + 1);
+  }
   for (let row = -radius; row <= radius; row++) {
     const span = radius - Math.abs(row);
     mark('204,240,111', glow * 0.22, -span, row, span * 2 + 1);

@@ -353,6 +353,12 @@ body.observing { overflow: hidden; }
 #sheet .row label { flex: 1; min-width: 100px; }
 #sheet .row input { flex: 1; }
 #sheet .row button, #sheet .tool-grid button { margin: 0; }
+#sheet .pollen { background: #f5f7e8; padding: 8px; border-radius: 12px; font-size: 13px; }
+#sheet .pollen > div { display: grid; align-items: center; grid-template-columns: 1fr auto 1fr; gap: 5px; margin-top: 5px; }
+#sheet .pollen > div > * { display: flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.5; }
+#sheet-content .pollen button { padding: 5px; }
+#sheet-content .pollen small { color: inherit; }
+#sheet .pollen canvas { width: 32px; height: 32px; }
 #sheet .treasure-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 #sheet .treasure-shelf > * {
   display: flex;
@@ -466,6 +472,23 @@ body.observing { overflow: hidden; }
 .kin-tree canvas { margin: auto; }
 .kin-tree .traits { text-align: left; }
 .kin-tree + details button { margin-block: 4px; }
+.habit-relay { padding: 8px; border: 1px solid #bbd7ca; border-radius: 14px; background: #f5faf0; }
+.habit-relay > * + * { margin-top: 6px; }
+.relay-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+#sheet-content .relay-heading small { color: #446a52; }
+#sheet .habit-relay button { margin: 0; padding: 5px 2px; }
+#sheet-content .habit-relay button[aria-pressed=true] { color: var(--paper); background: var(--green); }
+.relay-pictures { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+#sheet .relay-pictures button { position: relative; background: #e4f0df; padding: 2px 2px 4px; }
+#sheet .relay-pictures button:hover { background: #cee2c8; }
+#sheet .relay-pictures [aria-current] { background: #ffebb3; box-shadow: 0 0 0 2px #d39e4b; }
+#sheet .relay-pictures small { color: #405b41; font-weight: 400; }
+.relay-pictures button + button::before {
+  content: ''; position: absolute; top: 36%; right: calc(100% + 2px);
+  border-left: 5px solid #63835c; border-block: 4px solid transparent;
+}
+.relay-picture { display: block; aspect-ratio: 68 / 52; overflow: hidden; border-radius: 9px; margin-bottom: 2px; }
+.relay-picture .habit-frames { display: block; margin: 0 0 0 calc(-22 / 68 * 100%); width: calc(112 / 68 * 100%); }
 
 @media (max-width: 760px) {
   :root { --top: max(9px, env(safe-area-inset-top)); --edge: 9px; --base: max(10px, env(safe-area-inset-bottom)); }

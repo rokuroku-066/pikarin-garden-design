@@ -1,7 +1,7 @@
 import { clamp } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { daylight, seasonInfo } from './time.js';
-import { tileAt } from './spatial.js';
+import { neighbors, tileAt } from './spatial.js';
 import { recordFact } from './events.js';
 
 export const MAX_BUTTERFLIES = 3;
@@ -16,7 +16,7 @@ export function butterfliesActive(world) {
   return world.weather === 'sunny' && daylight(world) > 0.2 && seasonInfo(world).temperature > 10;
 }
 
-function visitable(world, flower) {
+export function visitable(world, flower) {
   const tile = tileAt(world, flower.x, flower.y);
   return flower.phase === 'bloom' && flower.vitality > 0.14 && flower.reserve > 0
     && tile?.terrain === 'land';
@@ -90,11 +90,26 @@ function moveVisitor(butterfly, target) {
   return false;
 }
 
-function chooseFlower(butterfly, flowers) {
-  const score = flower => Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y)
-    + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0) + (flower.pollination ?? 0) * 4;
-  return flowers.reduce((best, flower) => !best || score(flower) < score(best)
-    || (score(flower) === score(best) && flower.id < best.id) ? flower : best, null);
+// 足跡が重なるほど遠くから見つけやすい。どんなに集まっても距離の効果は半分以上残す。
+function visibility(world, flower) {
+  if (world.simulationVersion === 51) return 1;
+  const strength = ({ x, y }) => tileAt(world, x, y).flowerGlow?.strength ?? 0;
+  let light = strength(flower);
+  for (const point of neighbors(world, flower.x, flower.y)) light += strength(point);
+  return 1 + light / (1 + light);
+}
+
+export function chooseFlower(world, butterfly, flowers) {
+  let best = null, minimum = Infinity;
+  for (const flower of flowers) {
+    const score = Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y) / visibility(world, flower)
+      + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0) + (flower.pollination ?? 0) * 4;
+    if (score < minimum || (score === minimum && flower.id < best.id)) {
+      best = flower;
+      minimum = score;
+    }
+  }
+  return best;
 }
 
 /** 移動、到着後の滞在、受粉を世界tickで計算する。 */
@@ -128,7 +143,7 @@ export function updatePollinators(world) {
       const reached = moveVisitor(butterfly, butterfly.destination);
       butterfly.roamTicks -= 1;
       if (butterfly.roamTicks === 0) {
-        const target = chooseFlower(butterfly, flowers);
+        const target = chooseFlower(world, butterfly, flowers);
         butterfly.phase = 'flower'; butterfly.targetFlowerId = target.id; butterfly.destination = null;
       } else if (reached) butterfly.destination = roamingPoint(world, butterfly);
       survivors.push(butterfly);
