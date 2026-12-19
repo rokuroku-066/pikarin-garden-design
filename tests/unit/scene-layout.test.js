@@ -117,6 +117,91 @@ test('接近・交差・離脱で横の補正が飛ばず、同じフレーム�
   }
 });
 
+test('正面と直角のすれ違いで歩みを止めず、進路を外れてから元の線へ戻る（REQ-58）', () => {
+  const w = group([15, 14], [15, 14]);
+  const before = structuredClone(w);
+  const paths = {
+    right: t => ({ x: 15 + t, y: 14 }),
+    left: t => ({ x: 15 - t, y: 14 }),
+    front: t => ({ x: 15, y: 14 + t }),
+    back: t => ({ x: 15, y: 14 - t }),
+  };
+  for (const compact of [false, true]) for (const directions of [
+    ['right', 'left'], ['front', 'back'], ['right', 'front'], ['left', 'front'],
+  ]) {
+    let previous;
+    // 通常の一歩は750ms。交点の前後も同じ歩幅で通る。
+    for (let frame = -250; frame <= 250; frame++) {
+      const poses = new Map(directions.map((facing, i) =>
+        [i + 1, { ...paths[facing](frame / 50), moving: true, facing }]));
+      const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed: 15 });
+      const [a, b] = byId(scene);
+      assert(Math.hypot(a.x - b.x, a.y - b.y) >= 28, `${directions} の ${frame} コマ目で重なった`);
+      for (const { id, point, pose, depth } of scene.figures) {
+        const x = Math.round((pose.x + 0.5) * scene.tile), y = Math.round((pose.y + 0.8) * scene.tile);
+        if (['left', 'right'].includes(pose.facing)) assert.equal(point.x, x);
+        else assert.equal(point.y, y);
+        assert.equal(point.y, Math.round(depth * scene.tile));
+        if (Math.abs(frame) === 250) assert.deepEqual(point, { x, y });
+        if (previous) {
+          const last = byId(previous)[id - 1];
+          assert(Math.abs(last.x - point.x) <= 1 && Math.abs(last.y - point.y) <= 1);
+        }
+      }
+      previous = scene;
+    }
+  }
+  assert.deepEqual(w, before);
+});
+
+test('立ち止まった子を押し動かさず地図の内側を通り、追従・タップと表示の足元が合う', () => {
+  for (const compact of [false, true]) for (const [x, y, facing] of [
+    [15, 0, 'left'], [15, 29, 'right'], [0, 14, 'front'], [39, 14, 'back'], [15, 14, 'right'],
+  ]) {
+    const w = group([x, y], [x, y]);
+    const poses = new Map([[1, { x, y, moving: true, facing }]]);
+    const scene = gardenSceneLayout(w, { compact, poses });
+    const [moving, still] = byId(scene);
+    assert.deepEqual(still, gardenSceneLayout(world(x, y), { compact }).characterPoint);
+    assert.deepEqual(moving, scene.characterPoint);
+    assert(Math.hypot(moving.x - still.x, moving.y - still.y) >= 30);
+    assert(moving.x >= 0 && moving.x <= scene.worldWidth && moving.y >= 0 && moving.y <= scene.worldHeight);
+    const next = gardenSceneLayout(w, { compact, poses, previous: scene, elapsed: 0, actorId: 2 });
+    assert.deepEqual(byId(scene), byId(next));
+    const rect = { left: 0, top: 0, width: scene.pixelWidth, height: scene.pixelHeight };
+    const hit = gardenPoint(scene, rect, scene.offsetX + (moving.x + still.x) / 2,
+      scene.offsetY + (moving.y + still.y) / 2 - 20);
+    assert.deepEqual(hit.actorIds, moving.y >= still.y ? [1, 2] : [2, 1]);
+  }
+});
+
+test('作業中の子を挟んですれ違う二人が、同じ側に寄らずに通り抜ける', () => {
+  const w = group([15, 14], [15, 14], [15, 14]);
+  w.characters[2].character.action = 'chop';
+  for (const compact of [false, true]) {
+    let previous;
+    for (let frame = -150; frame <= 150; frame++) {
+      const poses = new Map([
+        [1, { x: 15 + frame / 50, y: 14, moving: true, facing: 'right' }],
+        [2, { x: 15 - frame / 50, y: 14, moving: true, facing: 'left' }],
+      ]);
+      const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed: 15 });
+      const [a, b, worker] = byId(scene);
+      assert.equal(worker.x, 15.5 * scene.tile);
+      assert.equal(worker.y, Math.round(14.8 * scene.tile));
+      if (previous) {
+        const [lastA, lastB] = byId(previous);
+        assert(a.x >= lastA.x && b.x <= lastB.x);
+      }
+      if (!frame) {
+        assert(a.y >= worker.y + 28 && b.y <= worker.y - 28);
+        assert.deepEqual(scene.figures.map(f => f.id), [2, 3, 1]);
+      }
+      previous = scene;
+    }
+  }
+});
+
 test('同じ外縁と主役の丸めから通常/compactのscene寸法を得る（CHECK-76）', () => {
   assert.deepEqual(WORLD_MARGIN, { left: 24, right: 24, top: 44, bottom: 6 });
   assert.equal(Object.isFrozen(WORLD_MARGIN), true);

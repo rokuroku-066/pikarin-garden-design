@@ -1682,14 +1682,12 @@ export function createRenderer(canvas, { compact = false } = {}) {
     }
     const flowers = Array.isArray(world.flowers) ? world.flowers : [];
     const seedlings = Array.isArray(world.seeds) ? world.seeds : [];
-    for (const flower of flowers) drawFlower(ctx, flower, tile, time, world.weather === 'rain');
-    for (const seedling of seedlings) drawSeedling(ctx, seedling, tile);
-    for (const cache of world.foodCaches ?? []) drawFoodCache(ctx, cache, tile);
     for (const seed of world.flowerSeeds ?? []) if (seed.flight === 0) drawWindSeed(ctx, seed, tile, time);
 
     const { character, social } = world;
     const decoration = social?.packed ? null : social?.decoration;
     const position = focus?.position ?? pose ?? character;
+    const characterDepth = focus?.depth ?? position?.y + 0.8;
     const characterPoint = scene.characterPoint;
     const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
     const witness = !pair && watchingFamilyHabit(world, world.actor);
@@ -1704,7 +1702,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
     };
     const { drawCharacter, action, sunlight, sharing } = characterPoint
       ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
-    if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, Math.round(15 * (focus?.scale ?? 1)), 3);
 
     const nest = world.nests?.length !== 0 && world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
     // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
@@ -1727,9 +1724,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
     // 描画用の項目に遮蔽の有無を持たせる。対象ごとに植物の集合を複製しない。
     let characterCovers = 0, nestCovers = 0, flowerCovers = 0;
+    let lastCover = -Infinity;
     function addPlant(kind, item) {
       const object = { kind, y: finite(item.y) + 0.7, item, index: objects.length, obscures: false };
-      if (characterPoint && object.y >= position.y + 0.8
+      if (characterPoint && object.y >= characterDepth
         && (kind === 'tree' ? treeOverlaps(item, characterPoint, overlapTreeShape)
           : bushOverlaps(item, tile, characterPoint, foliage))) {
         characterCovers++;
@@ -1740,37 +1738,34 @@ export function createRenderer(canvas, { compact = false } = {}) {
         nestCovers++;
         object.obscures = true;
       }
-      if (flower && plantOverlapsFlower(object, tile, flower, foliage, overlapTreeShape)) {
+      if (flower && object.y >= flower.y + 0.7 && plantOverlapsFlower(object, tile, flower, foliage, overlapTreeShape)) {
         flowerCovers++;
         object.obscures = true;
       }
+      if (object.obscures) lastCover = Math.max(lastCover, object.y);
       objects.push(object);
     }
     for (const tree of trees) addPlant('tree', tree);
     for (const bush of bushes) addPlant('bush', bush);
-    const hasCovers = characterCovers + nestCovers + flowerCovers > 0;
+    // 同じ高さでは小花・落果、光、寝床、住人、木や茂みの順。住人同士はタップと同じ順を保つ。
+    for (const item of flowers) if (item) objects.push({ kind: 'flower', item, y: item.y + 0.7, index: -4 });
+    for (const item of seedlings) if (item) objects.push({ kind: 'seedling', item, y: item.y + 0.7, index: -4 });
+    for (const item of world.foodCaches ?? []) objects.push({ kind: 'cache', item, y: item.y + 0.5, index: -4 });
     const figures = scene.figures ?? [];
-    const foreground = [scene.characterBounds];
-    for (let order = figures.length - 1; order >= 0; order--) {
-      const figure = figures[order];
-      if (figure.focused) continue;
+    for (const figure of figures) {
       shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
-      // 主役から重なりをたどり、連なった子も一緒に奥へ回す。
-      // 同じ深度ではタップ判定と共通の足元順で描き、仲間同士の前後を逆転させない。
-      const a = figure.bounds;
-      let y = figure.position.y + 0.8;
-      if (y > position.y + 0.79 && foreground.some(b => a.left < b.left + b.width
-        && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height)) {
-        y = position.y + 0.79;
-        foreground.push(a);
-      }
+      if (figure.focused) continue;
       const companion = drawing(figure);
-      objects.push({ kind: 'companion', y, index: order, draw: companion.drawCharacter });
+      objects.push({ kind: 'companion', y: figure.depth, index: -1, draw: companion.drawCharacter });
       if (companion.sharing) {
         const { sharing } = companion;
-        objects.push({ kind: 'companion', y: sharing.flower.y + 0.7, index: -3,
+        objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
           draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time) });
       }
+    }
+    if (characterPoint) {
+      if (!focus) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
+      objects.push({ kind: 'character', y: characterDepth, index: -1, draw: drawCharacter });
     }
     for (const other of world.nests?.length > 1 ? world.nests : []) {
       if (other.id === nest?.id) continue;
@@ -1788,14 +1783,12 @@ export function createRenderer(canvas, { compact = false } = {}) {
       }
     }
     for (const item of world.ornaments ?? []) {
-      const viewing = social?.task?.kind === 'ornament' && social.task.site.x === item.x
-        && social.task.site.y === item.y && !character.path.length;
-      objects.push({ kind: 'ornament', item, y: viewing ? height + 1 : item.y + 0.7, index: -1 });
+      objects.push({ kind: 'ornament', item, y: item.y + 0.8, index: 0 });
     }
-    if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2 });
+    if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2, draw: drawBedding });
     // 北1セルで働く本体より奥へ置き、正面を開けた屋根の下で顔と手仕事を読めるようにする。
-    if (hasRoof) objects.push({ kind: 'roof', y: nest.y - 1.3, index: -2 });
-    if (characterPoint) objects.push({ kind: 'character', y: position.y + 0.8, index: -1 });
+    if (hasRoof) objects.push({ kind: 'roof', y: nest.y - 1.3, index: -2,
+      draw: context => drawNestRoof(context, nest, nestGeometry(nest, tile), beddingColors) });
     for (const butterfly of world.butterflies ?? []) {
       objects.push({ kind: 'butterfly', y: butterfly.y + 0.6, index: butterfly.id, item: butterfly });
     }
@@ -1805,22 +1798,31 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const seed of world.flowerSeeds ?? []) if (seed.flight > 0) {
       objects.push({ kind: 'windSeed', y: seed.y + 0.6, index: seed.id, item: seed });
     }
-    if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3 });
+    if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
+      draw: context => drawSharedLight(context, sharing, characterPoint, tile, character.actionTicks, time) });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
-    const nearFlower = item => item && Math.abs(item.x - flower.x) <= 1 && Math.abs(item.y - flower.y) <= 1;
-    const laterFlowers = flowerCovers && flowers.slice(flowers.indexOf(flower) + 1).filter(nearFlower);
-    const flowerSeedlings = flowerCovers && seedlings.filter(nearFlower);
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
     const characterErase = Math.pow(0.68, 1 / Math.max(1, characterCovers));
     const nestErase = Math.pow(0.68, 1 / Math.max(1, nestCovers));
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerCovers));
-    const drawObject = (context, object) => object.kind === 'tree'
-      ? drawTree(context, object.item, palette, paintTreeShape)
-      : drawBush(context, object.item, tile, time, world.weather === 'rain', palette, foliage);
+    function drawObject(context, { kind, item, draw }, dx, dy) {
+      if (draw) return draw(context, dx, dy);
+      switch (kind) {
+        case 'flower': return drawFlower(context, item, tile, time, world.weather === 'rain');
+        case 'seedling': return drawSeedling(context, item, tile);
+        case 'cache': return drawFoodCache(context, item, tile);
+        case 'ornament': return drawOrnament(context, item, tile, time);
+        case 'windSeed': return drawWindSeed(context, item, tile, time);
+        case 'butterfly': return drawButterfly(context, item, world, tile, time);
+        case 'firefly': return drawFirefly(context, item, world, tile);
+        case 'tree': return drawTree(context, item, palette, paintTreeShape);
+        case 'bush': return drawBush(context, item, tile, time, world.weather === 'rain', palette, foliage);
+      }
+    }
     // 主役と道具の周囲から始め、重なる株を丸ごと描ける範囲まで広げる。
     // 透過に使わない地図の余白や遠くの木は合成用Canvasに含めない。
     let layerX, layerY, layerWidth, layerHeight;
-    if (hasCovers) {
+    if (lastCover > -Infinity) {
       layerX = characterPoint.x - 52;
       layerY = characterPoint.y - 68;
       let right = characterPoint.x + 52, bottom = characterPoint.y + 20;
@@ -1843,119 +1845,44 @@ export function createRenderer(canvas, { compact = false } = {}) {
       objectLayer.ctx.setTransform(1, 0, 0, 1, -layerX, -layerY);
       characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
     }
-    let nestDrawn = false, roofDrawn = false, characterDrawn = false;
-    const addNestMask = ({ roof = roofDrawn, bedding = nestDrawn } = {}) => {
-      if (!hasCovers || nestVisibility === 0) return;
-      const mask = characterLayer.ctx;
-      // 片を半透明で重ねず、寝床全体を一度描いてから均一な強度で合成する。
-      objectLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
-      if (roof) drawNestRoof(objectLayer.ctx, nest, nestGeometry(nest, tile), beddingColors);
-      if (bedding) drawBedding(objectLayer.ctx);
-      mask.save();
-      mask.globalCompositeOperation = 'destination-over';
-      mask.globalAlpha = nestVisibility * nestErase;
-      mask.drawImage(objectLayer.canvas, layerX, layerY);
-      mask.restore();
-    };
-    const addFlowerMask = () => {
-      if (!flowerCovers) return;
-      const mask = characterLayer.ctx, ink = objectLayer.ctx;
-      ink.clearRect(layerX, layerY, layerWidth, layerHeight);
-      drawFlower(ink, flower, tile, time, world.weather === 'rain');
-      // すでに手前へ描いた主役・寝床の透過率を花マスクで強めない。
-      ink.save();
-      ink.globalCompositeOperation = 'destination-out';
-      // 花の後に描かれた別株や種の画素を、観察対象として透かさない。
-      for (const other of laterFlowers) drawFlower(ink, other, tile, time, world.weather === 'rain');
-      for (const seedling of flowerSeedlings) drawSeedling(ink, seedling, tile);
-      if (characterDrawn) drawCharacter(ink, -layerX, -layerY);
-      if (roofDrawn) drawNestRoof(ink, nest, nestGeometry(nest, tile), beddingColors);
-      if (nestDrawn) drawBedding(ink);
-      ink.restore();
-      mask.save();
-      mask.globalCompositeOperation = 'destination-over';
-      mask.globalAlpha = flowerErase;
-      mask.drawImage(objectLayer.canvas, layerX, layerY);
-      mask.restore();
-    };
-    const attenuateCharacterMask = () => {
-      const mask = characterLayer.ctx;
-      mask.save();
-      mask.globalCompositeOperation = 'destination-in';
-      mask.globalAlpha = characterErase;
-      rect(mask, '#000000', layerX, layerY, layerWidth, layerHeight);
-      mask.restore();
-    };
-    addFlowerMask();
-    // 木と茂みを合わせたn個でも本体と近くの寝床の寄与を最低68%残す。
+    // 本画面と同じ奥行き順でマスクも更新する。手前の子や別の花が上に描かれた部分へ
+    // 奥の対象の透過率を引き継がない。木・茂みは何本重なっても同じマスクを使う。
+    let maskActive = false;
     for (const object of objects) {
-      if (object.draw) {
-        object.draw(ctx);
-      } else if (object.kind === 'ornament') {
-        drawOrnament(ctx, object.item, tile, time);
-      } else if (object.kind === 'windSeed') {
-        drawWindSeed(ctx, object.item, tile, time);
-      } else if (object.kind === 'butterfly') {
-        drawButterfly(ctx, object.item, world, tile, time);
-      } else if (object.kind === 'firefly') {
-        drawFirefly(ctx, object.item, world, tile);
-      } else if (object.kind === 'sharedLight') {
-        drawSharedLight(ctx, sharing, characterPoint, tile, character.actionTicks, time);
-      } else if (object.kind === 'roof') {
-        drawNestRoof(ctx, nest, nestGeometry(nest, tile), beddingColors);
-        roofDrawn = true;
-        if (flowerCovers) {
-          characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
-          if (characterDrawn) {
-            drawCharacter(characterLayer.ctx, -layerX, -layerY);
-            attenuateCharacterMask();
-          }
-        }
-        addNestMask({ roof: true, bedding: false });
-        addFlowerMask();
-      } else if (object.kind === 'nest') {
-        drawBedding(ctx);
-        nestDrawn = true;
-        if (flowerCovers || (roofDrawn && hasCovers)) {
-          // 屋根と敷面を一度のマスクへ組み直し、重なる支柱で濃度を二重に蓄積しない。
-          // 寝床の下にあった花マスクも除き、描画済みの対象だけで組み直す。
-          characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
-          if (characterDrawn) {
-            drawCharacter(characterLayer.ctx, -layerX, -layerY);
-            attenuateCharacterMask();
-          }
-        }
-        addNestMask();
-        addFlowerMask();
-      } else if (object.kind !== 'character') {
-        if (object.obscures) {
-          const layer = objectLayer.ctx;
-          layer.clearRect(layerX, layerY, layerWidth, layerHeight);
-          drawObject(layer, object);
-          layer.save();
-          layer.globalCompositeOperation = 'destination-out';
-          layer.drawImage(characterLayer.canvas, layerX, layerY);
-          layer.restore();
-          ctx.drawImage(objectLayer.canvas, layerX, layerY);
-        } else drawObject(ctx, object);
-      } else if (characterCovers || nestCovers) {
-        // この層はマスクも兼ねる。寝床を主役の深度で二重描画しない。
-        characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
-        drawCharacter(characterLayer.ctx, -layerX, -layerY);
-        ctx.drawImage(characterLayer.canvas, layerX, layerY);
-        attenuateCharacterMask();
-        characterDrawn = true;
-        if (nestDrawn || roofDrawn) addNestMask();
-        addFlowerMask();
-      } else {
-        drawCharacter(ctx);
-        characterDrawn = true;
-        if (flowerCovers) {
-          characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
-          if (nestDrawn || roofDrawn) addNestMask();
-          addFlowerMask();
-        }
+      if (object.obscures) {
+        const layer = objectLayer.ctx;
+        layer.clearRect(layerX, layerY, layerWidth, layerHeight);
+        drawObject(layer, object);
+        layer.save();
+        layer.globalCompositeOperation = 'destination-out';
+        layer.drawImage(characterLayer.canvas, layerX, layerY);
+        layer.restore();
+        ctx.drawImage(objectLayer.canvas, layerX, layerY);
+        continue;
       }
+      drawObject(ctx, object);
+      if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
+      const strength = object.kind === 'character' ? characterErase
+        : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
+        : object.kind === 'flower' && object.item === flower ? flowerErase : 0;
+      if (!strength && !maskActive) continue;
+      const mask = characterLayer.ctx;
+      mask.save();
+      mask.globalCompositeOperation = 'destination-out';
+      if (strength) {
+        // 屋根や敷面の材料が重なっても、完成した輪郭に一度だけ強度を掛ける。
+        const ink = objectLayer.ctx;
+        ink.clearRect(layerX, layerY, layerWidth, layerHeight);
+        drawObject(ink, object, -layerX, -layerY);
+        mask.drawImage(objectLayer.canvas, layerX, layerY);
+        mask.globalCompositeOperation = 'lighter';
+        mask.globalAlpha = strength;
+        mask.drawImage(objectLayer.canvas, layerX, layerY);
+        maskActive = true;
+      } else {
+        drawObject(mask, object, -layerX, -layerY);
+      }
+      mask.restore();
     }
     drawBird(ctx, world, tile, time, paintTreeShape);
     drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, light,
