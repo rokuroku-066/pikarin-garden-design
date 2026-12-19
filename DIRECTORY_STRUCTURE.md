@@ -11,7 +11,7 @@
 | [src/character/](src/character/) | 身体・記憶に基づく行動選択、移動、採食、採集、寝床での作業、交流と模倣、余暇の集計、[癖・感情・夢の記憶](src/character/personality.js)、[体内光と覚えた日の記録](src/character/habit-moments.js)、[親を見て覚える癖](src/character/family-habits.js)、[花の記憶と再会](src/character/flower-memory.js)、[宝物の発見・持ち帰り・観賞](src/character/treasures.js) |
 | [src/progression/](src/progression/) | 手入れの予告・予約・実行、能力と自動化、固定小数点の収支、種箱・交配・継承、追加状態の検証 |
 | [src/records/](src/records/) | 世界の出来事を受けて開花・受粉・共同作業の実績を確定し、報酬・希望・季節の記録に反映。[花の地図の株と訪問記録の照合](src/records/flower-map.js) |
-| [src/rendering/](src/rendering/) | 地面と生物のCanvas描画、[道のシロツメクサ](src/rendering/path-clover.js)、スプライト合成、[表情](src/rendering/expressions.js)・[親子のハート](src/rendering/family-hearts.js)・[しぐさの再生](src/rendering/habit-portraits.js)・[当時の空模様](src/rendering/habit-landscape.js)・[宝物](src/rendering/treasures.js)・[夢](src/rendering/dreams.js)の描画、移動補間、カメラと座標変換、季節の光 |
+| [src/rendering/](src/rendering/) | 地面と生物のCanvas描画、[道のシロツメクサ](src/rendering/path-clover.js)、スプライト合成、[表情](src/rendering/expressions.js)・[親子のハート](src/rendering/family-hearts.js)・[しぐさの再生](src/rendering/habit-portraits.js)・[当時の空模様](src/rendering/habit-landscape.js)・[宝物](src/rendering/treasures.js)・[夢](src/rendering/dreams.js)の描画、[一緒に眠る子](src/character/dreams.js)の[夢の配置と動き](src/rendering/dream-pair.js)、移動補間、カメラと座標変換、季節の光 |
 | [src/ui/](src/ui/) | 初期設定・観察・庭の操作、[仲間たちと家系図](src/ui/companions.js)、[親を見た日と覚えた日の記録](src/ui/family-habits.js)、発見と字幕、思い出帳と[旅した種の記録](src/ui/seed-journey.js)、[花の地図](src/ui/flower-map.js)の操作と[印の描画](src/rendering/flower-map.js)の呼び出し、写真の撮影、保存管理画面、スタイル |
 | [src/persistence/](src/persistence/) | 世界・全住人と寝床の検証、[種の一意性と開花の記録の検証](src/persistence/flower-seeds.js)、IndexedDBの主保存・予備と写真、更新権、不在報酬の支給、v3の書き出し・復元・削除 |
 | [assets/](assets/) | ぴかりんの原稿と原参考画像。[素材仕様](ASSET_SPECIFICATION.md)に用途と寸法を記載 |

@@ -75,6 +75,10 @@ function paintScene(visualTime, poses) {
   lastLayout = layout;
   const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, game.camera);
   if (!view) return;
+  const duet = Boolean(layout.dreamNeighborId && !game.camera.center && !game.camera.overview && !game.camera.right && !game.camera.bottom);
+  const bounds = view.visibleBounds;
+  document.body.classList.toggle('dreaming-pair', duet);
+  document.body.classList.toggle('low-dream', duet && layout.characterBounds.top > (bounds.top + bounds.bottom) / 2);
   renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds });
   for (const [property, value] of Object.entries(view.placement)) {
     const pixels = value + 'px';

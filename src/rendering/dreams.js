@@ -1,5 +1,6 @@
-import { PIKARIN_ANCHOR, PIKARIN_SIZE } from './pikarin.js';
+import { PIKARIN_ANCHOR, PIKARIN_SIZE, pikarinScale } from './pikarin.js';
 import { mixColor } from '../core/color.js';
+import { DREAM_WIDTH, DREAM_HEIGHT, dreamPlacement, dreamBeat } from './dream-pair.js';
 
 const WIDTH = 39, HEIGHT = 28;
 const EDGE = '#635786', MILK = '#fffdf5', SHADE = '#dbd8f7';
@@ -128,18 +129,34 @@ function puff(ctx, color, x, y, width, height, bevel) {
 
 // 雲の中央から左右へたどった輪郭。段差が2px以上ある列は輪郭をつなぐ。
 const inset = [0, 0, 0, 1, 1, 2, 3, 3, 2, 2, 2, 3, 3, 4, 6, 8, 8, 9, 10, 12];
-function cloud(ctx, x, y) {
-  for (let i = 0; i < WIDTH; i++) {
-    const d = Math.abs(i - 19);
-    const cut = inset[d], edge = Math.max(cut + 1, inset[d + 1] ?? HEIGHT / 2);
+function cloud(ctx, x, y, shape = inset, height = HEIGHT) {
+  for (let i = 0; i < shape.length * 2 - 1; i++) {
+    const d = Math.abs(i - shape.length + 1);
+    const cut = shape[d];
+    const next = Math.max(shape[d - 1] ?? 0, shape[d + 1] ?? height / 2);
+    const edge = Math.max(cut + 1, next);
     ctx.fillStyle = EDGE;
-    ctx.fillRect(x + i, y + cut, 1, HEIGHT - cut * 2);
-    if (edge * 2 >= HEIGHT) continue;
+    ctx.fillRect(x + i, y + cut, 1, height - cut * 2);
+    if (edge * 2 >= height) continue;
     ctx.fillStyle = SHADE;
-    ctx.fillRect(x + i, y + edge, 1, HEIGHT - edge * 2);
+    ctx.fillRect(x + i, y + edge, 1, height - edge * 2);
     ctx.fillStyle = MILK;
-    ctx.fillRect(x + i, y + edge, 1, HEIGHT - edge * 2 - 2);
+    ctx.fillRect(x + i, y + edge, 1, height - edge * 2 - 2);
   }
+}
+
+function bubbles(ctx, dots) {
+  dots.forEach(([dx, dy, size], index) => {
+    const r = size ?? index;
+    puff(ctx, EDGE, dx - r - 1, dy - r - 1, 3 + 2 * r, 3 + 2 * r, 1);
+    ctx.fillStyle = MILK;
+    ctx.fillRect(dx - r, dy - r, 1 + 2 * r, 1 + 2 * r);
+  });
+}
+
+function petals(color) {
+  return color ? { ...palette, h: mixColor(color, '#ffffff', 0.52), f: color,
+    r: mixColor(color, '#4a224b', 0.57) } : palette;
 }
 
 function sparkle(ctx, x, y, bright) {
@@ -162,9 +179,7 @@ function scene(ctx, kind, x, y, time, color) {
   }
   if (kind === 'flower') {
     stamp(ctx, ['     g    ', '     g  gg', 'gg   g gag', 'gag  gagg ', ' ggagg    ', '    gg    '], x + 19, y + 16);
-    const petals = color ? { ...palette, h: mixColor(color, '#ffffff', 0.52), f: color,
-      r: mixColor(color, '#4a224b', 0.57) } : palette;
-    stamp(ctx, flower, x + 16 + bob, y + 6, 1, petals);
+    stamp(ctx, flower, x + 16 + bob, y + 6, 1, petals(color));
   } else if (kind === 'fruit') {
     stamp(ctx, berry, x + 16, y + 6 + bob);
   } else {
@@ -185,15 +200,81 @@ export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null,
     ?? { left: 0, top: 0, right: ctx.canvas.width, bottom: ctx.canvas.height });
   if (!bubble) return;
   ctx.save();
-  bubble.dots.forEach(([dx, dy], i) => {
-    puff(ctx, EDGE, dx - i - 1, dy - i - 1, 3 + 2 * i, 3 + 2 * i, 1);
-    ctx.fillStyle = MILK;
-    ctx.fillRect(dx - i, dy - i, 1 + 2 * i, 1 + 2 * i);
-  });
+  bubbles(ctx, bubble.dots);
   const twinkle = Math.floor(visualTime / 650) % 2;
   cloud(ctx, bubble.x, bubble.y);
   sparkle(ctx, bubble.x + 8, bubble.y + 8, twinkle);
   sparkle(ctx, bubble.x + 34, bubble.y + 15, !twinkle);
   scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor);
   ctx.restore();
+}
+
+const twinCloud = [2, 2, 2, 3, 3, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 5, 6, 6, 7, 8, 9, 11, 13];
+const little = [
+  '   #####   ',
+  '  #yyyyy#  ',
+  ' #ywyyywy# ',
+  ' #yeyyyey# ',
+  '#yppy#yppy#',
+  '#syyyyyyys#',
+  ' #syyyyys# ',
+  '  #sssss#  ',
+  '   ## ##   ',
+];
+const heart = [' rr rr ', 'rwhfhhr', 'rhffffr', ' rfffr ', '  rfr  ', '   r   '];
+
+// 二人の題材は左右それぞれの側に置き、姿や花色を入れ替えない。
+function dreamSide(ctx, beat, x, y, dir) {
+  const { kind, phase, rise, color, ageTicks, fur } = beat;
+  const lift = Math.round(rise * 3);
+  const side = offset => x + dir * offset;
+  const center = side((kind === 'butterfly' ? 15 : 17) + Math.round(rise * 2));
+  const body = pikarinScale(ageTicks) < little[0].length / pikarin[0].length ? little : pikarin;
+  const base = y + 25 - lift;
+  const flutter = Math.sin(phase * 3) > 0;
+  if (kind === 'butterfly') {
+    stamp(ctx, flutter ? folded : wings, center - dir * 14, base - 10 + (flutter ? 2 : 0), dir);
+    stamp(ctx, folded, center + dir * 9, base - 10, -dir);
+    ctx.fillStyle = palette.v;
+    ctx.fillRect(center - 1, base - 6, 3, 7);
+  } else if (kind === 'flower') {
+    stamp(ctx, [' g      ', ' gg   gg', ' gaggag ', '  gggg  '], side(7), y + 17, dir);
+    stamp(ctx, flower, side(6 + Math.round(Math.cos(phase))), y + 7 - Math.round(rise), dir, petals(color));
+  } else if (kind === 'fruit') {
+    stamp(ctx, berry, side(6), y + 7 - lift, dir);
+  } else {
+    const px = side(12 - Math.round(Math.cos(phase) * 3)), py = y + 16 - lift * 2;
+    puff(ctx, '#f6a92f', px - 5, py - 5, 11, 11, 3);
+    puff(ctx, color, px - 4, py - 4, 9, 9, 2);
+    puff(ctx, '#ffffde', px - 2, py - 2, 5, 5, 1);
+    sparkle(ctx, px, py, false);
+  }
+  const feet = kind === 'butterfly' ? base - 6 : base;
+  stamp(ctx, body, center - dir * Math.floor(body[0].length / 2), feet - body.length, dir, { ...palette, y: fur });
+  sparkle(ctx, side(5), y + 13 + lift, flutter);
+}
+
+export function drawPairedDream(ctx, world, scene, time, bounds) {
+  const bubble = dreamPlacement(scene.figures, scene.dreamNeighborId, bounds
+    ?? { left: 0, top: 0, right: ctx.canvas.width, bottom: ctx.canvas.height });
+  if (!bubble) return false;
+  const { x, y, ids, dots } = bubble;
+  const [a, b] = ids.map(id => dreamBeat(world.characters.find(actor => actor.id === id), world.tick, time));
+  ctx.save();
+  bubbles(ctx, dots);
+  cloud(ctx, x, y, twinCloud, DREAM_HEIGHT);
+  dreamSide(ctx, a, x, y, 1);
+  dreamSide(ctx, b, x + DREAM_WIDTH - 1, y, -1);
+  const center = x + Math.floor(DREAM_WIDTH / 2);
+  if (Math.min(a.rise, b.rise) > 0.7) {
+    stamp(ctx, heart, center - 3, y + 6, 1, petals(mixColor(a.color, b.color, 0.5)));
+  } else {
+    for (const [i, beat] of [a, b].entries()) {
+      const px = center + (i ? 1 : -1) * Math.round(5 - beat.rise * 4);
+      const py = y + 10 - Math.round(beat.rise * 4);
+      puff(ctx, beat.color, px - 1, py - 1, 3, 3, 1);
+    }
+  }
+  ctx.restore();
+  return true;
 }

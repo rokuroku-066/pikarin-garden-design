@@ -518,6 +518,17 @@ body.observing { overflow: hidden; }
   #tools canvas { width: 23px; height: 23px; }
   #observation-panel { bottom: calc(var(--base) + 67px); }
 }
+/* 地図下端に寄った寝床では、雲の上の空きに字幕と道具を置く。 */
+@media (min-height: 670px) {
+  .low-dream:not(.quiet) #tools { bottom: auto; top: calc(var(--top) + 190px); }
+  .low-dream:not(.quiet) #observation-panel { bottom: auto; top: calc(var(--top) + 278px); }
+}
+@media (min-width: 760px) and (max-height: 520px) {
+  .dreaming-pair #tools { left: auto; right: var(--edge); transform: none; width: 36vw; }
+  .dreaming-pair:not(.quiet) #observation-panel {
+    left: var(--edge); transform: none; bottom: var(--base); max-width: 34vw;
+  }
+}
 .quiet .weather { display: none; }
 .quiet .garden-caption, .quiet #observation-panel {
   left: var(--edge);

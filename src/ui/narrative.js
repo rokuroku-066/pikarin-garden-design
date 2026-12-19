@@ -9,6 +9,7 @@ import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
+import { dreamNeighbor } from '../character/dreams.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
 import { TREASURE_NAMES } from '../character/treasures.js';
 
@@ -56,6 +57,14 @@ const reactions = {
   consider: 'あの草地も見てみるね', 'other-home': '乾いていて、ここも暮らしやすそう！',
 };
 
+const shortDreams = { butterfly: '蝶に乗る夢', play: '光の玉と遊ぶ夢', fruit: '木の実をひとりじめする夢' };
+
+function shortDream({ dream, flowerDreamColor }) {
+  if (dream !== 'flower') return shortDreams[dream];
+  const color = FLOWER_COLORS[flowerDreamColor?.toLowerCase()];
+  return (color ? color + 'の' : '') + 'お花の夢';
+}
+
 export function describeAction(world, pose) {
   const c = world.character;
   if (!c) return '木の実と乾いた居場所がそろうと、旅の仲間が訪れます';
@@ -65,7 +74,13 @@ export function describeAction(world, pose) {
   if (reaction === 'pet') return c.action === 'sleep' ? '小さく寝息をたてています' : 'なでられて、目を細めています';
   if (reactions[reaction]) return reactions[reaction];
   const dream = currentDream(world);
-  if (!walking && dream) return DREAMS[dream] + 'を見ています';
+  if (!walking && dream) {
+    const neighbor = dreamNeighbor(world);
+    if (!neighbor) return DREAMS[dream] + 'を見ています';
+    const mine = shortDream(world.personality), theirs = shortDream(neighbor.personality);
+    if (mine === theirs) return neighbor.id + '号と、ふたりとも' + mine;
+    return mine + '。' + neighbor.id + '号は' + theirs;
+  }
   const visit = !walking && currentVisit(world);
   const gesture = world.personality?.gesture;
   const seen = gesture && world.personality.familyHabits?.[gesture.kind];

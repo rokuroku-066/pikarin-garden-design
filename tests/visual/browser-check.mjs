@@ -15,6 +15,7 @@ import { personalityCase } from './personality.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
 import { seedJourneyCase } from './seed-journey.mjs';
 import { flowerMapCase, flowerRelativesCase } from './flower-map.mjs';
+import { dreamPairCase } from './dream-pair.mjs';
 import { shelterFlowerCase } from './shelter-flower.mjs';
 import { pathCloverCase } from './path-clover.mjs';
 import { familyHabitsCase } from './family-habits.mjs';
@@ -1816,6 +1817,7 @@ try {
   await startServer();
   for (const width of [1280, 375]) {
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
+    await check('となりの夢・二人の雲と字幕と保存再開 ' + width, () => dreamPairCase(isolatedPage, screenshot, width));
     await check('花あかり・花との再会・思い出帳と家系図 ' + width, () => flowerMemoryCase(isolatedPage, screenshot, width));
     await check('旅した種・毛の綿毛と開花の案内と二つの場所 ' + width, () => seedJourneyCase(isolatedPage, screenshot, width));
     await check('花の地図・運んだ株と開花後の選択と世界の保持 ' + width, () => flowerMapCase(isolatedPage, screenshot, width));

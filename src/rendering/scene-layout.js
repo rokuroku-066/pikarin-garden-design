@@ -1,6 +1,9 @@
 import { PIKARIN_SIZE, PIKARIN_ANCHOR, pikarinScale } from './pikarin.js';
 import { gardenViewport } from './viewport.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
+import { dreamNeighbor } from '../character/dreams.js';
+import { actorView } from '../simulation/actors.js';
+import { DREAM_HEIGHT, DREAM_WIDTH, dreamPlacement } from './dream-pair.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
@@ -126,15 +129,31 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     }
   }
   const flower = memories?.get(selected.id);
-  const partner = flower && figures.find(f => f.id === flower.partnerId);
+  const neighbor = figures.length > 1 && selected.character.action === 'sleep'
+    ? dreamNeighbor(actorView(world, selected)) : null;
+  const partnerId = neighbor?.id ?? flower?.partnerId;
+  const partner = partnerId != null && figures.find(f => f.id === partnerId);
   const focus = figures.find(f => f.focused);
-  if (partner && !partner.pose?.moving && !focus.pose?.moving) scene.sharedFlower = flower;
+  if (partner && !partner.pose?.moving && !focus.pose?.moving) {
+    if (neighbor) {
+      scene.dreamNeighborId = neighbor.id;
+      scene.pairWidth = Math.max(DREAM_WIDTH + PIKARIN_SIZE / 2, Math.abs(partner.point.x - focus.point.x)
+        + Math.max(partner.bounds.width, focus.bounds.width)) + 2;
+    }
+    if (flower) scene.sharedFlower = flower;
+  }
   // 横の補間と同じ速さで二人の中間に寄り、休憩後は元の追従に戻る。
-  if (scene.sharedFlower || previous?.partnerShift) {
-    const goal = scene.sharedFlower ? (partner.point.x - focus.point.x) / 2 : 0;
-    const last = previous?.partnerShift ?? 0;
+  if (scene.sharedFlower || scene.dreamNeighborId || previous?.partnerShift || previous?.dreamLift) {
+    const goal = scene.sharedFlower || scene.dreamNeighborId ? (partner.point.x - focus.point.x) / 2 : 0;
     const following = previous?.figures?.some(f => f.focused && f.id === selected.id);
-    scene.partnerShift = following && elapsed >= 0 ? clamp(goal, last - slide, last + slide) : goal;
+    const ease = (target, last = 0) => following && elapsed >= 0 ? clamp(target, last - slide, last + slide) : target;
+    scene.partnerShift = ease(goal, previous?.partnerShift);
+    if (scene.dreamNeighborId || previous?.dreamLift) {
+      const cloud = scene.dreamNeighborId && dreamPlacement(figures, scene.dreamNeighborId,
+        { left: 0, top: 0, right: pixelWidth, bottom: pixelHeight });
+      const lift = cloud && cloud.y < focus.bounds.top ? DREAM_HEIGHT / 2 : -DREAM_HEIGHT / 2;
+      scene.dreamLift = ease(cloud ? lift : 0, previous?.dreamLift);
+    }
   }
   if (world.characters) scene.figures = figures.sort((a, b) => Number(a.focused) - Number(b.focused)
     || a.position.y - b.position.y || a.id - b.id);
@@ -152,8 +171,12 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
     top: layout.offsetY + (camera.center.y + 0.5) * layout.tile,
     width: 0, height: 0,
   } : layout.characterBounds;
+  const lift = !camera.center && layout.dreamLift;
   const placement = gardenViewport(layout.pixelWidth, layout.pixelHeight, width, height,
-    target, { width: layout.viewWidth, height: layout.viewHeight }, camera.center ? 0 : layout.partnerShift);
+    lift && target ? { ...target, top: target.top - lift } : target,
+    { width: layout.viewWidth, height: layout.viewHeight, pairWidth: !camera.center && layout.pairWidth,
+      pairHeight: 2 * (PIKARIN_SIZE + DREAM_HEIGHT) },
+    camera.center ? 0 : layout.partnerShift);
   if (camera.overview) {
     const space = Math.max(1, height - 200);
     const bounds = camera.mapBounds;
