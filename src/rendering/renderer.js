@@ -3,7 +3,7 @@ import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { mixColor } from '../core/color.js';
-import { drawTrail } from './flower-glow.js';
+import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
 import { drawDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
@@ -1689,13 +1689,14 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   const gesture = world.personality?.gesture;
   const characterOptions = {
     hue: figure.hue,
-    facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
+    facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing :
+      figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
     interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
-    emotion: emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
+    emotion: figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
     flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
-    flowerGlow: world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
+    flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
     habitTicks: gesture ? world.tick - gesture.tick : 0,
     socialTask: social?.task?.kind, seed: Boolean(social?.seed),
     decoration: social?.packed ? social.decoration : null,
@@ -1855,10 +1856,12 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const decoration = social?.packed ? null : social?.decoration;
     const position = focus?.position ?? pose ?? character;
     const characterPoint = scene.characterPoint;
+    const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
     const drawing = figure => {
       const actor = source.characters?.find(item => item.id === figure.id);
       const view = figure.focused ? world : actorView(source, actor);
-      return actorDrawing(view, { ...figure, hue: actor?.traits.hue }, scene, trees, bushes, time);
+      const partnerFacing = figure === pair?.left ? 'right' : figure === pair?.right ? 'left' : null;
+      return actorDrawing(view, { ...figure, hue: actor?.traits.hue, partnerFacing }, scene, trees, bushes, time);
     };
     const { drawCharacter, action, sunlight, sharing } = characterPoint
       ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
@@ -2084,6 +2087,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       Math.round(36 * width * height / (32 * 24)), scene.figures);
     farewell(ctx, world, tile);
     ctx.restore();
+    if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
     const dream = characterPoint && action === 'sleep' && currentDream(world);
     if (dream) drawDream(ctx, dream, characterPoint.x + offsetX,
       characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,

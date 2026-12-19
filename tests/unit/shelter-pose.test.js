@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shelterPose } from '../../src/character/shelter-pose.js';
+import { sharedFlower, shelterPose } from '../../src/character/shelter-pose.js';
+import { actorView } from '../../src/simulation/actors.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { describeAction } from '../../src/ui/narrative.js';
@@ -56,6 +57,78 @@ function freeze(value) {
   }
   return value;
 }
+
+function visit(id, visits, lastTick) {
+  return { id, x: 14 + id, y: 10, color: ['#9ddfff', '#ff9588', '#fff3b0'][id],
+    visits, firstTick: lastTick - 30 * (visits - 1), lastTick };
+}
+
+function shelteredPair() {
+  const world = shelter();
+  at(world, 44);
+  world.personality.flowerVisits = [visit(0, 1, 300)];
+  world.characters.push({ ...structuredClone(world.characters[0]), id: world.population.nextId++, origin: 'visitor' });
+  world.population.arrivals++;
+  return world;
+}
+
+test('雨宿りで見回し後の休息が8 tick以上重なる間だけ、姿を消した花も思い出す（REQ-63）', () => {
+  const world = shelteredPair();
+  const [a, b] = world.characters;
+  for (const [first, second, share] of [
+    [43, 44, false], [44, 56, true], [44, 57, false], [63, 63, true], [64, 63, false],
+    [72, 72, false], [124, 44, true], [143, 63, true], [144, 143, false], [204, 204, false],
+  ]) {
+    a.character.actionTicks = first;
+    b.character.actionTicks = second;
+    assert.equal(Boolean(sharedFlower(world)), share, first + ' / ' + second);
+  }
+  a.character.actionTicks = b.character.actionTicks = 44;
+  const storage = memoryStorage();
+  assert.deepEqual(saveWorld(world, storage), { ok: true });
+  const before = structuredClone(world);
+  freeze(world);
+  assert.deepEqual(sharedFlower(world), { partnerId: b.id, color: '#9ddfff', id: 0 });
+  assert.deepEqual(sharedFlower(actorView(world, b)), { partnerId: a.id, color: '#9ddfff', id: 0 });
+  assert.match(describeAction(actorView(world, b)), /1号.*空色/);
+  assert.deepEqual(sharedFlower(loadWorld(storage).world), sharedFlower(world));
+  assert.deepEqual(world, before);
+});
+
+test('近い仲間を優先し、ふたりとも何度も眺めた花、同数ならふたりとも最近眺めた花を選ぶ', () => {
+  const world = shelteredPair();
+  const [a, b] = world.characters;
+  a.personality.flowerVisits = [visit(0, 2, 200), visit(1, 3, 300), visit(2, 8, 400)];
+  b.personality.flowerVisits = [visit(2, 1, 180), visit(1, 2, 250), visit(0, 4, 550)];
+  const c = { ...structuredClone(b), id: 3 };
+  world.characters.push(c);
+  c.personality.flowerVisits = [visit(2, 4, 300)];
+  c.character.x = c.character.target.x = 11;
+  assert.deepEqual(sharedFlower(world), { partnerId: b.id, color: '#ff9588', id: 1 });
+  b.character.x = b.character.target.x = 9;
+  assert.deepEqual(sharedFlower(world), { partnerId: c.id, color: '#fff3b0', id: 2 });
+  assert.equal(sharedFlower(actorView(world, b)), null, '見守る子を切り替えても別の組に割り込まない');
+  b.personality.flowerVisits = [visit(2, 4, 300)];
+  assert.equal(sharedFlower(world).partnerId, b.id, '同条件なら個体ID順');
+});
+
+test('同じ場所・同じ色の別株、離れた仲間、どちらかが別のことをしている間は共有しない', () => {
+  const world = shelteredPair();
+  for (const change of [
+    actor => { actor.personality.flowerVisits[0].id = 1; },
+    actor => { delete actor.personality.flowerVisits; },
+    actor => { actor.character.x = actor.character.target.x = 12; },
+    actor => { actor.character.path = [{ x: 11, y: 10 }]; },
+    actor => { actor.social.response = { kind: 'pet', until: world.tick + 4 }; },
+    actor => { actor.character.carrying = 'fruit'; },
+    actor => { actor.treasures.carrying = { kind: 'stone', x: 9, y: 10, tick: 400 }; },
+    actor => { actor.treasures.viewing = { kind: 'stone', until: world.tick + 4 }; },
+  ]) for (const index of [0, 1]) {
+    const changed = structuredClone(world);
+    change(changed.characters[index]);
+    assert.equal(sharedFlower(changed), null, index + ' ' + change);
+  }
+});
 
 test('雨宿りの注視・休息・身震いには時間と濡れの境界がある（CHECK-17）', () => {
   const world = shelter();

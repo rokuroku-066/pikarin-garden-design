@@ -1,5 +1,9 @@
 import { hashString } from '../core/random.js';
+import { actorView } from '../simulation/actors.js';
+import { watchingBird } from '../simulation/birds.js';
 import { distance, tileAt } from '../simulation/spatial.js';
+
+const CYCLE = 80, LOOK_END = 44, SHAKE_START = 64, SHAKE_END = 72;
 
 function nearbySubjects(world, character) {
   const nearest = new Map();
@@ -41,11 +45,11 @@ export function shelterPose(world) {
     || c.path?.length || !c.target || distance(c, c.target) !== 0) return null;
   const elapsed = Math.max(0, Math.floor(c.actionTicks));
   const rest = { kind: 'rest', facing: c.facing, subject: null, target: null };
-  if (elapsed >= 160) return rest;
-  const moment = elapsed % 80;
-  if (moment >= 64 && moment < 72 && c.wetness >= 0.28) return { ...rest, kind: 'shake' };
-  if (moment < 12 || moment >= 44) return rest;
-  const turn = Math.floor(elapsed / 80);
+  if (elapsed >= 2 * CYCLE) return rest;
+  const moment = elapsed % CYCLE;
+  if (moment >= SHAKE_START && moment < SHAKE_END && c.wetness >= 0.28) return { ...rest, kind: 'shake' };
+  if (moment < 12 || moment >= LOOK_END) return rest;
+  const turn = Math.floor(elapsed / CYCLE);
   const start = Math.max(0, world.tick - elapsed);
   const choice = hashString(`${world.config?.seed}:shelter:${start}:${c.x}:${c.y}`) + turn;
   const candidates = nearbySubjects(world, c);
@@ -54,4 +58,47 @@ export function shelterPose(world) {
   const dx = target.x - c.x, dy = target.y - c.y;
   const facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'front' : 'back';
   return { kind: 'look', facing, subject: target.subject, target: { x: target.x, y: target.y } };
+}
+
+function canRecall(world, actor) {
+  const { character: c, social, personality, treasures } = actor;
+  const moment = c.actionTicks % CYCLE;
+  if (!personality?.flowerVisits?.length || c.actionTicks >= 2 * CYCLE
+    || moment < LOOK_END || moment >= SHAKE_START || c.carrying || personality.gesture
+    || treasures?.viewing || treasures?.carrying || social?.response || social?.fruit || social?.packed || social?.seed) return false;
+  const view = actorView(world, actor);
+  return shelterPose(view)?.kind === 'rest' && !watchingBird(view);
+}
+
+// 二人が見回しを終えてから身震いできる時刻まで。短いすれ違いで字幕を点滅させない。
+export function sharedFlowers(world) {
+  const paired = new Map();
+  if (world.weather !== 'rain' || !(world.characters?.length > 1)) return paired;
+  const ready = world.characters.filter(actor => canRecall(world, actor));
+  const choices = [];
+  for (const a of ready) for (const b of ready) {
+    if (a.id >= b.id) continue;
+    const range = distance(a.character, b.character);
+    const gap = Math.abs(a.character.actionTicks % CYCLE - b.character.actionTicks % CYCLE);
+    if (range > 1 || SHAKE_START - LOOK_END - gap < SHAKE_END - SHAKE_START) continue;
+    for (const flower of a.personality.flowerVisits) {
+      const other = b.personality.flowerVisits.find(v => v.id === flower.id);
+      if (!other || other.x !== flower.x || other.y !== flower.y || other.color !== flower.color) continue;
+      choices.push({ a, b, flower, range, visits: Math.min(flower.visits, other.visits),
+        recent: Math.min(flower.lastTick, other.lastTick) });
+    }
+  }
+  // 先に群れ全体で組を決める。見守る子を切り替えても、相手も花も変わらない。
+  choices.sort((x, y) => x.range - y.range || y.visits - x.visits || y.recent - x.recent
+    || x.a.id - y.a.id || x.b.id - y.b.id || x.flower.id - y.flower.id);
+  for (const { a, b, flower } of choices) {
+    if (paired.has(a.id) || paired.has(b.id)) continue;
+    paired.set(a.id, { partnerId: b.id, id: flower.id, color: flower.color });
+    paired.set(b.id, { partnerId: a.id, id: flower.id, color: flower.color });
+  }
+  return paired;
+}
+
+export function sharedFlower(world) {
+  return sharedFlowers(world).get((world.actor ?? world.characters?.[0])?.id) ?? null;
 }

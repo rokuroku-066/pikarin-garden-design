@@ -1,7 +1,8 @@
 import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
-import { shelterPose } from '../character/shelter-pose.js';
+import { sharedFlower, shelterPose } from '../character/shelter-pose.js';
+import { FLOWER_COLORS } from '../core/color.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
 import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
@@ -109,6 +110,13 @@ export function describeAction(world, pose) {
       rain: '雨空のひかりを少しずつ集めています' }[sunlight.weather];
   }
   const shelter = walking ? null : shelterPose(world);
+  if (shelter?.kind === 'rest') {
+    const flower = sharedFlower(world);
+    if (flower) {
+      const color = FLOWER_COLORS[flower.color.toLowerCase()];
+      return flower.partnerId + '号と、あの' + (color ? color + 'の' : '') + '花を思い出しています';
+    }
+  }
   if (shelter?.kind === 'shake') return '雨宿りしながら身震いしています';
   if (shelter?.kind === 'look') {
     const subject = { flower: '花', bush: '花の茂み', water: '水面', puddle: '水たまり' }[shelter.subject];

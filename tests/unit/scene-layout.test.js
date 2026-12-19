@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
+import { sharedFlowerLayout } from '../../src/rendering/flower-glow.js';
 
 const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
 
@@ -10,6 +11,42 @@ function group(...places) {
 }
 
 const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
+
+test('雨宿りして向き合う二人の口元を離し、画面端や一時停止中の交代でも両方の顔を追える', () => {
+  for (const x of [0, 12, 39]) {
+    const w = group([x, 10], [x, 10]);
+    w.weather = 'rain';
+    for (const actor of w.characters) {
+      Object.assign(actor.character, { action: 'shelter', intent: 'shelter', target: { x, y: 10 }, actionTicks: 48 });
+      actor.personality = { flowerVisits: [{ id: 1, x: 10, y: 11, color: '#ffb6d8', visits: 1, lastTick: 8 }] };
+    }
+    const first = gardenSceneLayout(w, { compact: true });
+    const next = gardenSceneLayout(w, { compact: true, actorId: 2, previous: first, elapsed: 0 });
+    assert.deepEqual(byId(first), byId(next));
+    assert.equal(first.partnerShift, -next.partnerShift);
+    for (const scene of [first, next]) {
+      const focus = scene.figures.find(f => f.focused);
+      const { left, right } = sharedFlowerLayout(scene, focus, scene.sharedFlower);
+      assert(left.bounds.left + left.bounds.width <= right.bounds.left);
+      const { visibleBounds } = gardenSceneViewport(scene, 375, 800);
+      assert(focus.bounds.left >= visibleBounds.left && focus.bounds.left + focus.bounds.width <= visibleBounds.right);
+      for (const figure of [left, right]) {
+        const cx = scene.offsetX + figure.point.x;
+        assert(cx > visibleBounds.left && cx < visibleBounds.right);
+        const rect = { left: 0, top: 0, width: scene.pixelWidth, height: scene.pixelHeight };
+        assert.equal(gardenPoint(scene, rect, cx, figure.bounds.top + 15).actorIds[0], figure.id);
+      }
+      for (const camera of [{ center: { x: 16, y: 10 } }, { overview: true }]) {
+        assert.deepEqual(gardenSceneViewport(scene, 375, 800, camera),
+          gardenSceneViewport({ ...scene, partnerShift: 0 }, 375, 800, camera));
+      }
+    }
+    w.weather = 'sunny';
+    const leaving = gardenSceneLayout(w, { compact: true, previous: first, elapsed: 16 });
+    assert(!leaving.sharedFlower && leaving.partnerShift > 0 && leaving.partnerShift < first.partnerShift);
+    assert(!gardenSceneLayout(w, { compact: true, previous: leaving, elapsed: 500 }).partnerShift);
+  }
+});
 
 test('寝床の両側の仲間が互いを隠さず、追従の切替で配置・世界・乱数が変わらない（REQ-58）', () => {
   // 初期設定の庭の10053 tick。1号と3号が別々の組から中央へ寄せられていた。

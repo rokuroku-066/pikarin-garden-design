@@ -1,6 +1,7 @@
 import { PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
 import { gardenViewport } from './viewport.js';
 import { TICKS_PER_DAY } from '../core/config.js';
+import { sharedFlowers } from '../character/shelter-pose.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
@@ -40,14 +41,16 @@ function fitGaps(row, pairs, reversed) {
 
 // 丸い体の中心を基準に、顔が隠れない程度まで横に寄り合えるようにする。
 // 追従先によらず、同じ列では個体IDを左右の順序に使う。
-function spreadFigures(figures) {
+function spreadFigures(figures, pairsOfFriends) {
   const row = figures.slice().sort((a, b) => a.position.x - b.position.x || a.id - b.id);
   const pairs = [];
   for (let i = 0; i < row.length; i++) {
     for (let j = i + 1; j < row.length; j++) {
       const a = row[i], b = row[j];
       const dy = (a.point.y - 20 * a.scale) - (b.point.y - 20 * b.scale);
-      const distance = 16 * (a.scale + b.scale);
+      // 横顔は口が輪郭まで来る。向き合う二人には本体の幅を確保する。
+      const facing = pairsOfFriends?.get(a.id)?.partnerId === b.id;
+      const distance = (facing ? PIKARIN_SIZE / 2 : 16) * (a.scale + b.scale);
       if (Math.abs(dy) >= distance || b.range.min - a.range.max >= distance) continue;
       pairs.push({ i, j, gap: Math.sqrt(distance ** 2 - dy ** 2), ratio: 1 });
     }
@@ -101,7 +104,9 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const range = horizontalRange(point.x, actor.character.action, worldWidth);
     return { id: actor.id, focused, pose: frame, position, scale, point, range };
   });
-  if (figures.length > 1) spreadFigures(figures);
+  const memories = world.weather === 'rain' && figures.length > 1 ? sharedFlowers(world) : null;
+  if (figures.length > 1) spreadFigures(figures, memories);
+  const slide = elapsed * (world.config?.speed ?? 1) * SLIDE_SPEED;
   for (const figure of figures) {
     const { point, scale, position } = figure;
     // 左右の順序が変わっても一瞬で反対側へ飛ばない。歩行とは別に横の補正だけを補間する。
@@ -109,8 +114,7 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const last = previous?.figures?.find(other => other.id === figure.id);
     let shift = point.x - x;
     if (last && elapsed >= 0) {
-      const step = elapsed * (world.config?.speed ?? 1) * SLIDE_SPEED;
-      shift = clamp(shift, last.shift - step, last.shift + step);
+      shift = clamp(shift, last.shift - slide, last.shift + slide);
     }
     figure.shift = clamp(shift, -x, worldWidth - x);
     point.x = Math.round(x + figure.shift);
@@ -122,6 +126,17 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
       scene.characterPoint = point;
       scene.characterBounds = figure.bounds;
     }
+  }
+  const flower = memories?.get(selected.id);
+  const partner = flower && figures.find(f => f.id === flower.partnerId);
+  const focus = figures.find(f => f.focused);
+  if (partner && !partner.pose?.moving && !focus.pose?.moving) scene.sharedFlower = flower;
+  // 横の補間と同じ速さで二人の中間に寄り、休憩後は元の追従に戻る。
+  if (scene.sharedFlower || previous?.partnerShift) {
+    const goal = scene.sharedFlower ? (partner.point.x - focus.point.x) / 2 : 0;
+    const last = previous?.partnerShift ?? 0;
+    const following = previous?.figures?.some(f => f.focused && f.id === selected.id);
+    scene.partnerShift = following && elapsed >= 0 ? clamp(goal, last - slide, last + slide) : goal;
   }
   if (world.characters) scene.figures = figures.sort((a, b) => Number(a.focused) - Number(b.focused)
     || a.position.y - b.position.y || a.id - b.id);
@@ -140,7 +155,7 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
     width: 0, height: 0,
   } : layout.characterBounds;
   const placement = gardenViewport(layout.pixelWidth, layout.pixelHeight, width, height,
-    target, { width: layout.viewWidth, height: layout.viewHeight });
+    target, { width: layout.viewWidth, height: layout.viewHeight }, camera.center ? 0 : layout.partnerShift);
   if (camera.overview) {
     const space = Math.max(1, height - 200);
     const fit = Math.min((width - 12) / layout.pixelWidth, space / layout.pixelHeight);

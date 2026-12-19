@@ -60,6 +60,41 @@ function blossom(ctx, x, y, color) {
   ctx.fillRect(x - 1, y - 1, 2, 1);
 }
 
+// 左右は地図のマスでなく、重なりをほぐした後の表示位置を使う。
+export function sharedFlowerLayout(scene, focus, flower) {
+  const partner = scene.figures.find(f => f.id === flower.partnerId);
+  if (!partner || focus.pose?.moving || partner.pose?.moving) return null;
+  const [left, right] = focus.point.x < partner.point.x ? [focus, partner] : [partner, focus];
+  const gap = right.point.x - left.point.x;
+  if (gap < (left.bounds.width + right.bounds.width) / 2 - 4) return null;
+  const x = Math.round((left.point.x + right.point.x) / 2) + scene.offsetX;
+  const y = Math.floor(Math.min(left.bounds.top, right.bounds.top)) - 9;
+  return { left, right, x, y, color: flower.color };
+}
+
+export function drawSharedFlower(ctx, pair, figures, bounds, time) {
+  const { left, right, x, y, color } = pair;
+  if (bounds && (x - 12 < bounds.left || x + 12 >= bounds.right || y - 6 < bounds.top || y + 6 >= bounds.bottom
+    || [left, right].some(f => {
+      const b = f.bounds;
+      const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+      return cx < bounds.left || cx >= bounds.right || cy < bounds.top || cy >= bounds.bottom;
+    }))) return;
+  if (figures.some(f => f !== left && f !== right && f.bounds.left < x + 13 && f.bounds.left + f.bounds.width > x - 12
+    && f.bounds.top < y + 7 && f.bounds.top + f.bounds.height > y - 6)) return;
+  ctx.save();
+  const bob = Math.round(Math.sin(time / 440));
+  blossom(ctx, x, y + bob, color);
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + side * 8 - 1, y + 1 + bob, 3, 3);
+    ctx.fillStyle = '#fffde6';
+    ctx.fillRect(x + side * 8, y + 1 + bob, 1, 1);
+    ctx.fillRect(x + side * 12, y + 5, 1, 1);
+  }
+  ctx.restore();
+}
+
 // 本体と同じ原点・左右反転・成長倍率で描く。手元や目の上には重ねない。
 export function drawFlowerLight(ctx, color, strength, time, reunion) {
   ctx.save();
