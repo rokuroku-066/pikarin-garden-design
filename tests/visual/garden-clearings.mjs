@@ -77,6 +77,38 @@ export async function gardenClearingsCase(page, output, natural = []) {
           check(saved.ok && loaded.world && same(pixels, render(loaded.world)), `${size}/${label}: 保存再開差 ${saved.error ?? loaded.error ?? ''}`);
         }
         check(forms[1].height >= forms[2].height + 8 && forms[2].width >= forms[1].width + 8, `${size}: 高い/広い輪郭を識別`);
+        // 実を外した春の成木で、地面との差のうち緑の葉や草地の影を除く茶系の画素を根元からたどる。
+        const fruitless = structuredClone(w), tree = fruitless.trees[0];
+        tree.fruit = 0;
+        const pixels = render(fruitless);
+        const rootX = 24 + Math.round((tree.x + .5) * tile), rootY = 44 + Math.round((tree.y + .7) * tile);
+        const wood = [];
+        for (let y = rootY; y >= rootY - tile * 3; y--) {
+          const row = [];
+          for (let x = rootX - tile * 2; x <= rootX + tile * 2; x++) {
+            const p = (y * canvas.width + x) * 4;
+            if (pixels[p] - pixels[p + 1] > Math.max(0, ground[p] - ground[p + 1])) row.push(x);
+          }
+          if (!row.length) break;
+          wood.push(row);
+        }
+        const trunkHeight = Math.floor(tile / 2), trunk = wood[trunkHeight] ?? [];
+        check(trunk.length > 0 && wood[0].length > trunk.length, `${size}: 根元が幹より太くない`);
+        check(wood.slice(trunkHeight + 1).some(row => row[0] < trunk[0] && row.at(-1) > trunk.at(-1)
+          && row.at(-1) - row[0] + 1 > row.length), `${size}: 葉の下に左右の枝とその間の隙間が見えない`);
+        const narrow = structuredClone(fruitless);
+        narrow.trees[0].shape = 14;
+        Object.assign(narrow.trees[0].heritage, { height: 1, branchSpread: 0 });
+        const withoutFruit = render(narrow);
+        narrow.trees[0].fruit = 4;
+        check(delta(withoutFruit, render(narrow), canvas.width).pixels === 4 * 3 * 3, `${size}: 細い木で完熟した実が重なる`);
+        const corner = structuredClone(fruitless);
+        Object.assign(corner.trees[0], { x: 0, y: 0, shape: 69 });
+        Object.assign(corner.trees[0].heritage, { height: 1, branchSpread: 1, leafWidth: 1 });
+        const crown = render(corner);
+        check(delta(ground, crown, canvas.width, { bottom: 0 }).pixels === 0
+          && delta(ground, crown, canvas.width, { right: 0, bottom: 44 - tile }).pixels === 0,
+        `${size}: 庭の角で葉の先が切れる`);
         for (const side of ['west', 'east']) {
           const variant = structuredClone(w);
           variant.trees[0].branches.push({ parent: side === 'west' ? 0 : 1, direction: side === 'west' ? 5 : 7, length: 1 });
