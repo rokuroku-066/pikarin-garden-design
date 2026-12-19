@@ -1,4 +1,5 @@
 import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
+import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
 import { drawDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
@@ -1574,7 +1575,7 @@ function drawBush(ctx, bush, tile, visualTime, rainy, palette, foliage) {
   }
 }
 
-function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, season, rainCount) {
+function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, season, rainCount, figures) {
   const margin = WORLD_MARGIN;
   const atmosphereWidth = width + margin.left + margin.right, atmosphereHeight = height + margin.top + margin.bottom;
   const wash = color => rect(ctx, color, -margin.left, -margin.top, atmosphereWidth, atmosphereHeight);
@@ -1613,9 +1614,12 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
       }
     }
   }
-  const sunbathing = sunlight?.weather === 'sunny';
-  if (characterPoint && ((night > 0.12 && finite(world.character?.light) > 20) || sunbathing)) {
-    const { x, y } = characterPoint;
+  for (const figure of figures ?? [{ point: characterPoint, focused: true }]) {
+    const actor = world.characters?.find(item => item.id === figure.id);
+    const sunbathing = figure.focused && sunlight?.weather === 'sunny';
+    if (!figure.point || (!sunbathing && (night <= 0.12 || finite((actor?.character ?? world.character)?.light) <= 20))) continue;
+    const { x, y } = figure.point;
+    const hue = actor?.traits.hue ?? 0.5;
     // 点滅は装飾のみ。光の回復・消耗は世界側の状態を読む。
     for (let i = 0; i < 3; i += 1) {
       const h = hash(i, 11, seed);
@@ -1623,7 +1627,7 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
       if (phase > 3600) continue;
       const px = x + (i % 2 ? -1 : 1) * (22 + h % 6);
       const py = y - 9 - (h >>> 8) % 19 - Math.floor(phase / 700);
-      const tint = sunbathing ? '#f6e9ae' : '#e7e4ab';
+      const tint = hue < 0.4 ? '#ffd079' : hue > 0.6 ? '#f7ffb5' : sunbathing ? '#f6e9ae' : '#e7e4ab';
       rect(ctx, tint, px, py);
       if (sunbathing && phase > 1400 && phase < 2100) {
         rect(ctx, tint, px - 1, py, 3, 1);
@@ -1631,6 +1635,90 @@ function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPo
       }
     }
   }
+}
+
+function farewell(ctx, world, tile) {
+  const history = world.population?.history ?? [];
+  for (let index = history.length - 1; index >= 0; index--) {
+    const entry = history[index], elapsed = world.tick - entry.deathTick;
+    if (elapsed > 24) break;
+    ctx.save();
+    ctx.globalAlpha = 1 - elapsed / 24;
+    const x = Math.round((entry.x + 0.5) * tile), y = Math.round((entry.y + 0.8) * tile);
+    for (let i = 0; i < 11; i++) {
+      const h = hash(entry.id, i, 1234);
+      const px = x + Math.round(Math.sin(i * 2.4) * (elapsed * 0.5 + h % 8));
+      const py = y - Math.round(elapsed * 1.3) - ((h >>> 10) % 15);
+      rect(ctx, '#ffe887', px - 1, py, 3, 1);
+      rect(ctx, '#fffcef', px, py - 1, 1, 3);
+    }
+    ctx.restore();
+  }
+}
+
+// どの子にも同じ作業姿勢・表情・手元を使い、足元を固定して体を縮小する。
+function actorDrawing(world, figure, scene, trees, bushes, time) {
+  const { tile, offsetX, offsetY } = scene;
+  const { pose, scale, point: characterPoint } = figure;
+  const character = world.character;
+  const social = world.social;
+  const response = social?.response;
+  const action = pose?.moving ? (character.carrying ? 'carry' : 'walk') : character?.action;
+  const shelter = pose?.moving ? null : shelterPose(world);
+  const sunlight = pose?.moving ? null : sunbathPose(world);
+  const meal = pose?.moving ? null : mealPose(world);
+  const sharing = pose?.moving ? null : lightSharingPose(world);
+  // 実際に到着した水平3セルの伐採だけ、幹までの画面距離を道具へ渡す。
+  // 旧保存の隣接作業・歩行補間・失効した対象は従来の斧を保つ。
+  const cutTarget = character?.cutTarget;
+  const cutting = world.simulationVersion >= 24 && !pose?.moving && action === 'chop'
+    && character.intent === 'chop' && !character.carrying
+    && Array.isArray(character.path) && character.path.length === 0
+    && character.target?.x === character.x && character.target?.y === character.y
+    && cutTarget?.y === character.y && Math.abs(cutTarget.x - character.x) === 3
+    && character.facing === (cutTarget.x > character.x ? 'right' : 'left')
+    && trees.some(tree => tree.id === cutTarget.id && tree.x === cutTarget.x && tree.y === cutTarget.y);
+  const gatheringPlant = world.simulationVersion >= 39 && !pose?.moving && action === 'gather'
+    && character.intent === 'gather' && !character.carrying && character.materialKind === 'leaf'
+    && character.path?.length === 0 && character.gatherTarget
+    && ['tree', 'bush'].includes(character.gatherSource)
+    && Math.abs(character.x - character.gatherTarget.x) + Math.abs(character.y - character.gatherTarget.y) === 1
+    && (character.gatherSource === 'tree' ? trees : bushes).some(plant => plant.id === character.gatherTarget.id
+      && plant.x === character.gatherTarget.x && plant.y === character.gatherTarget.y);
+  const greeting = (response || world.treasures?.viewing) && !pose?.moving && !sharing && !meal && !cutting && !gatheringPlant
+    && !character.carrying && !['sleep', 'nestWork', 'build'].includes(action);
+  const gesture = world.personality?.gesture;
+  const characterOptions = {
+    hue: figure.hue,
+    facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
+    action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
+    moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
+    interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
+    emotion: emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
+    habitTicks: gesture ? world.tick - gesture.tick : 0,
+    socialTask: social?.task?.kind, seed: Boolean(social?.seed),
+    decoration: social?.packed ? social.decoration : null,
+    nestTask: character.nestTask,
+    gatheringPlant: Boolean(gatheringPlant),
+    materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: sharing ? 'flower' : shelter?.subject ?? character.inspectKind,
+    wetness: character.wetness, visualTime: time, sunbath: sunlight,
+    cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,
+  };
+  // 呼吸や水滴も実Canvasの端を参照できるよう、本体だけは同じoffsetを座標へ足す。
+  const drawCharacter = context => {
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    if (scale !== 1) {
+      const x = characterPoint.x + offsetX, y = characterPoint.y + offsetY;
+      context.translate(x, y);
+      context.scale(scale, scale);
+      context.translate(-x, -y);
+    }
+    drawPikarin(context, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions);
+    if (world.treasures) drawHeldTreasure(context, world, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions.facing);
+    context.restore();
+  };
+  return { drawCharacter, action, sharing, sunlight, actionTicks: character.actionTicks };
 }
 
 /** CanvasのCSS整数倍はUIが担当する。内部解像度は世界計算と独立。 */
@@ -1657,8 +1745,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
     return { canvas: layer, ctx: context };
   }
 
-  function render(world, visualTime = 0, pose = null, { visibleBounds = null } = {}) {
-    const scene = gardenSceneLayout(world, { compact, pose });
+  function render(source, visualTime = 0, pose = null, { visibleBounds = null, layout } = {}) {
+    const scene = layout ?? gardenSceneLayout(source, { compact, pose });
+    const focus = scene.figures?.find(figure => figure.focused);
+    const world = focus && source.characters.length > 1
+      ? actorView(source, source.characters.find(actor => actor.id === focus.id)) : source;
     const { width, height, tile, worldWidth, worldHeight, offsetX, offsetY,
       pixelWidth: paddedWidth, pixelHeight: paddedHeight } = scene;
     if (world && Array.isArray(world.tiles) && (pixelWidth !== paddedWidth || pixelHeight !== paddedHeight)) {
@@ -1759,20 +1850,20 @@ export function createRenderer(canvas, { compact = false } = {}) {
       for (const seed of world.flowerSeeds ?? []) if (seed.flight === 0) drawWindSeed(ctx, seed, tile, time);
     }
 
-    const character = world.character;
-    const social = world.social;
-    const response = social?.response;
+    const { character, social } = world;
     const decoration = social?.packed ? null : social?.decoration;
     const position = pose ?? character;
-    const action = pose?.moving ? (character.carrying ? 'carry' : 'walk') : character?.action;
-    const shelter = pose?.moving ? null : shelterPose(world);
-    const sunlight = pose?.moving ? null : sunbathPose(world);
-    const meal = pose?.moving ? null : mealPose(world);
-    const sharing = pose?.moving ? null : lightSharingPose(world);
     const characterPoint = scene.characterPoint;
-    if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
+    const drawing = figure => {
+      const actor = source.characters?.find(item => item.id === figure.id);
+      const view = figure.focused ? world : actorView(source, actor);
+      return actorDrawing(view, { ...figure, hue: actor?.traits.hue }, scene, trees, bushes, time);
+    };
+    const { drawCharacter, action, sunlight, sharing } = characterPoint
+      ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
+    if (characterPoint) shadow(ctx, characterPoint.x, characterPoint.y - 1, Math.round(15 * (focus?.scale ?? 1)), 3);
 
-    const nest = world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
+    const nest = world.nests?.length !== 0 && world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
     // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
     const beddingCell = nest ? world.tiles[Math.floor(nest.y) * width + Math.floor(nest.x)] : null;
     const beddingColors = nestColors(world.simulationVersion >= 40 ? surfaceWater(beddingCell) : beddingCell?.puddle ?? 0);
@@ -1791,6 +1882,36 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const plants = trees.map((item, index) => ({ kind: 'tree', y: finite(item.y) + 0.7, item, index }));
     plants.push(...bushes.map((item, index) => ({ kind: 'bush', y: finite(item.y) + 0.7, item, index: trees.length + index })));
     const objects = [...plants];
+    for (const figure of scene.figures ?? []) {
+      if (figure.focused) continue;
+      shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
+      // 近くですれ違っても追従中の子の手元を隠さない。
+      const near = Math.abs(figure.point.x - characterPoint.x) < PIKARIN_SIZE
+        && Math.abs(figure.point.y - characterPoint.y) < PIKARIN_SIZE;
+      const y = Math.min(figure.position.y + 0.8, near ? position.y + 0.79 : Infinity);
+      const companion = drawing(figure);
+      objects.push({ kind: 'companion', y, index: figure.id, draw: companion.drawCharacter });
+      if (companion.sharing) {
+        const { sharing } = companion;
+        objects.push({ kind: 'companion', y: sharing.flower.y + 0.7, index: -3,
+          draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time) });
+      }
+    }
+    for (const other of world.nests?.length > 1 ? world.nests : []) {
+      if (other.id === nest?.id) continue;
+      const group = world.groups.find(item => item.nestId === other.id);
+      const owner = source.characters.find(actor => actor.groupId === group?.id);
+      const cell = world.tiles[other.y * width + other.x];
+      const colors = nestColors(surfaceWater(cell));
+      objects.push({ kind: 'otherNest', y: other.y + 0.7, index: -2, draw: context => {
+        drawNest(context, other, tile, colors, owner?.social.packed ? null : owner?.social.decoration);
+        if (owner) drawTreasureShelf(context, actorView(source, owner), tile);
+      } });
+      if (furnishingsOf(other).roof > 0) {
+        objects.push({ kind: 'otherNest', y: other.y - 1.3, index: -2,
+          draw: context => drawNestRoof(context, other, nestGeometry(other, tile), colors) });
+      }
+    }
     for (const item of world.ornaments ?? []) {
       const viewing = social?.task?.kind === 'ornament' && social.task.site.x === item.x
         && social.task.site.y === item.y && !character.path.length;
@@ -1829,49 +1950,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerObscuring.size));
     const drawObject = (context, object) => (object.kind === 'tree' ? drawTree : drawBush)(context,
       object.item, tile, time, world.weather === 'rain', palette, foliage, paintTreeShape);
-    // 実際に到着した水平3セルの伐採だけ、幹までの画面距離を道具へ渡す。
-    // 旧保存の隣接作業・歩行補間・失効した対象は従来の斧を保つ。
-    const cutTarget = character?.cutTarget;
-    const cutting = world.simulationVersion >= 24 && !pose?.moving && action === 'chop'
-      && character.intent === 'chop' && !character.carrying
-      && Array.isArray(character.path) && character.path.length === 0
-      && character.target?.x === character.x && character.target?.y === character.y
-      && cutTarget?.y === character.y && Math.abs(cutTarget.x - character.x) === 3
-      && character.facing === (cutTarget.x > character.x ? 'right' : 'left')
-      && trees.some(tree => tree.id === cutTarget.id && tree.x === cutTarget.x && tree.y === cutTarget.y);
-    const gatheringPlant = world.simulationVersion >= 39 && !pose?.moving && action === 'gather'
-      && character.intent === 'gather' && !character.carrying && character.materialKind === 'leaf'
-      && character.path?.length === 0 && character.gatherTarget
-      && ['tree', 'bush'].includes(character.gatherSource)
-      && Math.abs(character.x - character.gatherTarget.x) + Math.abs(character.y - character.gatherTarget.y) === 1
-      && (character.gatherSource === 'tree' ? trees : bushes).some(plant => plant.id === character.gatherTarget.id
-        && plant.x === character.gatherTarget.x && plant.y === character.gatherTarget.y);
-    const greeting = (response || world.treasures?.viewing) && !pose?.moving && !sharing && !meal && !cutting && !gatheringPlant
-      && !character.carrying && !['sleep', 'nestWork', 'build'].includes(action);
-    const gesture = world.personality?.gesture;
-    const characterOptions = characterPoint ? {
-      facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing : sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
-      action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
-      moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
-      interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
-      emotion: emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
-      habitTicks: gesture ? world.tick - gesture.tick : 0,
-      socialTask: social?.task?.kind, seed: Boolean(social?.seed),
-      decoration: social?.packed ? social.decoration : null,
-      nestTask: character.nestTask,
-      gatheringPlant: Boolean(gatheringPlant),
-      materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: sharing ? 'flower' : shelter?.subject ?? character.inspectKind,
-      wetness: character.wetness, visualTime: time, sunbath: sunlight,
-      cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,
-    } : null;
-    // 呼吸や水滴も実Canvasの端を参照できるよう、本体だけは同じoffsetを座標へ足す。
-    const drawCharacter = context => {
-      context.save();
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      drawPikarin(context, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions);
-      if (world.treasures) drawHeldTreasure(context, world, characterPoint.x + offsetX, characterPoint.y + offsetY, characterOptions.facing);
-      context.restore();
-    };
     if (obscuring.size) {
       characterLayer ??= makeLayer();
       objectLayer ??= makeLayer();
@@ -1924,7 +2002,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
     addFlowerMask();
     // 木と茂みを合わせたn個でも本体と近くの寝床の寄与を最低68%残す。
     for (const object of objects) {
-      if (object.kind === 'ornament') {
+      if (object.draw) {
+        object.draw(ctx);
+      } else if (object.kind === 'ornament') {
         drawOrnament(ctx, object.item, tile, time);
       } else if (object.kind === 'windSeed') {
         drawWindSeed(ctx, object.item, tile, time);
@@ -1992,10 +2072,12 @@ export function createRenderer(canvas, { compact = false } = {}) {
     }
     drawBird(ctx, world, tile, time, paintTreeShape);
     drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, season,
-      Math.round(36 * width * height / (32 * 24)));
+      Math.round(36 * width * height / (32 * 24)), scene.figures);
+    farewell(ctx, world, tile);
     ctx.restore();
     const dream = characterPoint && action === 'sleep' && currentDream(world);
-    if (dream) drawDream(ctx, dream, characterPoint.x + offsetX, characterPoint.y + offsetY, time, visibleBounds);
+    if (dream) drawDream(ctx, dream, characterPoint.x + offsetX,
+      characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds);
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds };
 

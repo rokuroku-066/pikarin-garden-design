@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { bindPrimary } from '../../src/simulation/actors.js';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
@@ -87,7 +88,7 @@ test('採集・運搬・収納・回収の途中の再開は同じ行動と資�
   advance(world, 4);
   checkpoints.push(structuredClone(world));
   for (const original of checkpoints) {
-    const resumed = JSON.parse(JSON.stringify(original));
+    const resumed = bindPrimary(JSON.parse(JSON.stringify(original)));
     advance(original, 100); advance(resumed, 100);
     assert.deepEqual(resumed, original);
   }

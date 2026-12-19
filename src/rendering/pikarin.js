@@ -25,6 +25,29 @@ const CHOP_HEAD = Object.freeze([[25, 23], [25, 20], [33, 25], [40, 31], [38, 31
 const sprites = new Map();
 let loading;
 
+// 輪郭・顔を保ち、淡い黄だけを蜂蜜色からレモン色まで9段階で差し替える。
+function coat(key, hue = 0.5) {
+  const source = sprites.get(key);
+  const step = Math.round(hue * 8) - 4;
+  if (!step || !source) return source;
+  const variant = key + ':' + step;
+  if (sprites.has(variant)) return sprites.get(variant);
+  const sprite = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
+  const ink = sprite.getContext('2d');
+  ink.drawImage(source, 0, 0);
+  const image = ink.getImageData(0, 0, sprite.width, sprite.height);
+  const pixels = image.data;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] < 210 || pixels[i + 1] < 202 || pixels[i + 2] > 220) continue;
+    pixels[i] -= Math.max(0, step * 3);
+    pixels[i + 1] += step * 5;
+    pixels[i + 2] += step * 6;
+  }
+  ink.putImageData(image, 0, 0);
+  sprites.set(variant, sprite);
+  return sprite;
+}
+
 function makeCanvas(width, height) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -244,8 +267,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const expression = sleeping ? 'sleep' : gesture?.face ?? emotion ?? (
     stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
       : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
-  const frame = facing === 'back' ? sprites.get('back:normal')
-    : sprites.get(`${facing === 'left' ? 'right' : facing}:${expression}`);
+  const frame = coat(facing === 'back' ? 'back:normal'
+    : `${facing === 'left' ? 'right' : facing}:${expression}`, options.hue);
   if (!frame) return;
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;

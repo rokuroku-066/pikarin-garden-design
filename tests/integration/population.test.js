@@ -1,0 +1,258 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TICKS_PER_DAY as DAY, ENVIRONMENT_INTERVAL } from '../../src/core/config.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { actorView, stageOf } from '../../src/simulation/actors.js';
+import { watchBird } from '../../src/simulation/birds.js';
+import { describeAction } from '../../src/ui/narrative.js';
+import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/simulation/population.js';
+import { enqueueOperation, applyOperations } from '../../src/progression/operations.js';
+import { validateWorld, saveWorld, loadWorld } from '../../src/persistence/storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
+
+function resume(world) {
+  const storage = memoryStorage();
+  assert.deepEqual(saveWorld(world, storage), { ok: true });
+  const restored = loadWorld(storage);
+  assert.equal(restored.source, 'primary', restored.error);
+  assert.deepEqual(restored.world, world);
+  return restored.world;
+}
+
+let firstMorning;
+function pair() {
+  firstMorning ??= stepWorld(createWorld(), DAY);
+  assert.equal(firstMorning.characters.length, 2);
+  return structuredClone(firstMorning);
+}
+
+test('最初の定住・初産は前日の保存から再現し、子どもが体力と光を両親から受け取る', () => {
+  const world = stepWorld(createWorld(), DAY - 1);
+  assert.equal(world.characters.length, 1);
+  const resumed = resume(world);
+  stepWorld(world, DAY);
+  stepWorld(resumed, DAY);
+  assert.deepEqual(resumed, world);
+  const beforeBirth = resume(world);
+  stepWorld(world);
+  stepWorld(beforeBirth);
+  assert.deepEqual(beforeBirth, world);
+  const [a, b, child] = world.characters;
+  assert.equal(a.origin, 'founder');
+  assert.equal(b.origin, 'visitor');
+  assert.equal(child.origin, 'birth');
+  assert.deepEqual(child.parents.toSorted(), [a.id, b.id]);
+  assert.equal(child.generation, 1);
+  assert.equal(stageOf(child), 'baby');
+  assert.equal(child.ageTicks, 0);
+  assert.equal(child.character.actionTicks, 0);
+  assert.ok(Math.abs((a.character.energy + b.character.energy + 10) / 3 - child.character.energy) < 1e-9);
+  assert.ok(Math.abs((a.character.light + b.character.light) / 3 - child.character.light) < 1e-9);
+  assert.ok([a, b].every(actor => actor.restUntil === world.tick + DAY * 2));
+  assert.equal(birthChance(world, a, b), 0);
+  for (const key of TRAITS) {
+    assert.ok(child.traits[key] >= 0 && child.traits[key] <= 1);
+    assert.ok(Math.abs(child.traits[key] - (a.traits[key] + b.traits[key]) / 2) <= 0.4);
+  }
+  assert.notDeepEqual(child.traits, a.traits);
+  assert.notDeepEqual(child.traits, b.traits);
+  assert.equal(child.treasures.items.length, 0);
+  assert.deepEqual(child.character.experiences, []);
+  assert.equal(child.personality.dream, null);
+  assert.deepEqual(validateWorld(world), { ok: true });
+});
+
+test('休養・飢え・混雑・食料の減少で繁殖を抑え、血縁そのものでは制限しない', () => {
+  const w = pair();
+  const [a, b] = w.characters;
+  const chance = birthChance(w, a, b);
+  assert.ok(chance > 0);
+  assert.equal(birthChance(w, a, a), 0);
+  b.parents = [a.id, 999];
+  assert.equal(birthChance(w, a, b), chance);
+  b.parents = [];
+  for (const ageTicks of [0, DAY, 10 * DAY]) {
+    b.ageTicks = ageTicks;
+    assert.equal(birthChance(w, a, b), 0);
+  }
+  b.ageTicks = DAY * 2;
+  b.stress = 0.55;
+  assert.ok(birthChance(w, a, b) < chance);
+  b.stress = 0;
+  const crowded = structuredClone(w);
+  for (let id = 3; id <= 5; id++) crowded.characters.push({ ...crowded.characters[0], id });
+  assert.ok(birthChance(crowded, ...crowded.characters) < chance);
+  const copy = structuredClone(w.population.samples);
+  w.population.samples.at(-1).stock = 1;
+  assert.equal(foodMargin(w), 0);
+  assert.equal(birthChance(w, a, b), 0);
+  w.population.samples = copy;
+  a.character.hunger = 96;
+  assert.equal(birthChance(w, a, b), 0);
+});
+
+test('交流の対象は予約と再開をまたいで固定し、別の仲間の思い出や反応を変えない', () => {
+  const w = pair();
+  const [a, b] = w.characters;
+  assert.equal(enqueueOperation(actorView(w, b), { type: 'pet' }).ok, true);
+  assert.equal(w.progress.queue[0].op.actorId, b.id);
+  const restored = resume(w);
+  stepWorld(restored);
+  assert.equal(restored.characters[1].social.response.kind, 'pet');
+  assert.notEqual(restored.characters[0].social.response?.kind, 'pet');
+  assert.equal(restored.characters[1].id, b.id);
+  w.characters.pop();
+  w.tick++;
+  applyOperations(w);
+  assert.equal(w.progress.lastResult.ok, false);
+  assert.notEqual(a.social.response?.kind, 'pet');
+});
+
+test('小鳥を見送る子だけが立ち止まり、別の子が忙しくても見送りと字幕は途切れない', () => {
+  const w = pair();
+  const [a, b] = w.characters.map(actor => actorView(w, actor));
+  w.bird = { phase: 'carry', x: b.character.x, y: b.character.y, watchUntil: 0 };
+  assert.equal(watchBird(b, () => false), true);
+  assert.equal(watchBird(a, () => true), false);
+  assert.equal(watchBird(b, () => false), true);
+  assert.match(describeAction(b), /小鳥/);
+  assert.doesNotMatch(describeAction(a), /小鳥/);
+  assert.deepEqual(w.diary.filter(e => e.type === 'bird-watch').map(e => e.actorId), [b.actor.id]);
+});
+
+test('寿命直前と無人の庭を再開でき、環境が整えば古い記録を残して再定住する', () => {
+  const w = createWorld();
+  const first = w.characters[0];
+  first.ageTicks = first.lifespan - 1;
+  const restored = resume(w);
+  stepWorld(w);
+  stepWorld(restored);
+  assert.deepEqual(w, restored);
+  assert.equal(w.characters.length, 0);
+  assert.equal(w.character, null);
+  assert.equal(w.groups.length, 0);
+  assert.equal(w.nests.length, 0);
+  assert.equal(w.population.history[0].cause, 'age');
+  assert.equal(enqueueOperation(w, { type: 'pet' }).ok, false);
+  assert.ok(enqueueOperation(w, { type: 'inspect', x: 15, y: 14 }).ok);
+  const empty = resume(w);
+  stepWorld(empty, 2 * DAY);
+  assert.ok(empty.characters.length > 0);
+  assert.equal(empty.characters[0].origin, 'visitor');
+  assert.notEqual(empty.characters[0].id, first.id);
+  assert.equal(empty.population.history.length, 1);
+  assert.ok(empty.records.memories.some(e => e.type === 'death' && e.actorId === first.id));
+  assert.deepEqual(validateWorld(empty), { ok: true });
+});
+
+test('無人の庭では半日の回復を待ち、朝に旅の仲間を1匹だけ迎える', () => {
+  for (const delay of [0, 1]) {
+    const w = createWorld();
+    w.tick = DAY / 2 + delay;
+    w.characters[0].ageTicks = w.characters[0].lifespan - 1;
+    updatePopulation(w);
+    assert.equal(w.characters.length, 0);
+    for (let i = 4; i <= 6; i++) {
+      w.tick = i * DAY / 6;
+      updatePopulation(w);
+    }
+    assert.equal(w.population.samples.length, 4);
+    assert.ok(w.population.samples.every(sample => sample.dry && sample.stock >= 3));
+    assert.equal(w.population.arrivals, delay ? 0 : 1);
+    assert.equal(w.characters.length, w.population.arrivals);
+    assert.equal(w.population.births, 0);
+  }
+});
+
+test('無人の庭が一面水浸しでも水はけの良い陸地から回復し、再開しても同じ場所へ定住する', () => {
+  const w = createWorld({ climate: 'wet' });
+  for (const t of w.tiles) if (t.terrain === 'land') t.puddle = 1;
+  w.characters[0].ageTicks = w.characters[0].lifespan - 1;
+  stepWorld(w);
+  assert.equal(w.characters.length, 0);
+  assert.equal(w.population.samples[0].dry, false);
+  const control = structuredClone(w);
+  control.population.samples[0].dry = true;
+  stepWorld(control, ENVIRONMENT_INTERVAL);
+  stepWorld(w, ENVIRONMENT_INTERVAL);
+  const changed = w.tiles.filter((t, i) => t.puddle < control.tiles[i].puddle);
+  assert.ok(changed.length);
+  assert.ok(changed.every(t => t.terrain === 'land' && !t.shore && t.wear < 0.1 && t.puddle > 0.9));
+  assert.deepEqual(w.hydrology, control.hydrology);
+  assert.equal(w.rngState, control.rngState);
+  const restored = resume(w);
+  for (let i = 0; i < 4 && !w.characters.length; i++) {
+    stepWorld(w, DAY);
+    stepWorld(restored, DAY);
+  }
+  assert.equal(w.characters.length, 1);
+  assert.equal(w.characters[0].origin, 'visitor');
+  assert.ok(w.population.samples.at(-1).dry);
+  assert.deepEqual(w, restored);
+});
+
+test('食料のない無人の庭にも種が届き、食料が戻るまでは旅の仲間が来ない', () => {
+  const w = createWorld();
+  w.trees = [];
+  w.seeds = [];
+  w.characters[0].ageTicks = w.characters[0].lifespan - 1;
+  stepWorld(w, 2 * DAY);
+  assert.equal(w.characters.length, 0);
+  assert.ok(w.trees.length || w.seeds.some(seed => seed.wild));
+  assert.deepEqual(validateWorld(w), { ok: true });
+});
+
+test('長い空腹で健康を失い、食べて眠れば回復し、飢餓死では所持品を一度だけ戻す', () => {
+  const w = pair();
+  const actor = w.characters[1];
+  const c = actor.character;
+  c.hunger = 100;
+  const advance = () => { w.tick += ENVIRONMENT_INTERVAL; updatePopulation(w); };
+  for (let i = 0; i < 50; i++) advance();
+  assert.ok(actor.health > 0 && actor.health < 100);
+  c.hunger = 0;
+  c.action = 'sleep';
+  const health = actor.health;
+  advance();
+  assert.ok(actor.health > health);
+  c.hunger = 100;
+  c.carrying = c.materialKind = 'twig';
+  const tile = w.tiles[c.y * w.width + c.x];
+  tile.twigs = 0;
+  for (let i = 0; i < 180; i++) advance();
+  assert.equal(w.population.history.length, 1);
+  assert.equal(w.population.history[0].cause, 'hunger');
+  assert.equal(tile.twigs, 0.16);
+});
+
+test('通常の睡眠では過密にならず、日中の密集が続くと健康を失う', () => {
+  const w = pair();
+  for (let id = 3; id <= 6; id++) w.characters.push({ ...structuredClone(w.characters[0]), id });
+  w.population.nextId = 7;
+  for (const a of w.characters) {
+    a.character.action = 'sleep';
+    a.restUntil = 10 * DAY;
+  }
+  const span = ticks => {
+    for (let i = 0; i < ticks; i += ENVIRONMENT_INTERVAL) {
+      w.tick += ENVIRONMENT_INTERVAL;
+      updatePopulation(w);
+    }
+  };
+  span(DAY / 2);
+  assert.ok(w.characters.every(a => a.stress === 0 && a.health === 100));
+  for (const a of w.characters) a.character.action = 'explore';
+  span(DAY * 3);
+  assert.ok(w.population.history.some(a => a.cause === 'crowding'));
+});
+
+test('不正な親・重複ID・健康・形質・寝床の参照を拒否する', () => {
+  for (const mutate of [
+    a => { a.parents = [a.id, 1]; }, a => { a.id = 1; }, a => { a.traits.hue = 2; },
+    a => { a.groupId = 777; }, a => { a.health = 101; }, a => { a.ageTicks = a.lifespan; },
+  ]) {
+    const w = pair();
+    mutate(w.characters[1]);
+    assert.equal(validateWorld(w).ok, false);
+  }
+});

@@ -6,6 +6,7 @@ import { recordEvent } from '../simulation/events.js';
 import { ORNAMENTS, makeOrnament } from '../simulation/ornaments.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { canPlant } from './lineage.js';
+import { actorView, residents, carriedSeeds, distanceToHome } from '../simulation/actors.js';
 import { witnessSowing } from '../character/social.js';
 import { micro, post } from './economy.js';
 
@@ -55,7 +56,7 @@ function plantSeed(world, op, apply) {
   if (!item) return failure('種箱にその種がありません');
   const tree = item.kind === 'tree';
   if (tree ? world.seeds.length >= MAX_SEEDS :
-    world.flowerSeeds.length + (world.social?.seed ? 1 : 0) >= MAX_FLOWER_SEEDS) {
+    world.flowerSeeds.length + carriedSeeds(world) >= MAX_FLOWER_SEEDS) {
     return failure('種がいっぱいです。着地した種を採取できます');
   }
   if (!canPlant(world, op, item.kind)) return failure('空いている陸地を選んでください');
@@ -73,7 +74,7 @@ function plantSeed(world, op, apply) {
         if (p.tutorial !== 'done') p.tutorial = 'light';
       }
       world.flowerSeeds.push(seed);
-      witnessSowing(world, seed);
+      for (const actor of residents(world)) witnessSowing(actorView(world, actor), seed);
     }
     recordEvent(world, 'sow', tree ? '果樹の種を植えた。' : '小花の種をまいた。', target);
   }
@@ -147,8 +148,8 @@ function treat(world, point, type, apply, automatic) {
 function moveObject(world, op, apply) {
   const from = xy(op);
   if (!land(world, from) || !land(world, op.to) || !distance(from, op.to)) return failure('別の陸地を選んでください');
-  const c = world.character;
-  if ((c.target && !distance(c.target, from)) || (c.gatherTarget && !distance(c.gatherTarget, from))) {
+  if (residents(world).some(({ character: c }) => (c.target && !distance(c.target, from))
+    || (c.gatherTarget && !distance(c.gatherTarget, from)))) {
     return failure('ぴかりんが使う予定です');
   }
   if (op.kind === 'fruit') {
@@ -174,7 +175,7 @@ function specialCare(world, op, apply) {
     const tile = tileAt(world, op.x, op.y);
     if (tile.stone) return failure('ここにはもう飛び石があります');
     if (!surfaceWater(tile)) return failure('水たまりか浅瀬を選んでください');
-    if (at(world.ornaments, op) || !distance(world.nest, op) || at(world.abandonedNests, op)) {
+    if (at(world.ornaments, op) || !distanceToHome(world, op) || at(world.abandonedNests, op)) {
       return failure('寝床や飾りのない場所を選んでください');
     }
     if (apply) tile.stone = true;
@@ -217,7 +218,9 @@ export function care(world, op, apply, automatic = false) {
     // 共鳴で次の対象が満杯になる場合は、残高の判定と予告からも外す。
     // 花の複製上でのみ蓄えを更新し、種・記録・乱数には触れない。
     const resonance = type === 'light' && p.powers.resonance;
-    const draft = resonance && { ...world, flowers: world.flowers.map(flower => ({ ...flower })) };
+    const draft = resonance && Object.create(world, {
+      flowers: { value: world.flowers.map(flower => ({ ...flower })) },
+    });
     const transfers = new Map();
     const targets = points.filter(point => resonance
       ? land(draft, point) && illuminate(draft, point, false, automatic, transfers)

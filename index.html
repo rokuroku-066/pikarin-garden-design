@@ -19,8 +19,8 @@
 
     <main>
       <section class="intro" aria-labelledby="page-title">
-        <h1 id="page-title">ふたりで育てる、小さな庭。</h1>
-        <p class="intro-description">あなたが植えた花の隣に、<br>いつか、ぴかりんも種をまくかもしれません。</p>
+        <h1 id="page-title">世代をつなぐ、小さな庭。</h1>
+        <p class="intro-description">はじまりは、ぴかりんが1匹。<br>木の実が育ち、仲間が訪れ、家族が増えていきます。</p>
       </section>
 
       <div class="notice-stack"><div id="notice" class="notice" role="status" hidden></div><p id="save-warning" class="save-warning" role="status" hidden></p></div>
@@ -40,10 +40,12 @@
             <div class="camera-controls">
               <button id="follow" aria-label="ぴかりんを追う" hidden><span class="portrait" aria-hidden="true"></span></button>
               <button id="overview"><canvas data-icon="map" aria-hidden="true"></canvas>全景</button>
+              <button id="companions" data-open="companions" aria-label="仲間たち"><span class="portrait" aria-hidden="true"></span><span id="headcount">1匹</span></button>
             </div>
             <div id="map-layers" hidden aria-label="全景の表示">
-              <button data-layer="">風景</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button><button data-layer="light">伝播</button>
+              <button data-layer="">風景</button><button data-layer="groups">群れ</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button><button data-layer="light">伝播</button>
             </div>
+            <div id="group-key" hidden></div>
             <section id="lesson" hidden aria-label="最初の一粒">
               <button id="guide"></button><button id="skip" aria-label="案内をスキップ">×</button>
             </section>
@@ -89,7 +91,7 @@
 
       <section id="manage-panel" aria-labelledby="manage-title" hidden>
         <h1 id="manage-title">保存データの管理</h1>
-        <p id="manage-info">このブラウザにある庭と思い出を、ひとつのファイルに保存できます。</p>
+        <p id="manage-info">このブラウザにある庭と思い出を、ひとつのファイルに保存できます。復元できるのは保存形式v3の庭です。3.0より前の庭は引き継げません。</p>
         <button id="export-button">バックアップを書き出す</button>
         <label class="file-field">バックアップから復元<input type="file" id="import-file" accept=".json,application/json"></label>
         <div id="import-confirm" hidden>
@@ -100,7 +102,7 @@
         <div class="danger-zone">
           <button id="delete-button">庭を削除する</button>
           <div id="delete-confirm" hidden>
-            <p>庭と予備保存、写真、旧版の保存を削除します。先にバックアップを書き出すことをおすすめします。削除しますか？</p>
+            <p>現在の庭と予備保存、写真を削除します。先にバックアップを書き出すことをおすすめします。削除しますか？</p>
             <button id="confirm-delete">すべて削除する</button><button id="cancel-delete">やめる</button>
           </div>
         </div>

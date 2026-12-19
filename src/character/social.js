@@ -1,5 +1,6 @@
 import { ENVIRONMENT_INTERVAL } from '../core/config.js';
 import { recordEvent } from '../simulation/events.js';
+import { distanceToHome, isClaimed } from '../simulation/actors.js';
 import { HERITAGE_FIELDS, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.js';
 import { nestMaterialCapacity, updateNestComfort } from '../simulation/homes.js';
@@ -24,7 +25,7 @@ const valid = { ok: true };
 export function initializeSocial(world) {
   world.social = {
     history: Object.fromEntries(FIELDS.map(key => [key, { days: 0, lastDay: 0, total: '0' }])),
-    learned: { path: [], home: [], shore: [] }, witnessed: [], planted: [],
+    learned: { path: [], home: [], shore: [] }, witnessed: [], planted: [], caredFlowers: [],
     days: [], choices: [], lastChoice: null, lastVisit: null, lastInvite: 0, lastReturn: 0,
     invitationUntil: 0, response: null, task: null, seed: null, fruit: null,
     suggestion: null, rest: null, decoration: null, packed: false, supplied: false,
@@ -79,7 +80,8 @@ export function socialAction(world, op, apply = false) {
   const tile = tileAt(world, op.x, op.y);
   if (op.type === 'supply') {
     if (tile.twigs < LEAF_BUNDLE) return invalid('小枝が一束ぶん足りません');
-    if (c.intent === 'gather' && c.materialKind === 'twig' && c.target && distance(c.target, op) === 0) {
+    if (isClaimed(world, 'gather', op)
+      || (c.intent === 'gather' && c.materialKind === 'twig' && c.target && distance(c.target, op) === 0)) {
       return invalid('ぴかりんが拾いに向かっています');
     }
     const nest = world.nest, capacity = nestMaterialCapacity(world);
@@ -94,7 +96,7 @@ export function socialAction(world, op, apply = false) {
     return valid;
   }
   if (op.type === 'suggest') {
-    if (distance(world.nest, op) < 4 || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
+    if (distanceToHome(world, op) < 4 || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
       || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone || ornamentAt(world, op)
       || [...world.flowers, ...world.trees, ...world.bushes].some(plant => distance(plant, op) === 0)) {
       return invalid('寝床から少し離れた、乾いた草地を選んでね');
@@ -151,7 +153,10 @@ function recognizeBloom(world, flower) {
 export function witnessBloom(world, flower) {
   if (!world.social) return;
   if (flower.firstGift) react(world, 'notice', 16);
-  if (flower.playerCare && flower.lightGifts > (flower.sharedGifts ?? 0)) {
+  const cared = world.social.caredFlowers;
+  const index = cared.indexOf(flower.id);
+  if (index >= 0) cared.splice(index, 1);
+  if (flower.playerCare && (world.actor ? index >= 0 : flower.lightGifts > (flower.sharedGifts ?? 0))) {
     flower.sharedGifts = flower.lightGifts;
     experience(world, 'care');
     recordEvent(world, 'joint-flower', '一緒にお世話した花が咲いたよ。', {
@@ -218,6 +223,7 @@ export function tickSocial(world) {
   }
   if (s.response && s.response.until <= world.tick) s.response = null;
   if (world.tick % ENVIRONMENT_INTERVAL !== 0) return;
+  if (s.caredFlowers.length) s.caredFlowers = s.caredFlowers.filter(id => world.flowers.some(f => f.id === id));
   if (world.weather === 'rain' && distance(c, world.nest) < 2) {
     const protection = nestRoofProtection(world);
     if (protection > (s.roofMemory?.protection ?? 0)) {
@@ -304,6 +310,8 @@ export function validateSocial(world) {
   const s = world.social, c = world.character;
   const point = p => p && count(p.x) && count(p.y) && p.x < world.width && p.y < world.height;
   if (!s || !s.history || !s.learned || !Array.isArray(s.days) || s.days.length > 12
+    || !Array.isArray(s.caredFlowers) || s.caredFlowers.some(id => !count(id) || id >= world.nextFlowerId)
+    || new Set(s.caredFlowers).size !== s.caredFlowers.length
     || !Array.isArray(s.witnessed) || !Array.isArray(s.planted) || !Array.isArray(s.choices)) return false;
   if (world.simulationVersion >= 45 && !validWalks(world, point)) return false;
   for (const key of FIELDS) {

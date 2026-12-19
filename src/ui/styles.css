@@ -212,7 +212,7 @@ body.observing { overflow: hidden; }
   color: #fffef1;
   pointer-events: none;
 }
-#message, #readonly { top: calc(var(--top) + 114px); bottom: auto; }
+#message, #readonly { top: calc(var(--top) + 114px); bottom: auto; max-width: calc(100% - 2 * (var(--edge) + 65px)); }
 #controls #message { z-index: 6; }
 #readonly { top: calc(var(--top) + 56px); }
 #lesson, #report, #aim, #map-layers { top: calc(var(--top) + 58px); left: var(--edge); }
@@ -229,6 +229,19 @@ body.observing { overflow: hidden; }
 .overview #tools button:not(#hide-ui), .overview #follow { display: none; }
 .overview #observation-panel { bottom: var(--base); max-width: calc(100% - 2 * (var(--edge) + 74px)); }
 #map-layers { display: flex; padding: 2px; }
+#group-key {
+  left: var(--edge);
+  top: calc(var(--top) + 110px);
+  max-width: calc(100% - 2 * var(--edge) - 70px);
+  background: #203e2bd9;
+  color: var(--paper);
+  font-size: 12px;
+  border-radius: 12px;
+  padding: 5px 10px;
+  pointer-events: none;
+}
+.overview #message { top: auto; bottom: calc(var(--base) + 85px); }
+#companions .portrait { width: 28px; height: 28px; }
 
 /* 持ち物と日記は画面内に収め、本文だけをスクロールする。 */
 #controls #sheet {
@@ -268,6 +281,7 @@ body.observing { overflow: hidden; }
 #controls #sheet-content button.primary:hover { background: #41734f; }
 #sheet .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #sheet .row > * { flex: auto; }
+#sheet .row > .member-portrait { flex: none; }
 #sheet .row label { flex: 1; min-width: 100px; }
 #sheet .row input { flex: 1; }
 #sheet .row button, #sheet .tool-grid button { margin: 0; }
@@ -295,6 +309,23 @@ body.observing { overflow: hidden; }
 .highlight { font-weight: 700; }
 .flower-color { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; margin-right: 8px; border-radius: 50%; border: 1px solid #4323; }
 .panel-open .camera-controls { display: none; }
+#sheet-content .group-title { border-left: 6px solid; padding-left: 8px; font-size: 13px; }
+#sheet-content .companion {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  text-align: left;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid transparent;
+}
+#sheet-content .companion[aria-pressed=true] { background: #fff2bf; border-color: #e2c774; }
+#sheet-content .companion small { margin-block: 3px; color: #4c603b; }
+.companion .activity { font-size: 12px; font-weight: 400; }
+.kin-tree { text-align: center; }
+.kin-tree article { padding: 10px; border: 1px solid #e2c774; border-radius: 16px; background: #fff5cf; }
+.kin-tree canvas { margin: auto; }
+.kin-tree .traits { text-align: left; }
+.kin-tree + details button { margin-block: 4px; }
 
 @media (max-width: 760px) {
   :root { --top: max(9px, env(safe-area-inset-top)); --edge: 9px; --base: max(10px, env(safe-area-inset-bottom)); }
@@ -311,12 +342,15 @@ body.observing { overflow: hidden; }
   #observation-panel { bottom: calc(var(--base) + 78px); font-size: 12px; }
   #controls #sheet { width: auto; top: auto; left: 8px; right: 8px; bottom: var(--base); max-height: 52%; }
   .panel-open #tools { display: none; }
+  .panel-open #message { top: calc(var(--top) + 53px); max-width: calc(100% - 24px); }
   .panel-open #observation-panel { bottom: calc(52% + var(--base) + 6px); }
   #sheet header { padding: 2px 6px 2px 14px; }
   #sheet-content { padding: 10px 13px; }
   #sheet-title { font-size: 16px; }
 }
 @media (max-width: 390px) {
+  #message { padding-inline: 10px; font-size: 12px; }
+  #map-layers button { min-width: 29px; padding-inline: 4px; font-size: 11px; }
   #world-time { max-width: 86px; line-height: 1.3; }
   .observing .garden-caption { padding: 0 6px; }
   .status-controls button { padding: 0 4px; }

@@ -40,6 +40,16 @@ export function findPath(world, start, goal, { waterPenalty = 1, ignoreStones = 
   if (start.x === goal.x && start.y === goal.y) return [];
   // 今いる場所から見える足場の差だけを使う。遠くの現在の水量は先読みしない。
   const radius = world.config?.personality === 'curious' ? 7 : 6;
+  // 群れが同じ道を使い続けて弱らせた株には、見えている範囲で回り道をする。
+  // 採食先などに向かう唯一の経路はふさがない。
+  const fragile = new Set();
+  if (world.characters?.length > 1) {
+    for (const bush of world.bushes) {
+      if (bush.reserve < 0.25 && distance(start, bush) <= radius && tileAt(world, bush.x, bush.y).wear >= 0.4) {
+        fragile.add(tileIndex(world, bush.x, bush.y));
+      }
+    }
+  }
   const depth = world.simulationVersion >= 40
     ? (ignoreStones ? surfaceWater : footingWater) : tile => tile.puddle ?? 0;
   let shallowest = 1;
@@ -107,7 +117,8 @@ export function findPath(world, start, goal, { waterPenalty = 1, ignoreStones = 
       const visible = distance(start, point) <= radius;
       const waterCost = visible ? Math.max(0, depth(tile) - puddleFloor) * waterPenalty : 0;
       // 水量差がない場合は旧式の演算順も保ち、丸め誤差で同点経路を入れ替えない。
-      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost;
+      const cost = current.cost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost
+        + (fragile.has(index) ? 2 : 0);
       if (cost >= costs[index]) continue;
       costs[index] = cost;
       previous[index] = current.index;

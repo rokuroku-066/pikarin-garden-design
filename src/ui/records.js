@@ -6,6 +6,8 @@ import { drawTreasure } from '../rendering/treasures.js';
 import { multiplier, formatLight } from '../progression/economy.js';
 import { button, el, pos, row, types } from './elements.js';
 import { download } from './backup.js';
+import { actorName } from '../simulation/actors.js';
+import { familyTree } from './companions.js';
 
 function table(headings, entries) {
   const table = el('table');
@@ -127,11 +129,13 @@ async function showPhoto(session, entry, holder) {
   holder.append(image, button('画像を保存', () => download(blob, '庭の思い出-' + entry.id + '.png')));
 }
 
-const pages = { diary: '今日のできごと', memories: 'ふたりの思い出', family: '庭の系譜',
+const pages = { diary: '今日のできごと', memories: 'ふたりの思い出', kin: '家系図', family: '庭の系譜',
   choices: '好きなもの', keepsakes: '癖と宝物', photos: '季節の一枚' };
 
 export function memories(world, content, actions, page = 'diary') {
   const { session, focus, queue, open } = actions;
+  const kin = page.kin;
+  if (kin != null) page = 'kin';
   const tabs = row();
   for (const [key, label] of Object.entries(pages)) {
     const tab = button(label, () => open('memories', key));
@@ -139,6 +143,14 @@ export function memories(world, content, actions, page = 'diary') {
     tabs.append(tab);
   }
   content.append(tabs);
+  if (page === 'kin') return familyTree(world, content, actions, kin);
+  if (page === 'choices' || page === 'keepsakes') {
+    if (!world.actor) {
+      content.append(el('p', '今は庭に住む仲間がいません。これまでの仲間は家系図で見られます。'));
+      return;
+    }
+    content.append(el('p', actorName(world.actor.id), 'highlight'));
+  }
   if (page === 'keepsakes') return keepsakes(world, content, focus);
   if (page === 'choices') return favorites(world, content, focus);
   if (page === 'family') return genealogy(world, content, actions);
@@ -156,7 +168,8 @@ export function memories(world, content, actions, page = 'diary') {
       const then = { tick: entry.type === 'season' ? entry.tick - 1 : entry.tick, config: world.config };
       const when = dayInfo(then);
       const record = el('article');
-      const date = el('small', seasonInfo(then).label + '　' + when.day + '日目　' + when.phase);
+      const date = el('small', seasonInfo(then).label + '　' + when.day + '日目　' + when.phase
+        + (entry.actorId ? '　' + actorName(entry.actorId) : ''));
       if (entry.color) {
         const swatch = el('span', '', 'flower-color');
         swatch.title = '季節の花の色 ' + entry.color;

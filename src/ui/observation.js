@@ -1,6 +1,7 @@
 import { dayInfo } from '../simulation/world.js';
 import { seasonInfo } from '../simulation/time.js';
 import { describeAction } from './narrative.js';
+import { actorName } from '../simulation/actors.js';
 
 const weather = { sunny: '☀ 晴れ', cloudy: '☁ くもり', rain: '☂ 雨' };
 const pad = value => String(value).padStart(2, '0');
@@ -16,9 +17,12 @@ export function createObservationUI(document) {
     document.body.dataset.phase = time.phase;
     document.body.dataset.weather = world.weather;
     const action = describeAction(world, pose);
-    byId('garden').setAttribute('aria-label', `${season.label}、${time.day}日目、${time.phase}。${weather[world.weather]}。ぴかりんは${action}。`);
+    const name = world.actor && world.characters.length > 1 ? actorName(world.actor.id) : '';
+    const caption = name ? name + '　' + action : action;
+    const subject = world.character ? (name || 'ぴかりん') + 'は' : '';
+    byId('garden').setAttribute('aria-label', `${season.label}、${time.day}日目、${time.phase}。${weather[world.weather]}。${subject}${action}。`);
     if (!started) return;
-    byId('current-action').textContent = action;
+    byId('current-action').textContent = caption;
   }
 
   function start(world) {

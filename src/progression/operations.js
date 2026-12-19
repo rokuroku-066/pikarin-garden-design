@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY } from '../core/config.js';
+import { actorView, distanceToHome, residents } from '../simulation/actors.js';
 import { socialAction } from '../character/social.js';
 import { distance, tileAt, tileIndex } from '../simulation/spatial.js';
 import { recordEvent } from '../simulation/events.js';
@@ -44,7 +45,7 @@ function collect(world, op, apply) {
   if (!seed?.heritage || seed.flight || seed.firstGift || seed.plantedBy || seed.wild
     || (op.x !== undefined && distance(op, seed) !== 0)
     || (op.source && (distance(op.source, seed) !== 0 || seed.heritage.family !== op.source.family))
-    || (!tree && world.social.task?.seedId === seed.id)) return failure('地面に落ちた種を選んでください');
+    || (!tree && residents(world).some(a => a.social.task?.seedId === seed.id))) return failure('地面に落ちた種を選んでください');
   if (apply) {
     list.splice(list.indexOf(seed), 1);
     addToBox(world, seed, tree ? 'tree' : 'flower');
@@ -109,7 +110,10 @@ function operate(world, op, apply) {
   if (Object.hasOwn(TOOLS, op.type)) return care(world, op, apply);
   if (interaction.includes(op.type)) {
     if (['supply', 'gift'].includes(op.type) && !p.unlocked.nest) return failure('寝床を調べてみよう');
-    const result = socialAction(world, op, apply);
+    const actor = op.actorId === undefined ? world.actor ?? world.characters[0]
+      : world.characters.find(a => a.id === op.actorId);
+    if (!actor) return failure('その子はもう庭にいません');
+    const result = socialAction(actorView(world, actor), op, apply);
     if (result.ok && apply && op.type === 'gift') p.saveTick = world.tick;
     return result;
   }
@@ -118,7 +122,7 @@ function operate(world, op, apply) {
       const tile = tileAt(world, op.x, op.y);
       if (!tile || !Number.isInteger(op.x) || !Number.isInteger(op.y)) return failure('庭の中を選んでください');
       if (apply) {
-        if (!distance(op, world.nest)) p.unlocked.nest = true;
+        if (!distanceToHome(world, op)) p.unlocked.nest = true;
         if (tile.puddle > 0) p.unlocked.puddle = true;
       }
       return success;
@@ -157,6 +161,7 @@ export function enqueueOperation(world, op) {
   if (!preview.ok) return preview;
   const p = world.progress;
   const data = structuredClone(Object.fromEntries(Object.entries(op).filter(([, value]) => value !== undefined)));
+  if (interaction.includes(op.type)) data.actorId ??= (world.actor ?? world.characters[0]).id;
   if (preview.materials) data.materials = structuredClone(preview.materials);
   if (op.type === 'collect' && op.kind === 'tree') {
     const source = world.seeds[op.id];
@@ -175,6 +180,7 @@ export function validQueue(world) {
     if (item?.tick !== world.tick + 1 || item.seq !== p.nextSeq - p.queue.length + index
       || item.seq <= 0 || !actions.includes(item.op?.type)) return false;
     const op = item.op;
+    if (interaction.includes(op.type) && (!id(op.actorId) || !op.actorId || op.actorId >= world.population.nextId)) return false;
     switch (op.type) {
       case 'pinwheel': case 'mobile': {
         const { twig, leaf } = op.materials ?? {};

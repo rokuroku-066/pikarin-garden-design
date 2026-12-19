@@ -1,3 +1,4 @@
+import { homes, residents } from './actors.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { LEAF_BUNDLE } from '../character/leaf-piles.js';
 import { harvestPlantLeaves, plantLeafStock } from '../character/plant-leaves.js';
@@ -26,22 +27,22 @@ export function validOrnaments(world) {
     sites.add(index);
   }
   if (!sites.size) return true;
-  const occupied = [world.nest, ...world.abandonedNests, ...world.trees, ...world.bushes, ...world.flowers, ...world.foodCaches];
+  const occupied = [...homes(world), ...world.abandonedNests, ...world.trees, ...world.bushes, ...world.flowers, ...world.foodCaches];
   return !occupied.some(point => sites.has(tileIndex(world, point.x, point.y)));
 }
 
 function freeSite(world, point) {
   if (!onLand(world, point) || tileAt(world, point.x, point.y).stone) return false;
   const here = item => distance(item, point) === 0;
-  return !here(world.nest) && ![world.trees, world.flowers, world.bushes, world.ornaments, world.abandonedNests,
+  return !homes(world).some(here) && ![world.trees, world.flowers, world.bushes, world.ornaments, world.abandonedNests,
     world.seeds, world.foodCaches, world.deadwood].some(items => items.some(here))
     && !world.flowerSeeds.some(seed => !seed.flight && here(seed));
 }
 
 function twigAvailable(world, point) {
-  const c = world.character;
   return onLand(world, point) && tileAt(world, point.x, point.y).twigs >= LEAF_BUNDLE
-    && !(c.intent === 'gather' && c.materialKind === 'twig' && c.target && !distance(c.target, point));
+    && !residents(world).some(({ character: c }) => c.intent === 'gather'
+      && c.materialKind === 'twig' && c.target && !distance(c.target, point));
 }
 
 function closestTwig(world, site) {
@@ -55,9 +56,9 @@ function closestTwig(world, site) {
 }
 
 function leafAvailable(world, leaf) {
-  const c = world.character;
   if (!onLand(world, leaf) || !plantLeafStock(world, leaf.source, leaf)) return false;
-  return !(c.gatherTarget && !distance(c.gatherTarget, leaf)) && !(c.cutTarget && !distance(c.cutTarget, leaf));
+  return !residents(world).some(({ character: c }) => (c.gatherTarget && !distance(c.gatherTarget, leaf))
+    || (c.cutTarget && !distance(c.cutTarget, leaf)));
 }
 
 function closestLeaf(world, site, standing = null) {

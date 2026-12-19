@@ -1,45 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { migrateWorld } from '../../src/persistence/backup.js';
-import { validateLegacyWorld, validateWorld } from '../../src/persistence/storage.js';
+import { decodeBackup } from '../../src/persistence/backup.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { absenceLight, createGardenSession } from '../../src/persistence/session.js';
 
-test('v1/43 の途中の作業、乱数、植物と日記を保持し、確認できる開花だけを反映する', () => {
-  const original = createWorld({ seed: '旧庭' });
-  stepWorld(original, 5);
-  original.version = 1;
-  original.simulationVersion = 43;
-  delete original.progress;
-  delete original.records;
-  delete original.social;
-  original.diary = original.diary.map(({ tick, type, text }) => ({ tick, type, text }));
-  for (const flower of original.flowers) {
-    delete flower.heritage.color;
-    delete flower.heritage.bloomTime;
-    delete flower.heritage.retention;
-    delete flower.bloomed;
-  }
-  delete original.flowers[0].heritage;
-  original.flowers[0].phase = 'bloom';
-  assert(validateLegacyWorld(original).ok);
-  assert(!validateWorld(original).ok);
-  const before = structuredClone(original);
-  const migrated = migrateWorld(original);
-  assert.deepEqual(original, before);
-  assert.deepEqual(migrateWorld(original), migrated);
-  assert.deepEqual(validateWorld(migrated), { ok: true });
-  for (const key of ['id', 'tick', 'rngState', 'character', 'nest', 'trees', 'tiles']) {
-    assert.deepEqual(migrated[key], before[key], key);
-  }
-  assert.equal(migrated.flowers[0].heritage.family, 0);
-  assert(migrated.progress.unlocked.bloom);
-  assert.equal(migrated.progress.balance, '20000000');
-  assert.equal(migrated.progress.lastAbsence, null);
-  assert.deepEqual(migrated.records.memories, []);
-  assert.deepEqual(migrated.diary.map(({ tick, type, text }) => ({ tick, type, text })), original.diary);
-  for (const bad of [{ version: 2 }, { simulationVersion: 42 }, { trees: null }]) {
-    assert.throws(() => migrateWorld({ ...original, ...bad }));
+test('旧保存と旧バックアップをv3の庭として開かない', async () => {
+  const current = createWorld();
+  assert.equal(current.version, 3);
+  assert.equal(current.simulationVersion, 47);
+  for (const [version, simulationVersion] of [[1, 43], [2, 44], [2, 45], [2, 46]]) {
+    const world = { ...current, version, simulationVersion };
+    assert.equal(validateWorld(world).ok, false);
+    for (const data of [world, { world, photos: [] }]) {
+      await assert.rejects(decodeBackup(new Blob([JSON.stringify(data)])), /対応外/);
+    }
   }
 });
 

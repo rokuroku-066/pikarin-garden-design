@@ -1,3 +1,4 @@
+import { carriedSeeds, distanceToHome } from './actors.js';
 import { clamp, ENVIRONMENT_INTERVAL, MAX_FLOWERS, TICKS_PER_DAY } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
@@ -37,7 +38,7 @@ export function windAt(world, point = world.nest, direction = null) {
 export function releaseFlowerSeeds(world, flower) {
   if (world.simulationVersion < 40 || flower.phase !== 'seed') return 0;
   const count = Math.min(2 + Math.floor(clamp(flower.pollination ?? 0) * 1.01),
-    MAX_FLOWER_SEEDS - world.flowerSeeds.length - (world.social?.seed ? 1 : 0), Math.floor(flower.reserve / 0.008));
+    MAX_FLOWER_SEEDS - world.flowerSeeds.length - carriedSeeds(world), Math.floor(flower.reserve / 0.008));
   for (let index = 0; index < count; index++) {
     const id = world.nextFlowerSeedId++;
     const seed = { id, x: flower.x, y: flower.y, kind: flower.kind, age: 0,
@@ -93,7 +94,7 @@ export function updateFlowerSeeds(world, siteQuality, season) {
     if (tile?.terrain !== 'land') continue;
     const key = seed.y * world.width + seed.x;
     const warm = clamp((season.temperature - (5 + seed.kind * 2)) / 9);
-    const suitable = !occupied.has(key) && distance(seed, world.nest) >= 2
+    const suitable = !occupied.has(key) && distanceToHome(world, seed) >= 2
       && tile.wear < 0.5 && tile.fertility >= 0.2 && tile.shade <= 0.75 && tile.moisture >= 0.18
       && (tile.shallow ?? 0) < 0.35
       && warm > 0.35 && siteQuality(tile, seed.kind, seed.heritage, world.simulationVersion) > 0.18;

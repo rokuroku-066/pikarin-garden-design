@@ -8,6 +8,10 @@ import { validateWorld } from '../../src/persistence/storage.js';
 
 function observeGarden(original, distance) {
   const world = structuredClone(original);
+  // 親の寿命で観察対象が交代しないよう、比較する両庭で同じ幼体を12日見守る。
+  const subject = world.characters[0];
+  subject.ageTicks = 0;
+  subject.lifespan = 13 * TICKS_PER_DAY;
   // 同じ成木だけを寝床の西へ移す。視認情報と日陰はその配置から引き直す。
   Object.assign(world.trees[0], { x: world.nest.x - distance, y: world.nest.y });
   world.character.memory = [];
@@ -18,6 +22,7 @@ function observeGarden(original, distance) {
   const firstTrip = world.character.path.length;
   stepWorld(world, 12 * TICKS_PER_DAY - 1);
   assert.deepEqual(validateWorld(world), { ok: true });
+  assert.equal(world.characters[0].id, subject.id);
   assert.equal(world.social.days.length, 12);
   assert.ok(world.stats.meals > 1 && world.stats.sleptTicks > 0);
   const { previous, recent } = socialSummary(world);

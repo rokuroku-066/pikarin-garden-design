@@ -2,7 +2,7 @@ import { TICK_MS } from './core/config.js';
 import { FixedClock } from './core/clock.js';
 import { createWorld, stepWorld } from './simulation/world.js';
 import { createRenderer } from './rendering/renderer.js';
-import { createCharacterMotion } from './rendering/motion.js';
+import { createGardenMotion } from './rendering/motion.js';
 import { gardenSceneLayout, gardenSceneViewport } from './rendering/scene-layout.js';
 import { loadPikarinSprites } from './rendering/pikarin.js';
 import { createGardenSession } from './persistence/session.js';
@@ -25,7 +25,7 @@ const capture = createPhotographer(session, ui.notice);
 const compact = container.clientWidth < 384;
 const renderer = createRenderer(canvas, { compact });
 const clock = new FixedClock(TICK_MS);
-const motion = createCharacterMotion();
+const motion = createGardenMotion();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let started = false;
 let world;
@@ -34,10 +34,11 @@ let suspended = false;
 let lastSave = 0;
 let lastDisplayTick = -1;
 let lastDisplayMoving = false;
+let lastActorId;
 let viewportWidth = 0;
 let viewportHeight = 0;
 let lastVisualTime = 0;
-let lastPose = null;
+let lastPoses;
 
 function readConfig() {
   const data = Object.fromEntries(new FormData(form));
@@ -48,21 +49,29 @@ function sizeCanvas() {
   if (started) container.style.height = '';
   viewportWidth = container.clientWidth;
   viewportHeight = container.clientHeight;
-  if (started) return paintScene(lastVisualTime, lastPose);
+  if (started) return paintScene(lastVisualTime, lastPoses);
   const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth), Math.ceil(viewportWidth / canvas.width));
   container.style.height = renderer.viewHeight * scale + 'px';
   canvas.style.width = canvas.width * scale + 'px';
   canvas.style.height = canvas.height * scale + 'px';
 }
 
-function paintScene(visualTime, pose) {
+function paintScene(visualTime, poses) {
   lastVisualTime = visualTime;
-  lastPose = pose;
-  if (!started) return renderer.render(world, visualTime, pose);
-  const layout = gardenSceneLayout(world, { compact, pose });
+  lastPoses = poses;
+  if (!started) return renderer.render(world, visualTime);
+  const { actorId } = game.camera;
+  const pose = poses?.get(actorId);
+  if (world.tick !== lastDisplayTick || actorId !== lastActorId || pose?.moving !== lastDisplayMoving) {
+    ui.update(game.view(), true, pose);
+    lastDisplayTick = world.tick;
+    lastActorId = actorId;
+    lastDisplayMoving = pose?.moving;
+  }
+  const layout = gardenSceneLayout(world, { compact, poses, actorId });
   const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, game.camera);
   if (!view) return;
-  renderer.render(world, visualTime, pose, { visibleBounds: view.visibleBounds });
+  renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds });
   for (const [property, value] of Object.entries(view.placement)) {
     const pixels = value + 'px';
     if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
@@ -92,14 +101,14 @@ function begin(loaded) {
   clock.reset();
   motion.reset();
   lastVisualTime = 0;
-  lastPose = null;
+  lastPoses = undefined;
   lastDisplayTick = -1;
   lastSave = performance.now();
   game ??= createGameUI(canvas, {
     session, persist,
     getWorld: () => world,
     getTime: () => lastVisualTime,
-    redraw: () => paintScene(lastVisualTime, lastPose),
+    redraw: () => paintScene(lastVisualTime, lastPoses),
     resetClock: () => { clock.reset(); motion.reset(); },
   });
   started = true;
@@ -129,14 +138,9 @@ function frame(now) {
     const running = started && !game.paused && !session.readOnly;
     if (running) advance(clock.advance(now, world.config.speed));
     if (started && !session.readOnly && now - lastSave >= 10000) persist();
-    const pose = running || !started ? motion.sample(world, now, motionPreference.matches) : lastPose;
-    if (started && (world.tick !== lastDisplayTick || pose?.moving !== lastDisplayMoving)) {
-      ui.update(world, true, pose);
-      game.update();
-      lastDisplayTick = world.tick;
-      lastDisplayMoving = pose?.moving;
-    }
-    if (running || !started) paintScene(motionPreference.matches ? 0 : now, pose);
+    if (running && world.tick !== lastDisplayTick) game.update();
+    if (running || !started) paintScene(motionPreference.matches ? 0 : now,
+      started ? motion.sample(world, now, motionPreference.matches) : undefined);
   }
   requestAnimationFrame(frame);
 }

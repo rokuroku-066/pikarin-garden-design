@@ -11,6 +11,7 @@ export function recordEventAt(world, type, text, point, { treeId, flowerId } = {
 
 export function recordEvent(world, type, text, details = {}) {
   const entry = { ...details, tick: world.tick, type, text };
+  if (world.actor) entry.actorId = world.actor.id;
   const records = world.records;
   if (records && world.simulationVersion >= 44) {
     entry.id = records.nextId++;

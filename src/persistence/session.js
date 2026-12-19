@@ -1,8 +1,9 @@
 import { SAVE_VERSION, SIMULATION_VERSION } from '../core/config.js';
 import { grantAbsence } from '../progression/garden.js';
-import { BACKUP_KEY, SAVE_KEY, loadWorld, resetWorld, upgradeGarden, validateLegacyWorld, validateWorld } from './storage.js';
+import { validateWorld } from './storage.js';
+import { bindPrimary } from '../simulation/actors.js';
 import { createWriter, openGardenDatabase, readSnapshots, requested, transact } from './database.js';
-import { decodeBackup, encodeBackup, migrateWorld } from './backup.js';
+import { decodeBackup, encodeBackup } from './backup.js';
 
 const UNAVAILABLE = 'ブラウザの保存領域を利用できません。';
 const READ_ONLY = '別のタブで庭を開いているため、閲覧専用です。';
@@ -25,27 +26,19 @@ function readSnapshot(saved) {
   if (!(saved && timestamp(saved.generation) && saved.generation > 0
     && timestamp(saved.savedAt) && timestamp(saved.paidThrough)
     && (saved.awayAt === null || saved.awayAt === saved.savedAt))) return null;
-  const world = upgradeGarden(saved.world);
-  return validateWorld(world).ok && saved.flowers === blooms(world) ? world : null;
-}
-
-function readLegacy() {
-  try {
-    const loaded = loadWorld(window.localStorage, validateLegacyWorld);
-    if (loaded.world) return { world: migrateWorld(loaded.world), source: loaded.source, migrated: true };
-    return loaded;
-  } catch (error) {
-    return { error: error.name === 'SecurityError' ? UNAVAILABLE : error.message };
-  }
+  const { world } = saved;
+  if (!validateWorld(world).ok || saved.flowers !== blooms(world)) return null;
+  bindPrimary(world);
+  return world;
 }
 
 function chooseSnapshot({ primary, backup }) {
-  if (primary === undefined && backup === undefined) return readLegacy();
+  if (primary === undefined && backup === undefined) return { world: null, source: null, error: null };
   const world = readSnapshot(primary);
-  if (world) return { saved: primary, world, source: 'primary', migrated: world !== primary.world };
+  if (world) return { saved: primary, world, source: 'primary' };
   const newer = primary?.world?.version > SAVE_VERSION || primary?.world?.simulationVersion > SIMULATION_VERSION;
   const fallback = readSnapshot(backup);
-  if (fallback) return { saved: backup, world: fallback, source: 'backup', newer, migrated: fallback !== backup.world };
+  if (fallback) return { saved: backup, world: fallback, source: 'backup', newer };
   return { error: '主保存と予備から庭を復元できませんでした。データを書き出すか、バックアップから復元してください。' };
 }
 
@@ -120,7 +113,7 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
   async function restore() {
     setReadOnly(!await writer.acquire());
     const loaded = await load();
-    const { world, saved, source, error, migrated, newer } = loaded;
+    const { world, saved, source, error, newer } = loaded;
     if (newer) {
       setReadOnly(true);
       onNotice('新しい版の主保存があるため、予備を閲覧専用で開きました。');
@@ -143,12 +136,6 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
         saveError: '保存できませんでした。庭の設定からバックアップを書き出せます。' };
     }
     applyCommittedAbsence(world);
-    if (migrated) {
-      const persisted = await load();
-      if (persisted.source !== 'primary' || persisted.saved?.generation !== latest.generation) {
-        throw new Error('新しい保存形式への移行を確認できません。');
-      }
-    }
     return { world, source, readOnly, absence, error: null };
   }
 
@@ -245,10 +232,6 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
     });
     const current = live ?? chooseSnapshot(versions).world;
     if (current) return encodeBackup({ world: current }, images);
-    if (versions.primary === undefined && versions.backup === undefined) {
-      versions.primary = window.localStorage.getItem(SAVE_KEY);
-      versions.backup = window.localStorage.getItem(BACKUP_KEY);
-    }
     return encodeBackup({ recovery: versions }, images);
   }
 
@@ -260,10 +243,6 @@ export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {}
       try {
         await transact(database, ['worlds', 'photos'], 'readwrite', async (store, photos) => {
           await writer.check(store);
-          if (!backup) {
-            const result = resetWorld(window.localStorage);
-            if (!result.ok) throw new Error(result.error);
-          }
           store.delete('primary');
           store.delete('backup');
           photos.clear();

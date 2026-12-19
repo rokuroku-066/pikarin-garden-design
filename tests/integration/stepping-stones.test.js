@@ -76,16 +76,33 @@ test('石のある道を通って実際に到着した最初の近道だけを�
   assert.equal(validateWorld(world).ok, false);
 });
 
-test('計算44の主保存・予備と書き出しを移行し、進行・乱数・予約を維持する', async () => {
-  const current = createWorld();
+test('同じ道で2匹が同時に近道しても、先に到着した子の一度だけを記録する', () => {
+  const world = wetPath();
+  for (const stone of stones) enqueueOperation(world, stone);
+  stepWorld(world);
+  const c = world.character;
+  Object.assign(c, { target: goal, intent: 'explore', action: 'walk', path: findPath(world, c, goal), moveCooldown: 0 });
+  const other = structuredClone(world.characters[0]);
+  other.id = world.population.nextId++;
+  other.origin = 'visitor';
+  world.population.arrivals++;
+  world.characters.push(other);
+  stepWorld(world);
+  assert.ok(c.shortcut && other.character.shortcut);
+  c.moveCooldown++;
+  stepWorld(world, 15);
+  assert.deepEqual(validateWorld(world), { ok: true });
+  stepWorld(world);
+  assert.ok(!c.shortcut && !other.character.shortcut);
+  const memories = world.records.memories.filter(e => e.type === 'stone-crossing');
+  assert.deepEqual(memories.map(e => e.actorId), [other.id]);
+});
+
+test('飛び石の予約時に保存した主保存・予備・書き出しから同じ進行を再現する', async () => {
+  const current = wetPath();
   stepWorld(current, 5);
-  enqueueOperation(current, { type: 'path', ...goal });
-  const old = structuredClone(current);
-  old.simulationVersion = 44;
-  delete old.social.walks;
-  delete old.bird;
-  delete old.ornaments;
-  const raw = JSON.stringify(old);
+  assert.ok(enqueueOperation(current, stones[0]).ok);
+  const raw = JSON.stringify(current);
   const storage = memoryStorage({ [SAVE_KEY]: raw });
   const restored = loadWorld(storage);
   assert.equal(restored.source, 'primary');

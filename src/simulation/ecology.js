@@ -5,6 +5,7 @@ import { distance, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { structureBlend, treeLitterCoefficients } from './tree-structure.js';
 import { recordEventAt, recordFact } from './events.js';
+import { homes, distanceToHome } from './actors.js';
 import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from './homes.js';
 import { applyLeafDrift } from './leaf-drift.js';
@@ -72,6 +73,7 @@ export function initializeGarden(world) {
 
 function updateGround(world, light, season) {
   const rain = world.weather === 'rain';
+  const recovering = world.characters?.length === 0 && world.population.samples.some(sample => !sample.dry);
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
     if (tile.terrain !== 'land') continue;
@@ -80,14 +82,16 @@ function updateGround(world, light, season) {
     const fixedIndex = x < LEGACY_WIDTH && y < LEGACY_HEIGHT ? y * LEGACY_WIDTH + x
       : LEGACY_WIDTH * LEGACY_HEIGHT + y * WIDTH + x;
     const retention = 0.35 + ((Math.imul(fixedIndex + 1, 1103515245) >>> 0) % 1000) / 1540;
-    // 通行や寝床で踏まれた場所には雨水が溜まりやすい。排水速度は場所固有のまま保つ。
+    // 通行や寝床で踏まれた場所には雨水が溜まりやすい。
     const rainRetention = retention + 0.20 * tile.wear * (1 - retention);
     // 樹冠が雨と日射を遮る。地面固有の排水は保ち、木陰でも無雨なら乾く。
     const shade = clamp(tile.shade);
     const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) * (1 - 0.65 * shade) : 0;
     const drainage = 0.0025 * (1.25 - retention)
       + light * 0.004 * (0.5 + season.temperature / 28) * (1 - 0.7 * shade);
-    tile.puddle = clamp(tile.puddle + added - drainage);
+    // 無人で乾いた住みかを失った庭では、踏まれなくなった水はけの良い土から回復する。
+    const infiltration = recovering && !tile.shore && tile.wear < 0.1 ? Math.max(0, 0.39 - retention) * 0.2 : 0;
+    tile.puddle = clamp(tile.puddle + added - drainage - infiltration);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
     const decomposed = world.simulationVersion >= 39 ? 0 : Math.min(tile.litter, 0.00012 + tile.moisture * 0.00018);
     tile.litter = clamp(tile.litter - decomposed);
@@ -117,13 +121,17 @@ function updateGround(world, light, season) {
     }
   }
   if (world.simulationVersion >= 34 && world.simulationVersion < 39) applyLeafDrift(world);
-  if (world.simulationVersion >= 37) weatherNest(world, world.nest);
-  else {
+  if (world.simulationVersion >= 37) {
+    for (const nest of homes(world)) {
+      weatherNest(world, nest);
+      updateNestComfort({ ...world, nest });
+    }
+  } else {
     const capacity = nestMaterialCapacity(world);
     world.nest.leaves = clamp(world.nest.leaves - (rain ? 0.00055 : 0.00016), 0, capacity);
     world.nest.twigs = clamp(world.nest.twigs - (rain ? 0.00015 : 0.00005), 0, capacity);
+    updateNestComfort(world);
   }
-  updateNestComfort(world);
   updateAbandonedNests(world);
 }
 
@@ -161,7 +169,7 @@ function spreadFlower(world, flower, occupied, newborn) {
     const key = y * world.width + x;
     if (tile?.terrain !== 'land' || occupied.has(key) || tile.wear >= 0.5
       || tile.fertility < 0.2 || tile.shade > 0.75 || tile.moisture < 0.18
-      || distance({ x, y }, world.nest) < 2 || flowerSiteQuality(tile, flower.kind, null, world.simulationVersion) <= 0.18) continue;
+      || distanceToHome(world, { x, y }) < 2 || flowerSiteQuality(tile, flower.kind, null, world.simulationVersion) <= 0.18) continue;
     newborn.push({ id: world.nextFlowerId++, x, y, kind: flower.kind,
       phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4,
       ...(world.simulationVersion >= 30 ? { lightReserve: 0 } : {}),

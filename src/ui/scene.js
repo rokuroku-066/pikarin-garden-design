@@ -2,11 +2,58 @@ import { gardenPoint } from '../rendering/scene-layout.js';
 import { daylight } from '../simulation/time.js';
 import { propagation } from '../progression/garden.js';
 import { drawSeasonLight } from '../rendering/season-light.js';
+import { groupColor } from './companions.js';
 
 const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
 const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f', light: '#ffeeb0' };
 
-function mapLayer(ctx, world, layer, tile, focus) {
+function groupMap(ctx, world, layout) {
+  const { tile, figures = [] } = layout;
+  const edge = '#203a2a';
+  for (const group of world.groups) {
+    const nest = world.nests.find(item => item.id === group.nestId);
+    const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
+    const color = groupColor(group.id);
+    const members = figures.filter(f => world.characters.find(actor => actor.id === f.id)?.groupId === group.id);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.75;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    for (const member of members) {
+      ctx.moveTo(x, y);
+      ctx.lineTo(member.point.x, member.point.y - 18 * member.scale);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = edge;
+    ctx.fillRect(x - 7, y - 5, 15, 11);
+    for (let i = 0; i < 7; i++) ctx.fillRect(x - 8 + i, y - 6 - i, 17 - 2 * i, 1);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - 5, y - 5, 11, 9);
+    for (let i = 0; i < 5; i++) ctx.fillRect(x - 5 + i, y - 6 - i, 11 - 2 * i, 1);
+    ctx.fillStyle = edge;
+    ctx.fillRect(x - 1, y, 3, 5);
+    for (const member of members) {
+      const actor = world.characters.find(a => a.id === member.id);
+      const px = member.point.x, py = Math.round(member.point.y - 20 * member.scale);
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = edge;
+      ctx.stroke();
+      if (actor.stress > 0.55) {
+        ctx.fillStyle = '#c13b28';
+        ctx.fillRect(px - 3, py - 3, 6, 6);
+      }
+    }
+  }
+}
+
+function mapLayer(ctx, world, layer, layout, focus) {
+  const { tile } = layout;
   const sun = daylight(world);
   const flowers = layer === 'light' ? world.flowers.filter(flower => flower.phase === 'bloom') : [];
   const source = flowers.find(flower => flower.x === focus?.x && flower.y === focus?.y) ?? flowers[0];
@@ -15,6 +62,7 @@ function mapLayer(ctx, world, layer, tile, focus) {
   ctx.fillStyle = '#192d29';
   ctx.globalAlpha = 0.35;
   ctx.fillRect(0, 0, world.width * tile, world.height * tile);
+  if (layer === 'groups') return groupMap(ctx, world, layout);
   for (const [i, cell] of world.tiles.entries()) {
     const strength = {
       water: cell.moisture, sun: sun * (1 - cell.shade),
@@ -75,7 +123,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     if (flash && (time - flash.start > 900 || reduced)) flash = null;
     const { selection, targets } = camera;
     const layer = isQuiet() ? '' : camera.layer;
-    const key = layer && [layer, world.tick, selection?.x, selection?.y].join('/');
+    const key = layer && layer !== 'groups' && [layer, world.tick, selection?.x, selection?.y].join('/');
     if (key && key === lastMap && !flash) return;
     lastMap = flash ? '' : key;
     const used = Boolean(layer || selection || targets.length || flash || trails.length || world.progress?.seasonal.length);
@@ -85,7 +133,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     ctx.save();
     ctx.translate(layout.offsetX, layout.offsetY);
     const tile = layout.tile;
-    if (layer) mapLayer(ctx, world, layer, tile, selection);
+    if (layer) mapLayer(ctx, world, layer, layout, selection);
     if (!layer && daylight(world) === 0) drawSeasonLight(ctx, world.progress.seasonal, tile, time);
     ctx.fillStyle = '#fff9a9';
     for (const point of trails) {
@@ -142,7 +190,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     if (isQuiet()) return restore();
     if (dragged) return;
     const fly = trails.findLast(p => Math.hypot(point.px - p.x, point.py - p.y) <= layout.tile * 0.6);
-    tap(point.tile, point.actor, fly?.id);
+    tap(point.tile, point.actorIds, fly?.id);
   });
   return {
     camera, draw,

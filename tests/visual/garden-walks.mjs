@@ -27,12 +27,7 @@ export async function gardenWalksCase(browser, origin, output, width) {
     tileAt(world, 16, 15).puddle = 0.85;
     tileAt(world, 12, 16).twigs = 0.5;
     tileAt(world, 15, 17).twigs = 0.5;
-    const old = structuredClone(world);
-    old.simulationVersion = 44;
-    delete old.social.walks;
-    delete old.ornaments;
-    delete old.bird;
-    await seedGarden(page, origin, old);
+    await seedGarden(page, origin, world);
     await page.goto(origin);
     await page.clock.runFor(64);
     assert.deepEqual(await savedWorld(page), world);

@@ -21,7 +21,12 @@ const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
 // 世代36の出生形質・派生する日陰と37の中立な仕立てを除き、地図拡張そのものを比較する。
 function withoutGenerationState(world) {
   const copy = withoutEmergence(world);
-  // 44の個体別実績と記録を外して、拡張前の地形と初期量を比較する。
+  // 拡張した地図と初期量の比較に含めない個体・群れ・進行の記録。
+  delete copy.characters;
+  delete copy.groups;
+  delete copy.nests;
+  delete copy.nest.id;
+  delete copy.population;
   delete copy.progress;
   delete copy.records;
   delete copy.social;

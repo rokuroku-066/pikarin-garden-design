@@ -7,6 +7,7 @@ import { updateGarden } from './ecology.js';
 import { initialHeritage, inheritHeritage, heritageWater, traitValue, addGroundMaterial } from './heritage.js';
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
 import { leaveDeadwood, updateDeadwood } from './deadwood.js';
+import { distanceToHome, residents } from './actors.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
 import { prepareTreeSpace, treeGrowthSpace, seedHasTreeSpace } from './tree-spacing.js';
 import { updateHydrology } from './hydrology.js';
@@ -70,9 +71,10 @@ export function changeWeather(world) {
 
 // 飢えが続き、歩いて採れる実も次の食料源もない場合だけ、近くの陸地に野生種が届く。
 function restoreFoodSource(world) {
-  if (world.tick % 400 || world.character.hunger < 80 || world.character.carrying === 'fruit'
-    || world.seeds.length >= MAX_SEEDS || world.trees.length >= MAX_TREES) return;
-  const reachable = reachableIndices(world, world.character);
+  if (world.tick % 400 || world.seeds.length >= MAX_SEEDS || world.trees.length >= MAX_TREES) return;
+  const hungry = residents(world).find(({ character: c }) => c.hunger >= 80 && c.carrying !== 'fruit');
+  if (!hungry && world.character) return;
+  const reachable = reachableIndices(world, hungry?.character ?? world.nest);
   const nearby = item => reachable.has(tileIndex(world, item.x, item.y));
   if (world.foodCaches.some(cache => cache.fruits.length && nearby(cache))
     || world.trees.some(tree => nearby(tree) && !tree.dormant && (tree.fruit >= 1 || tree.growth < 0.8))
@@ -80,7 +82,7 @@ function restoreFoodSource(world) {
   for (const index of reachable) {
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
     const tile = world.tiles[index];
-    if (distance(point, world.nest) < 2 || tile.wear >= 0.3 || tile.shallow >= 0.55 || tile.shade >= 0.7
+    if (distanceToHome(world, point) < 2 || tile.wear >= 0.3 || tile.shallow >= 0.55 || tile.shade >= 0.7
       || tile.fertility < 0.24 || bushCrowdsPoint(world, point) || ornamentAt(world, point)
       || world.trees.some(tree => distance(point, tree) < 4)
       || world.seeds.some(seed => !distance(seed, point))) continue;
@@ -205,7 +207,7 @@ export function updateEnvironment(world) {
     const suitable = tile.terrain === 'land' && tile.moisture >= (seed.wild ? 0.12 : 0.24) && tile.moisture <= 0.88
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
       && (world.simulationVersion < 40 || tile.shallow < 0.55)
-      && distance(seed, world.nest) > 1
+      && distanceToHome(world, seed) > 1
       && !bushCrowdsPoint(world, seed) && !ornamentAt(world, seed)
       && world.trees.every(tree => distance(tree, seed) >= 4)
       && (!seedSpace || seedHasTreeSpace(seed, tile, seedSpace));

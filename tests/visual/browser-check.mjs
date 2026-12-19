@@ -12,6 +12,7 @@ import { seedGarden, savedWorld } from './saved-garden.mjs';
 import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
 import { gardenWalksCase } from './garden-walks.mjs';
 import { personalityCase } from './personality.mjs';
+import { householdCase } from './household.mjs';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -1816,14 +1817,22 @@ try {
     { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {
     await check(`初期設定→余白なし観察→全画面解除→保存再開 ${viewport.width}×${viewport.height}`, () => uiCase(viewport));
   }
-  const day = createWorld({ seed: 'こもれび' }); stepWorld(day, 5000); day.weather = 'sunny';
-  const night = createWorld({ seed: 'こもれび' }); stepWorld(night, 1600); night.weather = 'sunny';
-  const rain = createWorld({ seed: '水の庭', terrain: 'waterside', climate: 'wet' }); stepWorld(rain, 5000); rain.weather = 'rain';
-  const grown = createWorld({ seed: 'こもれび' }); stepWorld(grown, 2400 * 60 + 400);
-  for (const [name, world] of [['day', day], ['night', night], ['rain', rain], ['grown60', grown]]) {
-    await check(`${name}の実描画と時刻・行動だけの薄い表示`, () => sceneCase(name, world, { width: 1440, height: 900 }));
+  // 絞り込み時は必要な庭だけを進める。60日分の世代交代は通常幅と狭幅で共有する。
+  const scenes = new Map();
+  function sceneWorld(name) {
+    if (!scenes.has(name)) {
+      const world = createWorld(name === 'rain'
+        ? { seed: '水の庭', terrain: 'waterside', climate: 'wet' } : { seed: 'こもれび' });
+      stepWorld(world, { day: 5000, night: 1600, rain: 5000, grown60: 2400 * 60 + 400 }[name]);
+      if (name !== 'grown60') world.weather = name === 'rain' ? 'rain' : 'sunny';
+      scenes.set(name, world);
+    }
+    return scenes.get(name);
   }
-  await check('成長庭の狭幅表示', () => sceneCase('grown60', grown, { width: 375, height: 900 }));
+  for (const name of ['day', 'night', 'rain', 'grown60']) {
+    await check(`${name}の実描画と時刻・行動だけの薄い表示`, () => sceneCase(name, sceneWorld(name), { width: 1440, height: 900 }));
+  }
+  await check('成長庭の狭幅表示', () => sceneCase('grown60', sceneWorld('grown60'), { width: 375, height: 900 }));
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
   await check('マップ拡張の新旧倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
@@ -1878,7 +1887,7 @@ try {
     finally { await context.close(); }
   });
   await check('樹冠の画素保持・多重遮蔽・四方向・四季・前後の描画', canopyVisibilityCase);
-  await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(rain));
+  await check('雨地面の蓄積・乾燥・不規則な形・再描画不変', () => rainGroundCase(sceneWorld('rain')));
   await check('通常設定の実RAFアニメーション', () => motionPreferenceCase('no-preference'));
   await check('動き低減の静止表示', () => motionPreferenceCase('reduce'));
   await check('全画面API拒否・保存失敗でも観察を継続', unavailableServicesCase);
@@ -1987,12 +1996,13 @@ try {
     try { return await visibleGroundCase(page, output); }
     finally { await context.close(); }
   });
+  await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
   await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
   await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));
   await check('リセット・保存領域と削除の失敗時に開始を止める', () => resetFailureCase(browser, origin));
-  await check('IndexedDBの移行・2タブ・不在報酬・中断・写真・復元', () => sessionCase(browser, origin));
+  await check('IndexedDBの新規開始・2タブ・不在報酬・中断・写真・復元', () => sessionCase(browser, origin));
   await check('見守りの設定・全景から株の保護・光遊びへの誘い', () => gardenToolsCase(browser, origin, output));
 } catch (error) {
   results.push({ name: '検証環境', ok: false, error: error.stack || String(error) });

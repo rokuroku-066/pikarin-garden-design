@@ -24,6 +24,8 @@ import { applyOperations } from '../progression/operations.js';
 import { automate } from '../progression/automation.js';
 import { passiveIncome } from '../progression/economy.js';
 import { settleEvents } from '../records/journal.js';
+import { actorView } from './actors.js';
+import { initialBody, initializePopulation, updatePopulation } from './population.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 // legacySizeは旧保存の検証用。初期設定UIや保存configには含めない。
@@ -35,12 +37,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
     id: `garden-${hashString(JSON.stringify(config)).toString(16)}`,
     config, width: LEGACY_WIDTH, height: LEGACY_HEIGHT, tick: 0, rngState: initialSeed,
     tiles: [], trees: [], seeds: [], nest: { x: 15, y: 14 },
-    character: {
-      x: 15, y: 14, previousX: 15, previousY: 14, facing: 'front', action: 'explore', intent: 'explore',
-      target: null, path: [], hunger: 25, energy: 90, light: 65, carrying: null, carryingFrom: null,
-      memory: [], actionTicks: 0, moveCooldown: 0, lastDecisionTick: 0,
-      experiences: [], sunbathGain: 0, sunbathRecorded: false,
-    },
+    character: initialBody({ x: 15, y: 14 }),
     weather: 'sunny', diary: [], nextTreeId: 0,
     stats: { steps: 0, meals: 0, seedsDropped: 0, germinations: 0, matured: 0,
       sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0, withered: 0 },
@@ -125,6 +122,7 @@ export function createWorld(input = {}, { legacySize = false } = {}) {
   }
   if (world.simulationVersion >= 42) initializeFireflies(world);
   if (world.simulationVersion >= 44) initializeProgression(world);
+  if (world.simulationVersion >= 47) initializePopulation(world);
   return world;
 }
 
@@ -143,11 +141,22 @@ export function stepWorld(world, count = 1) {
     if (world.simulationVersion >= 40) updatePollinators(world);
     if (world.simulationVersion >= 42) updateFireflies(world);
     if (world.simulationVersion >= 45) updateBird(world);
-    const steps = world.stats.steps;
-    stepCharacter(world);
-    if (world.simulationVersion >= 46) {
-      updateTreasures(world);
-      updatePersonality(world, world.stats.steps !== steps);
+    if (world.simulationVersion >= 47) {
+      for (const actor of world.characters) {
+        const view = actorView(world, actor);
+        const steps = world.stats.steps;
+        stepCharacter(view);
+        updateTreasures(view);
+        updatePersonality(view, world.stats.steps !== steps);
+      }
+      updatePopulation(world);
+    } else {
+      const steps = world.stats.steps;
+      stepCharacter(world);
+      if (world.simulationVersion >= 46) {
+        updateTreasures(world);
+        updatePersonality(world, world.stats.steps !== steps);
+      }
     }
     if (active) {
       settleEvents(world);

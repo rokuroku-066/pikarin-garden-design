@@ -2,6 +2,7 @@ import { DAYS_PER_SEASON, ENVIRONMENT_INTERVAL, TICKS_PER_DAY } from '../core/co
 import { tileAt, distance } from '../simulation/spatial.js';
 import { recordEvent } from '../simulation/events.js';
 import { seasonInfo } from '../simulation/time.js';
+import { actorView, residents } from '../simulation/actors.js';
 import { react, witnessBloom } from '../character/social.js';
 import { completeTraits, registerFamily, stockWildSeed } from '../progression/lineage.js';
 import { post, multiplier, micro } from '../progression/economy.js';
@@ -40,8 +41,10 @@ function resolveWish(world, id, subject) {
   const wish = world.progress.wishes.find(item => item.status === 'accept' && item.id === id);
   if (!wish || (wish.flowerId != null && wish.flowerId !== subject.id)) return;
   const point = xy(subject);
-  world.social.discovery = { ...point, flowerId: subject.id ?? null };
-  if (distance(world.character, point) <= 5) react(world, 'notice', 12);
+  if (world.social) {
+    world.social.discovery = { ...point, flowerId: subject.id ?? null };
+    if (distance(world.character, point) <= 5) react(world, 'notice', 12);
+  }
   recordEvent(world, 'wish', 'かなったよ！「' + wish.text + '」', { ...point, important: true, photo: true });
   offerWishes(world, id);
 }
@@ -78,7 +81,7 @@ function celebrateBloom(world, flower) {
       ...xy(flower), flowerId: flower.id, important: true, photo: true,
     });
   }
-  witnessBloom(world, flower);
+  for (const actor of residents(world)) witnessBloom(actorView(world, actor), flower);
   delete flower.firstGift;
   resolveWish(world, 'bloom', flower);
   if (ground.shade > 0.2) resolveWish(world, 'shade', flower);
@@ -107,7 +110,7 @@ function creditEvent(world, event) {
       break;
     }
     case 'meal':
-      if (p.rainTrip && !p.wetFruit) resolveWish(world, 'meal', world.character);
+      if (world.actor?.rainTrip && !world.actor.wetFruit) resolveWish(world, 'meal', world.character);
       break;
     case 'joint-repair': resolveWish(world, 'home', world.nest); break;
   }
@@ -120,7 +123,7 @@ function seasonCard(world) {
   const color = records.colors[mostVisited?.[0]] ?? Object.values(records.colors)[0] ?? '#ffefa1';
   const count = Object.keys(records.colors).length;
   const text = previous.year + '年目の' + previous.label + '。' + (count ? count + '系統のお花が咲いたよ。' : 'この庭で過ごした季節。');
-  recordEvent(world, 'season', text, { ...xy(world.character), photo: true, color, areas: p.seasonal.slice(-24) });
+  recordEvent(world, 'season', text, { ...xy(world.character ?? world.nest), photo: true, color, areas: p.seasonal.slice(-24) });
   records.visits = {};
   records.colors = {};
   p.seasonal = [];
@@ -150,10 +153,12 @@ function noticeGiftChild(world) {
     const motherId = flower.parents?.[0];
     if (flower.phase !== 'bloom' || motherId == null || distance(character, flower) > 2) continue;
     const memories = records.memories;
-    const gift = memories.find(entry => entry.type === 'gift' && entry.flowerId === motherId
+    const personal = entry => entry.actorId == null || entry.actorId === world.actor?.id;
+    const gift = memories.find(entry => entry.type === 'gift' && personal(entry)
+      && entry.flowerId === motherId
       && entry.family === flower.heritage.family);
-    if (!gift || memories.some(entry => entry.type === 'home-flower' && entry.flowerId === flower.id)) continue;
-    const move = memories.find(entry => entry.type === 'nest-move' && entry.id > gift.id
+    if (!gift || memories.some(entry => entry.type === 'home-flower' && personal(entry) && entry.flowerId === flower.id)) continue;
+    const move = memories.find(entry => entry.type === 'nest-move' && personal(entry) && entry.id > gift.id
       && entry.flowerId === motherId && entry.previousNest && distance(entry.previousNest, flower) <= 2);
     if (!move) continue;
     react(world, 'notice', 12);
@@ -165,13 +170,9 @@ function noticeGiftChild(world) {
   }
 }
 
-export function settleEvents(world) {
-  const { records, progress: p, character: c } = world;
-  for (const event of records.pending) {
-    if (event.id > records.processed) creditEvent(world, event);
-  }
-  records.pending.length = 0;
-  records.processed = records.nextId - 1;
+function updateResidentRecords(world) {
+  const { records, character: c } = world;
+  const p = world.actor ?? world.progress;
   if (c.carrying !== 'fruit') {
     p.rainTrip = false;
     p.wetFruit = false;
@@ -190,6 +191,18 @@ export function settleEvents(world) {
       if (subject.heritage.color) records.colors[key] = subject.heritage.color;
     }
   }
+}
+
+export function settleEvents(world) {
+  const { records } = world;
+  for (const event of records.pending) {
+    if (event.id <= records.processed) continue;
+    const actor = event.actorId == null ? null : world.characters?.find(a => a.id === event.actorId);
+    creditEvent(actorView(world, actor), event);
+  }
+  records.pending.length = 0;
+  records.processed = records.nextId - 1;
+  for (const actor of residents(world)) updateResidentRecords(actorView(world, actor));
   if (!(world.tick % seasonTicks)) seasonCard(world);
   if (!(world.tick % TICKS_PER_DAY)) updateHints(world);
 }
