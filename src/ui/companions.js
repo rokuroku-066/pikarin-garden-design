@@ -8,6 +8,7 @@ import { describeAction } from './narrative.js';
 import { button, el, here, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
 import { showFamilyHabits } from './family-habits.js';
+import { showSeedJourney } from './seed-journey.js';
 
 const stages = { baby: '幼体', young: '若体', adult: '成体', elder: '老体' };
 const causes = { age: '寿命', hunger: '飢え', crowding: '過密' };
@@ -180,7 +181,8 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
   } else card.append(button('この子を見る', () => selectActor(current.id)));
   const flower = favoriteFlower(current);
   if (flower) card.append(el('h3', 'お気に入りの一輪'), flowerMemory(world, current, flower, focus));
-  const refresh = showFamilyHabits(world, card, current, { open, focus });
+  const refreshJourney = showSeedJourney(world, card, current, focus);
+  const refreshHabits = showFamilyHabits(world, card, current, { open, focus });
   card.append(nature(current));
   tree.append(card);
   const children = all.filter(actor => actor.parents.includes(current.id)).sort((a, b) => a.id - b.id);
@@ -201,5 +203,10 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
     batch();
     content.append(records);
   }
-  return refresh;
+  return () => {
+    // 観察中の子とは別の家系を読んでいる間にも、運び手が光に還ることがある。
+    if (!current.cause && !world.characters.includes(current)) return open('memories', { kin: current.id });
+    refreshJourney();
+    refreshHabits?.();
+  };
 }

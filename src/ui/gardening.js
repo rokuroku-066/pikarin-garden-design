@@ -96,9 +96,10 @@ export function seedBox(world, content, { aim, confirm, focus }, point) {
   if (!ground.length) content.append(el('p', '今は種が落ちていません。'));
   for (const { item, kind, id } of ground) {
     const label = kind === 'tree' ? '果樹' : familyName(world, item);
-    content.append(row(button(label + pos(item), () => focus(item, label)),
-      button('採取', () => confirm({ type: 'collect', kind, id, x: item.x, y: item.y,
-        source: { x: item.x, y: item.y, family: item.heritage.family } }))));
+    // 一覧を開いている間に、通りかかった子が別の場所まで運ぶことがある。
+    const source = { x: item.x, y: item.y, family: item.heritage.family };
+    content.append(row(button(label + pos(source), () => focus(source, label)),
+      button('採取', () => confirm({ type: 'collect', kind, id, x: source.x, y: source.y, source }))));
   }
 }
 
@@ -131,6 +132,12 @@ export function home(world, content, { queue, aim, focus, confirm }) {
   }
 }
 
+function seedCarrier(content, { open }, { actorId }, sprouted) {
+  const label = actorId + '号の毛にくっついてきた種';
+  content.append(el('p', sprouted ? label + 'から育ちました。' : label + 'が落ちています。'),
+    button(actorId + '号の家系図', () => open('memories', { kin: actorId })));
+}
+
 function plantDetails(world, content, actions, plant, kind) {
   const { confirm, queue } = actions;
   const p = world.progress;
@@ -143,7 +150,9 @@ function plantDetails(world, content, actions, plant, kind) {
   item.append(el('h3', title + '　株 ' + plant.id), el('p', '第' + plant.heritage.generation + '世代'));
   if (plant.parents?.length) item.append(el('small', '親株 ' + plant.parents.join('・')));
   if (flower) {
-    const seed = world.flowerSeeds.some(item => item.parents?.includes(plant.id));
+    if (plant.journey) seedCarrier(item, actions, plant.journey, true);
+    const seed = world.flowerSeeds.some(item => item.parents?.includes(plant.id))
+      || world.characters.some(a => a.travellingSeed?.parents?.includes(plant.id));
     item.append(el('p', '光を分けた回数 ' + (plant.lightGifts ?? 0) + '回　' + (seed || plant.phase === 'seed' ? '種あり' : '種なし')));
     if (plant.pollen) item.append(el('small', '花粉親　株 ' + plant.pollen.id));
     item.append(button('光を注ぐ', () => confirm({ type: 'light', id: plant.id, x: plant.x, y: plant.y })));
@@ -191,8 +200,9 @@ export function inspect(world, content, actions, point) {
   else if (surfaceWater(tile) > 0 && !nest && !ornament && !world.abandonedNests.some(at)) {
     content.append(button('飛び石を置く', () => confirm({ type: 'stone', ...point })));
   }
-  const seed = world.flowerSeeds.find(item => !item.flight && at(item));
-  if (seed?.plantedBy) content.append(button('種に光を注ぐ', () => confirm({ type: 'light', ...point })));
+  const seeds = world.flowerSeeds.filter(item => !item.flight && at(item));
+  if (seeds.some(seed => seed.plantedBy)) content.append(button('種に光を注ぐ', () => confirm({ type: 'light', ...point })));
+  for (const seed of seeds) if (seed.journey) seedCarrier(content, actions, seed.journey, false);
   content.append(el('p', '水分 ' + percent(tile.moisture) + '　肥沃度 ' + percent(tile.fertility)),
     el('p', '日照 ' + percent(daylight(world) * (1 - tile.shade)) + '　通った回数 ' + tile.visits + '回'));
   const suitable = [];

@@ -7,7 +7,7 @@ import { habitStyle } from '../../src/character/personality.js';
 import { actorView, NEARBY_RADIUS } from '../../src/simulation/actors.js';
 import { distance } from '../../src/simulation/spatial.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { validateWorld } from '../../src/persistence/storage.js';
+import { restoreWorld } from '../../src/persistence/storage.js';
 
 const totals = () => Object.fromEntries(HABIT_KINDS.map(kind => [kind, 0]));
 const year = SEASONS.length * DAYS_PER_SEASON * TICKS_PER_DAY;
@@ -67,6 +67,8 @@ test('2つのたねと3気候で1年間、光から覚えた癖と親から伝�
     changedAll: 0, witnessed: 0, inherited: 0, continued: 0, overrides: 0 };
   for (const seed of [DEFAULT_CONFIG.seed, 'ふと似てきたところ']) for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed, climate });
+    // 癖だけの差を調べる。種の移送と根の競合が入る前の生態に両方をそろえる。
+    world.simulationVersion = 50;
     const prior = structuredClone(world);
     prior.simulationVersion = 48;
     const seen = totals(), learned = totals();
@@ -173,7 +175,7 @@ test('2つのたねと3気候で1年間、光から覚えた癖と親から伝�
       if (before[kind] && before[kind] < self[kind]) summary.mixedBefore++;
       if (now[kind] && now[kind] < self[kind]) summary.mixedNow++;
     }
-    assert.deepEqual(validateWorld(world), { ok: true });
+    assert.equal(restoreWorld(world).error, null);
     context.diagnostic(JSON.stringify({ seed, climate, self, before, now, seen, learned, continued, archived }));
     assert.ok(Object.values(learned).some(Boolean) && archived > 0);
     summary.continued += continued;

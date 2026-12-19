@@ -15,7 +15,7 @@ import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from './heritage.js';
 import { initializeFurnishings } from './nest-furnishing.js';
 import { initializeHydrology } from './hydrology.js';
-import { initializeDispersal } from './dispersal.js';
+import { initializeDispersal, updateTravellingSeed } from './dispersal.js';
 import { initializePollinators, updatePollinators } from './pollinators.js';
 import { initializeFireflies, updateFireflies } from './fireflies.js';
 import { updateBird } from './birds.js';
@@ -145,10 +145,14 @@ export function stepWorld(world, count = 1) {
     if (world.simulationVersion >= 47) {
       for (const actor of world.characters) {
         const view = actorView(world, actor);
+        // 行動後にほかの子の引っ越しで道が途切れたなら、次の行き先を決める前に落とす。
+        if (actor.travellingSeed && !actor.character.path.length) updateTravellingSeed(world, actor, false);
         const steps = world.stats.steps;
         stepCharacter(view);
         updateTreasures(view);
-        updatePersonality(view, world.stats.steps !== steps);
+        const moved = world.stats.steps !== steps;
+        updatePersonality(view, moved);
+        if (world.simulationVersion >= 51) updateTravellingSeed(world, actor, moved);
       }
       if (world.simulationVersion >= 49) observeFamilyHabits(world);
       updatePopulation(world);

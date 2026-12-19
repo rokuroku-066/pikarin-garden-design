@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { baseHabitStyle } from '../../src/character/family-habits.js';
 import { decodeBackup } from '../../src/persistence/backup.js';
 import { SAVE_KEY, loadWorld } from '../../src/persistence/storage.js';
@@ -37,13 +38,13 @@ test('計算版49の練習途中と習得後のどちらから移行しても、
   assert.equal(seen.learnedTick, undefined);
   assert.notEqual(seen.double, baseHabitStyle(old, child, 'fruit').double);
   const { world } = await decodeBackup(new Blob([JSON.stringify({ world: old })]));
-  assert.deepEqual(world, { ...old, simulationVersion: 50 });
+  assert.deepEqual(world, { ...old, simulationVersion: SIMULATION_VERSION });
 
   stepWorld(old, 2);
   stepWorld(world, 2);
   const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(old) }));
   assert.equal(loaded.source, 'primary', loaded.error);
-  assert.deepEqual(loaded.world, { ...old, simulationVersion: 50 });
+  assert.deepEqual(loaded.world, { ...old, simulationVersion: SIMULATION_VERSION });
   assert.deepEqual(world, loaded.world);
   for (const actor of world.characters) assert.equal(actor.personality.habitMoments, undefined);
   const [, visitor, learner] = world.characters;

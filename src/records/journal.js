@@ -2,7 +2,7 @@ import { DAYS_PER_SEASON, ENVIRONMENT_INTERVAL, TICKS_PER_DAY } from '../core/co
 import { tileAt, distance } from '../simulation/spatial.js';
 import { recordEvent } from '../simulation/events.js';
 import { seasonInfo } from '../simulation/time.js';
-import { actorView, residents } from '../simulation/actors.js';
+import { actorName, actorView, residents } from '../simulation/actors.js';
 import { react, witnessBloom } from '../character/social.js';
 import { completeTraits, registerFamily, stockWildSeed } from '../progression/lineage.js';
 import { post, multiplier, micro } from '../progression/economy.js';
@@ -49,6 +49,16 @@ function resolveWish(world, id, subject) {
   offerWishes(world, id);
 }
 
+function rememberJourney(world, flower, color) {
+  const { actorId } = flower.journey;
+  const carrier = world.characters.find(a => a.id === actorId)
+    ?? world.population.history.find(a => a.id === actorId);
+  const bloom = { ...xy(flower), flowerId: flower.id };
+  carrier.seedBloom = { ...flower.journey, ...bloom, color, bloomTick: world.tick };
+  recordEvent(world, 'seed-bloom', actorName(actorId) + 'の毛にくっついて旅した種から、花が咲いた。',
+    { ...bloom, actorId, color });
+}
+
 function celebrateBloom(world, flower) {
   const p = world.progress;
   const family = registerFamily(world, flower);
@@ -57,6 +67,7 @@ function celebrateBloom(world, flower) {
   if (!flower.bloomed) {
     flower.bloomed = true;
     post(p, '初めての開花', 3n * multiplier(p.cycles));
+    if (flower.journey) rememberJourney(world, flower, heritage.color);
   }
   if (flower.cycleSeen !== family.cycles) {
     family.blooms++;

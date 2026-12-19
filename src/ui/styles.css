@@ -145,7 +145,7 @@ body.observing { overflow: hidden; }
   font-weight: 600;
   user-select: none;
 }
-.observing .garden-caption, .status-controls, .camera-controls button, #map-layers, #lesson, #report, #tools, #sheet, #aim {
+.observing .garden-caption, .status-controls, .camera-controls button, #map-layers, #lesson, #report, #seed-bloom, #tools, #sheet, #aim {
   background: var(--paper);
   box-shadow: var(--shade);
   border: 2px solid #fffef5;
@@ -214,6 +214,17 @@ body.observing { overflow: hidden; }
 }
 #message, #readonly { top: calc(var(--top) + 114px); bottom: auto; max-width: calc(100% - 2 * (var(--edge) + 65px)); }
 #controls #message { z-index: 6; }
+#seed-bloom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  top: calc(var(--top) + 114px);
+  left: var(--edge);
+  max-width: calc(100% - 2 * var(--edge) - 65px);
+  padding: 6px 12px 6px 8px;
+  font-size: 13px;
+}
+#seed-bloom canvas { width: 28px; height: 28px; }
 #readonly { top: calc(var(--top) + 56px); }
 #lesson, #report, #aim, #map-layers { top: calc(var(--top) + 58px); left: var(--edge); }
 #lesson { display: flex; align-items: center; }
@@ -312,6 +323,19 @@ body.observing { overflow: hidden; }
 #sheet-content .flower-memory canvas { width: 48px; height: 48px; }
 #sheet-content .flower-memory small { color: #4c603b; font-weight: 400; }
 .visit-flower { color: var(--green); font-size: 12px; border-bottom: 1px solid; }
+.seed-journey {
+  padding: 9px;
+  border: 1px solid #bbd7ca;
+  border-radius: 14px;
+  background: #f5faf0;
+  text-align: center;
+}
+.journey-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+#sheet-content .seed-journey small { color: #486252; font-variant-numeric: tabular-nums; }
+.seed-journey p { margin: 3px auto 6px; text-wrap: balance; }
+.seed-journey canvas { width: min(100%, 256px); margin: auto; border-radius: 10px; }
+.journey-stops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-width: 256px; margin: 4px auto 0; }
+#sheet-content .journey-stops button { width: 100%; margin-top: 3px; padding: 4px 2px; background: #dcefdc; }
 #sheet .habit-note { border-left: 3px solid #e6bb63; padding-left: 9px; }
 .family-habit, .habit-moment {
   padding: 8px;

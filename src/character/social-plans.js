@@ -212,7 +212,8 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
     if (!redirect(world, task.site, start)) finishSocial(world, finish);
     return;
   }
-  if (task.kind === 'pick' && !world.flowerSeeds.some(seed => seed.id === task.seedId && seed.flight === 0)
+  if (task.kind === 'pick' && !world.flowerSeeds.some(seed =>
+    seed.id === task.seedId && seed.flight === 0 && !distance(seed, task.target))
     || task.kind === 'butterfly' && !world.butterflies.some(b => b.id === task.id && b.phase !== 'leave')
     || task.kind === 'firefly' && !world.fireflies.some(f => f.id === task.id && f.phase === 'glow')) {
     finishSocial(world, finish);
@@ -259,6 +260,7 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
   } else if (task.kind === 'pick') {
     const index = world.flowerSeeds.findIndex(seed => seed.id === task.seedId);
     [s.seed] = world.flowerSeeds.splice(index, 1);
+    delete s.seed.journey;
     if (redirect(world, task.site, start)) return;
   } else if (task.kind === 'plant') {
     const seed = { ...s.seed, ...task.site, age: 0, flight: 0, plantedBy: 'pikarin' };

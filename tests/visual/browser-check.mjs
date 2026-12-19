@@ -13,6 +13,7 @@ import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
 import { gardenWalksCase } from './garden-walks.mjs';
 import { personalityCase } from './personality.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
+import { seedJourneyCase } from './seed-journey.mjs';
 import { shelterFlowerCase } from './shelter-flower.mjs';
 import { pathCloverCase } from './path-clover.mjs';
 import { familyHabitsCase } from './family-habits.mjs';
@@ -1815,6 +1816,7 @@ try {
   for (const width of [1280, 375]) {
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('花あかり・花との再会・思い出帳と家系図 ' + width, () => flowerMemoryCase(isolatedPage, screenshot, width));
+    await check('旅した種・毛の綿毛と開花の案内と二つの場所 ' + width, () => seedJourneyCase(isolatedPage, screenshot, width));
     await check('雨宿り・ふたりの花と追従の切替 ' + width, () => shelterFlowerCase(isolatedPage, screenshot, width));
     await check('シロツメクサ・道と草地の移り変わり ' + width, () => pathCloverCase(isolatedPage, screenshot, width));
     await check('親を見て覚える癖・仲間の続柄と家系図 ' + width, () => familyHabitsCase(isolatedPage, screenshot, width));

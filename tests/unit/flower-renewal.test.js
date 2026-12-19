@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { initializeGarden, updateFlowers as updateFlowersRaw } from '../../src/simulation/ecology.js';
+import { flowerSiteQuality, initializeGarden, updateFlowers as updateFlowersRaw } from '../../src/simulation/ecology.js';
+import { flowerRootCounts, FLOWER_UPKEEP } from '../../src/simulation/dispersal.js';
 import { randomInt } from '../../src/core/random.js';
 import { MAX_FLOWERS, FLOWER_LIGHT_CAPACITY } from '../../src/core/config.js';
 import { distance, tileAt } from '../../src/simulation/spatial.js';
@@ -26,6 +27,48 @@ function nursery() {
   world.nextFlowerId = 1;
   return world;
 }
+
+test('根は縦横だけで土を分け、隣が枯れた次の更新から取り分が戻る。順序と地図端に依存しない', () => {
+  const w = nursery(), [center] = w.flowers;
+  const ground = tileAt(w, 10, 10);
+  Object.assign(ground, { shade: 0.6, fertility: 0.3 });
+  const quality = flowerSiteQuality(ground, 0, null, w.simulationVersion);
+  assert.ok(quality > FLOWER_UPKEEP && quality / 2 < FLOWER_UPKEEP);
+  w.flowers.push({ ...center, id: 1, x: 11, reserve: 0.000001 }, { ...center, id: 2, x: 9, y: 9 });
+  tileAt(w, 11, 10).wear = 1;
+  const reversed = structuredClone(w);
+  reversed.flowers.reverse();
+  const initial = center.reserve;
+  for (const garden of [w, reversed]) updateFlowers(garden, 0, spring);
+  assert.equal(w.flowers.length, 2);
+  assert.deepEqual(w.flowers, reversed.flowers.reverse());
+  assert.equal(center.reserve, initial + (quality / 2 - FLOWER_UPKEEP) * 0.002);
+  const previous = center.reserve;
+  updateFlowers(w, 0, spring);
+  assert.equal(center.reserve, previous + (quality - FLOWER_UPKEEP) * 0.002);
+  w.flowers = [{ x: w.width - 1, y: 0 }, { x: 0, y: 1 }];
+  const counts = flowerRootCounts(w);
+  assert.equal(counts[w.width - 1], 1);
+  assert.equal(counts[w.width], 1);
+});
+
+test('野生の種は隣の株との取り分が足りるまで待ち、手植えの発芽条件は変わらない', () => {
+  const w = nursery();
+  const ground = tileAt(w, 10, 11);
+  Object.assign(ground, { shade: 0.6, fertility: 0.3 });
+  w.flowerSeeds = [{ id: 0, x: 10, y: 11, age: 240, flight: 0, kind: 0 }];
+  w.nextFlowerSeedId = 1;
+  const planted = structuredClone(w);
+  planted.flowerSeeds[0].plantedBy = 'player';
+  updateFlowers(w, 1, spring);
+  updateFlowers(planted, 1, spring);
+  assert.equal(w.flowerSeeds.length, 1);
+  assert.equal(planted.flowers.at(-1).plantedBy, 'player');
+  assert.equal(planted.flowers[0].reserve, w.flowers[0].reserve, '発芽と同じ更新では養分を分けない');
+  w.flowers = [];
+  updateFlowers(w, 1, spring);
+  assert.equal(w.flowers[0].originSeedId, 0);
+});
 
 test('寒さと暗さだけでは花の蓄えが減らず、冬を越した同じ株が再開する', () => {
   const world = nursery();

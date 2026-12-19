@@ -58,6 +58,12 @@ export function stockWildSeed(world, season = 0) {
 }
 
 export function canPlant(world, point, kind = 'flower') {
+  const room = kind === 'tree' ? world.trees.length < MAX_TREES : world.flowers.length < MAX_FLOWERS;
+  return room && openPlantingSite(world, point, kind);
+}
+
+// 落ちる種は庭全体の株数にかかわらず、この場所の空きだけを見る。
+export function openPlantingSite(world, point, kind = 'flower') {
   const { x, y } = point;
   if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
   const tile = tileAt(world, x, y);
@@ -65,8 +71,8 @@ export function canPlant(world, point, kind = 'flower') {
   if (world.trees.some(tree => distance(tree, point) < (kind === 'tree' ? 4 : 1))) return false;
   if (world.bushes.some(plant => distance(plant, point) === 0)
     || world.flowers.some(plant => distance(plant, point) === 0)) return false;
-  if (kind === 'tree') return world.trees.length < MAX_TREES && !world.seeds.some(seed => !distance(point, seed));
-  return world.flowers.length < MAX_FLOWERS && !world.flowerSeeds.some(seed => !seed.flight && !distance(point, seed));
+  if (kind === 'tree') return !world.seeds.some(seed => !distance(point, seed));
+  return !world.flowerSeeds.some(seed => !seed.flight && !distance(point, seed));
 }
 
 export function plantingSite(world) {

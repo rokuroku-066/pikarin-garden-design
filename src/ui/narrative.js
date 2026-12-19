@@ -83,6 +83,7 @@ export function describeAction(world, pose) {
   const viewing = world.treasures?.viewing;
   if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
   if (watchingBird(world)) return '木の実を運ぶ小鳥を見ています';
+  if (actor?.travellingSeed) return 'ふわふわの毛に、小さな種がくっついています';
   const site = world.group?.split;
   if (site?.builders.includes(world.actor.id) && c.target && !distance(site, c.target)) {
     if (c.intent === 'build') return walking ? '材料を運んで、新しい寝床へ' : '独立に向けて寝床を作っています';

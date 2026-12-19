@@ -7,13 +7,13 @@
 | パス | 担当 |
 |---|---|
 | [src/core/](src/core/) | [共通設定とバージョン](src/core/config.js)、時計、シード付き乱数、[花色と混色](src/core/color.js) |
-| [src/simulation/](src/simulation/) | [世界の生成と更新順序](src/simulation/world.js)、[個体と共有世界の参照](src/simulation/actors.js)、[寿命・繁殖・遺伝・定住](src/simulation/population.js)、[群れの記憶・独立・合流](src/simulation/groups.js)、地形・水・植物・来訪生物・寝床の状態、[地面に残る花あかり](src/simulation/flower-glow.js) |
+| [src/simulation/](src/simulation/) | [世界の生成と更新順序](src/simulation/world.js)、[個体と共有世界の参照](src/simulation/actors.js)、[寿命・繁殖・遺伝・定住](src/simulation/population.js)、[群れの記憶・独立・合流](src/simulation/groups.js)、地形・水・植物・[風とぴかりんが運ぶ種と根の競合](src/simulation/dispersal.js)・来訪生物・寝床の状態、[地面に残る花あかり](src/simulation/flower-glow.js) |
 | [src/character/](src/character/) | 身体・記憶に基づく行動選択、移動、採食、採集、寝床での作業、交流と模倣、余暇の集計、[癖・感情・夢の記憶](src/character/personality.js)、[体内光と覚えた日の記録](src/character/habit-moments.js)、[親を見て覚える癖](src/character/family-habits.js)、[花の記憶と再会](src/character/flower-memory.js)、[宝物の発見・持ち帰り・観賞](src/character/treasures.js) |
 | [src/progression/](src/progression/) | 手入れの予告・予約・実行、能力と自動化、固定小数点の収支、種箱・交配・継承、追加状態の検証 |
 | [src/records/](src/records/) | 世界の出来事を受けて開花・受粉・共同作業の実績を確定し、報酬・希望・季節の記録に反映 |
 | [src/rendering/](src/rendering/) | 地面と生物のCanvas描画、[道のシロツメクサ](src/rendering/path-clover.js)、スプライト合成、[表情](src/rendering/expressions.js)・[親子のハート](src/rendering/family-hearts.js)・[しぐさの再生](src/rendering/habit-portraits.js)・[当時の空模様](src/rendering/habit-landscape.js)・[宝物](src/rendering/treasures.js)・[夢](src/rendering/dreams.js)の描画、移動補間、カメラと座標変換、季節の光 |
-| [src/ui/](src/ui/) | 初期設定・観察・庭の操作、[仲間たちと家系図](src/ui/companions.js)、[親を見た日と覚えた日の記録](src/ui/family-habits.js)、発見と字幕、思い出帳、写真の撮影、保存管理画面、スタイル |
-| [src/persistence/](src/persistence/) | 世界・全住人と寝床の検証、IndexedDBの主保存・予備と写真、更新権、不在報酬の支給、v3の書き出し・復元・削除 |
+| [src/ui/](src/ui/) | 初期設定・観察・庭の操作、[仲間たちと家系図](src/ui/companions.js)、[親を見た日と覚えた日の記録](src/ui/family-habits.js)、発見と字幕、思い出帳と[旅した種の記録](src/ui/seed-journey.js)、写真の撮影、保存管理画面、スタイル |
+| [src/persistence/](src/persistence/) | 世界・全住人と寝床の検証、[種の一意性と開花の記録の検証](src/persistence/flower-seeds.js)、IndexedDBの主保存・予備と写真、更新権、不在報酬の支給、v3の書き出し・復元・削除 |
 | [assets/](assets/) | ぴかりんの原稿と原参考画像。[素材仕様](ASSET_SPECIFICATION.md)に用途と寸法を記載 |
 | [scripts/serve.mjs](scripts/serve.mjs) | 開発用HTTPサーバー。入口・ソース・素材を配信 |
 

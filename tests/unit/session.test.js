@@ -8,10 +8,10 @@ import { absenceLight, createGardenSession } from '../../src/persistence/session
 test('対応外の保存とバックアップをv3の庭として開かない', async () => {
   const current = createWorld();
   assert.equal(current.version, 3);
-  assert.equal(current.simulationVersion, 50);
+  assert.equal(current.simulationVersion, 51);
   for (const [version, simulationVersion] of [
-    [1, 43], [2, 44], [2, 45], [2, 46], [2, 47], [2, 48], [2, 49],
-    [3, 46], [3, 51], [4, 47], [4, 48], [4, 49],
+    [1, 43], [2, 44], [2, 45], [2, 46], [2, 47], [2, 48], [2, 49], [2, 50],
+    [3, 46], [3, 52], [4, 47], [4, 48], [4, 49], [4, 50],
   ]) {
     const world = { ...current, version, simulationVersion };
     assert.equal(validateWorld(world).ok, false);
@@ -79,7 +79,7 @@ function oldSnapshot(current, simulationVersion) {
     world: { ...current, simulationVersion } };
 }
 
-for (const simulationVersion of [47, 48, 49]) {
+for (const simulationVersion of [47, 48, 49, 50]) {
   test(`v3の計算版${simulationVersion}のバックアップは先頭個体の参照を復元し、破損は補正せず拒否する`, async () => {
     const current = createWorld();
     const world = { ...current, simulationVersion };
@@ -93,7 +93,7 @@ for (const simulationVersion of [47, 48, 49]) {
   });
 
   for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
-    test(`IndexedDBの計算版${simulationVersion}を${name}から再開し、計算版50に移行する`, async t => {
+    test(`IndexedDBの計算版${simulationVersion}を${name}から再開し、計算版51に移行する`, async t => {
       const current = createWorld(), original = oldSnapshot(current, simulationVersion);
       const records = new Map([[source, original]]);
       if (source === 'backup') records.set('primary', { ...original, world: { ...original.world, rngState: -1 } });
@@ -107,9 +107,9 @@ for (const simulationVersion of [47, 48, 49]) {
   }
 }
 
-for (const simulationVersion of [46, 51]) {
+for (const simulationVersion of [46, 52]) {
   test('IndexedDBの主保存が計算版' + simulationVersion + 'なら予備を閲覧専用で開き、どちらも上書きしない', async t => {
-    const current = createWorld(), backup = oldSnapshot(current, 49);
+    const current = createWorld(), backup = oldSnapshot(current, 50);
     const primary = { ...backup, generation: 2, world: { ...current, simulationVersion } };
     const records = new Map([['primary', primary], ['backup', backup]]);
     const session = sessionWithRecords(t, records);

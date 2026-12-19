@@ -23,7 +23,8 @@ test('同じ場所で草、水分、水たまりの変化に応じて葉と白�
 
 test('花や種、庭の飾りのあるマスを空け、道を照らす花あかりを優先する', () => {
   const world = { width: 40, flowers: [{ x: 1, y: 2 }], seeds: [{ x: 0, y: 0 }], ornaments: [{ x: 39, y: 29 }] };
-  assert.deepEqual(cloverExclusions(world), new Set([81, 0, 1199]));
+  world.flowerSeeds = [{ x: 1, y: 0, flight: 0 }, { x: 2, y: 0, flight: 20 }];
+  assert.deepEqual(cloverExclusions(world), new Set([81, 0, 1, 1199]));
   assert.equal(pathClover({ ...meadow, flowerGlow: { color: '#ffb6d8', strength: 1 } }, 0), null);
 });
 

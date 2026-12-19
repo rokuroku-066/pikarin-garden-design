@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { TICK_MS } from '../../src/core/config.js';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { stepWorld } from '../../src/simulation/world.js';
+import { gardenAtVersion50 } from './saved-garden.mjs';
 
 async function sparkCounts(page) {
   return page.evaluate(async () => {
@@ -59,7 +60,7 @@ async function replay(page, world) {
 
 export async function habitMomentsCase(isolatedPage, screenshot, width) {
   // 1号が雨の夕方に実を持ち上げる癖を覚え、その後くもりのお昼に花におじぎする。
-  const world = stepWorld(createWorld(), 8107);
+  const world = gardenAtVersion50(8107);
   const [actor] = world.characters;
   // 習得後に光に還った仲間の画面でも同じ絵を確認するため寿命までの時間だけ短縮。
   actor.ageTicks = actor.lifespan - 6;

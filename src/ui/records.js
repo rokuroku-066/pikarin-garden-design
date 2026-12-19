@@ -8,6 +8,7 @@ import { download } from './backup.js';
 import { actorName } from '../simulation/actors.js';
 import { familyTree, flowerMemory } from './companions.js';
 import { showFamilyHabits } from './family-habits.js';
+import { showSeedJourney } from './seed-journey.js';
 
 function table(headings, entries) {
   const table = el('table');
@@ -40,6 +41,7 @@ export function ledger(world, content) {
 
 function favorites(world, content, focus) {
   const { recent, previous, favorites } = socialSummary(world);
+  const refresh = showSeedJourney(world, content, world.actor, focus);
   const visits = world.actor.personality.flowerVisits ?? [];
   content.append(el('h3', actorName(world.actor.id) + 'が覚えている花'));
   if (!visits.length) content.append(el('p', '咲いた花を眺めると、ここに花の色と場所が残ります。'));
@@ -54,6 +56,7 @@ function favorites(world, content, focus) {
   content.append(table(['期間', '余暇', '採食', '蝶を追う'], [
     ['直近6日', ...values(recent)], ['その前の6日', ...values(previous)],
   ]));
+  return refresh;
 }
 
 function keepsakes(world, content, actions) {
@@ -174,7 +177,8 @@ export function memories(world, content, actions, page = 'diary') {
         + (entry.actorId ? '　' + actorName(entry.actorId) : ''));
       if (entry.color) {
         const swatch = el('span', '', 'flower-color');
-        swatch.title = (entry.type === 'season' ? '季節の花の色 ' : '眺めた花の色 ') + entry.color;
+        const color = entry.type === 'season' ? '季節の花の色' : entry.type === 'seed-bloom' ? '運んだ種の花色' : '眺めた花の色';
+        swatch.title = color + ' ' + entry.color;
         swatch.style.backgroundColor = entry.color;
         date.prepend(swatch);
       }
@@ -185,6 +189,9 @@ export function memories(world, content, actions, page = 'diary') {
       }
       if (entry.previousNest) {
         record.append(button('前の寝床' + pos(entry.previousNest), () => focus(entry.previousNest, entry.text)));
+      }
+      if (entry.type === 'seed-bloom' && entry.actorId) {
+        record.append(button(entry.actorId + '号の家系図', () => open('memories', { kin: entry.actorId })));
       }
       if ((page === 'diary' || page === 'memories') && !entry.important) {
         record.append(button(pinned.has(entry.id) ? '固定を外す' : '固定する', () => queue({ type: 'pin', id: entry.id })));

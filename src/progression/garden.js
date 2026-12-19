@@ -77,7 +77,8 @@ function validHeritage(heritage, flower) {
 }
 
 function validPlants(world) {
-  for (const plant of [...world.flowers, ...world.flowerSeeds, ...world.trees, ...world.seeds, ...world.bushes]) {
+  const travelling = world.characters.map(a => a.travellingSeed).filter(Boolean);
+  for (const plant of [...world.flowers, ...world.flowerSeeds, ...travelling, ...world.trees, ...world.seeds, ...world.bushes]) {
     if (plant.parents !== undefined && !parents(plant.parents)) return false;
     if (plant.plantedBy !== undefined && !['wild', 'player', 'pikarin'].includes(plant.plantedBy)) return false;
     for (const key of ['firstGift', 'early', 'protected', 'bloomed', 'playerCare', 'dormant']) {
