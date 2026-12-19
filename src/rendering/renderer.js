@@ -4,6 +4,7 @@ import { currentDream, emotion } from '../character/personality.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { mixColor } from '../core/color.js';
 import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
+import { cloverExclusions, drawPathClover, pathClover, PATH_WEAR } from './path-clover.js';
 import { drawDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
@@ -93,13 +94,13 @@ function seasonalPalette(season) {
 }
 
 // 描画専用の座標ハッシュ。シミュレーションの乱数や状態には触れない。
-function hash(x, y, seed = 0) {
+export function hash(x, y, seed = 0) {
   let value = Math.imul(x + 37, 374761393) ^ Math.imul(y + 91, 668265263) ^ seed;
   value = Math.imul(value ^ (value >>> 13), 1274126177);
   return (value ^ (value >>> 16)) >>> 0;
 }
 
-function seedNumber(seed) {
+export function seedNumber(seed) {
   let result = 2166136261;
   for (const letter of String(seed ?? 'pikarin')) result = Math.imul(result ^ letter.charCodeAt(0), 16777619);
   return result >>> 0;
@@ -491,6 +492,7 @@ function drawSteppingStone(ctx, x, y, tile, wet) {
 
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange) {
   const night = world.simulationVersion >= 48 && !daylight(world);
+  const reserved = cloverExclusions(world);
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
   const wetColor = mixColor(seasonPalette.grass[2], '#7caaa9', 0.56);
@@ -556,18 +558,18 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const wear = clamp(finite(cell.wear), 0, 1);
       const fertility = clamp(finite(cell.fertility, 0.5), 0, 1);
       const centerX = px + Math.floor(tile / 2), centerY = py + Math.floor(tile / 2);
-      const hasPath = wear > 0.14;
+      const hasPath = wear > PATH_WEAR;
       if (hasPath) {
         // 繰り返し通った道だけ土色を締める。草地や材料の基準色は保つ。
         const soil = mixColor(shaded ? '#b8b18a' : PALETTE.soil,
-          shaded ? '#92916c' : '#a38b62', clamp((wear - 0.14) / 0.66, 0, 1) * 0.65);
+          shaded ? '#92916c' : '#a38b62', clamp((wear - PATH_WEAR) / 0.66, 0, 1) * 0.65);
         const core = pathWidth(wear, tile), radius = Math.floor(core / 2);
         if (core < 3) rect(ctx, soil, centerX, centerY);
         else ellipse(ctx, soil, centerX, centerY, radius, radius);
         // 境目は両セルの細い方へそろえ、描画順で接続が切れないようにする。
         for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
           const next = landAt(x + dx, y + dy);
-          if (next?.terrain === 'land' && finite(next.wear) > 0.14) {
+          if (next?.terrain === 'land' && finite(next.wear) > PATH_WEAR) {
             const joining = Math.min(core, pathWidth(clamp(finite(next.wear), 0, 1), tile));
             const half = Math.floor(joining / 2);
             const startX = dx < 0 ? px : dx > 0 ? centerX : centerX - half;
@@ -594,7 +596,9 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
 
       // 固定した広い群落の中に草をまとめる。本数と背丈は実際の草量だけで決める。
       const meadowPatch = groundPatch(x + 17, y + 11, seed);
-      if (!hasPath && grass > 0.18 && h % (meadowPatch >= 3 ? 3 : 5) === 0 && tile >= 6) {
+      const clover = !hasPath && !reserved.has(y * width + x) && pathClover(cell, h);
+      if (clover) drawPathClover(ctx, clover, px, py, tile, h, seasonPalette);
+      else if (!hasPath && grass > 0.18 && h % (meadowPatch >= 3 ? 3 : 5) === 0 && tile >= 6) {
         const tx = px + 3 + h % Math.max(1, tile - 6);
         const rootY = py + 3 + (h >>> 6) % Math.max(1, tile - 4);
         const sway = breeze(visualTime, x * 0.35 + y * 0.18, raining);
