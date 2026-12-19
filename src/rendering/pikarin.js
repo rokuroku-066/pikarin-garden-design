@@ -1,6 +1,6 @@
 import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
 import { drawFlowerLight } from './flower-glow.js';
-import { paintSleepBase, SLEEP_BASE_HEIGHT } from './sleep-pose.js';
+import { drawSleepPose, paintSleepPoses, SLEEP_SHEET_HEIGHT } from './sleep-pose.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 
 export function pikarinScale(ageTicks = 2 * TICKS_PER_DAY) {
@@ -68,12 +68,11 @@ function prepareColors(ctx) {
 
 // 体色と表情の全組み合わせを持たず、どの子にも同じ2枚を使う。
 function prepareSheets(source) {
-  const body = sheet(PIKARIN_SIZE * 9, SLEEP_BASE_Y + SLEEP_BASE_HEIGHT * 3);
+  const body = sheet(PIKARIN_SIZE * 9, SLEEP_BASE_Y + SLEEP_SHEET_HEIGHT);
   const face = sheet(FACE.width * EXPRESSIONS.length, FACE.height * 2);
   const crop = sheet(PIKARIN_VIEWS.front.width, PIKARIN_VIEWS.front.height);
   for (const [facing, row] of Object.entries(VIEW_ROW)) {
     prepareBody(body, source, crop, facing, row);
-    paintSleepBase(body, facing, SLEEP_BASE_Y + row * SLEEP_BASE_HEIGHT);
     if (facing === 'back') continue;
     EXPRESSIONS.forEach((name, column) => {
       face.setTransform(1, 0, 0, 1, column * FACE.width - FACE.x, row * FACE.height - FACE.y);
@@ -81,23 +80,18 @@ function prepareSheets(source) {
     });
   }
   crop.canvas.width = 0;
+  paintSleepPoses(body, SLEEP_BASE_Y);
   prepareColors(body);
   bodies = body.canvas;
   faces = face.canvas;
 }
 
-function drawSprite(ctx, facing, expression, sleeping, time, hue = 0.5) {
+function drawSprite(ctx, facing, expression, hue = 0.5, sleep) {
   const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
   const color = Math.max(0, Math.min(8, Math.round(hue * 8)));
   const size = PIKARIN_SIZE;
-  if (sleeping) {
-    // 横寝した頬と手足の位置を保ち、三面原稿の丸い背だけが呼吸する。
-    const top = PIKARIN_ANCHOR.y - SLEEP_BASE_HEIGHT;
-    const height = time % 3600 > 2200 ? 6 : 7;
-    ctx.drawImage(bodies, color * size + 4, VIEW_ROW.back * size + 2, 36, height,
-      3, top - height, 38, height);
-    ctx.drawImage(bodies, color * size, SLEEP_BASE_Y + row * SLEEP_BASE_HEIGHT, size, SLEEP_BASE_HEIGHT,
-      0, top, size, SLEEP_BASE_HEIGHT);
+  if (sleep) {
+    drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep);
     return;
   }
   ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
@@ -179,7 +173,10 @@ function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
   if (habit === 'hop') return { bob: (doubleHabit ? [-3, -6, -4, 0] : [-1, -3, -2, 0])[tick] };
   const depth = (doubleHabit ? [0, 3, 2, 0, 0, 3, 2, 0] : [0, 1, 2, 3, 3, 2, 1, 0])[tick];
   if (habit === 'fruit') return { bob: 0, lift: depth, face: 'gaze' };
-  if (habit === 'pillow') return { bob: depth, lean: -depth, pat: depth === 3 };
+  if (habit === 'pillow') {
+    const handLift = (doubleHabit ? [2, 0, 1, 2, 2, 0, 1, 0] : [0, 1, 2, 0, 0, 1, 1, 0])[tick];
+    return { bob: 0, handLift, press: depth, pat: depth === 3 };
+  }
   if (habit === 'bow') return {
     bob: depth, lean: (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * depth,
     face: depth >= 2 ? 'sleep' : 'normal',
@@ -191,7 +188,7 @@ function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
 function habitSpark(ctx, gesture, { habit, habitLight, doubleHabit }) {
   if (!(habitLight > 0)) return;
   const strength = habit === 'hop' ? -gesture.bob / (doubleHabit ? 6 : 3)
-    : (gesture.lift ?? gesture.bob) / 3;
+    : (gesture.press ?? gesture.lift ?? gesture.bob) / 3;
   if (!strength) return;
   ctx.save();
   ctx.globalAlpha *= Math.sqrt(habitLight / 100) * strength;
@@ -253,8 +250,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep' && !moving;
-  const patting = sleeping && options.habit === 'pillow';
-  const facing = !patting && ['back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
+  const facing = ['back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
   const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
   const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
   const stroked = options.interaction === 'pet';
@@ -301,7 +297,9 @@ export function drawPikarin(ctx, x, y, options = {}) {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
   if (facing === 'left') ctx.scale(-1, 1);
-  drawSprite(ctx, facing, expression, sleeping, time, options.hue);
+  drawSprite(ctx, facing, expression, options.hue, sleeping ? {
+    anchorY: PIKARIN_ANCHOR.y, time, lift: gesture?.handLift, flipped: facing === 'left', stroked,
+  } : null);
   if (gesture) habitSpark(ctx, gesture, options);
   if (options.travellingSeed) drawTravellingSeed(ctx, time);
   if (emotion) drawExpressionLight(ctx, emotion, time);
@@ -310,9 +308,9 @@ export function drawPikarin(ctx, x, y, options = {}) {
   }
   if (gesture?.pat) {
     ctx.fillStyle = '#fffab4';
-    ctx.fillRect(-2, 29, 2, 1);
-    ctx.fillRect(-1, 32, 2, 1);
-    ctx.fillRect(2, 34, 1, 2);
+    ctx.fillRect(-2, 34, 2, 1);
+    ctx.fillRect(-3, 37, 2, 1);
+    ctx.fillRect(-1, 40, 1, 2);
   }
   ctx.restore();
 
@@ -332,18 +330,6 @@ export function drawPikarin(ctx, x, y, options = {}) {
       ctx.fillStyle = weak ? '#f2df92' : '#fff0b0';
       ctx.fillRect(px, py, 1, 1);
     }
-  }
-
-  // 丸い背のすぐ上に呼吸のしるしを添える。
-  if (sleeping) {
-    const phase = Math.floor(time / (stroked ? 450 : 900)) % 4;
-    ctx.fillStyle = '#e4e8cb';
-    const sx = ox + 36;
-    const sy = oy + 9 - phase * 2;
-    ctx.fillRect(sx, sy, 4, 1);
-    ctx.fillRect(sx + 2, sy + 1, 1, 1);
-    ctx.fillRect(sx + 1, sy + 2, 1, 1);
-    ctx.fillRect(sx, sy + 3, 4, 1);
   }
 
   if (options.seed || options.decoration) {

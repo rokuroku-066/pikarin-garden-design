@@ -95,7 +95,7 @@ export async function personalityCase(isolatedPage, output, width) {
         const base = new Uint32Array(ctx.getImageData(0, 44, 52, 3).data.buffer);
         return { top: column.findIndex(Boolean), contact: base.filter(Boolean).length, base };
       }
-      // 横寝した正面の両目は斜めに並ぶ。幼体の横顔でも手や輪郭を含めずにまぶたを調べる。
+      // 手と輪郭を避けて、低い位置に並ぶまぶたと口を確かめる。
       function checkEyelids(facing, scale) {
         ctx.clearRect(0, 0, 52, 52);
         ctx.save();
@@ -108,10 +108,10 @@ export async function personalityCase(isolatedPage, output, width) {
           const face = ctx.getImageData(left, top, Math.round(w * scale), Math.round(h * scale)).data;
           return face.some((v, i) => i % 4 === 0 && v < 140 && face[i + 3]);
         }
-        const valid = facing === 'front' ? hasInk(7, 25, 6, 6) && hasInk(16, 16, 6, 6)
-          : facing === 'back' ? !hasInk(8, 17, 26, 14)
-          : hasInk(8, 23, 7, 4) === (facing === 'left') && hasInk(29, 23, 7, 4) === (facing === 'right');
-        if (!valid) throw new Error(`${facing}/${scale} の寝顔のまぶたの位置が不正です`);
+        const valid = facing === 'front' ? hasInk(9, 25, 7, 5) && hasInk(22, 25, 7, 5) && hasInk(15, 30, 8, 5)
+          : facing === 'back' ? !hasInk(8, 21, 28, 11)
+          : hasInk(9, 25, 5, 5) === (facing === 'left') && hasInk(30, 25, 5, 5) === (facing === 'right');
+        if (!valid) throw new Error(`${facing}/${scale} の寝顔の位置が不正です`);
       }
       for (const facing of directions) {
         const standing = shape({ facing });
@@ -133,8 +133,17 @@ export async function personalityCase(isolatedPage, output, width) {
         if (sprite.toDataURL() !== walk) throw new Error(`${facing} で寝床への移動中に寝ています`);
         const bow = shape({ facing, habit: 'bow', habitTicks: 3, action: 'inspect' });
         if (bow.top >= asleep.top) throw new Error(`${facing} でおじぎが寝姿になっています`);
-        for (const scale of [pikarinScale(0), 1]) checkEyelids(facing, scale);
+        for (const scale of [pikarinScale(0), pikarinScale(2400), 0.8, 1]) checkEyelids(facing, scale);
       }
+      // 枕をたたくときも、奥の手だけを持ち上げてあごとお腹は地面に残す。
+      const pillow = { facing: 'front', action: 'sleep', habit: 'pillow' };
+      drawFrame({ ...pillow, habitTicks: 0 });
+      const resting = ctx.getImageData(14, 0, 38, 52).data;
+      const hand = ctx.getImageData(4, 36, 10, 12).data;
+      drawFrame({ ...pillow, habitTicks: 2 });
+      const raised = ctx.getImageData(4, 36, 10, 12).data;
+      if (!ctx.getImageData(14, 0, 38, 52).data.every((v, i) => v === resting[i])
+          || raised.every((v, i) => v === hand[i])) throw new Error('枕をたたく手と体の動きが不正です');
       const faces = directions.map((facing, j) => {
         const details = new Set();
         const frames = poses.map((pose, i) => {
@@ -148,8 +157,8 @@ export async function personalityCase(isolatedPage, output, width) {
             if (facing === 'back') return image;
           }
           const front = facing === 'front';
-          const x = front ? (asleep ? 11 : 13) : facing === 'left' ? 10 : 25;
-          const y = foot - (asleep ? (front ? 24 : 22) : 29);
+          const x = front ? (asleep ? 12 : 13) : facing === 'left' ? 10 : 25;
+          const y = foot - (asleep ? 20 : 29);
           details.add(ctx.getImageData(x, y, front ? 25 : 17, 14).data.join(','));
           return image;
         });

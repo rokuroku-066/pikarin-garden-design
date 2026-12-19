@@ -214,6 +214,18 @@ export async function nestFurnishingCase(page, output) {
       }
       check(sleepingPixels > 500 && sleepingPreserved === sleepingPixels, `${size}: 寝床の部位が眠る本体を上書き`);
       frames.push({ label: '眠るぴかりん', world: sleeping, pixels: asleep });
+      // 横から着いても枕のそばでは寝入りから手の届く向き。たたき終えても同じ姿に戻る。
+      const fromSide = structuredClone(sleeping);
+      fromSide.character.facing = 'left';
+      check(equal(asleep, render(fromSide).pixels), `${size}: 入眠時に枕に手が届かない向き`);
+      fromSide.personality.gesture = { kind: 'pillow', tick: fromSide.tick - 2, double: false };
+      check(different(asleep, render(fromSide).pixels) > 0, `${size}: 枕をたたく動きがない`);
+      fromSide.personality.gesture = null;
+      check(equal(asleep, render(fromSide).pixels), `${size}: 枕をたたいた直後に向きが変わる`);
+      fromSide.nest.furnishings.pillow = 0;
+      const side = render(fromSide).pixels;
+      fromSide.character.facing = 'front';
+      check(!equal(side, render(fromSide).pixels), `${size}: 枕がないときも寝る向きが固定される`);
       const obscured = structuredClone(fullWorld);
       Object.assign(obscured.character, { x: obscured.nest.x, y: obscured.nest.y - 1,
         previousX: obscured.nest.x, previousY: obscured.nest.y - 1,
