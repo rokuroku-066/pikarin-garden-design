@@ -1,4 +1,3 @@
-// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -82,8 +81,6 @@ export async function deadwoodCase(page, output) {
         const amountFrames = [], summaries = [];
         for (const season of ['spring', 'summer', 'autumn', 'winter']) {
           const world = fixture(season), ground = render(world), samples = [];
-          const absent = structuredClone(world); delete absent.deadwood;
-          require(equal(ground, render(absent)), `${size}/${season}: 旧入力と空配列の差`);
           for (const remaining of [1, 0.5, 0.12, 0]) {
             world.deadwood = [remnant(remaining)];
             const pixels = render(world), points = differences(pixels, ground);

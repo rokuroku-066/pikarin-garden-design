@@ -1,14 +1,14 @@
-import { ENVIRONMENT_INTERVAL } from '../core/config.js';
+import { ENVIRONMENT_INTERVAL, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { recordEvent } from '../simulation/events.js';
 import { distanceToHome, isClaimed } from '../simulation/actors.js';
 import { HERITAGE_FIELDS, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.js';
-import { nestMaterialCapacity, updateNestComfort } from '../simulation/homes.js';
+import { updateNestComfort } from '../simulation/homes.js';
 import { nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { ornamentViewingSpots } from '../simulation/ornaments.js';
 import { distance, findPath, isWalkable, neighbors, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
-import { LEAF_BUNDLE } from './leaf-piles.js';
+import { LEAF_BUNDLE } from './plant-leaves.js';
 import { validWalks } from './walks.js';
 
 const PLACES = { path: '道のそば', home: '寝床の縁', shore: '水辺' };
@@ -84,7 +84,7 @@ export function socialAction(world, op, apply = false) {
       || (c.intent === 'gather' && c.materialKind === 'twig' && c.target && distance(c.target, op) === 0)) {
       return invalid('ぴかりんが拾いに向かっています');
     }
-    const nest = world.nest, capacity = nestMaterialCapacity(world);
+    const nest = world.nest, capacity = NEST_MATERIAL_CAPACITY;
     if (nest.twigs + LEAF_BUNDLE > capacity + Number.EPSILON * capacity) return invalid('寝床の小枝はいっぱいです');
     if (!apply) return valid;
     tile.twigs -= LEAF_BUNDLE;
@@ -313,7 +313,7 @@ export function validateSocial(world) {
     || !Array.isArray(s.caredFlowers) || s.caredFlowers.some(id => !count(id) || id >= world.nextFlowerId)
     || new Set(s.caredFlowers).size !== s.caredFlowers.length
     || !Array.isArray(s.witnessed) || !Array.isArray(s.planted) || !Array.isArray(s.choices)) return false;
-  if (world.simulationVersion >= 45 && !validWalks(world, point)) return false;
+  if (!validWalks(world, point)) return false;
   for (const key of FIELDS) {
     const entry = s.history[key];
     if (!count(entry?.days) || !count(entry.lastDay) || !decimal(entry.total)

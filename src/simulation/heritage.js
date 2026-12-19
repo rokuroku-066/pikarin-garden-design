@@ -3,7 +3,7 @@ import { hashString, nextRandom, randomInt } from '../core/random.js';
 
 export const HERITAGE_FIELDS = Object.freeze(['leafWidth', 'branchSpread', 'height', 'flowerCluster']);
 
-/** 親不明の旧個体は中立値。架空の家系・過去の世代を補わない。 */
+/** 親不明の個体は中立値。架空の家系・過去の世代を補わない。 */
 export function neutralHeritage() {
   return { family: 0, generation: 0, leafWidth: 0.5, branchSpread: 0.5, height: 0.5, flowerCluster: 0.5 };
 }
@@ -35,7 +35,7 @@ export function inheritHeritage(world, parent) {
   return child;
 }
 
-/** 在庫の混合平均または明示された形質だけを読む。無関係な旧追加項目を由来と解釈しない。 */
+/** 在庫の混合平均または明示された形質だけを読む。 */
 export function materialProfile(entity) {
   const profile = entity?.materialTraits ?? entity;
   const value = key => Number.isFinite(profile?.[key]) ? clamp(profile[key]) : 0.5;
@@ -52,16 +52,15 @@ export function mixMaterial(target, kind, added, before, profile) {
     [key]: clamp((current[key] * before + source[key] * added) / (before + added)) };
 }
 
-/** 生態系の供給点用。量と特徴を同じ受入量で更新する。 */
-export function addGroundMaterial(world, tile, kind, amount, source) {
-  // 計算39では地上葉を保持しない。実際の供給分だけ同じ土へ還元する。
-  if (world.simulationVersion >= 39 && kind === 'leaf') {
+/** 落ちた葉は土へ戻し、小枝の特徴は実際の受入量で混ぜる。 */
+export function addGroundMaterial(tile, kind, amount, source) {
+  if (kind === 'leaf') {
     tile.fertility = clamp(tile.fertility + amount * 0.06);
     return;
   }
-  const field = kind === 'leaf' ? 'litter' : 'twigs', before = tile[field];
-  tile[field] = clamp(before + amount);
-  if (world.simulationVersion >= 36) mixMaterial(tile, kind, tile[field] - before, before, source?.heritage);
+  const before = tile.twigs;
+  tile.twigs = clamp(before + amount);
+  mixMaterial(tile, 'twig', tile.twigs - before, before, source?.heritage);
 }
 
 /** 中立形は従来と一致。広葉は湿潤向き、細葉は乾燥向きになる小さな適性差。 */
@@ -78,17 +77,13 @@ export function heritageGrowthFactor(entity, shade = 0) {
 }
 
 export function initializeHeritage(world) {
-  for (const [kind, entities] of [['tree', world.trees], ['flower', world.flowers], ['bush', world.bushes],
-    ['seed', world.seeds], ['deadwood', world.deadwood]]) {
-    for (const entity of entities ?? []) {
-      if (!entity.heritage) entity.heritage = kind === 'seed' || kind === 'deadwood'
-        ? neutralHeritage() : initialHeritage(world, entity, kind);
-    }
+  for (const [kind, plants] of [['tree', world.trees], ['flower', world.flowers], ['bush', world.bushes]]) {
+    for (const plant of plants) plant.heritage = initialHeritage(world, plant, kind);
   }
-  for (const entity of [...world.tiles, world.nest, ...(world.abandonedNests ?? [])]) {
-    if (!entity.materialTraits) entity.materialTraits = { leafWidth: 0.5, branchSpread: 0.5 };
+  for (const entity of [...world.tiles, world.nest]) {
+    entity.materialTraits = { leafWidth: 0.5, branchSpread: 0.5 };
   }
-  if (world.character.fruitHeritage === undefined) world.character.fruitHeritage = null;
-  if (world.character.carriedTraits === undefined) world.character.carriedTraits = null;
+  world.character.fruitHeritage = null;
+  world.character.carriedTraits = null;
   return world;
 }

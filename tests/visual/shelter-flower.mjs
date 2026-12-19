@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { gardenAtVersion50 } from './saved-garden.mjs';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
 // 実際の雨宿りで二人の頭上だけを読む。庭の小花や足元の花あかりは数えない。
@@ -39,7 +39,7 @@ async function checkFlower(page, world, region, color) {
 
 export async function shelterFlowerCase(isolatedPage, screenshot, width) {
   // 1号と2号がそれぞれ空色の花を眺め、同じ木の下で雨宿りしてひと息つく。
-  const world = gardenAtVersion50(5411, { climate: 'wet' });
+  const world = stepWorld(createWorld({ climate: 'wet' }), 5411);
   const compact = width < 384;
   const layout = gardenSceneLayout(world, { compact });
   const pair = layout.figures.filter(figure => [1, 2].includes(figure.id));

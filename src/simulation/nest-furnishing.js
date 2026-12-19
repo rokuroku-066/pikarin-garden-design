@@ -6,7 +6,6 @@ export const NEST_WORK_TICKS = 24;
 export const FURNISHING_CAPACITY = Object.freeze({ pillow: 0.32, mat: 0.24, frame: 0.48, decor: 0.16, roof: 0.48 });
 export const FURNISHING_TASKS = Object.freeze(['pillow', 'mat', 'frame', 'decor', 'fluff', 'align', 'reclaim', 'roof']);
 const LEAF_PARTS = ['pillow', 'decor', 'roof'];
-const LEGACY_LEAF_PARTS = ['pillow', 'decor'];
 const TWIG_PARTS = ['mat', 'frame'];
 const PORTION = 0.08;
 const MIN_REPAIR = 0.04;
@@ -16,12 +15,11 @@ const PART_NAMES = { pillow: '葉の枕', mat: '入口の敷物', frame: '枝の
 export const emptyFurnishings = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
 /** 参照だけで補完や再抽選をしない。量0の診断描画にも完成部位を作らない。 */
-export function furnishingsOf(nest, simulationVersion = 38) {
+export function furnishingsOf(nest) {
   const source = nest?.furnishings;
   const result = emptyFurnishings();
   if (!source) return result;
   for (const [key, limit] of Object.entries(FURNISHING_CAPACITY)) {
-    if (key === 'roof' && simulationVersion < 38) continue;
     result[key] = Number.isFinite(source[key]) ? clamp(source[key], 0, limit) : 0;
   }
   for (const [keys, total] of [[LEAF_PARTS, nest.leaves], [TWIG_PARTS, nest.twigs]]) {
@@ -36,15 +34,14 @@ export function furnishingsOf(nest, simulationVersion = 38) {
   return result;
 }
 
-export function baseNestMaterials(nest, simulationVersion = 38) {
-  const f = furnishingsOf(nest, simulationVersion);
+export function baseNestMaterials(nest) {
+  const f = furnishingsOf(nest);
   return { leaves: Math.max(0, nest.leaves - f.pillow - f.decor - f.roof),
     twigs: Math.max(0, nest.twigs - f.mat - f.frame) };
 }
 
 /** 屋根だけで完全に雨を止めない。支えが減れば、実在する覆いの効きも下がる。 */
 export function nestRoofProtection(world, nest = world.nest) {
-  if (world.simulationVersion < 38) return 0;
   const f = furnishingsOf(nest);
   return 0.6 * (f.roof / FURNISHING_CAPACITY.roof) * Math.min(1, f.frame / 0.24);
 }
@@ -60,22 +57,21 @@ export function initializeFurnishings(world) {
   return world;
 }
 
-function portionFor(nest, task, simulationVersion) {
-  const f = furnishingsOf(nest, simulationVersion);
+function portionFor(nest, task) {
+  const f = furnishingsOf(nest);
   return Math.min(PORTION, Math.max(0, FURNISHING_CAPACITY[task] - f[task]));
 }
 
 /** 生活・足場・工程時間は行動側で確認し、ここでは現在の実材料だけを判定する。 */
 export function canDoNestTask(world, task) {
-  if (world.simulationVersion < 37 || !FURNISHING_TASKS.includes(task)) return false;
-  if (task === 'roof' && world.simulationVersion < 38) return false;
-  const nest = world.nest, f = furnishingsOf(nest, world.simulationVersion), base = baseNestMaterials(nest, world.simulationVersion);
+  if (!FURNISHING_TASKS.includes(task)) return false;
+  const nest = world.nest, f = furnishingsOf(nest), base = baseNestMaterials(nest);
   if (task === 'reclaim') return f.decor > EPSILON
     && (base.leaves < 0.48 || f.order < 0.18);
   if (task === 'fluff') return nest.leaves - f.decor - f.roof >= 0.32 && f.loft < 0.95;
   if (task === 'align') return f.pillow + f.mat + f.frame + f.decor + f.roof > EPSILON && f.order < 0.95;
   if (task === 'roof' && f.frame < 0.24 - EPSILON) return false;
-  const portion = portionFor(nest, task, world.simulationVersion);
+  const portion = portionFor(nest, task);
   // 微小な風化のたびに作業を再開せず、見える量の不足を待つ。
   if (portion < MIN_REPAIR - EPSILON) return false;
   const enoughLeaves = base.leaves - (LEAF_PARTS.includes(task) ? portion : 0) >= 0.48 - EPSILON;
@@ -88,8 +84,7 @@ export function canDoNestTask(world, task) {
 }
 
 export function nextNestTask(world) {
-  if (world.simulationVersion < 37) return null;
-  const f = furnishingsOf(world.nest, world.simulationVersion);
+  const f = furnishingsOf(world.nest);
   if (canDoNestTask(world, 'reclaim')) return 'reclaim';
   const parts = ['pillow', 'mat', 'frame'].filter(task => canDoNestTask(world, task));
   // 睡眠で毎日失うふくらみより、実材料で残る部位を先に作る。
@@ -107,8 +102,8 @@ export function completeNestTask(world, task) {
   const nest = world.nest;
   const f = nest.furnishings ??= emptyFurnishings();
   if (Object.hasOwn(FURNISHING_CAPACITY, task)) {
-    f[task] = Math.min(FURNISHING_CAPACITY[task], f[task] + portionFor(nest, task, world.simulationVersion));
-    f.loft = clamp(f.loft + (LEGACY_LEAF_PARTS.includes(task) ? 0.08 : 0));
+    f[task] = Math.min(FURNISHING_CAPACITY[task], f[task] + portionFor(nest, task));
+    if (task === 'pillow' || task === 'decor') f.loft = clamp(f.loft + 0.08);
     f.order = clamp(f.order + 0.08);
     world.stats.nestFurnishings = (world.stats.nestFurnishings ?? 0) + 1;
     recordEventAt(world, 'nest-furnish', `寝床の材料を組み直し、${PART_NAMES[task]}を作り足した。`, nest);
@@ -143,14 +138,13 @@ export function removeNestMaterial(nest, kind, amount) {
 }
 
 /** 部位ごとの実損失を総量からも引く。骨組みは遅く傷むが永続しない。 */
-export function weatherNest(world, nest, { abandoned = false } = {}) {
+export function weatherNest(world, nest) {
   const rain = world.weather === 'rain';
-  const f = furnishingsOf(nest, world.simulationVersion), base = baseNestMaterials(nest, world.simulationVersion);
+  const f = furnishingsOf(nest), base = baseNestMaterials(nest);
   const protection = nestRoofProtection(world, nest);
-  const leafParts = world.simulationVersion >= 38 ? LEAF_PARTS : LEGACY_LEAF_PARTS;
   let lost = 0;
   for (const [field, keys, dryRate, rate, multipliers] of [
-    ['leaves', leafParts, 0.00016, rain ? 0.00055 : 0.00016, { pillow: 1.1, decor: 1.3, roof: 1.5 }],
+    ['leaves', LEAF_PARTS, 0.00016, rain ? 0.00055 : 0.00016, { pillow: 1.1, decor: 1.3, roof: 1.5 }],
     ['twigs', TWIG_PARTS, 0.00005, rain ? 0.00015 : 0.00005, { mat: 0.6, frame: 0.25 }],
   ]) {
     const total = nest[field];
@@ -178,15 +172,13 @@ export function weatherNest(world, nest, { abandoned = false } = {}) {
   }
   const tile = tileAt(world, nest.x, nest.y);
   if (tile) tile.fertility = clamp(tile.fertility + lost * 0.06);
-  // abandonedは呼び出し元の意図を明示する。消耗速度は現役/旧居で共通。
-  return { lost, abandoned };
 }
 
 export function flattenNest(world) {
   const c = world.character, f = world.nest.furnishings;
-  if (world.simulationVersion < 37 || !f || c.action !== 'sleep'
+  if (!f || c.action !== 'sleep'
     || distance(c, world.nest) !== 0 || !(world.nest.leaves > 0)) return;
-  const roof = world.simulationVersion >= 38 ? furnishingsOf(world.nest).roof : 0;
+  const roof = furnishingsOf(world.nest).roof;
   if (!(world.nest.leaves - roof > 0)) return;
   f.loft = clamp(f.loft - 0.00065);
 }

@@ -10,7 +10,6 @@ export const CACHE_FRUIT_CAPACITY = 3;
 export const CACHE_WORK_TICKS = 12;
 export const CACHE_INTERVAL = 360;
 
-/** 新規生成/検証済み旧保存の移行専用。過去の在庫・行動を推測しない。 */
 export function initializeFoodCaches(world) {
   world.foodCaches = [];
   world.character.cacheTarget = null;
@@ -24,7 +23,7 @@ export function foodCacheAt(world, point) {
 
 /** 置き場所は寝床そのものや植物の根元を避け、乾いた露出地を使う。 */
 export function canStoreFruitAt(world, point) {
-  if (world.simulationVersion < 40 || !point) return false;
+  if (!point) return false;
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || tile.puddle > 0.18 || (tile.shallow ?? 0) > 0.08
     || tile.moisture > 0.78 || distanceToHome(world, point) < 2 || ornamentAt(world, point)) return false;
@@ -37,7 +36,7 @@ export function canStoreFruitAt(world, point) {
 
 export function canStockFood(world) {
   const c = world.character;
-  return world.simulationVersion >= 40 && c.hunger < 28 && c.energy >= 70 && c.light >= 65
+  return c.hunger < 28 && c.energy >= 70 && c.light >= 65
     && daylight(world) > 0 && dayInfo(world).phase !== '夜' && world.weather !== 'rain';
 }
 
@@ -75,7 +74,7 @@ export function foodStockPlan(world) {
 
 /** 回収は現在見える範囲で判断し、保存した実を遠方から瞬間的に取得しない。 */
 export function foodRetrievalPlan(world) {
-  if (world.simulationVersion < 40 || world.character.carrying !== null) return null;
+  if (world.character.carrying !== null) return null;
   const c = world.character;
   const caches = world.foodCaches.filter(cache => cache.fruits.length > 0 && distance(c, cache) <= 8)
     .sort((a, b) => distance(c, a) - distance(c, b) || a.y - b.y || a.x - b.x);
@@ -123,7 +122,6 @@ export function retrieveCachedFruit(world) {
 
 /** 環境更新ごとに呼ぶ。腐った一実から最大一粒だけを残し、在庫を二重使用しない。 */
 export function updateFoodCaches(world) {
-  if (world.simulationVersion < 40) return;
   const remaining = [];
   for (const cache of world.foodCaches) {
     const tile = tileAt(world, cache.x, cache.y), fruits = [];

@@ -11,7 +11,6 @@ import { MAX_FLOWERS } from '../../src/core/config.js';
 const spring = { temperature: 17, growthFactor: 1 };
 function nursery() {
   const world = createWorld({ seed: '風に乗る種', season: 'spring' });
-  world.simulationVersion = 40;
   world.trees = []; world.bushes = [];
   for (const tile of world.tiles) Object.assign(tile, {
     terrain: 'land', moisture: 0.52, fertility: 0.9, wear: 0, shade: 0, puddle: 0, shallow: 0,
@@ -19,19 +18,17 @@ function nursery() {
   world.flowers = [{ id: 0, x: 12, y: 12, kind: 1, phase: 'seed', progress: 0.99999,
     vitality: 0.8, reserve: 0.6, lightReserve: 0, heritage: neutralHeritage() }];
   world.nextFlowerId = 1;
-  initializeDispersal(world, { overwrite: true });
+  initializeDispersal(world);
   return world;
 }
 
-test('風の初期化は過去の種を補わず、上書き移行でも既存植物と乱数を保つ', () => {
+test('風の初期化は種や受粉を空にし、植物の配置と乱数を保つ', () => {
   const world = nursery();
   const before = structuredClone(world);
-  initializeDispersal(world);
-  assert.deepEqual(world, before);
-  world.flowerSeeds = [{ illegal: true }];
-  world.nextFlowerSeedId = 999;
+  world.flowerSeeds = [{ id: 0 }];
+  world.nextFlowerSeedId = 1;
   world.flowers[0].pollination = 1;
-  initializeDispersal(world, { overwrite: true });
+  initializeDispersal(world);
   assert.equal(world.rngState, before.rngState);
   assert.deepEqual(world, before);
 });
@@ -59,7 +56,9 @@ test('受粉による増加も種の上限と根の蓄えを超えず、由来�
   const parent = world.flowers[0];
   parent.pollination = 1;
   assert.equal(releaseFlowerSeeds(world, parent), 3);
-  assert.equal(parent.reserve, 0.6 - 0.024);
+  const stock = world.progress.seeds.filter(item => item.representative && item.heritage.family === parent.heritage.family);
+  assert.equal(stock.length, 1);
+  assert.equal(parent.reserve, 0.6 - 0.008 - 0.024, '系統に残す一粒も蓄えから支払う');
   assert.equal(parent.pollination, 0);
   assert.ok(world.flowerSeeds.every(seed => seed.heritage.generation === 1));
   parent.reserve = 0.007;
@@ -124,7 +123,7 @@ test('株上限と同地点競合を守り、満席で待った種も期限で�
   assert.equal(world.flowerSeeds.length, 0);
 });
 
-test('飛行途中からの再開は同じ種・新株・乱数になり、旧39には飛行種を作らない', () => {
+test('飛行途中からの再開は同じ種・新株・乱数になる', () => {
   const world = nursery();
   releaseFlowerSeeds(world, world.flowers[0]);
   updateFlowerSeeds(world, flowerSiteQuality, spring);
@@ -135,9 +134,4 @@ test('飛行途中からの再開は同じ種・新株・乱数になり、旧39
     restored.flowers.push(...updateFlowerSeeds(restored, flowerSiteQuality, spring));
   }
   assert.deepEqual(restored, world);
-  const old = nursery(); old.simulationVersion = 39;
-  const before = structuredClone(old);
-  assert.equal(releaseFlowerSeeds(old, old.flowers[0]), 0);
-  assert.deepEqual(updateFlowerSeeds(old, flowerSiteQuality, spring), []);
-  assert.deepEqual(old, before);
 });

@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { initializePollinators, initializeButterflyTraffic, updatePollinators,
+import { initializePollinators, updatePollinators,
   BUTTERFLY_VISITOR_SPEED, BUTTERFLY_MAX_STAY, BUTTERFLY_MAX_ROAM,
   BUTTERFLY_MAX_GAP, BUTTERFLY_MARGIN, POLLINATION_TICKS } from '../../src/simulation/pollinators.js';
 
 function garden() {
   const world = createWorld({ seed: 'たまに訪れる蝶', season: 'spring' });
-  world.simulationVersion = 41; world.weather = 'sunny'; world.tick = 600;
+  world.weather = 'sunny'; world.tick = 600;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land' });
   world.flowers = [{ id: 0, x: 10, y: 10, kind: 1, phase: 'bloom', progress: .1,
     vitality: .8, reserve: .7, pollination: 0, lightReserve: 0 }];
   world.nextFlowerId = 1;
-  initializeButterflyTraffic(world);
+  initializePollinators(world);
   return world;
 }
 
@@ -64,19 +64,15 @@ function checkState(world) {
   }
 }
 
-test('41の初期状態は無人で、待ち時間だけを補い共用乱数・既存訪花統計を変えない', () => {
+test('蝶は庭の外から訪れるまで待ち、初期化で共用乱数を変えない', () => {
   const world = garden();
   assert.deepEqual(world.butterflies, []);
   const gap = world.butterflyTraffic.nextArrivalTick - world.tick;
   assert.ok(gap >= 480 && gap <= BUTTERFLY_MAX_GAP);
-  world.stats.butterflyVisits = 13;
+  assert.equal(world.stats.butterflyVisits, 0);
   const before = structuredClone(world);
   initializePollinators(world);
   assert.deepEqual(world, before, '初期化の再実行で待ち時間を引き直さない');
-  world.butterflyTraffic = { nextArrivalTick: -999, nextId: 999 };
-  world.butterflies = [{ bogus: true }];
-  initializeButterflyTraffic(world);
-  assert.deepEqual(world, before, '旧版の未知の同名項目を採用しない');
 });
 
 test('出現は待ち時間・天候・気温・開花を満たした時だけで、縁に一匹ずつ現れる', () => {

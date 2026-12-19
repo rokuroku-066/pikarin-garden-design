@@ -17,16 +17,10 @@ export const PIKARIN_VIEWS = Object.freeze({
 });
 
 const BODY_HEIGHT = 40;
-const RAKE_BOB = Object.freeze([0, 1, 2, 2, 1, 0]);
-const HEAP_BOB = Object.freeze([0, 1, 2, 1]);
-const HEAP_LEAN = Object.freeze([0, 1, 1, 0]);
-const HEAP_BUNDLE_Y = Object.freeze([28, 31, 34, 37]);
-const BUILD_BOB = Object.freeze([0, 1, 2, 2, 1, 0]);
-const BUILD_LEAN = Object.freeze([0, 1, 2, 2, 1, 0]);
+const WORK_LEAN = Object.freeze([0, 1, 2, 2, 1, 0]);
 const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
 const NEST_SWEEP = Object.freeze([0, -1, -2, 2, 1, 0]);
 const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
-const CHOP_HEAD = Object.freeze([[25, 23], [25, 20], [33, 25], [40, 31], [38, 31], [29, 26]]);
 const VIEW_ROW = { front: 0, right: 1, back: 2 };
 const FACE = { x: 5, y: 12, width: 34, height: 14 };
 let bodies, faces, loading;
@@ -132,32 +126,8 @@ export function loadPikarinSprites() {
   return loading;
 }
 
-// 斧は作業中だけの道具。本体に含まれる手足は分離せず、整数ドットで手元へ重ねる。
-function drawLegacyAxe(ctx, ox, oy, facing, stage) {
-  const [headX, headY] = CHOP_HEAD[stage];
-  const pixel = (x, y, width = 1, height = 1) => ctx.fillRect(
-    ox + (facing === 'left' ? PIKARIN_SIZE - x - width : x), oy + y, width, height);
-  const gripX = 18, gripY = 31;
-  const length = Math.max(Math.abs(headX - gripX), Math.abs(headY - gripY));
-  ctx.fillStyle = '#74543b';
-  for (let i = 0; i <= length; i++) {
-    pixel(Math.round(gripX + (headX - gripX) * i / length), Math.round(gripY + (headY - gripY) * i / length), 2, 2);
-  }
-  ctx.fillStyle = '#c49b62';
-  for (let i = 0; i < length; i++) {
-    pixel(Math.round(gripX + (headX - gripX) * i / length), Math.round(gripY + (headY - gripY) * i / length));
-  }
-  ctx.fillStyle = '#4f5951'; pixel(headX - 1, headY - 2, 4, 5);
-  ctx.fillStyle = '#a9b9ae'; pixel(headX, headY - 1, 3, 3);
-  ctx.fillStyle = '#e4e8d8'; pixel(headX + 2, headY - 1, 1, 3);
-}
-
 // 原稿の短い手の手元を支点に、同じ長さの柄を回す。表示用距離は世界へ保存しない。
 function drawAxe(ctx, ox, oy, facing, stage, targetReach) {
-  if (!Number.isFinite(targetReach) || targetReach < 20) {
-    drawLegacyAxe(ctx, ox, oy, facing, stage);
-    return;
-  }
   const reach = Math.round(targetReach);
   const impactAngle = Math.atan2(6, reach);
   const angle = [-65 * Math.PI / 180, -88 * Math.PI / 180, -16 * Math.PI / 180,
@@ -262,7 +232,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   if (!ctx || !bodies) return;
   const requestedAction = String(options.action ?? 'idle');
   const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
-  const action = moving && ['rake', 'heap', 'gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
+  const action = moving && ['gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
     ? (options.carrying ? 'carry' : 'walk') : requestedAction;
   const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
   const sleeping = action === 'sleep';
@@ -271,9 +241,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
   const receiving = sunlight && Math.floor(time / 1100) % 6 < 2;
   const stroked = options.interaction === 'pet';
-  const piling = action === 'rake' || action === 'heap';
   const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying : null;
-  const collecting = action === 'rake' || action === 'gather'
+  const collecting = action === 'gather'
     || (!moving && ['pick', 'plant', 'pack', 'return'].includes(options.socialTask));
   const picking = !moving && action === 'gather' && options.gatheringPlant === true;
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
@@ -281,8 +250,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const tending = action === 'nestWork';
   const caching = action === 'storeFruit' || action === 'retrieveFruit' || action === 'stockForage';
   const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
-  const chopping = action === 'chop' && ['left', 'right'].includes(facing);
-  const progressing = collecting || action === 'heap' || building || chopping || tending || caching;
+  const chopping = action === 'chop' && ['left', 'right'].includes(facing) && Number.isFinite(options.cutReach);
+  const progressing = collecting || building || chopping || tending || caching;
   const gesture = progressing || (moving && options.habit !== 'hop') ? null : habitPose(options, facing);
   const emotion = sleeping || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
   const expression = sleeping ? 'sleep' : gesture?.face ?? emotion ?? (
@@ -290,15 +259,12 @@ export function drawPikarin(ctx, x, y, options = {}) {
       : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
-  const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting || caching ? Math.min(5, Math.floor(actionTicks / 2))
-    : building || tending ? Math.min(5, Math.floor(actionTicks / 4))
-    : Math.min(3, Math.floor(actionTicks / 5));
+  const workStage = chopping ? Math.floor(actionTicks % 12 / 2)
+    : Math.min(5, Math.floor(actionTicks / (collecting || caching ? 2 : 4)));
   // 植物の採葉では地面へかがまず、既存の全身を対象へ寄せて少し持ち上げる。
-  const workBob = picking ? [0, -1, -2, -2, -1, 0][workStage]
-    : chopping ? CHOP_BOB[workStage] : collecting || caching ? RAKE_BOB[workStage] : building || tending ? BUILD_BOB[workStage] : HEAP_BOB[workStage];
-  const workLean = picking ? [0, 1, 2, 2, 1, 0][workStage]
-    : chopping || collecting || caching ? workBob : building || tending ? BUILD_LEAN[workStage] : HEAP_LEAN[workStage];
-  const working = action === 'gather' || action === 'build' || piling;
+  const workLean = chopping ? CHOP_BOB[workStage] : WORK_LEAN[workStage];
+  const workBob = picking ? -workLean : workLean;
+  const working = action === 'gather' || action === 'build';
   const inspecting = action === 'inspect';
   const hop = !sleeping && !moving && !progressing && emotion !== 'shy'
     && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
@@ -410,8 +376,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   // 手足は本体のまま。採集・組み込みは全身の小さな上下動と実際の材料で表す。
   if (material === 'leaf' || material === 'twig') {
     const fx = ox + (facing === 'left' ? 4 : facing === 'right' || facing === 'back' ? 34 : 20);
-    const fy = oy + (action === 'heap' ? HEAP_BUNDLE_Y[workStage]
-      : building ? BUILD_BUNDLE_Y[workStage] : action === 'gather' || action === 'rake' ? 31 : 28);
+    const fy = oy + (building ? BUILD_BUNDLE_Y[workStage] : action === 'gather' ? 31 : 28);
     if (material === 'leaf') {
       // 重なった葉の面を分け、軸の下端は従来のfy+4にそろえる。
       ctx.fillStyle = '#66834d';

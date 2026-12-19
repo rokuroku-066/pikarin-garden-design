@@ -10,11 +10,10 @@ import { woodcuttingPlan } from '../../src/character/woodcutting.js';
 
 const HOME = { x: 10, y: 10 }, NORTH = { x: 10, y: 9 }, BUNDLE = .16;
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≈ ${expected}`);
-const materialFields = kind => kind === 'leaf' ? ['leaves', 'litter'] : ['twigs', 'twigs'];
 
-function garden(version = 28) {
+function garden() {
   const world = createWorld({ seed: '寝床の縁で組み込む', season: 'spring' });
-  world.simulationVersion = version; world.tick = 601; world.weather = 'sunny';
+  world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: .5, moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0,
     puddle: 0, footprints: 0, litter: 0, twigs: 0 });
@@ -25,7 +24,8 @@ function garden(version = 28) {
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0, moveCooldown: 0,
     carrying: null, carryingFrom: null, materialKind: null, gatherSource: null, cutTarget: null,
     hunger: 15, energy: 95, light: 95, wetness: 0, memory: [], experiences: [],
-    inspectKind: null, inspectFlowerId: null, lastBuildTick: 0, lastLeisureTick: world.tick });
+    inspectKind: null, inspectFlowerId: null, lastBuildTick: 0, lastLeisureTick: world.tick,
+    lastNestWorkTick: world.tick });
   updateNestComfort(world);
   return world;
 }
@@ -43,18 +43,16 @@ function carrying(world, point = NORTH) {
     carrying: 'leaf', materialKind: 'leaf', carryingFrom: { x: 12, y: 10 } });
 }
 
-test('計算28の新規組み込みは実経路で北を優先し、旧27は中心を保つ（CHECK-61）', () => {
-  for (const version of [27, 28]) {
-    const world = garden(version), before = structuredClone(world);
-    const target = version >= 28 ? NORTH : HOME;
-    assert.deepEqual(nestBuildingPlan(world), { target, path: findPath(world, world.character, target) });
-    assert.equal(isNestBuildingPoint(world, HOME), true);
-    assert.equal(isNestBuildingPoint(world, NORTH), version >= 28);
-    for (const point of [{ x: 9, y: 10 }, { x: 11, y: 10 }, { x: 10, y: 11 }, { x: 10, y: 8 }]) {
-      assert.equal(isNestBuildingPoint(world, point), false);
-    }
-    assert.deepEqual(world, before, '計画の参照は世界・乱数を変えない');
+test('組み込みは実経路で北を優先する（CHECK-61）', () => {
+  const world = garden(), before = structuredClone(world);
+  const target = NORTH;
+  assert.deepEqual(nestBuildingPlan(world), { target, path: findPath(world, world.character, target) });
+  assert.equal(isNestBuildingPoint(world, HOME), true);
+  assert.equal(isNestBuildingPoint(world, NORTH), true);
+  for (const point of [{ x: 9, y: 10 }, { x: 11, y: 10 }, { x: 10, y: 11 }, { x: 10, y: 8 }]) {
+    assert.equal(isNestBuildingPoint(world, point), false);
   }
+  assert.deepEqual(world, before, '計画の参照は世界・乱数を変えない');
   const already = garden(); Object.assign(already.character, NORTH);
   assert.deepEqual(nestBuildingPlan(already), { target: NORTH, path: [] });
 });
@@ -75,19 +73,22 @@ test('北が水/地図外なら中心へ戻り、寝床が水または到達不�
   Object.assign(isolated.character, { carrying: 'leaf', materialKind: 'leaf', carryingFrom: { x: 8, y: 9 } });
   advance(isolated);
   assert.equal(isolated.character.carrying, null); assert.equal(isolated.stats.nestBuilds, 0);
-  close(tileAt(isolated, 8, 10).litter, BUNDLE); assert.equal(isolated.nest.leaves, 0);
+  close(tileAt(isolated, 8, 10).fertility, .4 + .06 * BUNDLE); assert.equal(isolated.nest.leaves, 0);
 });
 
 test('実採取した葉/枝を四方向から北へ運び、到着後だけ前を向いて24tickで一束を移す', () => {
   for (const kind of ['leaf', 'twig']) for (const source of [
     { x: 10, y: 8 }, { x: 11, y: 9 }, { x: 9, y: 9 }, HOME,
   ]) {
-    const world = garden(), [nestField, groundField] = materialFields(kind);
+    const world = garden(), nestField = kind === 'leaf' ? 'leaves' : 'twigs';
+    if (kind === 'leaf' && source === HOME) continue;
     world.nest.leaves = world.nest.twigs = 2.4; world.nest[nestField] = 0;
-    tileAt(world, source.x, source.y)[groundField] = .32;
+    const stock = kind === 'leaf' ? { ...source, leaves: .32, twigs: 0 } : tileAt(world, source.x, source.y);
+    if (kind === 'leaf') world.abandonedNests.push(stock);
+    else stock.twigs = .32;
     advance(world); assert.equal(world.character.intent, 'gather');
     until(world, () => world.character.carrying === kind);
-    close(tileAt(world, source.x, source.y)[groundField], .16);
+    close(stock[nestField], .16);
     assert.deepEqual(world.character.carryingFrom, source);
     assert.equal(world.character.intent, 'build'); assert.deepEqual(world.character.target, NORTH);
     assert.deepEqual(world.character.path, [NORTH]);
@@ -100,26 +101,21 @@ test('実採取した葉/枝を四方向から北へ運び、到着後だけ前�
     advance(world); close(world.nest[nestField], BUNDLE);
     assert.equal(world.character.carrying, null); assert.equal(world.stats.nestBuilds, 1);
     assert.equal(world.stats.materialsGathered, 1);
-    close(world.nest[nestField] + tileAt(world, source.x, source.y)[groundField], .32);
+    close(world.nest[nestField] + stock[nestField], .32);
   }
 });
 
-test('旧中心への歩行/作業計画を北へ替えず、中心の向きと経過を保って完了する', () => {
+test('中心への歩行/作業計画を北へ替えず、中心の向きと経過を保って完了する', () => {
   const walking = garden(); carrying(walking, { x: 11, y: 10 });
   Object.assign(walking.character, { action: 'walk', target: { ...HOME }, path: [{ ...HOME }], actionTicks: 0 });
   advance(walking);
   assert.deepEqual(walking.character.target, HOME); assert.equal(walking.character.path.length, 0);
   assert.equal(walking.character.facing, 'left'); assert.equal(walking.character.actionTicks, 0);
   advance(walking, 24); close(walking.nest.leaves, BUNDLE); assert.equal(walking.character.facing, 'left');
-  for (const version of [27, 28]) {
-    const working = garden(version); carrying(working, HOME);
-    Object.assign(working.character, { actionTicks: 11, facing: 'back' });
-    advance(working, 12); assert.equal(working.nest.leaves, 0); assert.equal(working.character.actionTicks, 23);
-    advance(working); close(working.nest.leaves, BUNDLE); assert.equal(working.character.facing, 'back');
-  }
-  const old = garden(27); carrying(old, { x: 11, y: 10 });
-  Object.assign(old.character, { action: 'explore', intent: 'explore', target: null, actionTicks: 0 });
-  advance(old); assert.deepEqual(old.character.target, HOME);
+  const working = garden(); carrying(working, HOME);
+  Object.assign(working.character, { actionTicks: 11, facing: 'back' });
+  advance(working, 12); assert.equal(working.nest.leaves, 0); assert.equal(working.character.actionTicks, 23);
+  advance(working); close(working.nest.leaves, BUNDLE); assert.equal(working.character.facing, 'back');
 });
 
 test('北での空腹/雨/満床は足元へ一度だけ返し、一束分の空きと実所持を守る', () => {
@@ -132,9 +128,9 @@ test('北での空腹/雨/満床は足元へ一度だけ返し、一束分の空
     const amount = world.nest.leaves;
     advance(world);
     assert.equal(world.stats.nestBuilds, 0); assert.equal(world.nest.leaves, amount);
-    assert.equal(world.character.carrying, null); close(tileAt(world, NORTH.x, NORTH.y).litter, BUNDLE);
+    assert.equal(world.character.carrying, null); close(tileAt(world, NORTH.x, NORTH.y).fertility, .4 + .06 * BUNDLE);
     assert.equal(tileAt(world, HOME.x, HOME.y).litter, 0);
-    advance(world); close(tileAt(world, NORTH.x, NORTH.y).litter, BUNDLE);
+    advance(world); close(tileAt(world, NORTH.x, NORTH.y).fertility, .4 + .06 * BUNDLE);
   }
   const exact = garden(); carrying(exact); exact.nest.leaves = 2.24;
   advance(exact); assert.equal(exact.nest.leaves, 2.4); assert.equal(exact.stats.nestBuilds, 1);
@@ -145,9 +141,9 @@ test('北での空腹/雨/満床は足元へ一度だけ返し、一束分の空
   assert.equal(far.character.carrying, 'leaf'); assert.deepEqual(far.character.target, NORTH);
 });
 
-test('旧居回収は北までの帰路を空腹予算へ含め、旧27と中心への代替は従来の予算を保つ', () => {
-  for (const mode of ['north', 'legacy', 'water']) {
-    const world = garden(mode === 'legacy' ? 27 : 28);
+test('旧居から材料を回収するときは実際に使う足場までの帰路を見積もる', () => {
+  for (const mode of ['north', 'water']) {
+    const world = garden();
     world.abandonedNests = [{ x: 12, y: 10, leaves: .32, twigs: 0 }];
     world.character.hunger = 46.25;
     if (mode === 'water') tileAt(world, NORTH.x, NORTH.y).terrain = 'water';
@@ -162,8 +158,8 @@ test('旧居回収は北までの帰路を空腹予算へ含め、旧27と中心
   }
 });
 
-function cuttingGarden(version = 28) {
-  const world = garden(version); world.nest.leaves = .8; world.nest.twigs = 0;
+function cuttingGarden() {
+  const world = garden(); world.nest.leaves = .8; world.nest.twigs = 0;
   world.trees = [
     { id: 100, x: 15, y: 10, growth: .6, fruit: 0, shape: 127, vitality: .7, exhaustion: .6 },
     { id: 101, x: 12, y: 8, growth: 1, fruit: 2, shape: 23, vitality: 1, exhaustion: .1 },
@@ -184,9 +180,10 @@ test('伐採と既存枝の比較は同じ北帰路を使い、伐採後も有�
     advance(world); assert.equal(world.character.intent, 'gather');
     assert.deepEqual(world.character.target, { x: 10, y: 8 });
   }
-  const legacy = cuttingGarden(27), north = cuttingGarden();
-  legacy.character.hunger = north.character.hunger = 45.01;
-  assert.ok(woodcuttingPlan(legacy)); assert.equal(woodcuttingPlan(north), null, '北までの追加帰路を見積もる');
+  const center = cuttingGarden(), north = cuttingGarden();
+  tileAt(center, NORTH.x, NORTH.y).terrain = 'water';
+  center.character.hunger = north.character.hunger = 45.01;
+  assert.ok(woodcuttingPlan(center)); assert.equal(woodcuttingPlan(north), null, '北までの追加帰路を見積もる');
   const world = cuttingGarden(); advance(world);
   assert.equal(world.character.intent, 'chop');
   until(world, () => world.character.action === 'chop');

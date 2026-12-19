@@ -237,7 +237,7 @@ for (const config of scenarios) {
       germinations: world.stats.germinations,
       recentGerminations: world.stats.germinations - germinationsAtDaysMinus60,
       flowers: world.flowers.length, blooms: world.stats.flowersBloomed,
-      builds: world.stats.nestBuilds, inspections: world.stats.inspections, leafHeaps: world.stats.leafHeaps,
+      builds: world.stats.nestBuilds, inspections: world.stats.inspections,
       nestMoves: world.stats.nestMoves, abandonedNests: world.abandonedNests.length,
       recentBlooms: world.stats.flowersBloomed - bloomsBeforeLastYear,
       recentBuilds: world.stats.nestBuilds - buildsBeforeLastYear }));

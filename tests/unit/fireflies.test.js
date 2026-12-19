@@ -9,10 +9,10 @@ import { initializeFireflies, updateFireflies, firefliesActive, MAX_FIREFLIES,
 
 function garden() {
   const world = createWorld({ seed: '夜に光る小さな蛍', season: 'spring' });
-  world.simulationVersion = 42; world.tick = 1700; world.weather = 'sunny';
+  world.tick = 1700; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile,
     { terrain: 'land', shore: false, grass: 0.4, moisture: 0.5 });
-  initializeFireflies(world, { overwrite: true });
+  initializeFireflies(world);
   return world;
 }
 
@@ -51,7 +51,7 @@ function checkState(world) {
   }
 }
 
-test('蛍は空の状態と待ち時間から始まり、再初期化や旧版移行で共用乱数を変えない', () => {
+test('蛍は空の状態と待ち時間から始まり、初期化で共用乱数を変えない', () => {
   const world = garden();
   assert.deepEqual(world.fireflies, []);
   assert.ok(world.fireflyTraffic.nextArrivalTick - world.tick >= FIREFLY_MIN_GAP);
@@ -59,14 +59,6 @@ test('蛍は空の状態と待ち時間から始まり、再初期化や旧版�
   const before = structuredClone(world);
   initializeFireflies(world);
   assert.deepEqual(world, before);
-  world.fireflies = [{ invalid: true }]; world.fireflyTraffic = { nextId: -4 };
-  initializeFireflies(world, { overwrite: true });
-  assert.deepEqual(world, before);
-  const old = structuredClone(world); old.simulationVersion = 41;
-  delete old.fireflies; delete old.fireflyTraffic;
-  const oldBefore = structuredClone(old);
-  updateFireflies(old);
-  assert.deepEqual(old, oldBefore, '旧計算に状態や振る舞いを後付けしない');
 });
 
 test('夜は覚醒中でも出現し、昼の睡眠・雨・低温では発生しない', () => {
@@ -164,7 +156,7 @@ test('夜明け・雨・低温で40tickの消灯を始め、条件が戻って�
   }
 });
 
-test('蛍だけの更新は他の状態を変えず、世界tickの分割と旧41の生活計算が一致する', () => {
+test('蛍だけの更新は他の状態を変えず、世界tickを分割しても通し実行と一致する', () => {
   const world = garden();
   const before = structuredClone(world);
   for (let count = 0; count < 500; count++) { world.tick++; updateFireflies(world); }
@@ -176,13 +168,9 @@ test('蛍だけの更新は他の状態を変えず、世界tickの分割と旧4
   before.tick = world.tick;
   assert.deepEqual(withoutFireflies(world), withoutFireflies(before));
   const current = createWorld({ seed: '蛍の夜の固定更新', season: 'summer' });
-  current.simulationVersion = 42; initializeFireflies(current);
-  const partitioned = structuredClone(current), old = structuredClone(current);
-  old.simulationVersion = 41; delete old.fireflies; delete old.fireflyTraffic;
+  const partitioned = structuredClone(current);
   stepWorld(current, 2600);
   for (const count of [1, 79, 720, 1600, 200]) stepWorld(partitioned, count);
   assert.deepEqual(partitioned, current);
-  stepWorld(old, 2600); old.simulationVersion = 42;
-  assert.deepEqual(withoutFireflies(current), old, '蛍が食事・受粉・資源・共用乱数へ影響しない');
   assert.ok(current.fireflyTraffic.nextId > 0, '公開stepWorldから夜の出現を更新する');
 });

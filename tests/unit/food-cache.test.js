@@ -12,7 +12,6 @@ import { initializeFoodCaches, foodStockPlan, foodRetrievalPlan, canStoreFruitAt
 
 function garden() {
   const world = createWorld({ seed: '食料置き場', season: 'spring' });
-  world.simulationVersion = 40;
   initializeFoodCaches(world);
   world.tick = 600;
   world.weather = 'sunny';
@@ -191,17 +190,8 @@ test('完了関数は手ぶら/在庫なしを拒み、採取元不明の実は�
   assert.equal(world.stats.fruitRecovered, 1);
 });
 
-test('旧39では備蓄を選ばず在庫更新もしない。移行初期化は未知の同名値を採用しない', () => {
-  const world = garden();
-  world.simulationVersion = 39;
-  world.foodCaches = [{ x: 8, y: 10, fruits: [fruit()] }];
-  const before = structuredClone(world);
-  assert.equal(foodStockPlan(world), null);
-  assert.equal(foodRetrievalPlan(world), null);
-  updateFoodCaches(world);
-  assert.deepEqual(world, before);
-  world.character.cacheTarget = { x: 8, y: 10 };
-  initializeFoodCaches(world);
+test('新しい庭には備蓄も採取の予約もない', () => {
+  const world = createWorld();
   assert.deepEqual(world.foodCaches, []);
   assert.equal(world.character.cacheTarget, null);
   assert.equal(world.character.lastCacheTick, world.tick);
@@ -215,6 +205,4 @@ test('CHECK-106: 冬の雨宿りも雨の文で伝え、描画用の読み取り
   assert.match(describeAction(world), /雨/);
   assert.doesNotMatch(describeAction(world), /雪/);
   assert.deepEqual(world, snapshot);
-  world.simulationVersion = 39;
-  assert.match(describeAction(world), /雨/);
 });

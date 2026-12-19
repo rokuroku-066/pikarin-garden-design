@@ -33,10 +33,6 @@ test('CHECK-104: 冬を含む四季の降水は全量の雨となり、雪項目
     assert.equal(world.hydrology.level - before, 0.008 - 0.0012);
     assert.ok(world.tiles.every(tile => !Object.hasOwn(tile, 'snow')));
   }
-  const old = fixture('winter'); old.simulationVersion = 39;
-  const before = structuredClone(old);
-  updateHydrology(old);
-  assert.deepEqual(old, before, '旧39の世界を新水理で更新しない');
 });
 
 test('長雨で水際だけが広がり、乾燥で退き、地形と全資源への到達可能性を維持する', () => {
@@ -72,7 +68,7 @@ test('CHECK-104: 水理更新は陸の水たまりと足跡へ架空の水や降
 });
 
 test('浅瀬を避ける経路を選べるが、必須の浅瀬も通れ、保存済み経路は変えない', () => {
-  const world = { simulationVersion: 40, width: 9, height: 5, config: { personality: 'balanced' },
+  const world = { width: 9, height: 5, config: { personality: 'balanced' },
     tiles: Array.from({ length: 45 }, () => ({ terrain: 'water', grass: 0, wear: 0, puddle: 0, shallow: 0, footprints: 0 })) };
   const start = { x: 1, y: 2 }, goal = { x: 7, y: 2 };
   for (let x = 1; x <= 7; x++) for (const y of [1, 2]) tileAt(world, x, y).terrain = 'land';

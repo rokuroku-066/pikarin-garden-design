@@ -3,13 +3,13 @@ import { seasonInfo } from '../simulation/time.js';
 import { distance, isWalkable, neighbors } from '../simulation/spatial.js';
 import { materialProfile } from '../simulation/heritage.js';
 
-export const PLANT_LEAF_BUNDLE = 0.16;
+export const LEAF_BUNDLE = 0.16;
 export const MIN_LEAF_VITALITY = 0.45;
 const EPSILON = 1e-12;
 
 /** 採葉後にも残す葉を除いた実量。木部と根の蓄えを材料へ換算しない。 */
 export function plantLeafStock(world, source, target) {
-  if (world.simulationVersion < 39 || !['tree', 'bush'].includes(source) || !target) return null;
+  if (!['tree', 'bush'].includes(source) || !target) return null;
   const plant = (source === 'tree' ? world.trees : world.bushes)
     .find(item => item.id === target.id && item.x === target.x && item.y === target.y);
   if (!plant || plant.dormant || !isWalkable(world, plant.x, plant.y) || plant.growth < 0.45
@@ -18,7 +18,7 @@ export function plantLeafStock(world, source, target) {
   // 茂みの実葉量 growth * (0.12 + 0.88 * vitality) の可変部分だけを採る。
   const capacity = plant.growth * (source === 'tree' ? 2 * seasonInfo(world).foliage : 0.88);
   const available = capacity * (plant.vitality - MIN_LEAF_VITALITY);
-  return capacity > 0 && available + EPSILON >= PLANT_LEAF_BUNDLE ? { plant, capacity, available } : null;
+  return capacity > 0 && available + EPSILON >= LEAF_BUNDLE ? { plant, capacity, available } : null;
 }
 
 export function canGatherPlantLeaves(world, source, target, standing) {
@@ -28,7 +28,6 @@ export function canGatherPlantLeaves(world, source, target, standing) {
 
 /** 近くで見える植物の四隣だけを候補とする。実経路と帰路は共通の採材計画が判定する。 */
 export function plantLeafCandidates(world) {
-  if (world.simulationVersion < 39) return [];
   const candidates = [];
   for (const [source, plants] of [['tree', world.trees], ['bush', world.bushes]]) {
     for (const plant of plants) {
@@ -47,9 +46,9 @@ export function plantLeafCandidates(world) {
 export function harvestPlantLeaves(world, source, target, standing) {
   if (!canGatherPlantLeaves(world, source, target, standing)) return null;
   const stock = plantLeafStock(world, source, target);
-  stock.plant.vitality = clamp(stock.plant.vitality - PLANT_LEAF_BUNDLE / stock.capacity,
+  stock.plant.vitality = clamp(stock.plant.vitality - LEAF_BUNDLE / stock.capacity,
     MIN_LEAF_VITALITY, 1);
-  return { amount: PLANT_LEAF_BUNDLE, traits: materialProfile(stock.plant.heritage) };
+  return { amount: LEAF_BUNDLE, traits: materialProfile(stock.plant.heritage) };
 }
 
 export function faceGatherTarget(character) {

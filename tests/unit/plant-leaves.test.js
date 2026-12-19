@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plantLeafGarden, advanceLeafCharacter as advance } from '../support/plant-leaf-fixtures.js';
-import { plantLeafStock, harvestPlantLeaves, PLANT_LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
-import { leafGatheringCandidate, canHeapAt } from '../../src/character/leaf-piles.js';
+import { plantLeafStock, harvestPlantLeaves, LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
 import { addGroundMaterial } from '../../src/simulation/heritage.js';
 import { flowerSiteQuality, updateGarden } from '../../src/simulation/ecology.js';
-import { applyLeafDrift } from '../../src/simulation/leaf-drift.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
@@ -24,7 +22,7 @@ for (const source of ['tree', 'bush']) test(`${source}: 実歩行・12tick採葉
   assert.equal(world.character.actionTicks, 0);
   advance(world, 11); assert.equal(plant.vitality, 1);
   advance(world);
-  close(plantLeafStock(world, source, plant).capacity * (1 - plant.vitality), PLANT_LEAF_BUNDLE);
+  close(plantLeafStock(world, source, plant).capacity * (1 - plant.vitality), LEAF_BUNDLE);
   assert.equal(world.character.carrying, 'leaf');
   assert.equal(world.character.gatherTarget, null);
   assert.deepEqual(world.character.carriedTraits, { leafWidth: 0.85, branchSpread: 0.2 });
@@ -98,23 +96,13 @@ test('採取済みの葉は中断時に足元の土へ返し、葉山を残さ�
   advance(world); close(tile.fertility - fertility, 0.16 * 0.06);
 });
 
-test('計算39では供給・環境更新から地上葉を作らず、葉寄せと移送もしない（CHECK-93）', () => {
+test('落ちた葉は土へ還り、環境更新で地上葉を増やさない（CHECK-93）', () => {
   const world = plantLeafGarden();
   const tile = tileAt(world, 13, 10), fertility = tile.fertility;
-  addGroundMaterial(world, tile, 'leaf', 0.3, world.trees[0]);
+  addGroundMaterial(tile, 'leaf', 0.3, world.trees[0]);
   close(tile.fertility - fertility, 0.3 * 0.06); assert.equal(tile.litter, 0);
   for (let i = 0; i < 100; i++) updateGarden(world);
   assert.ok(world.tiles.every(item => item.litter === 0));
-  assert.equal(leafGatheringCandidate(world), null);
-  assert.equal(canHeapAt(world, { x: 12, y: 10 }), false);
-  assert.equal(applyLeafDrift(world).total, 0);
-  const noLeaves = flowerSiteQuality(tile, 1, null, 39);
-  assert.equal(flowerSiteQuality({ ...tile, litter: 1 }, 1, null, 39), noLeaves);
-});
-
-test('旧38の地上葉供給と被覆を保持し、新しい採葉は選ばない（CHECK-93）', () => {
-  const world = plantLeafGarden({ version: 38 }), tile = tileAt(world, 13, 10);
-  addGroundMaterial(world, tile, 'leaf', 0.3, world.trees[0]);
-  close(tile.litter, 0.3); assert.equal(plantLeafStock(world, 'tree', world.trees[0]), null);
-  assert.ok(flowerSiteQuality({ ...tile, litter: 1 }, 1, null, 38) < flowerSiteQuality(tile, 1, null, 38));
+  const noLeaves = flowerSiteQuality(tile, 1);
+  assert.equal(flowerSiteQuality({ ...tile, litter: 1 }, 1), noLeaves);
 });

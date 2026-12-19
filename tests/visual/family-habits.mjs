@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { stepWorld } from '../../src/simulation/world.js';
-import { gardenAtVersion50 } from './saved-garden.mjs';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS } from '../../src/core/config.js';
 
 // コマ列を左右に分け、親と子の両方に動きがあることを画素で確かめる。
@@ -24,18 +23,12 @@ async function frameFacts(card) {
   });
 }
 
-export async function familyHabitsCase(isolatedPage, screenshot, width) {
-  // 4日目に1号のおじぎを見た3号が、6日目に自分で花を眺めて同じ癖を覚える。
-  const world = gardenAtVersion50(8574, { climate: 'dry' });
-  const compact = width < 384;
-  const open = () => isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
-  const first = await open();
+async function checkHearts(open, world, captionPattern, expected, capture) {
+  const first = await open(world);
   try {
     const { page } = first;
     const caption = page.locator('#current-action');
-    assert.match(await caption.textContent(), /1号.*3号.*おじぎ/);
+    assert.match(await caption.textContent(), captionPattern);
     const hearts = () => page.locator('#garden').evaluate(async canvas => {
       const { drawHeart } = await import('/src/rendering/expressions.js');
       const stamp = document.createElement('canvas').getContext('2d');
@@ -51,14 +44,27 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
       for (let i = 0; i < pixels.length; i++) if (offsets.every(([d, color]) => pixels[i + d] === color)) count++;
       return count;
     });
-    assert.equal(await hearts(), 2);
-    await screenshot(page, 'family-watching-' + width);
+    assert.equal(await hearts(), expected);
+    if (capture) await capture(page);
     await page.clock.runFor(8 * TICK_MS);
     assert.equal(await hearts(), 0);
     assert.doesNotMatch(await caption.textContent(), /見てたよ/);
   } finally { await first.context.close(); }
-  stepWorld(world, 12875 - world.tick);
-  const { page, context } = await open();
+}
+
+export async function familyHabitsCase(isolatedPage, screenshot, width) {
+  const compact = width < 384;
+  const open = world => isolatedPage({ width, height: 800 }, {
+    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
+  });
+  // 実の持ち方を見た瞬間は、どちらの幅でも二人の頭上に空きがある。
+  await checkHearts(open, stepWorld(createWorld({ climate: 'dry' }), 5063), /1号.*3号.*実の持ち方/, 2,
+    page => screenshot(page, 'family-watching-' + width));
+  // おじぎを見た時、狭幅では子のハートが親の体に重なるため両方を隠す。字幕は残る。
+  const world = stepWorld(createWorld({ climate: 'wet' }), 5153);
+  await checkHearts(open, world, /1号.*3号.*おじぎ/, compact ? 0 : 2);
+  stepWorld(world, 12788 - world.tick);
+  const { page, context } = await open(world);
   try {
     const press = locator => compact ? locator.tap() : locator.click();
     const content = page.locator('#sheet-content');
@@ -75,7 +81,7 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     await page.clock.runFor(TICK_MS);
     assert.match(await page.locator('#current-action').textContent(), /ぴかりん3号.*1号/);
     await bow.scrollIntoViewIfNeeded();
-    assert.match(await bow.textContent(), /4日目.*6日目/);
+    assert.match(await bow.textContent(), /3日目.*6日目/);
     const frames = await frameFacts(bow);
     assert(frames.count > 1 && frames.movement.every(Boolean), 'おじぎを親子で見比べられる');
     assert.equal(frames.animated, !compact);
@@ -96,7 +102,7 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     await fits();
     await screenshot(page, 'family-links-' + width);
     await bow.scrollIntoViewIfNeeded();
-    assert.match(await bow.textContent(), /4日目.*6日目/);
+    assert.match(await bow.textContent(), /3日目.*6日目/);
     await screenshot(page, 'family-tree-habits-' + width);
     await press(bow.getByRole('button', { name: '見かけた場所', exact: true }));
     assert(await page.locator('#sheet').isHidden());

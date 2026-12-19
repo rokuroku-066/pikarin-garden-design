@@ -13,7 +13,7 @@ test('改装の計画は近隣・生活の余裕・実経路・間隔を満た�
   assert.ok(plan && plan.path.length > 0);
   assert.deepEqual(world, before);
   for (const mutate of [
-    w => { w.simulationVersion = 36; }, w => { w.character.hunger = 36; },
+    w => { w.character.hunger = 36; },
     w => { w.character.energy = 59.9; }, w => { w.character.light = 59.9; },
     w => { w.weather = 'rain'; }, w => { w.tick = 1800; },
     w => { w.character.carrying = 'leaf'; }, w => { w.character.x = 17; },

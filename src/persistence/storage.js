@@ -443,9 +443,8 @@ function inspectCharacter(world, checks) {
     requireThat(character.carrying === null && character.carryingFrom === null, '伐採前の手ぶら状態');
     requireThat(character.gatherSource === null, '伐採と旧居材の分離');
     requireThat(character.inspectKind === null && character.inspectFlowerId === null, '伐採と観察の分離');
-    const cuttingSpans = [1, 3];
     requireThat(character.target !== null && character.target.y === character.cutTarget.y
-      && cuttingSpans.includes(Math.abs(character.target.x - character.cutTarget.x)), '伐採対象と左右の足場');
+      && Math.abs(character.target.x - character.cutTarget.x) === 3, '伐採対象と左右の足場');
     requireThat(character.action === (character.path.length ? 'walk' : 'chop'), '伐採の移動と作業');
     // 対象が消えた直後も再開できる。実在・資源条件は次の行動更新で再確認する。
   }
@@ -500,18 +499,13 @@ function inspectCharacter(world, checks) {
   requireThat(typeof character.sunbathRecorded === 'boolean', '日光浴中の経験記録状態');
 }
 
-const canMigrate = saved => isRecord(saved) && saved.version === 3
-  && [47, 48, 49, 50].includes(saved.simulationVersion);
-
 export function unsupportedVersion(saved) {
-  return isRecord(saved) && !canMigrate(saved)
+  return isRecord(saved)
     && ((Number.isInteger(saved.version) && saved.version !== SAVE_VERSION)
       || (Number.isInteger(saved.simulationVersion) && saved.simulationVersion !== SIMULATION_VERSION));
 }
 
-// 花の記憶、親のしぐさの目撃、練習時の体内光、種の旅は任意。元の保存と覚えた癖を保ち、過去の体験は補わない。
-export function restoreWorld(saved) {
-  const world = canMigrate(saved) ? { ...saved, simulationVersion: SIMULATION_VERSION } : saved;
+export function restoreWorld(world) {
   const result = validateWorld(world);
   return result.ok ? { world: bindPrimary(world), error: null } : { world: null, error: result.error };
 }

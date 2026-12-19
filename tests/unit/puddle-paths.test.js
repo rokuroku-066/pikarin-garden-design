@@ -43,10 +43,10 @@ test('乾いた地面・浅い水では従来の短い道と踏み固めた道�
   }
 });
 
-test('水量差のない同点経路でも旧版の累積演算順を保ち、丸めだけで通り道を変えない', () => {
+test('水量差のない同点経路でも累積演算順を保ち、丸めだけで通り道を変えない', () => {
   const world = { width: 3, height: 2, config: { personality: 'balanced' },
     tiles: [0, 0.6, 0, 0.4, 0.2, 0].map(grass => ({ terrain: 'land', grass, wear: 0, puddle: 0 })) };
-  // 両経路の草量和は0.6。旧版の演算順では右→右→下が選ばれる。
+  // 両経路の草量和は0.6。累積の丸めを含めると右→右→下が選ばれる。
   // 一歩分を括ってから累積へ加える変更は、乾燥時にも下→右→右へ変えてしまう。
   const expected = [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }];
   for (const puddle of [0, 0.1, 1]) {
@@ -94,7 +94,7 @@ test('見える乾いた足場へ少し回り込み、雨が止んでも水が�
 
 test('近傍が一様に濡れていれば短い直線へ寄せず、従来の道の利点をそのまま保つ', () => {
   const world = corridors(true), dryRoute = findPath(world, start, goal);
-  assert.deepEqual(dryRoute, around, '旧費用では少し長い踏み固めた道の方が安い');
+  assert.deepEqual(dryRoute, around, '水がないときは少し長い踏み固めた道の方が安い');
   for (const puddle of [0.4, 0.8, 1]) {
     for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = puddle;
     assert.deepEqual(findPath(world, start, goal), dryRoute,

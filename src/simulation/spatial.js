@@ -123,8 +123,7 @@ function searchPath(world, start, goal, waterPenalty, ignoreStones, search) {
       }
     }
   }
-  const depth = world.simulationVersion >= 40
-    ? (ignoreStones ? surfaceWater : footingWater) : tile => tile.puddle ?? 0;
+  const depth = ignoreStones ? surfaceWater : footingWater;
   let shallowest = 1;
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     if (Math.abs(dx) + Math.abs(dy) > radius) continue;
@@ -159,7 +158,7 @@ function searchPath(world, start, goal, waterPenalty, ignoreStones, search) {
       const groundCost = 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
       const visible = Math.abs(start.x - nx) + Math.abs(start.y - ny) <= radius;
       const waterCost = visible ? Math.max(0, depth(tile) - puddleFloor) * waterPenalty : 0;
-      // 水量差がない場合は旧式の演算順も保ち、丸め誤差で同点経路を入れ替えない。
+      // 水量差がない場合は演算順を保ち、丸め誤差で同点経路を入れ替えない。
       const cost = currentCost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost
         + (fragile.has(index) ? 2 : 0);
       if (cost >= costs[index]) continue;

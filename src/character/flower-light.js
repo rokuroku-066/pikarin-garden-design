@@ -23,12 +23,12 @@ function suitableFlower(world, flower) {
   if (!flower) return false;
   const tile = tileAt(world, flower.x, flower.y);
   return tile?.terrain === 'land' && flowerCanUseLight(flower,
-    flowerSiteQuality(tile, flower.kind, null, world.simulationVersion), flowerWarmth(flower.kind, seasonInfo(world)));
+    flowerSiteQuality(tile, flower.kind), flowerWarmth(flower.kind, seasonInfo(world)));
 }
 
 export function canStartLightSharing(world) {
   const c = world.character;
-  return world.simulationVersion >= 30 && c.carrying === null && world.weather !== 'rain'
+  return c.carrying === null && world.weather !== 'rain'
     && dayInfo(world).phase !== '夜' && daylight(world) > 0
     && c.light >= 70 && c.energy >= 60 && c.hunger < 40;
 }
@@ -58,7 +58,7 @@ export function lightSharingSubject(world) {
 
 export function canContinueLightSharing(world) {
   const c = world.character, flower = lightSharingSubject(world);
-  return world.simulationVersion >= 30 && c.intent === 'shareLight' && c.carrying === null
+  return c.intent === 'shareLight' && c.carrying === null
     && world.weather !== 'rain' && dayInfo(world).phase !== '夜' && daylight(world) > 0
     && c.hunger < 48 && c.energy >= 25 && c.light > 60 && Boolean(flower)
     && isLightSharingPoint(flower, c.target) && isWalkable(world, c.target.x, c.target.y);
@@ -94,7 +94,7 @@ export function completeLightSharing(world) {
   if (!(received > 0)) return null;
   c.light -= amount;
   world.stats.lightGifts += 1;
-  if (world.simulationVersion >= 44) flower.lightGifts = (flower.lightGifts ?? 0) + 1;
+  flower.lightGifts = (flower.lightGifts ?? 0) + 1;
   if (world.actor && !world.social.caredFlowers.includes(flower.id)) world.social.caredFlowers.push(flower.id);
   recordEventAt(world, 'light-gift', `小花へ光を分けた（${flower.x + 1}, ${flower.y + 1}）。`, flower, { flowerId: flower.id });
   return { flower, amount, received };

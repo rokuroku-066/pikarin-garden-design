@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-export async function firefliesCase(page, output, natural = []) {
+export async function firefliesCase(page, output) {
   await mkdir(output, { recursive: true });
-  const result = await page.evaluate(async naturalSamples => {
+  const result = await page.evaluate(async () => {
     const { createWorld } = await import('/src/simulation/world.js');
     const { updateFireflies } = await import('/src/simulation/fireflies.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
@@ -12,7 +12,7 @@ export async function firefliesCase(page, output, natural = []) {
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
-    const failures = [], checks = [], scenes = [], naturalChecks = [];
+    const failures = [], checks = [], scenes = [];
     const check = (value, message) => { if (!value) failures.push(message); };
     const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     const world = createWorld({ seed: '夜に灯る蛍の庭', season: 'spring' });
@@ -145,28 +145,11 @@ export async function firefliesCase(page, output, natural = []) {
           44 + Math.round((center.y + .5) * tile) - 64, 128, 128, x, y + 22, 256, 256);
       }
       scenes.push({ name: `fireflies-${size}-sequence`, data: sheet.toDataURL() });
-      for (const sample of naturalSamples) {
-        const pixels = render(sample.world);
-        check(validateWorld(sample.world).ok, `${size}/${sample.name}: 自然保存が有効`);
-        check(equal(pixels, render(sample.world)), `${size}/${sample.name}: 自然世界の再描画一致`);
-        scenes.push({ name: `fireflies-${size}-natural-${sample.name}`, data: canvas.toDataURL() });
-        const point = sample.world.fireflies[0];
-        const crop = document.createElement('canvas'); crop.width = 384; crop.height = 384;
-        const cropCtx = crop.getContext('2d'); cropCtx.imageSmoothingEnabled = false;
-        const left = Math.max(0, Math.min(canvas.width - 96, 24 + Math.round((point.x + .5) * tile) - 48));
-        const top = Math.max(0, Math.min(canvas.height - 96, 44 + Math.round((point.y + .5) * tile) - 48));
-        cropCtx.drawImage(canvas, left, top, 96, 96, 0, 0, 384, 384);
-        scenes.push({ name: `fireflies-${size}-natural-${sample.name}-detail`, data: crop.toDataURL() });
-        const noFireflies = structuredClone(sample.world); noFireflies.fireflies = [];
-        naturalChecks.push({ size, name: sample.name, tick: sample.world.tick,
-          count: sample.world.fireflies.length, visible: !equal(pixels, render(noFireflies)) });
-      }
       check(fractional === 0, `${size}: 整数ドット`);
       checks.push({ size, draws, fractional, snapshots: snapshots.length });
     }
-    if (naturalSamples.length) check(naturalChecks.some(sample => sample.visible), '自然な庭でも蛍が見える');
-    return { failures, checks, naturalChecks, scenes, stages: snapshots.map(s => s.label) };
-  }, natural);
+    return { failures, checks, scenes, stages: snapshots.map(s => s.label) };
+  });
   for (const scene of result.scenes) {
     await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
   }

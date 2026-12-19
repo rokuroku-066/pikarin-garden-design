@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { ornamentPlan } from '../../src/simulation/ornaments.js';
-import { LEAF_BUNDLE } from '../../src/character/leaf-piles.js';
-import { PLANT_LEAF_BUNDLE, plantLeafStock } from '../../src/character/plant-leaves.js';
+import { LEAF_BUNDLE, plantLeafStock } from '../../src/character/plant-leaves.js';
 import { applyOperations, enqueueOperation, previewOperation } from '../../src/progression/operations.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { drawOrnament } from '../../src/rendering/ornaments.js';
@@ -41,7 +40,7 @@ test('風車とモビールは予告した採取元から各一束だけ使い�
     assert.deepEqual(saved, world);
     assert.equal(world.progress.lastResult.ok, false);
     assert.equal(tile.twigs, tileAt(before, op.x, op.y).twigs - LEAF_BUNDLE);
-    assert.equal(plant.vitality, vitality - PLANT_LEAF_BUNDLE / capacity);
+    assert.equal(plant.vitality, vitality - LEAF_BUNDLE / capacity);
     assert.equal(world.progress.balance, before.progress.balance);
     assert.deepEqual(world.ornaments, [{ kind: type, x: op.x, y: op.y, leafWidth: plant.heritage.leafWidth,
       branchSpread: 0.92, lastVisit: null, extraLeaf: null }]);

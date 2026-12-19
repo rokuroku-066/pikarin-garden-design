@@ -4,18 +4,13 @@ import { createWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { completeRelocation, updateNestComfort, updateAbandonedNests } from '../../src/simulation/homes.js';
 import { FURNISHING_CAPACITY, emptyFurnishings, furnishingsOf, baseNestMaterials,
-  initializeFurnishings, canDoNestTask, nextNestTask, completeNestTask,
+  canDoNestTask, nextNestTask, completeNestTask,
   removeNestMaterial, weatherNest, flattenNest } from '../../src/simulation/nest-furnishing.js';
-
-// 計算37の既存契約を固定する。38で追加した屋根は別試験で確認する。
-const LEGACY_CAPACITY = Object.fromEntries(Object.entries(FURNISHING_CAPACITY).filter(([key]) => key !== 'roof'));
 
 const close = (actual, expected, label = '') => assert.ok(Math.abs(actual - expected) < 1e-10,
   `${label}: ${actual} ≈ ${expected}`);
 function garden() {
   const world = createWorld({ seed: '部位と手入れの有限な材料', season: 'spring' });
-  world.simulationVersion = 37;
-  initializeFurnishings(world);
   world.tick = 600;
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', grass: 0.6, shade: 0,
@@ -27,7 +22,7 @@ function garden() {
   return world;
 }
 function equipped(world) {
-  Object.assign(world.nest.furnishings, LEGACY_CAPACITY, { roof: 0, loft: 0.8, order: 0.8 });
+  Object.assign(world.nest.furnishings, FURNISHING_CAPACITY, { roof: 0, loft: 0.8, order: 0.8 });
   return world.nest;
 }
 function freeze(value) {
@@ -68,10 +63,10 @@ test('CHECK-85: 部位と仕上げは実材料を配分し、有限な完成後�
     const base = baseNestMaterials(world.nest);
     assert.ok(base.leaves >= 0.48 && base.twigs >= 0.24);
   }
-  assert.deepEqual([...seen].sort(), ['decor', 'frame', 'mat', 'pillow'].sort());
-  for (const [part, capacity] of Object.entries(LEGACY_CAPACITY)) close(world.nest.furnishings[part], capacity);
+  assert.deepEqual([...seen].sort(), Object.keys(FURNISHING_CAPACITY).sort());
+  for (const [part, capacity] of Object.entries(FURNISHING_CAPACITY)) close(world.nest.furnishings[part], capacity);
   assert.equal(nextNestTask(world), null);
-  assert.equal(world.stats.nestFurnishings, 15);
+  assert.equal(world.stats.nestFurnishings, 21);
   assert.equal(world.stats.nestTendings, 0, '使っていない敷面を余分に手入れしない');
   assert.equal(world.rngState, rng);
   world.nest.furnishings.frame -= 0.001;
@@ -83,7 +78,7 @@ test('CHECK-85: 部位と仕上げは実材料を配分し、有限な完成後�
 test('CHECK-85: 毎回の睡眠でふくらみが失われても部位を先に育て、完成後に手入れする', () => {
   const world = garden(), amounts = [world.nest.leaves, world.nest.twigs], tasks = [];
   world.character.action = 'sleep';
-  for (let work = 0; work < 15; work++) {
+  for (let work = 0; work < 21; work++) {
     // 改装できる機会が1睡眠に1回だけの条件でも、fluffで使い切らない。
     for (let tick = 0; tick < 1600; tick++) flattenNest(world);
     const task = nextNestTask(world);
@@ -91,8 +86,8 @@ test('CHECK-85: 毎回の睡眠でふくらみが失われても部位を先に�
     assert.equal(completeNestTask(world, task), true);
     tasks.push(task);
   }
-  assert.deepEqual([...new Set(tasks)].sort(), ['decor', 'frame', 'mat', 'pillow'].sort());
-  for (const [key, value] of Object.entries(LEGACY_CAPACITY)) close(world.nest.furnishings[key], value);
+  assert.deepEqual([...new Set(tasks)].sort(), Object.keys(FURNISHING_CAPACITY).sort());
+  for (const [key, value] of Object.entries(FURNISHING_CAPACITY)) close(world.nest.furnishings[key], value);
   assert.deepEqual([world.nest.leaves, world.nest.twigs], amounts);
   assert.equal(nextNestTask(world), 'fluff');
   assert.equal(completeNestTask(world, 'fluff'), true);
@@ -196,12 +191,13 @@ test('CHECK-85: 旧居の一束回収は内訳と総量を比例して減らし�
 
 test('CHECK-85: 寝床で実際に眠るとふくらみが下がり、手入れで戻る', () => {
   const world = garden(); const nest = equipped(world);
+  nest.furnishings.roof = FURNISHING_CAPACITY.roof;
   const amounts = [nest.leaves, nest.twigs];
   world.character.action = 'sleep';
   for (let i = 0; i < 600; i++) flattenNest(world);
   close(nest.furnishings.loft, 0.41);
   assert.equal(nextNestTask(world), 'fluff');
-  completeNestTask(world, 'fluff');
+  assert.equal(completeNestTask(world, 'fluff'), true);
   close(nest.furnishings.loft, 0.76);
   assert.deepEqual([nest.leaves, nest.twigs], amounts);
   for (const [action, x] of [['sleep', 11], ['explore', 10]]) {
@@ -241,14 +237,4 @@ test('CHECK-85: 飾りの実量は回復に加えず、手入れしても快適�
   equipped(world); updateNestComfort(world); assert.equal(world.nest.comfort, 1);
   world.nest.leaves = world.nest.twigs = 0;
   updateNestComfort(world); assert.equal(world.nest.comfort, 0);
-});
-
-test('CHECK-85: 旧36の世界は新部位の作業と睡眠による変化を始めない', () => {
-  const world = garden(); equipped(world); world.simulationVersion = 36;
-  world.character.action = 'sleep';
-  const before = structuredClone(world);
-  assert.equal(nextNestTask(world), null);
-  assert.equal(completeNestTask(world, 'fluff'), false);
-  flattenNest(world);
-  assert.deepEqual(world, before);
 });

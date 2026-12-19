@@ -1,4 +1,3 @@
-// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { access, mkdir, writeFile } from 'node:fs/promises';
@@ -529,7 +528,7 @@ async function widerMapCase() {
   try {
     const facts = await page.evaluate(async () => {
       const { createWorld } = await import('/src/simulation/world.js');
-      const { expandWorld } = await import('/src/simulation/expansion.js');
+      const { INITIAL_WIDTH, INITIAL_HEIGHT } = await import('/src/core/config.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenViewport } = await import('/src/rendering/viewport.js');
       const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
@@ -537,10 +536,13 @@ async function widerMapCase() {
       const failures = [], checks = [], scenes = [];
       const require = (condition, message) => { if (!condition && failures.length < 30) failures.push(message); };
       const input = { seed: '広がる庭の比較', climate: 'mild' };
-      // 同じ個体の拡張前後を比較する。新規36の形質生成と地図拡張を混同しない。
-      const oldWorld = createWorld(input, { legacySize: true }), wideWorld = structuredClone(oldWorld);
-      expandWorld(wideWorld);
-      require(oldWorld.width === 32 && oldWorld.height === 24 && wideWorld.width === 40 && wideWorld.height === 30, '新旧の世界寸法');
+      // 同じ庭から初期領域だけを切り出し、地図の大きさによる描画の差を調べる。
+      const wideWorld = createWorld(input), oldWorld = structuredClone(wideWorld);
+      oldWorld.tiles = oldWorld.tiles.filter((_, i) =>
+        i % wideWorld.width < INITIAL_WIDTH && Math.floor(i / wideWorld.width) < INITIAL_HEIGHT);
+      oldWorld.width = INITIAL_WIDTH;
+      oldWorld.height = INITIAL_HEIGHT;
+      require(oldWorld.width === 32 && oldWorld.height === 24 && wideWorld.width === 40 && wideWorld.height === 30, '初期領域と庭の寸法');
       for (const world of [oldWorld, wideWorld]) {
         world.tick = 600; world.weather = 'sunny';
         Object.assign(world.character, { x: 15, y: 14, previousX: 15, previousY: 14,
@@ -780,7 +782,7 @@ async function gardenFeaturesCase() {
         for (let index = 0; index < world.tiles.length; index++) {
           if (world.tiles[index].terrain === 'land') Object.assign(world.tiles[index],
             { puddle: index % 5 === 0 ? 0.75 : 0, footprints: index % 5 === 1 ? 0.8 : 0,
-              litter: index % 7 === 0 ? 0.5 : 0, twigs: index % 7 === 1 ? 0.5 : 0 });
+              litter: 0, twigs: index % 7 === 1 ? 0.5 : 0 });
         }
         if (render(world) === dry) throw new Error('雨の痕跡と材料が描画に反映されない');
         scenes.push({ name: `rain-traces-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
@@ -1514,68 +1516,58 @@ async function groundMaterialsCase() {
         render();
         for (const season of ['spring', 'summer', 'autumn', 'winter']) {
           world.config.season = season;
-          for (const kind of ['twigs']) {
-            for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
-            const baseline = render();
-            let fullMask, lightMask, pileMask, lightPixels;
-            const totals = [], frames = [];
-            for (const amount of amounts) {
-              for (const cell of world.tiles) {
-                cell.litter = kind === 'twigs' ? 0 : amount;
-                cell.twigs = kind === 'litter' ? 0 : amount;
-              }
-              const pixels = render(), repeated = render();
-              if (pixels.some((value, index) => value !== repeated[index])) throw new Error('落材の再描画が不一致');
-              const mask = new Uint8Array(canvas.width * canvas.height);
-              const perCell = new Uint16Array(world.width * world.height);
-              for (let p = 0; p < mask.length; p++) {
-                const offset = p * 4;
-                if (pixels[offset] === baseline[offset] && pixels[offset + 1] === baseline[offset + 1]
-                  && pixels[offset + 2] === baseline[offset + 2]) continue;
-                mask[p] = 1;
-                const x = Math.floor(((p % canvas.width) - 24) / tile);
-                const y = Math.floor((Math.floor(p / canvas.width) - 44) / tile);
-                if (x < 0 || y < 0 || x >= world.width || y >= world.height) throw new Error('外縁へ採集材料が描かれた');
-                perCell[y * world.width + x]++;
-              }
-              const total = perCell.reduce((sum, count) => sum + count, 0);
-              if (amount === 0 && total !== 0) throw new Error('材料ゼロなのに描画が残る');
-              if (amount >= 0.16 && perCell.some(count => count === 0)) throw new Error('採集できる材料が地面に表示されない');
-              if (Math.max(...perCell) > tile * tile / 3) throw new Error('落材がセルの三分の一以上を覆う');
-              totals.push(total);
-              if (amount === 0.16) { lightMask = mask; lightPixels = pixels; }
-              if (amount === 0.4) pileMask = mask;
-              if (amount === 1) fullMask = mask;
-              if (season === 'spring') {
-                const frame = document.createElement('canvas'); frame.width = canvas.width; frame.height = canvas.height;
-                frame.getContext('2d').drawImage(canvas, 0, 0); frames.push(frame);
-              }
+          for (const cell of world.tiles) cell.twigs = 0;
+          const baseline = render();
+          let fullMask, lightMask, lightPixels;
+          const totals = [], frames = [];
+          for (const amount of amounts) {
+            for (const cell of world.tiles) cell.twigs = amount;
+            const pixels = render(), repeated = render();
+            if (pixels.some((value, index) => value !== repeated[index])) throw new Error('落材の再描画が不一致');
+            const mask = new Uint8Array(canvas.width * canvas.height);
+            const perCell = new Uint16Array(world.width * world.height);
+            for (let p = 0; p < mask.length; p++) {
+              const offset = p * 4;
+              if (pixels[offset] === baseline[offset] && pixels[offset + 1] === baseline[offset + 1]
+                && pixels[offset + 2] === baseline[offset + 2]) continue;
+              mask[p] = 1;
+              const x = Math.floor(((p % canvas.width) - 24) / tile);
+              const y = Math.floor((Math.floor(p / canvas.width) - 44) / tile);
+              if (x < 0 || y < 0 || x >= world.width || y >= world.height) throw new Error('外縁へ採集材料が描かれた');
+              perCell[y * world.width + x]++;
             }
-            if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
-            if (kind === 'twigs' && totals.at(-1) <= totals[amounts.indexOf(0.4)]) throw new Error('積もった小枝の量が形に現れない');
-            // 葉は0.30で片から山へ切り替わる。山同士と小枝では既存位置を保つ。
-            const retainedMask = kind === 'twigs' ? lightMask : pileMask;
-            if (retainedMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で山または小枝の位置が変化した');
-            for (const cell of world.tiles) {
-              cell.litter = kind === 'twigs' ? 0 : 0.16;
-              cell.twigs = kind === 'litter' ? 0 : 0.16;
-            }
-            if (render().some((value, index) => value !== lightPixels[index])) throw new Error('量を戻しても同じ材料配置に戻らない');
-            for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0; }
-            if (render().some((value, index) => value !== baseline[index])) throw new Error('材料消失後の地面が復元しない');
-            checks.push({ size, season, kind, totals });
+            const total = perCell.reduce((sum, count) => sum + count, 0);
+            if (amount === 0 && total !== 0) throw new Error('材料ゼロなのに描画が残る');
+            if (amount >= 0.16 && perCell.some(count => count === 0)) throw new Error('採集できる材料が地面に表示されない');
+            if (Math.max(...perCell) > tile * tile / 3) throw new Error('落材がセルの三分の一以上を覆う');
+            totals.push(total);
+            if (amount === 0.16) { lightMask = mask; lightPixels = pixels; }
+            if (amount === 1) fullMask = mask;
             if (season === 'spring') {
-              const gallery = document.createElement('canvas'); gallery.width = canvas.width * 4; gallery.height = (canvas.height + 22) * 2;
-              const g = gallery.getContext('2d'); g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
-              g.font = '12px sans-serif'; g.fillStyle = '#39442c';
-              frames.forEach((frame, index) => {
-                const x = index % 4 * canvas.width, y = Math.floor(index / 4) * (canvas.height + 22);
-                g.fillText(`${kind} ${amounts[index]}`, x + 4, y + 15); g.drawImage(frame, x, y + 22);
-              });
-              scenes.push({ name: `ground-material-${kind}-${size}`, data: gallery.toDataURL() });
+              const frame = document.createElement('canvas'); frame.width = canvas.width; frame.height = canvas.height;
+              frame.getContext('2d').drawImage(canvas, 0, 0); frames.push(frame);
             }
           }
-          for (const cell of world.tiles) { cell.litter = 0; cell.twigs = 0.7; }
+          if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
+          if (totals.at(-1) <= totals[amounts.indexOf(0.4)]) throw new Error('積もった小枝の量が形に現れない');
+          if (lightMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で小枝の位置が変化した');
+          for (const cell of world.tiles) cell.twigs = 0.16;
+          if (render().some((value, index) => value !== lightPixels[index])) throw new Error('量を戻しても同じ材料配置に戻らない');
+          for (const cell of world.tiles) cell.twigs = 0;
+          if (render().some((value, index) => value !== baseline[index])) throw new Error('材料消失後の地面が復元しない');
+          checks.push({ size, season, kind: 'twigs', totals });
+          if (season === 'spring') {
+            const gallery = document.createElement('canvas'); gallery.width = canvas.width * 4; gallery.height = (canvas.height + 22) * 2;
+            const g = gallery.getContext('2d'); g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
+            g.font = '12px sans-serif'; g.fillStyle = '#39442c';
+            frames.forEach((frame, index) => {
+              const x = index % 4 * canvas.width, y = Math.floor(index / 4) * (canvas.height + 22);
+              g.fillText(`twigs ${amounts[index]}`, x + 4, y + 15); g.drawImage(frame, x, y + 22);
+            });
+            scenes.push({ name: `ground-material-twigs-${size}`, data: gallery.toDataURL() });
+          }
+
+          for (const cell of world.tiles) cell.twigs = 0.7;
           render(); scenes.push({ name: `ground-material-${season}-${size}`, data: canvas.toDataURL() });
         }
       }

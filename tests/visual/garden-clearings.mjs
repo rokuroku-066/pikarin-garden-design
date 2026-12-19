@@ -2,15 +2,14 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-/** 計算39の輪郭と地上葉廃止。制御配置を自然な長期の景観評価と区別する。 */
-export async function gardenClearingsCase(page, output, natural = []) {
-  const facts = await page.evaluate(async naturalWorlds => {
+/** 果樹の輪郭と地面の跡、採葉の姿勢を確かめる。 */
+export async function gardenClearingsCase(page, output) {
+  const facts = await page.evaluate(async () => {
     const { createWorld } = await import('/src/simulation/world.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
     const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
-    const { SIMULATION_VERSION } = await import('/src/core/config.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
@@ -27,8 +26,7 @@ export async function gardenClearingsCase(page, output, natural = []) {
     };
     const fixture = () => {
       const w = createWorld({ seed: '木立の輪郭と採葉', season: 'spring' });
-      // 保存再開は現行版で確認し、下の旧38/39の描画比較は導入時の契約として保つ。
-      w.simulationVersion = SIMULATION_VERSION; w.tick = 600; w.weather = 'sunny';
+      w.tick = 600; w.weather = 'sunny';
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: .2,
         moisture: .5, fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
       w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
@@ -122,9 +120,6 @@ export async function gardenClearingsCase(page, output, natural = []) {
         const clean = render(onlyGround);
         for (const cell of onlyGround.tiles) cell.litter = 1;
         check(same(clean, render(onlyGround)), `${size}: 地上葉を描いている`);
-        onlyGround.simulationVersion = 38;
-        check(!same(clean, render(onlyGround)), `${size}: 旧38の葉描画を保持`);
-        onlyGround.simulationVersion = 39;
         for (const cell of onlyGround.tiles) { cell.litter = 0; cell.twigs = .9; cell.footprints = .8; }
         check(!same(clean, render(onlyGround)), `${size}: 小枝/足跡まで消した`);
         const overlap = structuredClone(w); Object.assign(overlap.character, { x: 16, y: 14, previousX: 16, previousY: 14 });
@@ -144,18 +139,7 @@ export async function gardenClearingsCase(page, output, natural = []) {
           s.drawImage(source, 24 + 16.5 * tile - 32, 44 + 15.7 * tile - 78, 64, 82, i * 128, 20, 128, 164);
         }
         scenes.push({ name: `garden-clearings-${size}`, data: sheet.toDataURL() });
-        for (const natural of naturalWorlds) {
-          if (natural.direct) {
-            render(natural.world); scenes.push({ name: `garden-clearings-${natural.name}-${size}`, data: canvas.toDataURL() });
-            continue;
-          }
-          const old = natural.world, next = structuredClone(old); next.simulationVersion = 39;
-          for (const cell of next.tiles) cell.litter = 0;
-          for (const [label, world] of [['before', old], ['after', next]]) {
-            render(world); scenes.push({ name: `garden-clearings-${natural.name}-${size}-${label}`, data: canvas.toDataURL() });
-          }
-        }
-        checks.push({ size, forms, draws, groundLeavesAbsent: true, legacyLeavesPresent: true, saveResume: true });
+        checks.push({ size, forms, draws, groundLeavesAbsent: true, saveResume: true });
       }
       // 採葉は既存本体を持ち上げるだけ。実採取前に葉束を描かず、再開はtickから同じ姿勢。
       for (const facing of ['front', 'back', 'left', 'right']) {
@@ -171,7 +155,7 @@ export async function gardenClearingsCase(page, output, natural = []) {
       check(fractional === 0, '整数ドット描画');
     } finally { CanvasRenderingContext2D.prototype.fillRect = originalFill; }
     return { failures, checks, scenes, fractional };
-  }, natural);
+  });
   await mkdir(output, { recursive: true });
   for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
   await writeFile(resolve(output, 'garden-clearings.json'), JSON.stringify({ failures: facts.failures, checks: facts.checks, fractional: facts.fractional }, null, 2));

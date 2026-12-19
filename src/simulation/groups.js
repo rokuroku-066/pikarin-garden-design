@@ -1,5 +1,5 @@
 import { ENVIRONMENT_INTERVAL, MAX_FRUIT, TICKS_PER_DAY } from '../core/config.js';
-import { LEAF_BUNDLE } from '../character/leaf-piles.js';
+import { LEAF_BUNDLE } from '../character/plant-leaves.js';
 import { actorName, actorView, distanceToHome, stageOf } from './actors.js';
 import { recordEvent } from './events.js';
 import { materialProfile } from './heritage.js';

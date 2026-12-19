@@ -9,7 +9,7 @@ import { distance, findPath, tileAt } from '../../src/simulation/spatial.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { updatePersonality } from '../../src/character/personality.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { LEAF_BUNDLE } from '../../src/character/leaf-piles.js';
+import { LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
 
 // 既に成体がそろい、材料を集めた寝床からの分家を観測する。
 function family(count = 5) {

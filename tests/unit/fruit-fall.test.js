@@ -1,32 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { updateEnvironment } from '../../src/simulation/environment.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import { nextRandom, randomInt } from '../../src/core/random.js';
 import { tileAt as tile } from '../../src/simulation/spatial.js';
-import { fruitFallGarden, findFruitFallRng as findRng, FRUIT_FALL_RNG as falling } from '../support/fruit-fall-fixtures.js';
+import { fruitFallGarden as garden, findFruitFallRng as findRng, FRUIT_FALL_RNG as falling } from '../support/fruit-fall-fixtures.js';
 
-// 落果だけを計算36/旧32で比較し、37の寝床分解による土の還元は混ぜない。
-// 双方の地表を湿らせて別規則の葉移送も止める。
-const COMPARISON_VERSION = 36;
-function garden() {
-  const world = fruitFallGarden();
-  world.simulationVersion = COMPARISON_VERSION;
-  for (const tile of world.tiles) if (tile.terrain === 'land') tile.puddle = 1;
-  return world;
-}
-
-// 同じ現行環境の旧32分岐を基準に、落果による有限差だけを組み立てる。
-function oldResult(w) { const old = structuredClone(w); old.simulationVersion = 32; updateEnvironment(old); return old; }
+// 落果の抽選に外れる対照から、実1個・種・日記・乱数の差だけを組み立てる。
+const noFall = findRng(r => r.chance >= .006);
 function expectedFall(w, retained) {
-  const result = oldResult(w), t = result.trees[0]; t.fruit -= 1; result.simulationVersion = COMPARISON_VERSION;
-  const p = { x: t.x + falling.dx, y: t.y + falling.dy };
-  if (retained) result.seeds.push({ ...p, age: 20 });
+  const result = structuredClone(w);
+  result.rngState = noFall.initial;
+  updateEnvironment(result);
+  const tree = result.trees[0];
+  tree.fruit -= 1;
   result.rngState = falling.final;
-  if (retained) result.diary.push({ tick: w.tick, type: 'fruit-fall', text: `熟した実が木から落ちた（${t.x + 1}, ${t.y + 1}）。`
-    + `種が残った（${p.x + 1}, ${p.y + 1}）。` });
+  if (retained) {
+    const point = { x: tree.x + falling.dx, y: tree.y + falling.dy };
+    result.seeds.push({ ...point, age: 20, fruit: true, parents: [tree.id] });
+    result.diary.push({ ...point, treeId: tree.id, id: result.records.nextId++, tick: w.tick, type: 'fruit-fall',
+      text: `熟した実が木から落ちた（${tree.x + 1}, ${tree.y + 1}）。種が残った（${point.x + 1}, ${point.y + 1}）。` });
+  }
   return result;
 }
 
@@ -36,10 +31,14 @@ test('満実の実在1個だけが近隣へ落ち、他の資源・身体・消�
   assert.equal(w.stats.seedsDropped, 0); assert.equal(w.stats.meals, 0);
 });
 
-test('実4未満・同じ更新で満実・成木未満では旧32の全結果と乱数を保つ（CHECK-74）', () => {
+test('実4未満・同じ更新で満実・成木未満では落果を抽選しない（CHECK-74）', () => {
   for (const [growth, fruit] of [[1, 0], [1, 2], [1, 3], [1, 3.999], [.79, 4], [.7999, 4]]) {
     const w = garden(); w.trees[0].growth = growth; w.trees[0].fruit = fruit; w.rngState = falling.initial;
-    const old = oldResult(w); updateEnvironment(w); assert.deepEqual(w, { ...old, simulationVersion: COMPARISON_VERSION });
+    updateEnvironment(w);
+    assert.equal(w.rngState, falling.initial);
+    assert.ok(w.trees[0].fruit >= fruit);
+    assert.equal(w.seeds.length, 0);
+    assert.equal(w.diary.some(event => event.type === 'fruit-fall'), false);
   }
 });
 
@@ -88,7 +87,6 @@ test('自然落果で47から48へ達した後も、実採取と食事で49粒�
   assert.deepEqual(position, { x: 18, y: 14, age: 0 });
   assert.equal(heritage.family, 0, '由来不明の制御用果実から家系を推測しない');
   assert.equal(heritage.generation, 1);
-
 });
 
 test('同更新で期限切れになる重複種を先読みして補充せず、実は落ちても記録を増やさない（CHECK-74）', () => {
@@ -123,12 +121,15 @@ test('落下先の陰・踏圧・寝床・他木を避けて配送し直さず�
       initializeTreeStructure(w.trees[1]); w.nextTreeId = 2;
     }]) {
     const w = garden(); w.rngState = falling.initial; changed(w); updateEnvironment(w);
-    assert.equal(w.seeds.length, 1); assert.deepEqual(w.seeds[0], { x: 21, y: 16, age: 20 });
+    assert.equal(w.seeds.length, 1); assert.deepEqual(w.seeds[0], { x: 21, y: 16, age: 20, fruit: true, parents: [0] });
   }
 });
 
 test('枯死時は既存の残実だけが落ち、同じ木から余剰実を二重に落とさない（CHECK-74）', () => {
   const w = garden(); w.rngState = falling.initial; w.trees[0].vitality = 0; w.trees[0].exhaustion = 1;
-  const old = oldResult(w); updateEnvironment(w); assert.deepEqual(w, { ...old, simulationVersion: COMPARISON_VERSION });
+  updateEnvironment(w);
+  assert.equal(w.seeds.length, 4);
+  assert.ok(w.seeds.every(seed => seed.fruit && seed.parents[0] === 0));
+  assert.deepEqual([w.seeds[0].x, w.seeds[0].y], [18, 14]);
   assert.equal(w.trees.length, 0); assert.equal(w.stats.withered, 1); assert.equal(w.diary.some(x => x.type === 'fruit-fall'), false);
 });

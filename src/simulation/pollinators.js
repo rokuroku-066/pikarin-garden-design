@@ -5,31 +5,12 @@ import { tileAt } from './spatial.js';
 import { recordFact } from './events.js';
 
 export const MAX_BUTTERFLIES = 3;
-export const BUTTERFLY_SPEED = 0.035;
 export const POLLINATION_TICKS = 40;
 export const BUTTERFLY_VISITOR_SPEED = 0.06;
 export const BUTTERFLY_MAX_STAY = 840;
 export const BUTTERFLY_MAX_ROAM = 140;
 export const BUTTERFLY_MAX_GAP = 960;
 export const BUTTERFLY_MARGIN = 2;
-
-/** 過去の訪花は補わず、現在の花か寝床の位置から少数の蝶を導入する。 */
-export function initializePollinators(world, { overwrite = false } = {}) {
-  if (world.simulationVersion >= 41) {
-    if (overwrite || !world.butterflies || !world.butterflyTraffic) initializeButterflyTraffic(world);
-    if (world.stats.butterflyVisits === undefined) world.stats.butterflyVisits = 0;
-    return world;
-  }
-  if (overwrite || !world.butterflies) {
-    const anchors = [...world.flowers].sort((a, b) => a.id - b.id);
-    world.butterflies = Array.from({ length: MAX_BUTTERFLIES }, (_, id) => {
-      const point = anchors[id] ?? world.nest;
-      return { id, x: point.x, y: point.y, targetFlowerId: null, lastFlowerId: null, visitTicks: 0 };
-    });
-  }
-  if (overwrite || world.stats.butterflyVisits === undefined) world.stats.butterflyVisits = 0;
-  return world;
-}
 
 export function butterfliesActive(world) {
   return world.weather === 'sunny' && daylight(world) > 0.2 && seasonInfo(world).temperature > 10;
@@ -71,11 +52,11 @@ function outsidePoint(world, point) {
     < Math.hypot(best.x - point.x, best.y - point.y) ? candidate : best);
 }
 
-export function initializeButterflyTraffic(world) {
+export function initializePollinators(world) {
   world.butterflies = [];
   world.butterflyTraffic = { nextArrivalTick: 0, nextId: 0 };
   world.butterflyTraffic.nextArrivalTick = nextArrival(world);
-  if (world.stats.butterflyVisits === undefined) world.stats.butterflyVisits = 0;
+  world.stats.butterflyVisits = 0;
   return world;
 }
 
@@ -116,7 +97,8 @@ function chooseFlower(butterfly, flowers) {
     || (score(flower) === score(best) && flower.id < best.id) ? flower : best, null);
 }
 
-function updateVisitors(world) {
+/** 移動、到着後の滞在、受粉を世界tickで計算する。 */
+export function updatePollinators(world) {
   const active = butterfliesActive(world);
   const flowers = active ? world.flowers.filter(flower => visitable(world, flower)) : [];
   if (world.butterflies.length === 0) {
@@ -164,13 +146,11 @@ function updateVisitors(world) {
     } else {
       butterfly.visitTicks += 1;
       if (butterfly.visitTicks === POLLINATION_TICKS) {
-        if (world.simulationVersion >= 44) {
-          const previous = world.flowers.find(flower => flower.id === butterfly.lastFlowerId);
-          if (!target.pollen?.manual && previous?.heritage && previous !== target) {
-            target.pollen = { id: previous.id, heritage: { ...previous.heritage } };
-          }
-          recordFact(world, 'pollination', { flowerId: target.id });
+        const previous = world.flowers.find(flower => flower.id === butterfly.lastFlowerId);
+        if (!target.pollen?.manual && previous?.heritage && previous !== target) {
+          target.pollen = { id: previous.id, heritage: { ...previous.heritage } };
         }
+        recordFact(world, 'pollination', { flowerId: target.id });
         target.pollination = clamp((target.pollination ?? 0) + 0.34);
         world.stats.butterflyVisits += 1;
         butterfly.lastFlowerId = target.id;
@@ -181,47 +161,4 @@ function updateVisitors(world) {
   }
   world.butterflies = survivors;
   if (survivors.length === 0) world.butterflyTraffic.nextArrivalTick = nextArrival(world);
-}
-
-/** 移動、到着後の滞在、受粉を世界tickで計算。描画頻度で位置や種数は変わらない。 */
-export function updatePollinators(world) {
-  if (world.simulationVersion < 40) return;
-  if (world.simulationVersion >= 41) { updateVisitors(world); return; }
-  const active = butterfliesActive(world);
-  const flowers = active ? world.flowers.filter(flower => visitable(world, flower)) : [];
-  const assigned = new Map();
-  for (const butterfly of world.butterflies) {
-    if (!active || flowers.length === 0) {
-      butterfly.targetFlowerId = null;
-      butterfly.visitTicks = 0;
-      continue;
-    }
-    let target = flowers.find(flower => flower.id === butterfly.targetFlowerId);
-    if (!target) {
-      const score = flower => Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y)
-        + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0)
-        + (assigned.get(flower.id) ?? 0) * 5 + (flower.pollination ?? 0) * 4;
-      target = flowers.reduce((best, flower) => !best || score(flower) < score(best)
-        || (score(flower) === score(best) && flower.id < best.id) ? flower : best, null);
-      butterfly.targetFlowerId = target.id;
-      butterfly.visitTicks = 0;
-    }
-    assigned.set(target.id, (assigned.get(target.id) ?? 0) + 1);
-    const dx = target.x - butterfly.x, dy = target.y - butterfly.y;
-    const range = Math.hypot(dx, dy);
-    if (range > 0) {
-      const amount = Math.min(BUTTERFLY_SPEED, range);
-      butterfly.x = range <= BUTTERFLY_SPEED ? target.x : butterfly.x + dx / range * amount;
-      butterfly.y = range <= BUTTERFLY_SPEED ? target.y : butterfly.y + dy / range * amount;
-      butterfly.visitTicks = 0;
-      continue;
-    }
-    butterfly.visitTicks += 1;
-    if (butterfly.visitTicks < POLLINATION_TICKS) continue;
-    target.pollination = clamp((target.pollination ?? 0) + 0.34);
-    world.stats.butterflyVisits += 1;
-    butterfly.lastFlowerId = target.id;
-    butterfly.targetFlowerId = null;
-    butterfly.visitTicks = 0;
-  }
 }

@@ -9,8 +9,6 @@ import { memoryStorage } from '../support/memory-storage.js';
 
 const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
-// 計算36の全フィールドを残す独立した投影。家系・材料・組み方も比較対象とする。
-
 function roundTrip(world) {
   const store = memoryStorage();
   assert.deepEqual(saveWorld(world, store), { ok: true });

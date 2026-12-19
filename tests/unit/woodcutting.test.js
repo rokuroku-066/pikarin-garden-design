@@ -5,7 +5,7 @@ import { stepCharacter } from '../../src/character/behavior.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { distance, findPath, tileAt } from '../../src/simulation/spatial.js';
-import { MAX_DEADWOOD, SIMULATION_VERSION } from '../../src/core/config.js';
+import { MAX_DEADWOOD } from '../../src/core/config.js';
 
 const HOME = { x: 10, y: 10 }, CUT_ID = 100, BUNDLE = 0.16;
 const close = (actual, expected, message = '') => assert.ok(Math.abs(actual - expected) < 1e-10,
@@ -286,16 +286,14 @@ test('歩行中/47tick作業中に間の1/2セルが水へ変わると、木と�
   }
 });
 
-test('保存済みの新3セル/旧1セルの移動と作業は、現行版でも対象と足場を替えず続けられる', () => {
-  for (const span of [1, 3]) for (const side of [-1, 1]) for (const phase of ['walking', 'chopping']) {
+test('左右3セルへの移動と作業の途中で保存し、対象と足場を保って続けられる', () => {
+  for (const side of [-1, 1]) for (const phase of ['walking', 'chopping']) {
     const previous = clearing(side);
-    if (span === 1) previous.simulationVersion = 23;
     if (phase === 'walking') advance(previous);
     else { beginWork(previous); advance(previous, 17); }
     assert.equal(previous.character.intent, 'chop');
-    assert.equal(distance(previous.character.target, previous.character.cutTarget), span);
-    // 保存形式の移行検証は専用統合試験で行い、ここでは版以外を保持した計画の実行を確認する。
-    const world = JSON.parse(JSON.stringify(previous)); world.simulationVersion = SIMULATION_VERSION;
+    assert.equal(distance(previous.character.target, previous.character.cutTarget), 3);
+    const world = JSON.parse(JSON.stringify(previous));
     const plan = structuredClone(world.character), original = structuredClone(tree(world));
     advance(world);
     assert.deepEqual(world.character.target, plan.target);

@@ -44,13 +44,13 @@ test('通い先の表示は蓄えた経験を使い、未知の場所へ親し�
   assert.equal(describeAction(world), 'ひかりを蓄えた場所へ');
 });
 
-test('到着した世界でも補間中は目的地の文を使い、未指定の旧表示を保つ', () => {
+test('到着した世界でも補間中は目的地の文を使い、補間の指定がなければ到着した行動を示す', () => {
   const cases = [
     [{ intent: 'chop', action: 'chop' }, '寝床の枝を集めに、木のそばへ', '寝床の材料にする木を伐っています'],
     [{ intent: 'inspect', action: 'inspect', inspectKind: 'flower' }, '花のそばへ寄り道', '花を眺めています'],
     [{ intent: 'gather', action: 'gather', gatherSource: 'abandonedNest' }, '古い寝床の材料を拾いに', '古い寝床から材料を取り出しています'],
     [{ intent: 'build', action: 'build', carrying: 'twig' }, '材料を運んで、寝床へ', '寝床に材料を重ねています'],
-    [{ intent: 'heap', action: 'heap', carrying: 'leaf' }, '落ち葉を運んで、ひとところへ', '落ち葉を重ねて寄せています'],
+    [{ intent: 'gather', action: 'gather', gatherSource: 'tree' }, '木のそばへ、寝床の葉を集めに', '木から葉を集めています'],
     [{ intent: 'carry', action: 'eat', carrying: 'fruit' }, '実を運んで、お食事の場所へ', '木の実をいただきます'],
   ];
   for (const [state, moving, arrived] of cases) {

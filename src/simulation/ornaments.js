@@ -1,7 +1,6 @@
 import { homes, residents } from './actors.js';
 import { TICKS_PER_DAY } from '../core/config.js';
-import { LEAF_BUNDLE } from '../character/leaf-piles.js';
-import { harvestPlantLeaves, plantLeafStock } from '../character/plant-leaves.js';
+import { LEAF_BUNDLE, harvestPlantLeaves, plantLeafStock } from '../character/plant-leaves.js';
 import { recordEvent } from './events.js';
 import { materialProfile } from './heritage.js';
 import { distance, isWalkable, neighbors, ornamentAt, tileAt, tileIndex } from './spatial.js';

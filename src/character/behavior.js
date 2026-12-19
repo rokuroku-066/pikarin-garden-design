@@ -1,4 +1,4 @@
-import { clamp, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
+import { clamp, NEST_MATERIAL_CAPACITY, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent, recordEventAt } from '../simulation/events.js';
 import { isClaimed, stageOf } from '../simulation/actors.js';
@@ -7,11 +7,10 @@ import { daylight, dayInfo } from '../simulation/time.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates, restingPlace,
-  canRelocateTo, completeRelocation, nestMaterialCapacity, recordNestRepair } from '../simulation/homes.js';
+  canRelocateTo, completeRelocation, recordNestRepair } from '../simulation/homes.js';
 import { inheritHeritage, neutralHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
-import { LEAF_BUNDLE, canHeapAt, leafGatheringCandidate, leafPileDestination } from './leaf-piles.js';
-import { plantLeafCandidates, canGatherPlantLeaves, harvestPlantLeaves, faceGatherTarget } from './plant-leaves.js';
+import { LEAF_BUNDLE as MATERIAL_BUNDLE, plantLeafCandidates, canGatherPlantLeaves, harvestPlantLeaves, faceGatherTarget } from './plant-leaves.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { nestCarePlan, canContinueNestCare } from './nest-care.js';
@@ -29,10 +28,8 @@ import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
 import { rememberChoice, sharedRepair, tickSocial } from './social.js';
 import { socialCandidates, startMove, startSocial, stepSocialTask } from './social-plans.js';
 
-const MATERIAL_BUNDLE = LEAF_BUNDLE;
 const LEISURE_INTERVAL = 120;
 const BUILD_INTERVAL = 120;
-const materialField = kind => kind === 'leaf' ? 'litter' : 'twigs';
 const nestField = kind => kind === 'leaf' ? 'leaves' : 'twigs';
 const isMaterial = kind => kind === 'leaf' || kind === 'twig';
 
@@ -64,6 +61,16 @@ export function observe(world) {
   }
 }
 
+function clearTargets(character) {
+  character.gatherSource = null;
+  character.gatherTarget = null;
+  character.cutTarget = null;
+  character.lightTarget = null;
+  character.nestTask = null;
+  character.cacheTarget = null;
+  character.inspectFlowerId = null;
+}
+
 function finish(character) {
   // 新しい在庫工程は完了/中断の同tickで無効な対象参照を残さない。
   if (['stockForage', 'storeFruit', 'retrieveFruit', 'social'].includes(character.intent)) {
@@ -74,14 +81,8 @@ function finish(character) {
   delete character.shortcut;
   character.path = [];
   character.actionTicks = 0;
-  if ('gatherSource' in character) character.gatherSource = null;
-  if ('gatherTarget' in character) character.gatherTarget = null;
-  if ('cutTarget' in character) character.cutTarget = null;
-  if ('lightTarget' in character) character.lightTarget = null;
-  if ('nestTask' in character) character.nestTask = null;
-  if ('cacheTarget' in character) character.cacheTarget = null;
+  clearTargets(character);
   character.inspectKind = null;
-  if ('inspectFlowerId' in character) character.inspectFlowerId = null;
   if (!isMaterial(character.carrying)) character.materialKind = null;
 }
 
@@ -97,13 +98,7 @@ function start(world, intent, target, plannedPath) {
   character.lastDecisionTick = world.tick;
   character.sunbathGain = 0;
   character.sunbathRecorded = false;
-  if ('gatherSource' in character) character.gatherSource = null;
-  if ('gatherTarget' in character) character.gatherTarget = null;
-  if ('cutTarget' in character) character.cutTarget = null;
-  if ('lightTarget' in character) character.lightTarget = null;
-  if ('nestTask' in character) character.nestTask = null;
-  if ('cacheTarget' in character) character.cacheTarget = null;
-  if ('inspectFlowerId' in character) character.inspectFlowerId = null;
+  clearTargets(character);
   if (intent !== 'inspect') character.inspectKind = null;
   character.action = path.length ? (intent === 'carry' ? 'carry' : 'walk')
     : intent === 'carry' ? 'eat' : intent;
@@ -114,23 +109,22 @@ function start(world, intent, target, plannedPath) {
 // 材料の採取は一度だけ。中断時は地面へ戻し、空腹のまま運び続けない。
 export function returnMaterial(world) {
   const character = world.character;
-  if (!isMaterial(character.carrying)) return true;
-  const field = materialField(character.carrying);
+  if (!isMaterial(character.carrying)) return;
   const destination = tileAt(world, character.x, character.y);
-  const compostLeaf = world.simulationVersion >= 39 && character.carrying === 'leaf';
-  const surplus = compostLeaf ? MATERIAL_BUNDLE : Math.max(0, destination[field] + MATERIAL_BUNDLE - 1);
-  if (!compostLeaf) {
-    if (world.simulationVersion >= 36) mixMaterial(destination, character.carrying,
-      Math.min(MATERIAL_BUNDLE, 1 - destination[field]), destination[field], character.carriedTraits);
-    destination[field] = clamp(destination[field] + MATERIAL_BUNDLE);
+  let surplus = MATERIAL_BUNDLE;
+  if (character.carrying === 'twig') {
+    const total = destination.twigs + MATERIAL_BUNDLE;
+    surplus = Math.max(0, total - 1);
+    mixMaterial(destination, 'twig', Math.min(MATERIAL_BUNDLE, 1 - destination.twigs),
+      destination.twigs, character.carriedTraits);
+    destination.twigs = clamp(total);
   }
   // 足元が満杯でも生活を優先する。置けない分は同じ場所の土へ還元し、遠くへ移さない。
   destination.fertility = clamp(destination.fertility + surplus * 0.06);
   character.carrying = null;
   character.carryingFrom = null;
   character.materialKind = null;
-  if (world.simulationVersion >= 36) character.carriedTraits = null;
-  return true;
+  character.carriedTraits = null;
 }
 
 function needsCare(world, includeRain = true) {
@@ -178,21 +172,20 @@ function rainInspectionPaths(world) {
 }
 
 function nestHasRoom(world, kind) {
-  const capacity = nestMaterialCapacity(world);
-  // 新容量の2.4−0.16で2.24が落ちないよう、機械精度分だけ丸めを吸収する。
-  const rounding = capacity > 1 ? Number.EPSILON * capacity : 0;
+  const capacity = NEST_MATERIAL_CAPACITY;
+  // 2.4−0.16で2.24が落ちないよう、機械精度分だけ丸めを吸収する。
+  const rounding = Number.EPSILON * capacity;
   return world.nest[nestField(kind)] <= capacity - MATERIAL_BUNDLE + rounding;
 }
 
 function materialStock(world, point, kind, source = null) {
   if (!isMaterial(kind) || !point || !isWalkable(world, point.x, point.y)) return null;
   if (source === 'abandonedNest') {
-    if (world.simulationVersion < 22 || restingPlace(world, point)) return null;
+    if (restingPlace(world, point)) return null;
     const store = world.abandonedNests.find(nest => distance(nest, point) === 0);
     return store ? { store, field: nestField(kind) } : null;
   }
-  if (world.simulationVersion >= 39 && kind === 'leaf') return null;
-  return source === null ? { store: tileAt(world, point.x, point.y), field: materialField(kind) } : null;
+  return source === null && kind === 'twig' ? { store: tileAt(world, point.x, point.y), field: 'twigs' } : null;
 }
 
 function materialAvailable(world, point, kind, source = null, plantTarget = null) {
@@ -212,13 +205,11 @@ function gatheringAvailable(world) {
 function gatherMaterials(world) {
   const c = world.character;
   if (world.tick - c.lastBuildTick < BUILD_INTERVAL || distance(c, world.nest) > 12) return false;
-  const capacity = nestMaterialCapacity(world);
+  const capacity = NEST_MATERIAL_CAPACITY;
   const candidates = [];
   const consider = (point, kind, source = null, plantTarget = null) => {
     if (!materialAvailable(world, point, kind, source, plantTarget)) return;
     if (isClaimed(world, 'gather', plantTarget ?? point)) return;
-    if (world.simulationVersion >= 32 && kind === 'leaf' && source === null && distance(c, point) > 0
-      && tileAt(world, point.x, point.y).litter - 0.02 < MATERIAL_BUNDLE) return;
     const learned = world.social?.roofMemory;
     const trait = kind === 'leaf' ? 'leafWidth' : 'branchSpread';
     const stock = source === 'tree' || source === 'bush'
@@ -233,34 +224,29 @@ function gatherMaterials(world) {
     for (let dx = -6; dx <= 6; dx++) {
       const point = { x: c.x + dx, y: c.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 6) continue;
-      for (const kind of ['leaf', 'twig']) consider(point, kind);
+      consider(point, 'twig');
     }
   }
   for (const point of plantLeafCandidates(world)) consider(point, 'leaf', point.source, point.plantTarget);
-  // 同点では従来の地上材が先。旧居の量は座標ごとの別在庫として扱う。
-  if (world.simulationVersion >= 22) for (const nest of world.abandonedNests) {
+  // 同点では地面の小枝が先。旧居の量は座標ごとの別在庫として扱う。
+  for (const nest of world.abandonedNests) {
     if (distance(c, nest) > 6) continue;
     for (const kind of ['leaf', 'twig']) consider(nest, kind, 'abandonedNest');
   }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
-    let plannedPath;
-    if (world.simulationVersion >= 31 || point.source === 'abandonedNest') {
-      plannedPath = findPath(world, c, point);
-      const homePath = nestBuildingPlan(world, point)?.path;
-      if (plannedPath === null || !homePath) continue;
-      // 今わかる往復と作業の間に空腹で中断すると見込める採取は始めない。
-      // 帰路は採取後に選び直すため、途中の環境変化までは予測しない。
-      const workTicks = (plannedPath.length + homePath.length) * 3 + 12 + 24 + c.moveCooldown;
-      if (c.hunger + workTicks * 0.035 >= 48) continue;
-    }
+    const plannedPath = findPath(world, c, point);
+    const homePath = nestBuildingPlan(world, point)?.path;
+    if (plannedPath === null || !homePath) continue;
+    // 今わかる往復と作業の間に空腹で中断すると見込める採取は始めない。
+    // 帰路は採取後に選び直すため、途中の環境変化までは予測しない。
+    const workTicks = (plannedPath.length + homePath.length) * 3 + 12 + 24 + c.moveCooldown;
+    if (c.hunger + workTicks * 0.035 >= 48) continue;
     if (!start(world, 'gather', point, plannedPath)) continue;
     c.materialKind = point.kind;
-    if ('gatherSource' in c) c.gatherSource = point.source;
-    if (world.simulationVersion >= 39) {
-      c.gatherTarget = point.plantTarget;
-      if (!c.path.length) faceGatherTarget(c);
-    }
+    c.gatherSource = point.source;
+    c.gatherTarget = point.plantTarget;
+    if (!c.path.length) faceGatherTarget(c);
     c.lastBuildTick = world.tick;
     return true;
   }
@@ -319,22 +305,16 @@ function bushViewingPoints(bush) {
 
 function inspectionSubject(world, point, kind, observer = point) {
   if (kind === 'flower') {
-    // 旧サイズ生成の検証では従来の形式と行動を保つ。利用者の旧保存は読込時にIDを補う。
-    if (world.simulationVersion < 16) return world.flowers.find(flower => distance(point, flower) <= 1 && observableFlower(flower));
     const flower = world.flowers.find(item => item.id === world.character.inspectFlowerId);
     if (!flower || !observableFlower(flower)) return null;
-    // 移行した計画の隣接姿勢も一度続けられる。新規選択には下の3地点だけを使う。
-    return distance(point, flower) <= 1 || flowerViewingPoints(flower).some(view => distance(view, point) === 0)
-      ? flower : null;
+    return flowerViewingPoints(flower).some(view => distance(view, point) === 0) ? flower : null;
   }
   if (kind === 'bush' && bushViewingGround(world, point)) return world.bushes
     .filter(bush => observableBush(bush) && distance(observer, bush) <= 6
       && bushViewingPoints(bush).some(view => distance(view, point) === 0))
     .sort((a, b) => a.id - b.id)[0];
   if (kind === 'nest') {
-    // 移行した根元/隣接計画を保つ。新規選択は下の離れた足場だけを使う。
-    return distance(point, world.nest) <= 1 || (world.simulationVersion >= 20
-      && isNestViewingPoint(world.nest, point) && isWalkable(world, point.x, point.y)) ? world.nest : null;
+    return isNestViewingPoint(world.nest, point) && isWalkable(world, point.x, point.y) ? world.nest : null;
   }
   if (kind === 'water') {
     return [{ x: point.x, y: point.y - 1 }, { x: point.x + 1, y: point.y },
@@ -359,18 +339,11 @@ function leisure(world, rain = false) {
     for (let dx = -4; dx <= 4; dx++) {
       const point = { x: c.x + dx, y: c.y + dy };
       if (Math.abs(dx) + Math.abs(dy) > 4 || !isWalkable(world, point.x, point.y)) continue;
-      for (const kind of world.simulationVersion < 16 ? ['flower', 'water', 'nest'] : ['water', 'nest']) {
-        if (world.simulationVersion >= 20 && kind === 'nest') continue;
-        if (rain && kind === 'nest') continue;
-        if (!inspectionSubject(world, point, kind)) continue;
-        // 自分の足で花を隠さないよう、隣から眺める。
-        if (kind === 'flower' && world.flowers.some(flower => distance(point, flower) === 0)) continue;
-        if (rain && !rainPath(point)?.length) continue;
-        candidates.push({ ...point, kind, score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
-      }
+      if (!inspectionSubject(world, point, 'water') || (rain && !rainPath(point)?.length)) continue;
+      candidates.push({ ...point, kind: 'water', score: nextRandom(world) * 2 - distance(c, point) * 0.25 });
     }
   }
-  if (world.simulationVersion >= 20 && !rain && distance(c, world.nest) <= 5) {
+  if (!rain && distance(c, world.nest) <= 5) {
     const points = nestViewingPoints(world.nest).filter(point => distance(c, point) <= 4
       && isWalkable(world, point.x, point.y));
     if (points.length) {
@@ -379,7 +352,7 @@ function leisure(world, rain = false) {
         score: interest - distance(c, point) * 0.25 });
     }
   }
-  if (world.simulationVersion >= 16) for (const flower of world.flowers) {
+  for (const flower of world.flowers) {
     if (distance(c, flower) > 5) continue;
     const sharing = lightSharingPlans(world, flower);
     if (!sharing.length && !observableFlower(flower)) continue;
@@ -405,8 +378,6 @@ function leisure(world, rain = false) {
     for (const point of points) candidates.push({ ...point, kind: 'bush',
       score: interest - distance(c, point) * 0.25 - (point.y < bush.y ? 0.05 : 0) });
   }
-  const leaves = rain ? null : leafGatheringCandidate(world);
-  if (leaves) candidates.push({ ...leaves, kind: 'rake', score: nextRandom(world) * 2 - distance(c, leaves) * 0.25 });
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
     if (point.kind === 'social') {
@@ -420,15 +391,9 @@ function leisure(world, rain = false) {
       if (!c.path.length) faceLightTarget(c);
       return true;
     }
-    if (point.kind === 'rake') {
-      if (!start(world, 'rake', point, point.path)) continue;
-      c.materialKind = 'leaf';
-      c.lastLeisureTick = world.tick;
-      return true;
-    }
     if (!start(world, 'inspect', point, rain ? rainPath(point) : undefined)) continue;
     c.inspectKind = point.kind;
-    if (world.simulationVersion >= 16) c.inspectFlowerId = point.kind === 'flower' ? point.flowerId : null;
+    c.inspectFlowerId = point.kind === 'flower' ? point.flowerId : null;
     c.lastLeisureTick = world.tick;
     return true;
   }
@@ -553,14 +518,14 @@ function decide(world) {
   if (isMaterial(character.carrying)) {
     const plan = nestBuildingPlan(world);
     if (plan && start(world, 'build', plan.target, plan.path)) return;
-    if (!returnMaterial(world)) return;
+    returnMaterial(world);
   }
   const night = dayInfo(world).phase === '夜';
   if (character.energy < (stage === 'elder' ? 40 : 25) || (night && character.energy < 88 && character.hunger < 88)) {
     sleep(world);
     return;
   }
-  if (character.light < 28 && (world.simulationVersion < 35 || character.hunger < 83)
+  if (character.light < 28 && character.hunger < 83
     && daylight(world) > 0 && findSun(world)) return;
   if (character.hunger >= 48) {
     const cachePlan = foodRetrievalPlan(world);
@@ -653,11 +618,6 @@ function move(world) {
   tile.visits += 1;
   tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
   tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
-  if (world.simulationVersion >= 32 && world.simulationVersion < 39) {
-    const crushed = Math.min(0.02, tile.litter);
-    tile.litter = Math.max(0, tile.litter - crushed);
-    tile.fertility = clamp(tile.fertility + crushed * 0.06);
-  }
   if (!tile.stone && (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05)) tile.footprints = clamp(tile.footprints + 0.3);
   world.stats.steps += 1;
   observe(world);
@@ -699,7 +659,7 @@ function updateBody(world) {
   const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world) : 0;
   character.wetness = clamp(character.wetness + (world.weather === 'rain'
     ? (sheltering || sleeping ? 0.0003 : 0.003) * (1 - roofProtection) : -0.0015));
-  if (world.simulationVersion >= 40 && !tile.stone) character.wetness = clamp(character.wetness
+  if (!tile.stone) character.wetness = clamp(character.wetness
     + (tile.shallow ?? 0) * (sheltering || sleeping ? 0.0005 : 0.002));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
@@ -710,7 +670,7 @@ function updateBody(world) {
   }
   if (sleeping) {
     world.stats.sleptTicks += 1;
-    if (world.simulationVersion >= 37 && distance(character, world.nest) === 0) flattenNest(world);
+    if (distance(character, world.nest) === 0) flattenNest(world);
   }
   if (sunbathing) world.stats.sunbathedTicks += 1;
   if (sheltering) world.stats.rainShelteredTicks += 1;
@@ -725,13 +685,13 @@ function completeMeal(world) {
   world.stats.meals += 1;
   if (world.seeds.length < MAX_SEEDS) {
     world.seeds.push({ x: character.x, y: character.y, age: 0,
-      ...(world.simulationVersion >= 36 ? { heritage: inheritHeritage(world, character.fruitHeritage) } : {}) });
+      heritage: inheritHeritage(world, character.fruitHeritage) });
     world.stats.seedsDropped += 1;
     recordEventAt(world, 'meal', `運んだ実を食べ、種が残った（${character.x + 1}, ${character.y + 1}）。`, character);
   } else {
     recordEventAt(world, 'meal', `運んだ実を食べた（${character.x + 1}, ${character.y + 1}）。`, character);
   }
-  if (world.simulationVersion >= 36) character.fruitHeritage = null;
+  character.fruitHeritage = null;
   finish(character);
 }
 
@@ -749,7 +709,7 @@ export function stepCharacter(world) {
     if (!character.target) decide(world);
     return;
   }
-  if (world.simulationVersion >= 40 && ['stockForage', 'storeFruit', 'retrieveFruit'].includes(character.intent)) {
+  if (['stockForage', 'storeFruit', 'retrieveFruit'].includes(character.intent)) {
     const stocking = character.intent !== 'retrieveFruit';
     const validTarget = character.intent === 'stockForage'
       ? canStoreFruitAt(world, character.cacheTarget) && world.trees.some(tree => tree.x === character.target?.x
@@ -767,23 +727,15 @@ export function stepCharacter(world) {
     decide(world);
     return;
   }
-  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'rake', 'heap', 'chop', 'nestWork'].includes(character.intent);
-  if (optional && needsCare(world) && !canContinueRainInspection(world) && returnMaterial(world)) {
+  const optional = ['gather', 'build', 'inspect', 'shake', 'relocate', 'chop', 'nestWork'].includes(character.intent);
+  if (optional && needsCare(world) && !canContinueRainInspection(world)) {
+    returnMaterial(world);
     if (character.intent === 'relocate' && world.social) world.social.packed = false;
     finish(character);
     decide(world);
     return;
   }
   if (character.intent === 'nestWork' && !canContinueNestCare(world)) {
-    finish(character);
-    decide(world);
-    return;
-  }
-  const leafDestination = character.intent === 'rake' && character.target
-    ? leafPileDestination(world, character.target) : null;
-  if (character.target && ((character.intent === 'rake' && !leafDestination)
-    || (character.intent === 'heap' && !canHeapAt(world, character.target)))) {
-    returnMaterial(world);
     finish(character);
     decide(world);
     return;
@@ -839,29 +791,6 @@ export function stepCharacter(world) {
       if (character.actionTicks < SHARE_LIGHT_TICKS) return;
       completeLightSharing(world);
       finish(character);
-    } else if (character.intent === 'rake') {
-      if (character.actionTicks < 12) return;
-      const source = { x: character.x, y: character.y };
-      // 運び先と実経路を確保してから、足元の一束だけを一度採る。
-      if (leafDestination && start(world, 'heap', leafDestination, leafDestination.path)) {
-        if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(tileAt(world, source.x, source.y));
-        tileAt(world, source.x, source.y).litter -= LEAF_BUNDLE;
-        character.carrying = 'leaf';
-        character.carryingFrom = source;
-        character.materialKind = 'leaf';
-        world.stats.materialsGathered += 1;
-        return;
-      }
-      finish(character);
-    } else if (character.intent === 'heap') {
-      if (character.actionTicks < 20) return;
-      if (character.carrying === 'leaf' && canHeapAt(world, character)) {
-        returnMaterial(world);
-        world.stats.leafHeaps += 1;
-        recordEventAt(world, 'leaf-heap', '近くの落ち葉を運び、小さな山に寄せた。', character);
-        character.lastLeisureTick = world.tick;
-      }
-      finish(character);
     } else if (character.intent === 'chop') {
       faceCutTarget(character);
       if (character.actionTicks < CUT_TICKS) return;
@@ -884,8 +813,8 @@ export function stepCharacter(world) {
         character.carriedTraits = harvested.traits;
       } else {
         const stock = materialStock(world, character, character.materialKind, source);
-        if (world.simulationVersion >= 36) character.carriedTraits = materialProfile(stock.store);
-        if (world.simulationVersion >= 37 && source === 'abandonedNest') {
+        character.carriedTraits = materialProfile(stock.store);
+        if (source === 'abandonedNest') {
           removeNestMaterial(stock.store, character.materialKind, MATERIAL_BUNDLE);
         } else stock.store[stock.field] = Math.max(0, stock.store[stock.field] - MATERIAL_BUNDLE);
       }
@@ -896,7 +825,7 @@ export function stepCharacter(world) {
         origin, source === 'tree' ? { treeId: character.gatherTarget.id } : {});
       if (source === 'abandonedNest') {
         world.abandonedNests = world.abandonedNests.filter(nest => nest.leaves > 0 || nest.twigs > 0);
-        recordEventAt(world, 'nest-reuse', `古い寝床（${character.x + 1}, ${character.y + 1}）から${character.materialKind === 'leaf' ? (world.simulationVersion >= 39 ? '葉' : '落ち葉') : '小枝'}を一束取り出した。`, character);
+        recordEventAt(world, 'nest-reuse', `古い寝床（${character.x + 1}, ${character.y + 1}）から${character.materialKind === 'leaf' ? '葉' : '小枝'}を一束取り出した。`, character);
       }
       finish(character);
     } else if (character.intent === 'build') {
@@ -910,24 +839,22 @@ export function stepCharacter(world) {
       if (isMaterial(character.carrying) && isNestBuildingPoint(world, character)) {
         const kind = character.carrying, field = nestField(kind);
         if (!nestHasRoom(world, kind)) {
-          if (!returnMaterial(world)) return;
+          returnMaterial(world);
         } else {
-          if (world.simulationVersion >= 36) {
-            const accepted = Math.min(MATERIAL_BUNDLE, nestMaterialCapacity(world) - world.nest[field]);
-            mixMaterial(world.nest, kind, accepted, world.nest[field], character.carriedTraits);
-            recordNestRepair(world, kind, character.carriedTraits, accepted);
-          }
-          world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE, 0, nestMaterialCapacity(world));
+          const accepted = Math.min(MATERIAL_BUNDLE, NEST_MATERIAL_CAPACITY - world.nest[field]);
+          mixMaterial(world.nest, kind, accepted, world.nest[field], character.carriedTraits);
+          recordNestRepair(world, kind, character.carriedTraits, accepted);
+          world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE, 0, NEST_MATERIAL_CAPACITY);
           world.nest.repairs += 1;
           world.stats.nestBuilds += 1;
           rememberChoice(world, kind, character.carryingFrom ?? character);
           sharedRepair(world);
           character.lastBuildTick = world.tick;
           updateNestComfort(world);
-          recordEventAt(world, 'nest-build', `${kind === 'leaf' ? (world.simulationVersion >= 39 ? '葉' : '落ち葉') : '小枝'}を運び、寝床を整えた。`, world.nest);
+          recordEventAt(world, 'nest-build', `${kind === 'leaf' ? '葉' : '小枝'}を運び、寝床を整えた。`, world.nest);
           character.carrying = null;
           character.carryingFrom = null;
-          if (world.simulationVersion >= 36) character.carriedTraits = null;
+          character.carriedTraits = null;
         }
       }
       finish(character);
@@ -955,7 +882,7 @@ export function stepCharacter(world) {
         tree.fruit -= 1;
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';
-        if (world.simulationVersion >= 36) character.fruitHeritage = structuredClone(tree.heritage ?? neutralHeritage());
+        character.fruitHeritage = structuredClone(tree.heritage ?? neutralHeritage());
         character.carryingFrom = { x: tree.x, y: tree.y };
         rememberSuccess(world, 'forage', tree);
         rememberChoice(world, 'tree', tree);
@@ -976,7 +903,7 @@ export function stepCharacter(world) {
       if (daylight(world) > 0 && character.light < 88 && character.hunger < 83) {
         // 受光できなくなった時だけ、実際に回復できる足場へ歩き直す。
         // 行き先がなければ経過を保ち、同じ場所への再出発を繰り返さない。
-        if (world.simulationVersion >= 21 && character.actionTicks % 20 === 0 && sunbathGain(world) <= 0) {
+        if (character.actionTicks % 20 === 0 && sunbathGain(world) <= 0) {
           findSun(world, true);
         }
         return;

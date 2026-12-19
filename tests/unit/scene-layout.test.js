@@ -202,9 +202,9 @@ test('四辺でCanvas範囲へ止まり、右端の四分の一画素も落と�
 
 test('世界寸法の切替とresizeで現在のlayoutから計算し、古い寸法を保持しない', () => {
   const expanded = gardenSceneLayout(world(20, 15));
-  const legacy = gardenSceneLayout({ ...world(20, 15), width: 32, height: 24 });
-  assert.deepEqual([legacy.pixelWidth, legacy.pixelHeight], [432, 338]);
-  assert.deepEqual([legacy, expanded, legacy].map(scene => gardenSceneViewport(scene, 900, 375).placement.width),
+  const smaller = gardenSceneLayout({ ...world(20, 15), width: 32, height: 24 });
+  assert.deepEqual([smaller.pixelWidth, smaller.pixelHeight], [432, 338]);
+  assert.deepEqual([smaller, expanded, smaller].map(scene => gardenSceneViewport(scene, 900, 375).placement.width),
     [1296, 1584, 1296]);
   assert.deepEqual(gardenSceneViewport(expanded, 1440, 900).visibleBounds,
     { left: 90, top: 101.5, right: 450, bottom: 326.5 });

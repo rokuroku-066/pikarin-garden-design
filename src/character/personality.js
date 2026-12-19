@@ -52,7 +52,7 @@ function practice(world, kind) {
   let style = habitStyle(world, kind);
   if (practice[kind] < style.threshold) {
     practice[kind]++;
-    if (world.simulationVersion >= 50) rememberPractice(world, kind, style.threshold);
+    rememberPractice(world, kind, style.threshold);
     if (practice[kind] < style.threshold) return;
     const seen = world.personality.familyHabits?.[kind];
     if (seen) seen.learnedTick = world.tick;
@@ -96,9 +96,9 @@ export function updatePersonality(world, moved) {
     else if (inScene(world, 'pillow')) practice(world, 'pillow');
     else if (inScene(world, 'bow')) {
       practice(world, 'bow');
-      if (world.simulationVersion >= 48) rememberFlower(world, world.flowers.find(f => f.id === c.inspectFlowerId));
+      rememberFlower(world, world.flowers.find(f => f.id === c.inspectFlowerId));
       remember(p, 'flower');
-    } else if (world.simulationVersion >= 48 && c.action === 'social' && world.social.task?.kind === 'stroll') {
+    } else if (c.action === 'social' && world.social.task?.kind === 'stroll') {
       const flower = flowerAtStop(world);
       if (flower) {
         rememberFlower(world, flower);

@@ -6,7 +6,6 @@ import { sunbathGain } from '../../src/character/sunlight.js';
 import { sunbathPose } from '../../src/character/sunbath-pose.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
 
 function waiting() {
   const world = createWorld({ seed: '日光浴中の日陰を確かめる', season: 'spring' });
@@ -32,7 +31,6 @@ function advance(world, count = 1) {
 const position = world => ({ x: world.character.x, y: world.character.y });
 const plan = world => ({ target: structuredClone(world.character.target), path: structuredClone(world.character.path),
   lastDecisionTick: world.character.lastDecisionTick });
-const currentVersion = world => ({ ...structuredClone(world), simulationVersion: SIMULATION_VERSION });
 
 test('学習済みの日光浴も20tick境界で明所へ実際に歩き、到着後の受光だけを新たに学ぶ（CHECK-47）', () => {
   const world = waiting(), c = world.character, point = { x: 11, y: 10 };
@@ -40,19 +38,16 @@ test('学習済みの日光浴も20tick境界で明所へ実際に歩き、到�
   c.sunbathGain = 8.2; c.sunbathRecorded = true;
   c.experiences.push({ kind: 'sunbathe', x: 10, y: 10, strength: .24,
     successes: 1, lastUsed: 580, announced: false });
-  const previous = { ...structuredClone(world), simulationVersion: 20 };
   const initialPlan = plan(world), rng = world.rngState, steps = world.stats.steps;
-  advance(world); advance(previous);
+  advance(world);
   assert.equal(c.actionTicks, 19); assert.deepEqual(plan(world), initialPlan);
   const light = c.light;
-  advance(world); advance(previous);
+  advance(world);
   assert.deepEqual(position(world), { x: 10, y: 10 }, '候補を選ぶだけでは移動しない');
   assert.equal(world.stats.steps, steps); assert.ok(c.light < light, '選択自体で光を補わない');
   assert.equal(c.action, 'walk'); assert.equal(c.intent, 'sunbathe');
   assert.deepEqual(c.target, point); assert.deepEqual(c.path, [point]);
   assert.equal(c.actionTicks, 0); assert.equal(c.sunbathGain, 0); assert.equal(c.sunbathRecorded, false);
-  assert.deepEqual(previous.character.target, initialPlan.target);
-  assert.equal(previous.character.actionTicks, 20, '旧20の直接進行には新しい再選択を適用しない');
   assert.equal(c.experiences.length, 1); assert.equal(c.experiences[0].successes, 1);
   const beforeArrival = c.light, foot = { ...tileAt(world, point.x, point.y) };
   advance(world);
@@ -72,16 +67,14 @@ test('学習済みの日光浴も20tick境界で明所へ実際に歩き、到�
   assert.equal(world.rngState, rng); assert.deepEqual(validateWorld(world), { ok: true });
 });
 
-test('正味回復が続く晴れ・曇り・雨では、より明るい隣があっても旧版と同じ計画を保つ', () => {
+test('正味回復が続く晴れ・曇り・雨では、より明るい隣があっても今の計画を保つ', () => {
   for (const weather of ['sunny', 'cloudy', 'rain']) {
     const world = waiting(); world.weather = weather;
     tileAt(world, 10, 10).shade = .5; tileAt(world, 11, 10).shade = 0;
-    const previous = { ...structuredClone(world), simulationVersion: 20 };
     const before = plan(world), light = world.character.light, rng = world.rngState;
-    advance(world, 45); advance(previous, 45);
+    advance(world, 45);
     assert.deepEqual(plan(world), before); assert.equal(world.character.actionTicks, 63);
     assert.ok(world.character.light > light); assert.equal(world.rngState, rng);
-    assert.deepEqual(world, currentVersion(previous), `${weather}: 新しい探索を起こさない`);
   }
 });
 
@@ -152,7 +145,7 @@ test('理論上の微小な正値でも丸め後0なら候補にせず、実増�
   assert.ok(sunbathPose(tiny));
 });
 
-test('夜・光の終了閾値や満量・空腹の終了判断は再選択に優先し、旧版と全状態が一致する', () => {
+test('夜・光の終了閾値や満量・空腹の終了判断は再選択に優先する', () => {
   for (const arrange of [
     w => { w.tick = 1801; w.character.energy = 60; },
     w => { w.character.light = 88; tileAt(w, 10, 10).shade = 0; },
@@ -160,10 +153,8 @@ test('夜・光の終了閾値や満量・空腹の終了判断は再選択に�
     w => { w.character.hunger = 82.99; w.character.light = 60; },
   ]) {
     const world = waiting(); world.character.actionTicks = 19; tileAt(world, 11, 10).shade = 0; arrange(world);
-    const previous = { ...structuredClone(world), simulationVersion: 20 };
-    advance(world); advance(previous);
+    advance(world);
     assert.notEqual(world.character.intent, 'sunbathe');
-    assert.deepEqual(world, currentVersion(previous));
     assert.deepEqual(validateWorld(world), { ok: true });
   }
 });

@@ -1,4 +1,3 @@
-// 計算27の手動fixture: 手動の木/倒木を作る時点で中立主枝を含める。保存直前の補正はしない。
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -26,7 +25,7 @@ export async function worldEdgeCase(page, output) {
       w.tick = 600; w.weather = 'sunny'; w.weatherTicks = 1000;
       w.trees = []; w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: .5, fertility: .6,
-        grass: .3, shade: 0, wear: .1, footprints: 0, litter: .4, twigs: .2, puddle: 0 });
+        grass: .3, shade: 0, wear: .1, footprints: 0, litter: 0, twigs: .2, puddle: 0 });
       Object.assign(w.nest, { x: 22, y: 22, leaves: 2.4, twigs: 2.4, comfort: 1, dampExposure: 0 });
       Object.assign(w.character, { x: 12, y: 12, previousX: 12, previousY: 12, facing: 'front', action: 'rest', intent: 'rest',
         target: null, path: [], actionTicks: 0, carrying: null, carryingFrom: null, materialKind: null,
@@ -105,22 +104,22 @@ export async function worldEdgeCase(page, output) {
       };
       const capture = (label, pixels, point) => frames.push({ label, pixels, point });
       const corners = [[0, 0], [39, 0], [0, 29], [39, 29]], probes = [];
-      for (const [i, [x, y]] of corners.entries()) for (const action of ['rake', 'heap', 'sleep']) {
+      for (const [i, [x, y]] of corners.entries()) for (const action of ['gather', 'build', 'sleep']) {
         probes.push({ label: `${action}-${x}-${y}`, x, y, action, facing: ['front', 'right', 'back', 'left'][i], capture: action === 'sleep' });
       }
-      for (let y = 0; y <= 6; y++) probes.push({ label: `top-row-${y}`, x: 12, y, action: y % 2 ? 'rake' : 'heap', facing: 'right', capture: y === 0 || y === 3 });
-      for (const x of [1, 2, 37, 38]) probes.push({ label: `side-${x}`, x, y: 12, action: 'rake', facing: x < 20 ? 'left' : 'right' });
+      for (let y = 0; y <= 6; y++) probes.push({ label: `top-row-${y}`, x: 12, y, action: y % 2 ? 'gather' : 'build', facing: 'right', capture: y === 0 || y === 3 });
+      for (const x of [1, 2, 37, 38]) probes.push({ label: `side-${x}`, x, y: 12, action: 'gather', facing: x < 20 ? 'left' : 'right' });
       for (const axis of ['x', 'y']) for (const fraction of [0, .25, .5, .75, 1]) {
         probes.push({ label: `pose-${axis}-${fraction}`, x: axis === 'x' ? 1 : 12, y: axis === 'y' ? 1 : 12,
-          action: 'heap', facing: axis === 'x' ? 'right' : 'front', capture: fraction === .5,
+          action: 'build', facing: axis === 'x' ? 'right' : 'front', capture: fraction === .5,
           pose: { x: axis === 'x' ? fraction : 12, y: axis === 'y' ? fraction : 12, moving: true } });
       }
       const geometry = [];
       for (const probe of probes) {
         const w = structuredClone(base), c = w.character, pose = probe.pose ?? null, time = probe.action === 'sleep' ? 2800 : 0;
         Object.assign(c, { x: probe.x, y: probe.y, previousX: probe.x, previousY: probe.y,
-          action: probe.action, intent: probe.action, facing: probe.facing, actionTicks: probe.action === 'heap' ? 15 : 6,
-          carrying: probe.action === 'heap' ? 'leaf' : null, materialKind: probe.action === 'sleep' ? null : 'leaf' });
+          action: probe.action, intent: probe.action, facing: probe.facing, actionTicks: probe.action === 'build' ? 15 : 6,
+          carrying: probe.action === 'build' ? 'leaf' : null, materialKind: probe.action === 'sleep' ? null : 'leaf' });
         if (probe.action === 'sleep') Object.assign(w.nest, { x: probe.x, y: probe.y });
         const point = foot(pose ?? c), actual = render(w, time, pose), expected = actorInk(w, time, pose);
         let outside = 0, wrong = 0;
@@ -162,7 +161,7 @@ export async function worldEdgeCase(page, output) {
       for (const scenario of [{ name: 'night', tick: 1800, hour: 0, weather: 'sunny' },
         { name: 'rain', tick: 600, hour: 12, weather: 'rain' }]) {
         const w = structuredClone(base); w.tick = scenario.tick; w.weather = scenario.weather; w.nest = null;
-        Object.assign(w.character, { x: 0, y: 0, facing: 'front', action: 'heap', intent: 'heap', actionTicks: 15, carrying: 'leaf', materialKind: 'leaf' });
+        Object.assign(w.character, { x: 0, y: 0, facing: 'front', action: 'build', intent: 'build', actionTicks: 15, carrying: 'leaf', materialKind: 'leaf' });
         if (scenario.weather === 'rain') for (const cell of w.tiles) cell.puddle = .65;
         require(dayInfo(w).hour === scenario.hour && dayInfo(w).minute === 0, `${size}/${scenario.name}: 時刻`);
         const absent = structuredClone(w); absent.character = null;
@@ -199,7 +198,7 @@ export async function worldEdgeCase(page, output) {
       scenes.push({ name: `world-edge-${size}`, data: gallery.toDataURL() });
       checks.push({ size, renders, geometry, nestChecks, atmosphere, layers: layers.size, invalidRectangles });
     }
-    return { failures, checks, scenes, scope: '正式/srcだけを使う制御表示検査。昼は独立素材のRGB、夜/雨は期待位置の実寄与と再描画を確認。旧描画との一致、自然頻度、実UI/FPSは主張しない。' };
+    return { failures, checks, scenes, scope: '正式/srcだけを使う制御表示検査。昼は独立素材のRGB、夜/雨は期待位置の実寄与と再描画を確認。' };
   });
   await mkdir(output, { recursive: true });
   for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));

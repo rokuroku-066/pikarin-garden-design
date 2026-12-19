@@ -1,15 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIMULATION_VERSION } from '../../src/core/config.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { nestBuildingPlan } from '../../src/character/nest-work.js';
 import { loadWorld, SAVE_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
-import { materialTripGarden as originalGarden, advanceMaterialCharacter as advance, materialFields,
+import { materialTripGarden, advanceMaterialCharacter as advance,
   MATERIAL_HOME, MATERIAL_SOURCE } from '../support/material-trip-fixtures.js';
 
-// 地上葉の廃止前の計算を明示版で検証する。
-const materialTripGarden = (options = {}) => originalGarden({ version: options.kind === 'twig' ? SIMULATION_VERSION : 38, ...options });
 const readSave = raw => loadWorld(memoryStorage({ [SAVE_KEY]: raw }));
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≈ ${expected}`);
 function complete(world) {
@@ -18,21 +15,17 @@ function complete(world) {
   assert.ok(world.character.hunger < 48);
 }
 
-test('計算31以降の地上葉/枝は完了できない空腹では採らず、旧30の新規選択は維持する（CHECK-70）', () => {
-  for (const kind of ['leaf', 'twig']) for (const version of [30, 31, kind === 'leaf' ? 38 : SIMULATION_VERSION]) {
-    const world = materialTripGarden({ kind, version, hunger: 47 });
+test('作業の完了前に空腹になると見込まれるときは材料を採らない（CHECK-70）', () => {
+  for (const kind of ['leaf', 'twig']) {
+    const world = materialTripGarden({ kind, hunger: 47 });
     const beforeGround = structuredClone(world.tiles), rng = world.rngState;
     advance(world);
-    if (version === 30) {
-      assert.equal(world.character.intent, 'gather'); assert.equal(world.character.gatherSource, null);
-    } else {
-      assert.notEqual(world.character.intent, 'gather');
-      assert.equal(world.character.lastBuildTick, 0, '見送りで作業間隔を消費しない');
-      assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
-      assert.deepEqual(world.tiles, beforeGround, '見送りでは材や通行跡を変更しない');
-      assert.notEqual(world.rngState, rng, '次の探索選択を妨げない');
-      if (version === SIMULATION_VERSION) assert.equal(readSave(JSON.stringify(world)).error, null);
-    }
+    assert.notEqual(world.character.intent, 'gather');
+    assert.equal(world.character.lastBuildTick, 0, '見送りで作業間隔を消費しない');
+    assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
+    assert.deepEqual(world.tiles, beforeGround, '見送りでは材や通行跡を変更しない');
+    assert.notEqual(world.rngState, rng, '次の探索選択を妨げない');
+    assert.equal(readSave(JSON.stringify(world)).error, null);
   }
 });
 
@@ -49,20 +42,20 @@ test('葉/枝の往復・足元採取・帰路なし・残cooldownの空腹境�
     for (const offset of [-.0001, 0, .0001]) {
       const world = materialTripGarden({ kind, start, source, cooldown,
         hunger: 48 - estimate * .035 - .035 + offset });
+      const sourceAmount = () => kind === 'leaf' ? world.abandonedNests[0].leaves : tileAt(world, source.x, source.y).twigs;
       advance(world);
       if (offset < 0) {
         assert.equal(world.character.intent, 'gather'); const selectedAt = world.tick;
         complete(world);
         assert.ok(world.tick - selectedAt <= estimate, '採取後の意思決定と帰路の待ちも見積りに収まる');
-        const [nestField, groundField] = materialFields(kind);
-        close(world.nest[nestField], .16);
-        close(tileAt(world, source.x, source.y)[groundField], .32 - (kind === 'leaf' && outgoing > 0 ? .02 : 0));
+        close(kind === 'leaf' ? world.nest.leaves : world.nest.twigs, .16);
+        close(sourceAmount(), .32);
         assert.equal(world.stats.materialsGathered, 1); assert.equal(world.character.carrying, null);
       } else {
         assert.notEqual(world.character.intent, 'gather'); assert.equal(world.stats.materialsGathered, 0);
-        close(tileAt(world, source.x, source.y)[materialFields(kind)[1]], .48);
+        close(sourceAmount(), .48);
       }
-      if (world.simulationVersion === SIMULATION_VERSION) assert.equal(readSave(JSON.stringify(world)).error, null);
+      assert.equal(readSave(JSON.stringify(world)).error, null);
     }
   }
 });
@@ -80,7 +73,7 @@ test('同じ直線距離でも実迂回・残cooldown・帰路不能で出発を
   const next = materialTripGarden({ hunger: 45 });
   // 直線距離では東の材が上位だが、実際には遠回りになる。
   for (let y = 4; y <= 16; y++) tileAt(next, 11, y).terrain = 'water';
-  tileAt(next, 8, 11).litter = .48;
+  tileAt(next, 8, 11).twigs = .48;
   advance(next); assert.equal(next.character.intent, 'gather');
   assert.deepEqual(next.character.target, { x: 8, y: 11 }); complete(next);
 });

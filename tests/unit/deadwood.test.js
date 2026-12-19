@@ -135,24 +135,17 @@ test('実枯死は倒木を一度だけ残し、残果と乱数順を保って�
   world.trees = trees;
   world.nextTreeId = 102;
   for (const tree of trees) tileAt(world, tree.x, tree.y).twigs = 0.2;
-  const legacy = structuredClone(world);
-  delete legacy.deadwood;
+  const repeated = structuredClone(world);
   const witheredBefore = world.stats.withered;
   updateEnvironment(world);
-  updateEnvironment(legacy);
+  updateEnvironment(repeated);
   assert.equal(world.trees.length, 0);
   assert.equal(world.stats.withered - witheredBefore, 2);
   assert.deepEqual(world.deadwood.map(w => w.id), [100, 101]);
   assert.ok(world.deadwood.every(w => w.remaining === 1), '誕生と同じ更新では削れない');
-  for (const tree of trees) assert.ok(tileAt(world, tree.x, tree.y).twigs < 0.2, '旧即時小枝は足さない');
-  assert.deepEqual(world.seeds, legacy.seeds, '残果の落下地点・順序が同じ');
-  assert.equal(world.rngState, legacy.rngState);
-  const comparable = w => {
-    const c = structuredClone(w); delete c.deadwood;
-    for (const tile of c.tiles) delete tile.twigs;
-    return c;
-  };
-  assert.deepEqual(comparable(world), comparable(legacy), '元の葉・土・種・履歴処理を維持');
+  for (const tree of trees) assert.ok(tileAt(world, tree.x, tree.y).twigs < 0.2, '枯死と同じ更新で小枝を足さない');
+  assert.deepEqual(world.seeds.map(seed => seed.parents), [[100], [100], [101], [101], [101]]);
+  assert.deepEqual(world, repeated, '残果の落下地点と乱数順を再現できる');
   const twigs = world.deadwood.map(w => tileAt(world, w.x, w.y).twigs);
   updateEnvironment(world);
   assert.equal(world.stats.withered - witheredBefore, 2);
@@ -184,7 +177,7 @@ test('倒木は同じ根元の発芽・経路・日陰に加わらず、乱数�
   leaveDeadwood(world, tree);
   world.nextTreeId = 101;
   world.seeds = [{ x: tree.x, y: tree.y, age: 240 }];
-  // 成功する既存乱数を選ぶ制御条件。新旧で同じ一回の発芽抽選を使う。
+  // 成功する既存乱数を選ぶ制御条件。倒木の有無で同じ一回の発芽抽選を使う。
   for (let state = 0; ; state++) if (nextRandom({ rngState: state }) < 0.01) { world.rngState = state; break; }
   const without = structuredClone(world); without.deadwood = [];
   assert.deepEqual(findPath(world, { x: 10, y: 10 }, { x: 14, y: 10 }),
@@ -204,21 +197,8 @@ test('倒木は同じ根元の発芽・経路・日陰に加わらず、乱数�
   assert.deepEqual(validateWorld(world), { ok: true });
 });
 
-test('空の倒木更新は不変で、legacySizeの旧保存は即時小枝の形状を保つ', () => {
+test('倒木がなければ更新で世界を変更しない', () => {
   const world = clearing(), before = structuredClone(world);
   updateDeadwood(world);
   assert.deepEqual(world, before);
-  const legacy = createWorld({ seed: '旧サイズの倒木なし' }, { legacySize: true });
-  assert.ok(!('deadwood' in legacy));
-  const tree = structuredClone(legacy.trees[0]);
-  const tile = tileAt(legacy, tree.x, tree.y);
-  tile.twigs = 0;
-  const rng = legacy.rngState;
-  leaveDeadwood(legacy, tree);
-  close(tile.twigs, 0.45 * tree.growth, '旧内部生成は従来の即時量');
-  assert.ok(!('deadwood' in legacy));
-  const after = structuredClone(legacy);
-  updateDeadwood(legacy);
-  assert.deepEqual(legacy, after);
-  assert.equal(legacy.rngState, rng);
 });

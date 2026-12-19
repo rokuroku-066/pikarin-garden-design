@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { flowerSiteQuality, initializeGarden, updateFlowers as updateFlowersRaw } from '../../src/simulation/ecology.js';
+import { flowerSiteQuality, updateFlowers as updateFlowersRaw } from '../../src/simulation/ecology.js';
 import { flowerRootCounts, FLOWER_UPKEEP } from '../../src/simulation/dispersal.js';
-import { randomInt } from '../../src/core/random.js';
 import { MAX_FLOWERS, FLOWER_LIGHT_CAPACITY } from '../../src/core/config.js';
 import { distance, tileAt } from '../../src/simulation/spatial.js';
 
@@ -32,7 +31,7 @@ test('根は縦横だけで土を分け、隣が枯れた次の更新から取�
   const w = nursery(), [center] = w.flowers;
   const ground = tileAt(w, 10, 10);
   Object.assign(ground, { shade: 0.6, fertility: 0.3 });
-  const quality = flowerSiteQuality(ground, 0, null, w.simulationVersion);
+  const quality = flowerSiteQuality(ground, 0);
   assert.ok(quality > FLOWER_UPKEEP && quality / 2 < FLOWER_UPKEEP);
   w.flowers.push({ ...center, id: 1, x: 11, reserve: 0.000001 }, { ...center, id: 2, x: 9, y: 9 });
   tileAt(w, 11, 10).wear = 1;
@@ -126,22 +125,11 @@ test('乾燥・濃い木陰・冠水の不適性が継続すると蓄えを消�
   }
 });
 
-for (const version of [39, 40]) test(`計算${version}: 上限の枯株が空けた適地へ有限な種が定着する`, () => {
+test('上限の枯株が空けた適地へ有限な種が定着する', () => {
   const world = nursery();
-  world.simulationVersion = version;
   const parent = world.flowers[0];
   Object.assign(parent, { phase: 'seed', progress: 0.99999 });
-  let landing;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const before = world.rngState;
-    const point = { x: parent.x + randomInt(world, 7) - 3, y: parent.y + randomInt(world, 7) - 3 };
-    if (tileAt(world, point.x, point.y)?.terrain !== 'land' || distance(point, parent) === 0
-      || distance(point, world.nest) < 2) continue;
-    landing = point;
-    world.rngState = before;
-    break;
-  }
-  assert.ok(landing);
+  const landing = { x: 12, y: 10 };
   for (let index = 0; world.flowers.length < MAX_FLOWERS - 1; index++) {
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
     if (world.tiles[index].terrain !== 'land' || distance(point, parent) === 0
@@ -152,22 +140,18 @@ for (const version of [39, 40]) test(`計算${version}: 上限の枯株が空け
   const doomedId = world.nextFlowerId++;
   world.flowers.push({ lightReserve: 0, id: doomedId, ...landing, kind: 2,
     phase: 'dormant', progress: 0, vitality: 0.1, reserve: 0.000001 });
-  if (version >= 40) {
-    // 現行は先に飛行を終えた種が空席を待つ。新しく成熟する種は即時出生しない。
-    world.flowerSeeds = [{ id: 0, ...landing, kind: 0, age: 240, flight: 0 }];
-    world.nextFlowerSeedId = 1;
-  }
+  // 先に着地した種が空きを待つ。新しく成熟する種はすぐには発芽しない。
+  world.flowerSeeds = [{ id: 0, ...landing, kind: 0, age: 240, flight: 0 }];
+  world.nextFlowerSeedId = 1;
   const reversed = structuredClone(world);
   reversed.flowers.reverse();
   updateFlowers(world, 1, spring);
   updateFlowers(reversed, 1, spring);
-  if (version >= 40) {
-    assert.equal(world.flowers.length, MAX_FLOWERS - 1, '枯死を確認した次の更新から着地種が空間を使う');
-    assert.equal(world.stats.flowersSeeded, 0);
-    assert.equal(world.stats.windSeedsReleased, 2, '成熟した親からの種は別に飛びはじめる');
-    updateFlowers(world, 1, spring);
-    updateFlowers(reversed, 1, spring);
-  }
+  assert.equal(world.flowers.length, MAX_FLOWERS - 1, '枯死を確認した次の更新から着地種が空間を使う');
+  assert.equal(world.stats.flowersSeeded, 0);
+  assert.equal(world.stats.windSeedsReleased, 2, '成熟した親からの種は別に飛びはじめる');
+  updateFlowers(world, 1, spring);
+  updateFlowers(reversed, 1, spring);
   assert.equal(world.flowers.length, MAX_FLOWERS);
   assert.equal(world.stats.flowersWithered, 1);
   assert.equal(world.stats.flowersSeeded, 1);
@@ -183,11 +167,10 @@ for (const version of [39, 40]) test(`計算${version}: 上限の枯株が空け
   assert.equal(world.rngState, reversed.rngState);
 });
 
-for (const version of [39, 40]) test(`計算${version}: 種は種類ごとの土地適性が不足する場所へ定着しない`, () => {
+test('種は種類ごとの土地適性が不足する場所へ定着しない', () => {
   const dryKind = nursery();
   const wetKind = nursery();
   for (const world of [dryKind, wetKind]) {
-    world.simulationVersion = version;
     for (const tile of world.tiles) if (tile.terrain === 'land') tile.moisture = 0.9;
     Object.assign(world.flowers[0], { phase: 'seed', progress: 0.99999 });
   }
@@ -195,35 +178,17 @@ for (const version of [39, 40]) test(`計算${version}: 種は種類ごとの土
   wetKind.flowers[0].kind = 2;
   updateFlowers(dryKind, 1, spring);
   updateFlowers(wetKind, 1, spring);
-  if (version >= 40) {
-    assert.equal(dryKind.flowerSeeds.length, 2);
-    assert.equal(wetKind.flowerSeeds.length, 2);
-    assert.equal(wetKind.flowers.length, 1);
-    for (let step = 0; step < 20; step++) {
-      dryKind.tick += 20; wetKind.tick += 20;
-      updateFlowers(dryKind, 1, spring);
-      updateFlowers(wetKind, 1, spring);
-    }
+  assert.equal(dryKind.flowerSeeds.length, 2);
+  assert.equal(wetKind.flowerSeeds.length, 2);
+  assert.equal(wetKind.flowers.length, 1);
+  for (let step = 0; step < 20; step++) {
+    dryKind.tick += 20; wetKind.tick += 20;
+    updateFlowers(dryKind, 1, spring);
+    updateFlowers(wetKind, 1, spring);
   }
   assert.equal(dryKind.flowers[0].phase, 'dormant', '親の結実は完了している');
   assert.equal(dryKind.flowers.length, 1);
   assert.equal(dryKind.stats.flowersSeeded, 0);
-  if (version < 40) assert.equal(wetKind.flowers.length, 2);
-  else assert.ok(wetKind.flowers.length >= 2 && wetKind.flowers.length <= 3);
+  assert.ok(wetKind.flowers.length >= 2 && wetKind.flowers.length <= 3);
   assert.equal(wetKind.flowers[1].kind, 2);
-});
-
-test('既存の花と履歴を保ったまま蓄えと枯死集計だけを補完する', () => {
-  const world = nursery();
-  delete world.flowers[0].reserve;
-  delete world.stats.flowersWithered;
-  const before = structuredClone(world);
-  initializeGarden(world);
-  assert.equal(world.flowers[0].reserve, 0.65);
-  assert.equal(world.stats.flowersWithered, 0);
-  const restored = structuredClone(world);
-  delete restored.flowers[0].reserve;
-  delete restored.stats.flowersWithered;
-  assert.deepEqual(restored, before);
-  assert.deepEqual(initializeGarden(structuredClone(world)), world);
 });

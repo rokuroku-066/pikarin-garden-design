@@ -20,13 +20,11 @@ function nextArrival(world) {
   return world.tick + duration(world, world.fireflyTraffic.nextId, 'gap', FIREFLY_MIN_GAP, FIREFLY_MAX_GAP);
 }
 
-/** 旧保存では過去の蛍を作らず、現在からの待ち時間だけを補う。共用乱数は進めない。 */
-export function initializeFireflies(world, { overwrite = false } = {}) {
-  if (overwrite || !world.fireflies || !world.fireflyTraffic) {
-    world.fireflies = [];
-    world.fireflyTraffic = { nextArrivalTick: 0, nextId: 0 };
-    world.fireflyTraffic.nextArrivalTick = nextArrival(world);
-  }
+/** 出現までの待ち時間は共用乱数を進めずに決める。 */
+export function initializeFireflies(world) {
+  world.fireflies = [];
+  world.fireflyTraffic = { nextArrivalTick: 0, nextId: 0 };
+  world.fireflyTraffic.nextArrivalTick = nextArrival(world);
   return world;
 }
 
@@ -81,7 +79,6 @@ function moveFirefly(firefly) {
 
 /** 個体の移動・寿命・消灯は固定tickで保持し、読み取りや再描画では進めない。 */
 export function updateFireflies(world) {
-  if (world.simulationVersion < 42) return;
   const active = firefliesActive(world);
   const survivors = [];
   for (const firefly of world.fireflies) {
