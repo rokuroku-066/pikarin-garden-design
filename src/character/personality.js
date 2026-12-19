@@ -1,4 +1,5 @@
 import { HABIT_KINDS, habitStyleFor } from './family-habits.js';
+import { rememberPractice } from './habit-moments.js';
 import { recordEventAt } from '../simulation/events.js';
 import { distance, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
@@ -51,12 +52,11 @@ function practice(world, kind) {
   let style = habitStyle(world, kind);
   if (practice[kind] < style.threshold) {
     practice[kind]++;
+    if (world.simulationVersion >= 50) rememberPractice(world, kind, style.threshold);
     if (practice[kind] < style.threshold) return;
     const seen = world.personality.familyHabits?.[kind];
-    if (seen) {
-      seen.learnedTick = world.tick;
-      style = habitStyle(world, kind);
-    }
+    if (seen) seen.learnedTick = world.tick;
+    style = habitStyle(world, kind);
     const message = seen ? seen.parentId + '号を見て覚えたよ。' : '小さな癖を発見！　';
     recordEventAt(world, 'habit', message + style.label + '。', world.character);
   }

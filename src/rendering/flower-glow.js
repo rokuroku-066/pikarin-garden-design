@@ -40,7 +40,7 @@ export function drawTrail(ctx, glow, centerX, centerY, tile, hash, time, night) 
   ctx.restore();
 }
 
-function blossom(ctx, x, y, color) {
+export function blossom(ctx, x, y, color) {
   const edge = mixColor(color, '#633347', 0.55);
   const petals = [[0, -3], [3, -1], [2, 2], [-2, 2], [-3, -1]];
   for (const [dx, dy] of petals) {

@@ -313,7 +313,7 @@ body.observing { overflow: hidden; }
 #sheet-content .flower-memory small { color: #4c603b; font-weight: 400; }
 .visit-flower { color: var(--green); font-size: 12px; border-bottom: 1px solid; }
 #sheet .habit-note { border-left: 3px solid #e6bb63; padding-left: 9px; }
-.family-habit {
+.family-habit, .habit-moment {
   padding: 8px;
   border: 1px solid #cddbb9;
   border-radius: 14px;
@@ -321,6 +321,18 @@ body.observing { overflow: hidden; }
   text-align: center;
   font-size: 13px;
 }
+.habit-moment { background: #fffaf0; border-color: #e6d2a2; }
+.habit-moment p { margin-top: 5px; color: #674d2d; }
+.moment-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 224px;
+  margin: 5px auto 0;
+}
+#sheet-content .moment-place small { color: #645637; text-align: left; }
+#sheet-content .moment-place button { flex: none; font-size: 12px; padding: 5px 9px; }
 .habit-frames { margin: 6px auto 0; width: min(100%, 224px); aspect-ratio: 112 / 52; overflow: hidden; border-radius: 10px; }
 .habit-frames canvas {
   width: calc(var(--frames) * 100%);

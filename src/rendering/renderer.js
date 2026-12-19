@@ -1706,6 +1706,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
     flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
     habitTicks: gesture ? world.tick - gesture.tick : 0,
+    habitLight: gesture ? character.light : 0,
     socialTask: social?.task?.kind, seed: Boolean(social?.seed),
     decoration: social?.packed ? social.decoration : null,
     nestTask: character.nestTask,
