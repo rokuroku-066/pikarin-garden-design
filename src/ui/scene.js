@@ -169,6 +169,8 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   }
 
   const wrap = canvas.parentElement;
+  // 庭は pointerup で操作済み。指の下に開いたパネルへ同じタップの click を送らない。
+  wrap.addEventListener('touchend', event => event.preventDefault(), { passive: false });
   wrap.addEventListener('pointerdown', event => {
     if (!layout || !event.isPrimary || event.button !== 0) return;
     const rect = canvas.getBoundingClientRect();

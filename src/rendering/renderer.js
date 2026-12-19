@@ -7,7 +7,7 @@ import { mixColor, petalColor } from '../core/color.js';
 import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
 import { drawFamilyHearts } from './family-hearts.js';
 import { cloverExclusions, drawPathClover, pathClover, PATH_WEAR } from './path-clover.js';
-import { drawDream } from './dreams.js';
+import { drawDream, drawPairedDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { daylight, seasonInfo } from '../simulation/time.js';
@@ -2120,7 +2120,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
     if (witness) drawFamilyHearts(ctx, witness, figures, validBounds ? visibleBounds : null, time);
     const dream = characterPoint && action === 'sleep' && currentDream(world);
-    if (dream) drawDream(ctx, dream, characterPoint.x + offsetX,
+    const paired = dream && scene.dreamNeighborId && drawPairedDream(ctx, world, scene, time, visibleBounds);
+    if (dream && !paired) drawDream(ctx, dream, characterPoint.x + offsetX,
       characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
       world.personality.flowerDreamColor);
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);

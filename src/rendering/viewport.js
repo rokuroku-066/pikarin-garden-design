@@ -2,14 +2,20 @@
 export function gardenViewport(width, height, viewportWidth, viewportHeight, characterBounds = null,
   reference = { width, height }, partnerShift = 0) {
   // 世界が広がっても、同じ画面では同じセル数を見せる。
-  const scale = Math.max(1, Math.ceil(Math.max(viewportWidth / reference.width, viewportHeight / reference.height)));
+  let scale = Math.max(1, Math.ceil(Math.max(viewportWidth / reference.width, viewportHeight / reference.height)));
+  if (reference.pairWidth) {
+    const cover = Math.ceil(Math.max(viewportWidth / width, viewportHeight / height));
+    const fit = Math.min(viewportWidth / reference.pairWidth, viewportHeight / reference.pairHeight);
+    scale = Math.max(cover, Math.min(scale, Math.floor(fit)));
+  }
   const displayWidth = width * scale, displayHeight = height * scale;
   let centerX = characterBounds ? characterBounds.left + characterBounds.width / 2 : width / 2;
   if (partnerShift && characterBounds) {
     const room = Math.max(0, (viewportWidth / scale - characterBounds.width) / 2);
-    // 主役は画面内に保ち、二人がすでに収まっている画面は動かさない。
+    // 夢は雲ごと二人の中央へ。雨宿りは相手が見切れた分だけ動かす。
     const distance = Math.abs(partnerShift);
-    centerX += Math.sign(partnerShift) * Math.min(room, distance, Math.max(0, 2 * distance - room));
+    const shift = reference.pairWidth ? distance : Math.min(distance, Math.max(0, 2 * distance - room));
+    centerX += Math.sign(partnerShift) * Math.min(room, shift);
   }
   const centerY = characterBounds ? characterBounds.top + characterBounds.height / 2 : height / 2;
   // 地図端で止める。整数CSSピクセルへ丸め、移動でドットの輪郭をぼかさない。
