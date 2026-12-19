@@ -1,6 +1,8 @@
 import { TICK_MS } from '../core/config.js';
 import { drawPikarin, pikarinScale } from './pikarin.js';
 import { drawHeart } from './expressions.js';
+import { blossom } from './flower-glow.js';
+import { paintHabitLandscape } from './habit-landscape.js';
 
 const WIDTH = 112, HEIGHT = 52, FRAMES = 12;
 
@@ -32,13 +34,14 @@ function backdrop(ctx, kind) {
   }
 }
 
-function portrait(ctx, actor, tick, x, kind, double, frame) {
+function portrait(ctx, actor, tick, x, kind, double, frame, moment) {
   // 当時の大きさ。庭で生まれた子だけが小さな体から育つ。
   const scale = pikarinScale(actor.origin === 'birth' ? tick - actor.bornTick : undefined);
   ctx.save();
   ctx.translate(x, 46);
   ctx.scale(scale, scale);
   drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, habit: kind, doubleHabit: double, habitTicks: frame,
+    habitLight: moment?.lights.at(-1),
     action: kind === 'pillow' ? 'sleep' : kind === 'fruit' ? 'eat' : 'idle',
     carrying: kind === 'fruit' ? 'fruit' : null });
   ctx.restore();
@@ -48,10 +51,15 @@ function portrait(ctx, actor, tick, x, kind, double, frame) {
     ctx.fillStyle = '#fff1bd';
     ctx.fillRect(x - 19, 38, 10, 5);
   } else if (kind === 'bow') {
-    x += x < WIDTH / 2 ? 14 : -14;
+    x += moment ? 23 : x < WIDTH / 2 ? 14 : -14;
     ctx.fillStyle = '#577c50';
     ctx.fillRect(x - 1, 44, 2, 5);
     ctx.fillRect(x - 3, 46, 3, 2);
+    if (moment?.color) {
+      ctx.fillRect(x + 1, 45, 3, 2);
+      blossom(ctx, x, 40, moment.color);
+      return;
+    }
     ctx.fillStyle = '#fffef6';
     ctx.fillRect(x - 4, 40, 8, 4);
     ctx.fillRect(x - 2, 38, 4, 8);
@@ -60,19 +68,37 @@ function portrait(ctx, actor, tick, x, kind, double, frame) {
   }
 }
 
-// 同じ動きの比較用。過去の庭を進めず、実際のしぐさの各コマを横に並べる。
-export function paintHabitPair(canvas, parent, child, kind, entry) {
+// 過去の庭を進めず、実際のしぐさの各コマを横に並べる。
+function paintStrip(canvas, kind, double, paint) {
   canvas.width = WIDTH * FRAMES;
   canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
   for (let frame = 0; frame < FRAMES; frame++) {
-    backdrop(ctx, kind);
-    portrait(ctx, parent, entry.seenTick, 28, kind, entry.double, frame);
-    portrait(ctx, child, entry.learnedTick, 84, kind, entry.double, frame);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDTH, HEIGHT);
+    ctx.clip();
+    paint(ctx, frame);
+    ctx.restore();
     ctx.translate(WIDTH, 0);
   }
-  const still = entry.double || kind === 'hop' ? 1 : 3;
+  const still = double || kind === 'hop' ? 1 : 3;
   canvas.style.setProperty('--frames', FRAMES);
   canvas.style.setProperty('--duration', FRAMES * TICK_MS + 'ms');
   canvas.style.setProperty('--still', -still * 100 / FRAMES + '%');
+}
+
+export function paintHabitPair(canvas, parent, child, kind, entry) {
+  paintStrip(canvas, kind, entry.double, (ctx, frame) => {
+    backdrop(ctx, kind);
+    portrait(ctx, parent, entry.seenTick, 28, kind, entry.double, frame);
+    portrait(ctx, child, entry.learnedTick, 84, kind, entry.double, frame);
+  });
+}
+
+export function paintHabitMoment(canvas, actor, kind, item, style, config) {
+  paintStrip(canvas, kind, style.double, (ctx, frame) => {
+    paintHabitLandscape(ctx, config, item, kind, frame);
+    portrait(ctx, actor, item.learnedTick, WIDTH / 2, kind, style.double, frame, item);
+  });
 }

@@ -141,12 +141,12 @@ test('主保存が消えた場合にも正常な予備を復元する', () => {
   assert.match(loaded.error, /主保存/);
 });
 
-for (const simulationVersion of [47, 48]) {
+for (const simulationVersion of [47, 48, 49]) {
   test(`計算版${simulationVersion}の癖・記憶・移動経路を保って再開し、原文を予備に残す`, () => {
     const current = stepWorld(createWorld());
     assert.ok(current.character.path.length);
     current.personality.practice.fruit = habitStyle(current, 'fruit').threshold;
-    if (simulationVersion === 48) {
+    if (simulationVersion >= 48) {
       rememberFlower(current, current.flowers.find(f => f.phase === 'bloom'));
       assert.equal(current.personality.flowerVisits.length, 1);
     }

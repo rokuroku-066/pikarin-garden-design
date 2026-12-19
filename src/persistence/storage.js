@@ -501,7 +501,7 @@ function inspectCharacter(world, checks) {
 }
 
 const canMigrate = saved => isRecord(saved) && saved.version === 3
-  && (saved.simulationVersion === 47 || saved.simulationVersion === 48);
+  && [47, 48, 49].includes(saved.simulationVersion);
 
 export function unsupportedVersion(saved) {
   return isRecord(saved) && !canMigrate(saved)
@@ -509,7 +509,7 @@ export function unsupportedVersion(saved) {
       || (Number.isInteger(saved.simulationVersion) && saved.simulationVersion !== SIMULATION_VERSION));
 }
 
-// 花の記憶や光、親のしぐさを見た記録は任意。元の保存と覚えた癖を保ち、過去の体験は補わない。
+// 花の記憶、親のしぐさの目撃、練習時の体内光は任意。元の保存と覚えた癖を保ち、過去の体験は補わない。
 export function restoreWorld(saved) {
   const world = canMigrate(saved) ? { ...saved, simulationVersion: SIMULATION_VERSION } : saved;
   const result = validateWorld(world);

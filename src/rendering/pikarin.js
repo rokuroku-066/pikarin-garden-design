@@ -232,6 +232,30 @@ function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
   return null;
 }
 
+// 姿勢と同じ山で光る。光の量や道具の位置は変えない。
+function habitSpark(ctx, gesture, { habit, habitLight, doubleHabit }) {
+  if (!(habitLight > 0)) return;
+  const strength = habit === 'hop' ? -gesture.bob / (doubleHabit ? 6 : 3)
+    : (gesture.lift ?? gesture.bob) / 3;
+  if (!strength) return;
+  ctx.save();
+  ctx.globalAlpha *= Math.sqrt(habitLight / 100) * strength;
+  for (const side of [-1, 1]) {
+    const x = 22 + side * 20;
+    const y = (habit === 'hop' ? 40 : habit === 'pillow' ? 33 : 27) - Math.round(strength * 4) + side;
+    ctx.fillStyle = '#e59338';
+    ctx.fillRect(x - 2, y - 1, 5, 3);
+    ctx.fillRect(x - 1, y - 2, 3, 5);
+    ctx.fillStyle = '#fff5a5';
+    ctx.fillRect(x - 2, y, 5, 1);
+    ctx.fillRect(x, y - 3, 1, 7);
+    ctx.fillStyle = '#fffef4';
+    ctx.fillRect(x - 1, y, 3, 1);
+    ctx.fillRect(x, y - 1, 1, 3);
+  }
+  ctx.restore();
+}
+
 function emotionBob(emotion, time) {
   switch (emotion) {
     case 'shy': return Math.round(1 + Math.sin(time / 240));
@@ -308,6 +332,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
   if (facing === 'left') ctx.scale(-1, 1);
   ctx.drawImage(frame, 0, 0);
+  if (gesture) habitSpark(ctx, gesture, options);
   if (emotion) drawExpressionLight(ctx, emotion, time);
   if (options.flowerGlow && !sleeping && !progressing && action !== 'eat') {
     drawFlowerLight(ctx, options.flowerColor, options.flowerGlow, time, options.reunion);

@@ -7,6 +7,7 @@ import { initializePersonality } from '../character/personality.js';
 import { initializeTreasures } from '../character/treasures.js';
 import { favoriteFlower, validVisit } from '../character/flower-memory.js';
 import { learnedFamilyHabits, validFamilyHabits } from '../character/family-habits.js';
+import { learnedMoments } from '../character/habit-moments.js';
 import { actorName, actorView, bindPrimary, stageOf, NEARBY_RADIUS } from './actors.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
 import { recordEvent } from './events.js';
@@ -251,8 +252,10 @@ function farewell(world, actor, cause) {
   if (social.seed) world.flowerSeeds.push({ ...social.seed, ...position(c) });
   const flower = favoriteFlower(actor);
   const familyHabits = learnedFamilyHabits(actor);
+  const habitMoments = learnedMoments(actor);
   world.population.history.push({ id, parents, generation, origin, bornTick, ageTicks, groupId, traits,
     ...(Object.keys(familyHabits).length ? { familyHabits } : {}),
+    ...(Object.keys(habitMoments).length ? { habitMoments } : {}),
     ...(flower ? { favoriteFlower: { ...flower } } : {}),
     ...position(c), deathTick: world.tick, cause });
   recordEvent(world, 'death', actorName(id) + 'は' + causes[cause] + '、光に還った。',

@@ -1,6 +1,7 @@
 import { hashString } from '../core/random.js';
 import { NEARBY_RADIUS } from '../simulation/actors.js';
 import { distance, isWalkable } from '../simulation/spatial.js';
+import { habitMomentsOf, practicedDouble, validHabitMoment } from './habit-moments.js';
 
 const habits = {
   hop: ['飛び石の最後に、ぴょん', '飛び石の最後に、高くぴょーん'],
@@ -14,7 +15,7 @@ export function familyHabitsOf(actor) {
   return (actor.cause ? actor.familyHabits : actor.personality?.familyHabits) ?? {};
 }
 
-// 親を見ていないときは従来の動き方。覚えるまでの経験回数は常に本人のもの。
+// 覚えるまでの経験回数と、光の記録がないときの動き方。
 export function baseHabitStyle(world, actor, kind) {
   const identity = [world.config.seed, world.config.personality, kind];
   if (actor && actor.origin !== 'founder') identity.push(actor.id);
@@ -25,9 +26,11 @@ export function baseHabitStyle(world, actor, kind) {
 
 export function habitStyleFor(world, actor, kind) {
   const style = baseHabitStyle(world, actor, kind);
-  const seen = actor && familyHabitsOf(actor)[kind];
-  if (!seen?.learnedTick) return style;
-  return { ...style, double: seen.double, label: habits[kind][Number(seen.double)] };
+  if (!actor) return style;
+  const seen = familyHabitsOf(actor)[kind];
+  const double = seen?.learnedTick ? seen.double : practicedDouble(habitMomentsOf(actor)[kind]);
+  if (double === undefined) return style;
+  return { ...style, double, label: habits[kind][Number(double)] };
 }
 
 // 全員の移動・しぐさが確定した後、始まった瞬間だけを見る。親もこのtickに習得した場合がある。
@@ -73,6 +76,15 @@ export function watchingFamilyHabit(world, focus) {
 }
 
 export function validFamilyHabits(world, actor, all) {
+  const moments = actor.cause ? actor.habitMoments : actor.personality?.habitMoments;
+  if (moments !== undefined) {
+    if (!moments || typeof moments !== 'object' || Array.isArray(moments) || !Object.keys(moments).length) return false;
+    for (const [kind, item] of Object.entries(moments)) {
+      if (!HABIT_KINDS.includes(kind) || !validHabitMoment(world, actor, kind, item, baseHabitStyle(world, actor, kind).threshold)) return false;
+      const seen = familyHabitsOf(actor)[kind];
+      if (seen && seen.learnedTick !== item.learnedTick) return false;
+    }
+  }
   const saved = actor.cause ? actor.familyHabits : actor.personality?.familyHabits;
   if (saved === undefined) return true;
   if (!saved || typeof saved !== 'object' || Array.isArray(saved) || !Object.keys(saved).length) return false;
@@ -84,7 +96,7 @@ export function validFamilyHabits(world, actor, all) {
       || seenTick > (actor.deathTick ?? world.tick) || seenTick > (parent.deathTick ?? world.tick)
       || !Number.isInteger(x) || !Number.isInteger(y) || !isWalkable(world, x, y)) return false;
     const style = habitStyleFor(world, parent, kind);
-    const source = familyHabitsOf(parent)[kind];
+    const source = familyHabitsOf(parent)[kind] ?? habitMomentsOf(parent)[kind];
     if (double !== style.double) return false;
     if (source && (source.learnedTick === undefined || source.learnedTick > seenTick)) return false;
     if (!parent.cause && parent.personality?.practice?.[kind] !== style.threshold) return false;
