@@ -6,9 +6,9 @@ export const PATH_WEAR = 0.14;
 // ほかの場所を描画する時も、同じマスの観察対象や拾える種を隠さない。
 export function cloverExclusions(world) {
   const cells = new Set();
-  for (const items of [world.flowers, world.seeds, world.ornaments]) {
+  for (const items of [world.flowers, world.seeds, world.flowerSeeds, world.ornaments]) {
     if (!Array.isArray(items)) continue;
-    for (const point of items) if (point) cells.add(point.y * world.width + point.x);
+    for (const point of items) if (point && !point.flight) cells.add(point.y * world.width + point.x);
   }
   return cells;
 }

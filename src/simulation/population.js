@@ -16,6 +16,7 @@ import { surfaceWater } from './hydrology.js';
 import { neutralArchitecture, updateNestComfort } from './homes.js';
 import { emptyFurnishings } from './nest-furnishing.js';
 import { materialProfile } from './heritage.js';
+import { dropTravellingSeed } from './dispersal.js';
 
 export const MAX_RESIDENTS = 16;
 export const TRAITS = ['metabolism', 'activity', 'sociality', 'independence', 'fertility', 'resilience', 'hue'];
@@ -250,10 +251,12 @@ function farewell(world, actor, cause) {
   returnMaterial(actorView(world, actor));
   if (c.carrying === 'fruit' || social.fruit) tile.fertility = clamp(tile.fertility + 0.015);
   if (social.seed) world.flowerSeeds.push({ ...social.seed, ...position(c) });
+  dropTravellingSeed(world, actor);
   const flower = favoriteFlower(actor);
   const familyHabits = learnedFamilyHabits(actor);
   const habitMoments = learnedMoments(actor);
   world.population.history.push({ id, parents, generation, origin, bornTick, ageTicks, groupId, traits,
+    ...(actor.seedBloom ? { seedBloom: actor.seedBloom } : {}),
     ...(Object.keys(familyHabits).length ? { familyHabits } : {}),
     ...(Object.keys(habitMoments).length ? { habitMoments } : {}),
     ...(flower ? { favoriteFlower: { ...flower } } : {}),

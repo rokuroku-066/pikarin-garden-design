@@ -11,7 +11,7 @@ import { updateNestComfort, updateAbandonedNests, nestMaterialCapacity } from '.
 import { applyLeafDrift } from './leaf-drift.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 import { weatherNest } from './nest-furnishing.js';
-import { releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
+import { FLOWER_UPKEEP, flowerRootCounts, releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
 import { fadeFlowerGlow } from './flower-glow.js';
 export { updateNestComfort } from './homes.js';
 
@@ -184,7 +184,8 @@ function spreadFlower(world, flower, occupied, newborn) {
 
 export function updateFlowers(world, light = daylight(world), season = seasonInfo(world)) {
   // 今回成熟する種は次の環境更新から飛ぶ。既存の種から生まれた株も今回は二重更新しない。
-  const windBorn = world.simulationVersion >= 40 ? updateFlowerSeeds(world, flowerSiteQuality, season) : [];
+  const roots = flowerRootCounts(world);
+  const windBorn = world.simulationVersion >= 40 ? updateFlowerSeeds(world, flowerSiteQuality, season, roots) : [];
   const growing = [];
   const withered = [];
   for (const flower of world.flowers) {
@@ -195,7 +196,8 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     const warmth = flowerWarmth(flower.kind, season);
     const capacity = quality * (0.2 + warmth * 0.8);
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
-    flower.reserve = clamp(flower.reserve + (quality - 0.18) * 0.002);
+    const count = roots ? roots[flower.y * world.width + flower.x] : 1;
+    flower.reserve = clamp(flower.reserve + (quality / count - FLOWER_UPKEEP) * 0.002);
     if (flower.protected && flower.reserve === 0) {
       flower.phase = 'dormant';
       flower.progress = 0;

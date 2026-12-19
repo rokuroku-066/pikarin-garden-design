@@ -11,7 +11,8 @@ export function stageOf(actor) {
 
 export const residents = world => world.characters ?? [world];
 export const homes = world => world.nests ?? [world.nest];
-export const carriedSeeds = world => residents(world).reduce((n, a) => n + Number(!!a.social?.seed), 0);
+export const carriedSeeds = world => residents(world).reduce((n, a) =>
+  n + Number(!!a.social?.seed) + Number(!!a.travellingSeed), 0);
 
 export function distanceToHome(world, point) {
   let min = Infinity;

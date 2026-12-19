@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { stepWorld } from '../../src/simulation/world.js';
+import { gardenAtVersion50 } from './saved-garden.mjs';
 import { TICK_MS } from '../../src/core/config.js';
 
 // コマ列を左右に分け、親と子の両方に動きがあることを画素で確かめる。
@@ -25,7 +26,7 @@ async function frameFacts(card) {
 
 export async function familyHabitsCase(isolatedPage, screenshot, width) {
   // 4日目に1号のおじぎを見た3号が、6日目に自分で花を眺めて同じ癖を覚える。
-  const world = stepWorld(createWorld({ climate: 'dry' }), 8574);
+  const world = gardenAtVersion50(8574, { climate: 'dry' });
   const compact = width < 384;
   const open = () => isolatedPage({ width, height: 800 }, {
     world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',

@@ -1708,6 +1708,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     habitTicks: gesture ? world.tick - gesture.tick : 0,
     habitLight: gesture ? character.light : 0,
     socialTask: social?.task?.kind, seed: Boolean(social?.seed),
+    travellingSeed: Boolean((world.actor ?? world.characters?.[0])?.travellingSeed),
     decoration: social?.packed ? social.decoration : null,
     nestTask: character.nestTask,
     gatheringPlant: Boolean(gatheringPlant),

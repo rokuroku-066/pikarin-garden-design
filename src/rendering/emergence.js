@@ -43,6 +43,12 @@ export function drawWindSeed(ctx, seed, tile, time) {
   const x = Math.round((seed.x + 0.5) * tile), y = Math.round((seed.y + 0.5) * tile)
     - (airborne ? 5 + Math.floor((time / 240 + seed.id) % 2) : 0);
   mark(ctx, '#866c46', x, y);
+  if (seed.journey) {
+    mark(ctx, '#664636', x - 1, y, 3);
+    mark(ctx, '#e0a54f', x, y - 1, 2);
+    mark(ctx, '#fffce3', x - 2, y - 3, 3);
+    mark(ctx, '#f5dba5', x - 1, y - 2, 2);
+  }
   if (airborne) { mark(ctx, '#efe4bd', x - 1, y - 2, 3); mark(ctx, '#c7b98c', x, y - 1); }
 }
 

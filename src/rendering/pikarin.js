@@ -266,6 +266,29 @@ function emotionBob(emotion, time) {
   }
 }
 
+// 茶色の粒は毛の輪郭に留め、綿毛の先だけが歩調に合わせて揺れる。
+function drawTravellingSeed(ctx, time) {
+  const x = Math.floor(time / 220) % 2 ? 5 : 6;
+  ctx.save();
+  ctx.translate(2, -3);
+  ctx.fillStyle = '#664636';
+  ctx.fillRect(7, 11, 4, 3);
+  ctx.fillRect(8, 10, 2, 5);
+  ctx.fillStyle = '#e0a54f';
+  ctx.fillRect(8, 11, 2, 2);
+  ctx.fillStyle = '#937441';
+  ctx.fillRect(x, 8, 2, 2);
+  ctx.fillRect(7, 10, 1, 1);
+  ctx.fillStyle = '#f5dba5';
+  ctx.fillRect(x - 3, 7, 7, 2);
+  ctx.fillStyle = '#fffce3';
+  ctx.fillRect(x - 4, 5, 2, 3);
+  ctx.fillRect(x - 1, 4, 2, 4);
+  ctx.fillRect(x + 2, 5, 2, 3);
+  ctx.fillRect(x - 1, 8, 3, 1);
+  ctx.restore();
+}
+
 /** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
 export function drawPikarin(ctx, x, y, options = {}) {
   if (!ctx) return;
@@ -333,6 +356,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   if (facing === 'left') ctx.scale(-1, 1);
   ctx.drawImage(frame, 0, 0);
   if (gesture) habitSpark(ctx, gesture, options);
+  if (options.travellingSeed) drawTravellingSeed(ctx, time);
   if (emotion) drawExpressionLight(ctx, emotion, time);
   if (options.flowerGlow && !sleeping && !progressing && action !== 'eat') {
     drawFlowerLight(ctx, options.flowerColor, options.flowerGlow, time, options.reunion);

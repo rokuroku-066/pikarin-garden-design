@@ -6,7 +6,7 @@ import { care, seedBox, home, inspect, confirmation, labels } from './gardening.
 import { powers, ruleEditor } from './powers.js';
 import { ledger, memories } from './records.js';
 import { exportGarden } from './backup.js';
-import { paintIcons } from './icons.js';
+import { paintFlower, paintIcons } from './icons.js';
 import { actorName, actorView } from '../simulation/actors.js';
 import { companions, friend } from './companions.js';
 
@@ -30,6 +30,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   const sheet = byId('sheet'), content = byId('sheet-content');
   const controls = byId('controls'), guide = byId('guide'), aimLabel = byId('aim');
   const message = byId('message');
+  const bloomNotice = byId('seed-bloom');
+  let lastTick, hideBloom;
   let paused = false;
   let previousFocus;
   let tool = null;
@@ -82,10 +84,35 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
 
   function announce(text, duration = 3000) {
+    bloomNotice.hidden = true;
     clearTimeout(hideMessage);
     message.textContent = text;
     message.hidden = !text;
     if (text) hideMessage = setTimeout(() => { message.hidden = true; }, duration);
+  }
+
+  function showNewBloom(world, busy) {
+    const since = lastTick;
+    lastTick = world.tick;
+    if (busy || !message.hidden) {
+      bloomNotice.hidden = true;
+      return;
+    }
+    // 倍速で複数のtickが進んでも、今の画面を開いてから咲いた一輪だけを案内する。
+    for (let i = world.diary.length - 1; i >= 0 && world.diary[i].tick > since; i--) {
+      const entry = world.diary[i];
+      if (entry.type !== 'seed-bloom') continue;
+      paintFlower(bloomNotice.querySelector('canvas'), entry.color);
+      bloomNotice.querySelector('span').textContent = entry.actorId + '号が運んだ種から、花が咲いたよ';
+      bloomNotice.onclick = () => {
+        open('memories', { kin: entry.actorId });
+        content.querySelector('.seed-journey')?.scrollIntoView({ block: 'center' });
+      };
+      bloomNotice.hidden = false;
+      clearTimeout(hideBloom);
+      hideBloom = setTimeout(() => { bloomNotice.hidden = true; }, 6000);
+      break;
+    }
   }
 
   function update() {
@@ -109,6 +136,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     lastGuide = tutorial;
     guide.textContent = guideText[tutorial] ?? '';
     const busy = Boolean(page || tool || camera.overview || controls.hidden || session.readOnly);
+    showNewBloom(world, busy);
     byId('lesson').hidden = busy || !guideText[tutorial];
     byId('report').hidden = busy || !byId('lesson').hidden || !world.social?.report || seenReport === world.social.report;
     byId('follow').hidden = !world.character || (!camera.center && !camera.overview);
@@ -397,6 +425,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   });
   function start(absence) {
     pending = null;
+    lastTick = getWorld().tick;
+    bloomNotice.hidden = true;
     lastGuide = getWorld().progress.tutorial;
     if (!getWorld().characters.length) camera.actorId = null;
     follow();

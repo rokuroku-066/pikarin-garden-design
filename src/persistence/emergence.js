@@ -1,4 +1,4 @@
-import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME, FLOWER_SEED_FLIGHT } from '../simulation/dispersal.js';
+import { validateFlowerSeeds } from './flower-seeds.js';
 import { validColor, validStrength } from '../simulation/flower-glow.js';
 import { MAX_BUTTERFLIES, POLLINATION_TICKS, BUTTERFLY_MAX_STAY, BUTTERFLY_MAX_ROAM,
   BUTTERFLY_MAX_GAP, BUTTERFLY_MARGIN } from '../simulation/pollinators.js';
@@ -22,27 +22,7 @@ export function validateEmergence(world, checks) {
     number(value.x, 0, world.width - 1, `${field}.x`);
     number(value.y, 0, world.height - 1, `${field}.y`);
   };
-  integer(world.nextFlowerSeedId, '次の飛行種ID');
-  array(world.flowerSeeds, MAX_FLOWER_SEEDS, '風に運ばれる種');
-  const seedIds = new Set();
-  for (const seed of world.flowerSeeds) {
-    floatingPoint(seed, '飛行種の位置');
-    integer(seed.id, '飛行種ID');
-    requireThat(seed.id < world.nextFlowerSeedId && !seedIds.has(seed.id), '飛行種IDの一意性');
-    seedIds.add(seed.id);
-    integer(seed.age, '飛行種の経過', FLOWER_SEED_LIFETIME - 1);
-    integer(seed.flight, '飛行種の残り飛行', FLOWER_SEED_FLIGHT);
-    integer(seed.kind, '飛行種の種類', 2);
-    if (seed.flight === 0) point(seed, '着地した種');
-    heritage(seed.heritage, '飛行種の形質');
-  }
-  for (const actor of world.characters) {
-    const seed = actor.social.seed;
-    if (!seed) continue;
-    requireThat(!seedIds.has(seed.id), '運搬中の花の種IDの一意性');
-    seedIds.add(seed.id);
-  }
-  requireThat(seedIds.size <= MAX_FLOWER_SEEDS, '運搬中を含めた花の種の数');
+  validateFlowerSeeds(world, checks, floatingPoint);
   for (const flower of world.flowers) {
     // 既存の疎な個体表現は「未受粉」。記録された値の破損は受け入れない。
     if (flower.pollination !== undefined) number(flower.pollination, 0, 1, '花の受粉');
