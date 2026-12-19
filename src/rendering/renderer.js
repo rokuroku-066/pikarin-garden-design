@@ -1518,9 +1518,12 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   const gesture = world.personality?.gesture;
   const watching = figure.parentFacing && !greeting && action === 'explore' && !character.carrying
     && !social?.task && !social?.fruit && !social?.seed && !gesture;
+  // 左の枕に手が届く向きで寝入り、しぐさが終わっても寝返りを打たない。
+  const onPillow = action === 'sleep' && world.nest?.furnishings?.pillow > 0
+    && character.x === world.nest.x && character.y === world.nest.y;
   const characterOptions = {
     hue: figure.hue,
-    facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing :
+    facing: greeting || onPillow ? 'front' : pose?.moving ? pose.facing ?? character.facing :
       watching ? figure.parentFacing : figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
