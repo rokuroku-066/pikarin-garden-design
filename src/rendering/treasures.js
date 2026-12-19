@@ -1,17 +1,18 @@
 import { heldTreasure } from '../character/treasures.js';
+import { paintPixels } from './pixels.js';
 
 // 中心が基準の9×9ドット。手元・寝床・思い出帳で同じ形と色を使う。
 const ICONS = {
   stone: {
-    colors: { o: '#365364', s: '#5c8fa8', m: '#92d3e1', h: '#f7ffff' },
+    colors: { o: '#365364', s: '#4c839e', m: '#86d5e1', h: '#f7ffff', l: '#b1f1ef' },
     pixels: [
       '.........',
       '...ooo...',
-      '..ohmmo..',
-      '.ohhmmmo.',
-      'ohmmmmmso',
-      'ommmmmsso',
-      '.ossssso.',
+      '..ohllo..',
+      '.ohhlmmo.',
+      'olllmmmso',
+      'ommmmsslo',
+      '.osssmso.',
       '..ooooo..',
       '.........',
     ],
@@ -21,9 +22,9 @@ const ICONS = {
     pixels: [
       '.....oooo',
       '...oommho',
-      '..ommhhso',
+      '..omhhmso',
       '.ommhhsso',
-      '.omhhsso.',
+      '.ohhhmso.',
       '.ohhsso..',
       '.ohsoo...',
       '.oo......',
@@ -35,10 +36,10 @@ const ICONS = {
     pixels: [
       '.oo..oo..',
       'ohhoohmo.',
-      'ohmmmhmo.',
-      'ommmmmmo.',
-      '.ommmmso.',
-      '..ommso..',
+      'ohmmmmmo.',
+      'ommhmmso.',
+      '.ommmsso.',
+      '..omsoo..',
       '...omso..',
       '....oo...',
       '.........',
@@ -58,22 +59,20 @@ export function drawTreasure(ctx, item, x, y) {
   }
 }
 
+const shelf = [' bhhhhhlllld ', 'blldllllldddb', ' bddlbddlldb ', '  bbbbbbbbb  '];
+const wood = { b: '#68432e', h: '#ffe09a', l: '#da9952', d: '#a0643f' };
+const positions = [-16, 16, 0];
+
 // 置き場所を今の寝床に結びつける。手に取った品の台は空けておく。
 export function drawTreasureShelf(ctx, world, tile) {
   const { nest, treasures } = world;
   if (!treasures?.items.length) return;
   const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-  treasures.items.forEach((item, index) => {
-    const px = x + [-16, 16, 0][index];
-    ctx.fillStyle = '#69462f';
-    ctx.fillRect(px - 6, y + 4, 13, 3);
-    ctx.fillRect(px - 4, y + 7, 9, 1);
-    ctx.fillStyle = '#d4a35c';
-    ctx.fillRect(px - 5, y + 4, 11, 2);
-    ctx.fillStyle = '#f6d79a';
-    ctx.fillRect(px - 5, y + 4, 9, 1);
+  for (let index = 0; index < treasures.items.length; index++) {
+    const item = treasures.items[index], px = x + positions[index];
+    paintPixels(ctx, shelf, wood, px - 6, y + 4);
     if (treasures.viewing?.kind !== item.kind) drawTreasure(ctx, item, px, y + 1);
-  });
+  }
 }
 
 export function drawHeldTreasure(ctx, world, x, y, facing) {

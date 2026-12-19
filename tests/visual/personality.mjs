@@ -54,30 +54,81 @@ export async function personalityCase(isolatedPage, output, width) {
       const shelf = first !== paint({ ...world, treasures: { ...world.treasures, items: [] } });
       const same = first === paint(world) && JSON.stringify(world) === before;
       const sheet = document.createElement('canvas');
-      sheet.width = 7 * 52;
+      sheet.width = 11 * 52;
       sheet.height = 6 * 52;
       const ink = sheet.getContext('2d');
       ink.fillStyle = '#cee3b1';
       ink.fillRect(0, 0, sheet.width, sheet.height);
       const sprite = document.createElement('canvas');
       sprite.width = sprite.height = 52;
-      const ctx = sprite.getContext('2d');
+      const ctx = sprite.getContext('2d', { willReadFrequently: true });
+      const sources = new Set();
+      const draw = ctx.drawImage.bind(ctx);
+      ctx.drawImage = (source, ...args) => {
+        sources.add(source);
+        draw(source, ...args);
+      };
       function frame(options, i, j) {
         ctx.clearRect(0, 0, 52, 52);
         drawPikarin(ctx, 26, 47, options);
         ink.drawImage(sprite, i * 52, j * 52);
         return sprite.toDataURL();
       }
-      const faces = ['front', 'left', 'right', 'back'].map((facing, j) => {
-        const moods = [null, 'joy', 'shy', 'surprise', 'proud', 'sad', 'sleepy'];
-        return new Set(moods.map((emotion, i) => frame({ facing, emotion }, i, j))).size;
+      const moods = [null, 'joy', 'shy', 'surprise', 'proud', 'sad', 'sleepy'];
+      const poses = [...moods.map(emotion => ({ emotion })), { emotion: 'gaze' },
+        { visualTime: 4600 }, { action: 'eat' }, { action: 'sleep' }];
+      const directions = ['front', 'left', 'right', 'back'];
+      // 基本三面原稿を従来どおり足元(26,47)で52×52pxに描いたRGBA。顔・輪郭・左右反転を固定。
+      const baseViews = {
+        front: 'ea68d72df2a4be3e5e2e1bc423477ccb2ae2e91bfe0587d36880282eeea4092e',
+        left: '1a2a1dc3e6dfb32b35b8a0536c7830e62bbe174013073edfdc8f8b357f28193d',
+        right: '49488c0623f05afba4232d06abc34d29b842862379c7d70659da6afc2d7921ee',
+        back: '7453cc8b09b29e58baa5c6c622b8c712c70f91b0871790db85128f33972a3d79',
+      };
+      for (const facing of directions) {
+        ctx.clearRect(0, 0, 52, 52);
+        drawPikarin(ctx, 26, 47, { facing });
+        const pixels = ctx.getImageData(0, 0, 52, 52).data;
+        const digest = await crypto.subtle.digest('SHA-256', pixels);
+        const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+        if (hash !== baseViews[facing]) throw new Error(`${facing} の普段の姿が基本原稿と異なります`);
+      }
+      const faces = directions.map((facing, j) => {
+        const details = new Set();
+        const frames = poses.map((pose, i) => {
+          const image = frame({ facing, ...pose }, i, j);
+          // 光や上下動を除いて目・口だけでも表情を区別できる。背中には顔を描かない。
+          const { data } = ctx.getImageData(0, 0, 52, 52);
+          const foot = Math.floor(data.findLastIndex((a, p) => p % 4 === 3 && a) / (52 * 4));
+          const x = facing === 'front' ? 13 : facing === 'left' ? 10 : 25;
+          const width = facing === 'front' ? 25 : 17;
+          details.add(ctx.getImageData(x, foot - 29, width, 14).data.join(','));
+          return image;
+        });
+        if (details.size !== (facing === 'back' ? 1 : poses.length)) {
+          throw new Error(`${facing} の顔の描き分けが ${details.size} 種類`);
+        }
+        return new Set(frames.slice(0, moods.length)).size;
       });
+      // 全体色・全方向・全表情を巡っても描画元を追加しない。
+      for (let tone = 0; tone < 9; tone++) {
+        for (const facing of directions) for (const pose of poses) {
+          drawPikarin(ctx, 26, 47, { ...pose, facing, hue: tone / 8 });
+        }
+      }
+      if (sources.size !== 2) throw new Error(`本体と表情のシートが ${sources.size} 枚`);
       const gestures = [
         { habit: 'hop', action: 'walk' }, { habit: 'fruit', action: 'eat', carrying: 'fruit' },
         { habit: 'pillow', action: 'sleep' }, { habit: 'bow', action: 'inspect' },
       ].map((options, i) => frame({ ...options, doubleHabit: false, habitTicks: 1 }, i, 4)
         !== frame({ ...options, doubleHabit: true, habitTicks: 1 }, i, 5));
-      return { same, shelf, dreams: new Set(dreams).size, faces, gestures, sheet: sheet.toDataURL() };
+      const preview = document.createElement('canvas');
+      preview.width = sheet.width * 3;
+      preview.height = sheet.height * 3;
+      const view = preview.getContext('2d');
+      view.imageSmoothingEnabled = false;
+      view.drawImage(sheet, 0, 0, preview.width, preview.height);
+      return { same, shelf, dreams: new Set(dreams).size, faces, gestures, sheet: preview.toDataURL() };
     }, { world, compact });
     const { sheet, ...checks } = result;
     await writeFile(resolve(output, 'expressions-' + width + '.png'), Buffer.from(sheet.split(',')[1], 'base64'));

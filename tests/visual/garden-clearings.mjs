@@ -63,6 +63,9 @@ export async function gardenClearingsCase(page, output, natural = []) {
         };
         const frames = [], w = fixture(), noTree = structuredClone(w); noTree.trees = [];
         const ground = render(noTree), forms = [];
+        // 足元の影から離れた草地で初回から色が確定していることを調べる。
+        const meadow = { left: 24, right: 24 + 31 * tile, top: 44, bottom: 44 + 12 * tile };
+        check(!delta(ground, render(noTree), canvas.width, meadow).pixels, `${size}: 初回の草地と再描画に差`);
         for (const [label, height, branchSpread] of [['neutral', .5, .5], ['tall', 1, 0], ['wide', 0, 1]]) {
           const variant = structuredClone(w); Object.assign(variant.trees[0].heritage, { height, branchSpread });
           const pixels = render(variant), measure = delta(ground, pixels, canvas.width,

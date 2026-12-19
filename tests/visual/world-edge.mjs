@@ -63,7 +63,12 @@ export async function worldEdgeCase(page, output) {
         }
         require(canvas.width === world.width * tile + pad.left + pad.right
           && canvas.height === world.height * tile + pad.top + pad.bottom, `${size}: 余白込みCanvas寸法`);
-        require([...layers].every(layer => layer.width === canvas.width && layer.height === canvas.height), `${size}: 補助Canvas寸法`);
+        if (layers.size) {
+          const [mask, ink] = layers;
+          require(mask.width === ink?.width && mask.height === ink?.height
+            && mask.width >= 44 && mask.height >= 44 && mask.width * mask.height < canvas.width * canvas.height / 2,
+          `${size}: 補助Canvasは本体を収め、地図端でも局所合成に留める`);
+        }
         const expectedWorld = { left: pad.left, top: pad.top, width: world.width * tile, height: world.height * tile };
         require(Object.keys(expectedWorld).every(key => result?.worldBounds?.[key] === expectedWorld[key]), `${size}: worldBounds`);
         if (world.character) {

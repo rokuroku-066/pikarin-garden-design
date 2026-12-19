@@ -17,7 +17,6 @@ export const PIKARIN_VIEWS = Object.freeze({
 });
 
 const BODY_HEIGHT = 40;
-const OUTLINE = '#592503';
 const RAKE_BOB = Object.freeze([0, 1, 2, 2, 1, 0]);
 const HEAP_BOB = Object.freeze([0, 1, 2, 1]);
 const HEAP_LEAN = Object.freeze([0, 1, 1, 0]);
@@ -28,117 +27,89 @@ const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
 const NEST_SWEEP = Object.freeze([0, -1, -2, 2, 1, 0]);
 const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
 const CHOP_HEAD = Object.freeze([[25, 23], [25, 20], [33, 25], [40, 31], [38, 31], [29, 26]]);
-const sprites = new Map();
-let loading;
+const VIEW_ROW = { front: 0, right: 1, back: 2 };
+const FACE = { x: 5, y: 12, width: 34, height: 14 };
+let bodies, faces, loading;
 
-// 輪郭・顔を保ち、淡い黄だけを蜂蜜色からレモン色まで9段階で差し替える。
-function coat(key, hue = 0.5) {
-  const source = sprites.get(key);
-  const step = Math.round(hue * 8) - 4;
-  if (!step || !source) return source;
-  const variant = key + ':' + step;
-  if (sprites.has(variant)) return sprites.get(variant);
-  const sprite = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
-  const ink = sprite.getContext('2d');
-  ink.drawImage(source, 0, 0);
-  const image = ink.getImageData(0, 0, sprite.width, sprite.height);
-  const pixels = image.data;
-  for (let i = 0; i < pixels.length; i += 4) {
-    if (pixels[i] < 210 || pixels[i + 1] < 202 || pixels[i + 2] > 220) continue;
-    pixels[i] -= Math.max(0, step * 3);
-    pixels[i + 1] += step * 5;
-    pixels[i + 2] += step * 6;
-  }
-  ink.putImageData(image, 0, 0);
-  sprites.set(variant, sprite);
-  return sprite;
-}
-
-function makeCanvas(width, height) {
+function sheet(width, height) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  return canvas;
-}
-
-// 元の目だけを周囲の本体色で置換する。頬・輪郭・腕には重ね描きしない。
-function replaceEyes(canvas, facing, closed) {
-  const ctx = canvas.getContext('2d');
-  const positions = facing === 'front' ? [133, 345] : [330];
-  for (const x of positions) {
-    ctx.drawImage(canvas, x - 1, 142, 92, 1, x - 1, 148, 92, 95);
-    if (!closed) continue;
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(x + 3, 192, 17, 11);
-    ctx.fillRect(x + 19, 202, 52, 11);
-    ctx.fillRect(x + 70, 192, 17, 11);
-  }
-}
-
-function replaceMouth(canvas, facing, closed) {
-  const ctx = canvas.getContext('2d');
-  if (facing === 'front') {
-    // 口の左の本体を同じ高さから採り、目や頬を消さない。
-    ctx.drawImage(canvas, 232, 197, 1, 114, 238, 197, 94, 114);
-    if (!closed) return;
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(252, 235, 18, 12);
-    ctx.fillRect(270, 246, 28, 12);
-    ctx.fillRect(298, 235, 18, 12);
-    return;
-  }
-  // 横顔の口は外周につながるため、実際の右端に輪郭を残して内側だけを閉じる。
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const original = new Uint8ClampedArray(image.data);
-  for (let y = 210; y < 330; y++) {
-    let edge = canvas.width - 1;
-    while (edge >= 0 && original[(y * canvas.width + edge) * 4 + 3] < 128) edge--;
-    for (let x = 425; x <= edge; x++) {
-      const p = (y * canvas.width + x) * 4;
-      if (original[p + 3] < 128) continue;
-      const body = (y * canvas.width + 422) * 4;
-      const outline = x > edge - 13;
-      image.data[p] = outline ? 89 : original[body];
-      image.data[p + 1] = outline ? 37 : original[body + 1];
-      image.data[p + 2] = outline ? 3 : original[body + 2];
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  if (!closed) return;
-  ctx.fillStyle = OUTLINE;
-  ctx.fillRect(452, 270, 29, 12);
-}
-
-function cacheSprite(source, facing, expression) {
-  const bounds = PIKARIN_VIEWS[facing];
-  const original = makeCanvas(bounds.width, bounds.height);
-  original.getContext('2d').drawImage(source, bounds.x, bounds.y, bounds.width, bounds.height,
-    0, 0, bounds.width, bounds.height);
-  if (facing !== 'back') {
-    const blank = expression === 'blank';
-    if (blank || expression === 'blink' || expression === 'sleep') replaceEyes(original, facing, !blank);
-    if (blank || expression === 'sleep' || expression === 'chew') replaceMouth(original, facing, !blank);
-  }
-  const frame = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
-  const ctx = frame.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = false;
+  return ctx;
+}
+
+// 普段の顔も含めて原稿を向きごとに一度だけ縮小する。
+function prepareBody(ctx, source, crop, facing, row) {
+  const size = PIKARIN_SIZE;
+  const bounds = PIKARIN_VIEWS[facing];
   const width = Math.round(bounds.width * BODY_HEIGHT / bounds.height);
-  const left = Math.floor((PIKARIN_SIZE - width) / 2);
-  ctx.drawImage(original, 0, 0, bounds.width, bounds.height, left, 2, width, BODY_HEIGHT);
-  // 輪郭の半透明画素を論理ピクセル単位で確定し、背景色のにじみを防ぐ。
-  const pixels = ctx.getImageData(0, 0, PIKARIN_SIZE, PIKARIN_SIZE);
-  for (let p = 3; p < pixels.data.length; p += 4) pixels.data[p] = pixels.data[p] < 128 ? 0 : 255;
-  ctx.putImageData(pixels, 0, 0);
-  if (expression === 'blank') {
-    const normal = sprites.get(`${facing}:normal`);
-    for (const name of EXPRESSIONS) {
-      const sprite = makeCanvas(PIKARIN_SIZE, PIKARIN_SIZE);
-      const ink = sprite.getContext('2d');
-      ink.drawImage(frame, 0, 0);
-      drawFace(ink, normal, facing, name);
-      sprites.set(`${facing}:${name}`, sprite);
+  const top = row * size;
+  // 原稿の端数を含む縮小で目や輪郭の参照画素がずれないよう、原点を切り出し位置にそろえる。
+  crop.clearRect(0, 0, bounds.width, bounds.height);
+  crop.drawImage(source, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+  ctx.drawImage(crop.canvas, 0, 0, bounds.width, bounds.height,
+    Math.floor((size - width) / 2), top + 2, width, BODY_HEIGHT);
+  // 輪郭の透明度を確定し、同じ作業領域で蜂蜜色からレモン色まで9色を作る。
+  const image = ctx.getImageData(0, top, size, size);
+  const pixels = image.data;
+  for (let p = 3; p < pixels.length; p += 4) pixels[p] = pixels[p] < 128 ? 0 : 255;
+  const base = pixels.slice();
+  for (let step = -4; step <= 4; step++) {
+    for (let p = 0; p < base.length; p += 4) {
+      if (base[p] < 210 || base[p + 1] < 202 || base[p + 2] > 220) continue;
+      pixels[p] = base[p] - Math.max(0, step * 3);
+      pixels[p + 1] = base[p + 1] + step * 5;
+      pixels[p + 2] = base[p + 2] + step * 6;
     }
-  } else sprites.set(`${facing}:${expression}`, frame);
+    ctx.putImageData(image, (step + 4) * size, top);
+  }
+}
+
+// 体色と表情の全組み合わせを持たず、どの子にも同じ2枚を使う。
+function prepareSheets(source) {
+  const body = sheet(PIKARIN_SIZE * 9, PIKARIN_SIZE * 3);
+  const face = sheet(FACE.width * EXPRESSIONS.length, FACE.height * 2);
+  const crop = sheet(PIKARIN_VIEWS.front.width, PIKARIN_VIEWS.front.height);
+  for (const [facing, row] of Object.entries(VIEW_ROW)) {
+    prepareBody(body, source, crop, facing, row);
+    if (facing === 'back') continue;
+    EXPRESSIONS.forEach((name, column) => {
+      face.setTransform(1, 0, 0, 1, column * FACE.width - FACE.x, row * FACE.height - FACE.y);
+      drawFace(face, facing, name);
+    });
+  }
+  crop.canvas.width = 0;
+  bodies = body.canvas;
+  faces = face.canvas;
+}
+
+function drawSprite(ctx, facing, expression, hue = 0.5) {
+  const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
+  const color = Math.max(0, Math.min(8, Math.round(hue * 8)));
+  const size = PIKARIN_SIZE;
+  ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
+  if (facing === 'back' || expression === 'normal') return;
+  const column = EXPRESSIONS.indexOf(expression);
+  if (column < 0) return;
+  // 差し替える部分だけを同じ体色で覆う。まばたきの口、咀嚼の目、得意顔の片目は原稿のまま。
+  const cover = (x, y, w, h) => ctx.drawImage(bodies, color * size + 20, row * size + 11, 1, 1, x, y, w, h);
+  if (facing === 'front') {
+    if (expression !== 'chew') {
+      if (expression !== 'proud') cover(11, 12, 7, 7);
+      cover(26, 12, 7, 7);
+    }
+    if (expression !== 'blink') cover(19, 16, 6, 8);
+  } else {
+    if (expression !== 'chew') cover(27, 12, 7, 7);
+    if (expression !== 'blink') {
+      cover(34, 18, 5, 5);
+      cover(34, 23, 4, 2);
+    }
+  }
+  const { x, y, width, height } = FACE;
+  ctx.drawImage(faces, column * width, row * height, width, height, x, y, width, height);
 }
 
 /** 原稿を一度だけ読み、描画専用の小さなキャッシュを作る。保存データには入れない。 */
@@ -151,10 +122,7 @@ export function loadPikarinSprites() {
         if (source.naturalWidth !== 2172 || source.naturalHeight !== 724) {
           throw new Error('ぴかりんの素材画像の寸法が変更されています。');
         }
-        cacheSprite(source, 'back', 'normal');
-        for (const facing of ['front', 'right']) {
-          for (const expression of ['normal', 'blink', 'sleep', 'chew', 'blank']) cacheSprite(source, facing, expression);
-        }
+        prepareSheets(source);
         resolve();
       } catch (error) { reject(error); }
     };
@@ -291,7 +259,7 @@ function drawTravellingSeed(ctx, time) {
 
 /** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
 export function drawPikarin(ctx, x, y, options = {}) {
-  if (!ctx) return;
+  if (!ctx || !bodies) return;
   const requestedAction = String(options.action ?? 'idle');
   const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
   const action = moving && ['rake', 'heap', 'gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
@@ -320,9 +288,6 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const expression = sleeping ? 'sleep' : gesture?.face ?? emotion ?? (
     stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
       : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
-  const frame = coat(facing === 'back' ? 'back:normal'
-    : `${facing === 'left' ? 'right' : facing}:${expression}`, options.hue);
-  if (!frame) return;
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
   const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
   const workStage = chopping ? Math.floor(actionTicks % 12 / 2) : collecting || caching ? Math.min(5, Math.floor(actionTicks / 2))
@@ -354,7 +319,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
   if (facing === 'left') ctx.scale(-1, 1);
-  ctx.drawImage(frame, 0, 0);
+  drawSprite(ctx, facing, expression, options.hue);
   if (gesture) habitSpark(ctx, gesture, options);
   if (options.travellingSeed) drawTravellingSeed(ctx, time);
   if (emotion) drawExpressionLight(ctx, emotion, time);
@@ -431,9 +396,15 @@ export function drawPikarin(ctx, x, y, options = {}) {
   if (options.carrying === 'fruit' && facing !== 'back') {
     const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);
     const fy = oy + 28 + (action === 'storeFruit' ? Math.min(8, actionTicks) : 0) - (gesture?.lift ?? 0);
-    ctx.fillStyle = '#934c35'; ctx.fillRect(fx, fy, 5, 5);
-    ctx.fillStyle = '#e99a65'; ctx.fillRect(fx + 1, fy, 3, 3);
-    ctx.fillStyle = '#46683e'; ctx.fillRect(fx + 2, fy - 2, 3, 2);
+    ctx.fillStyle = '#934c35';
+    ctx.fillRect(fx, fy + 1, 5, 3);
+    ctx.fillRect(fx + 1, fy, 3, 5);
+    ctx.fillStyle = '#ee7a43'; ctx.fillRect(fx + 1, fy + 1, 3, 3);
+    ctx.fillStyle = '#ffba58'; ctx.fillRect(fx + 1, fy + 1, 2, 2);
+    ctx.fillStyle = '#fff6c4'; ctx.fillRect(fx + 1, fy + 1, 1, 1);
+    ctx.fillStyle = '#46683e';
+    ctx.fillRect(fx + 2, fy - 1, 2, 1);
+    ctx.fillRect(fx + 3, fy - 2, 2, 1);
   }
 
   // 手足は本体のまま。採集・組み込みは全身の小さな上下動と実際の材料で表す。

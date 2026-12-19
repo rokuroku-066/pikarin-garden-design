@@ -1,42 +1,10 @@
 import { butterfliesActive } from '../simulation/pollinators.js';
+import { paintPixels } from './pixels.js';
 
 const mark = (ctx, color, x, y, width = 1, height = 1) => {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
 };
-const hash = (x, y) => (Math.imul(x + 53, 374761393) ^ Math.imul(y + 71, 668265263)) >>> 0;
-
-/** 固定した岸の低さから生じた実水量を、池につながる帯として描く。 */
-export function drawShallow(ctx, world, cell, x, y, tile, time) {
-  const amount = cell.shallow ?? 0;
-  if (!(amount > 0.035)) return;
-  const waterAt = (dx, dy) => {
-    const xx = x + dx, yy = y + dy;
-    return xx >= 0 && yy >= 0 && xx < world.width && yy < world.height
-      && world.tiles[yy * world.width + xx]?.terrain === 'water';
-  };
-  const north = waterAt(0, -1), south = waterAt(0, 1), west = waterAt(-1, 0), east = waterAt(1, 0);
-  if (!north && !south && !west && !east) return;
-  const extent = Math.max(1, Math.round(amount * tile));
-  for (let row = 0; row < tile; row++) {
-    let start = -1;
-    for (let column = 0; column <= tile; column++) {
-      const d = Math.min(north ? row : tile, south ? tile - 1 - row : tile,
-        west ? column : tile, east ? tile - 1 - column : tile);
-      const wet = column < tile && d < extent - Number(hash(x * tile + column, y * tile + row) % 7 === 0 && extent > 2);
-      if (wet && start < 0) start = column;
-      if (!wet && start >= 0) {
-        mark(ctx, '#85b8b5', x * tile + start, y * tile + row, column - start); start = -1;
-      }
-    }
-  }
-  if (extent > 2) {
-    const h = hash(x, y), shift = Math.floor(time / 700 + h % 5) % 2;
-    const xx = x * tile + (west ? 1 : east ? tile - extent : 2);
-    const yy = y * tile + (north ? 1 : south ? tile - extent : tile >> 1);
-    mark(ctx, '#c2ddd4', xx, yy + shift, Math.min(extent - 1, 3));
-  }
-}
 
 export function drawWindSeed(ctx, seed, tile, time) {
   const airborne = seed.flight > 0;
@@ -49,8 +17,24 @@ export function drawWindSeed(ctx, seed, tile, time) {
     mark(ctx, '#fffce3', x - 2, y - 3, 3);
     mark(ctx, '#f5dba5', x - 1, y - 2, 2);
   }
-  if (airborne) { mark(ctx, '#efe4bd', x - 1, y - 2, 3); mark(ctx, '#c7b98c', x, y - 1); }
+  if (airborne) {
+    mark(ctx, '#d4aa6e', x - 1, y, 1);
+    mark(ctx, '#a6845b', x, y - 1);
+    mark(ctx, '#ffe4b3', x - 2, y - 2, 4);
+    mark(ctx, '#fffbe8', x - 2, y - 3);
+    mark(ctx, '#fffbe8', x, y - 3);
+    mark(ctx, '#fffbe8', x + 2, y - 3);
+  }
 }
+
+// 前翅の白い斑点と後翅の濃いふちを、羽を畳んだときにも残す。
+const wings = [
+  { '#': '#614338', s: '#ce7032', m: '#ffc754', w: '#fff6ca' },
+  { '#': '#654056', s: '#c95875', m: '#ff9fae', w: '#fff0d8' },
+  { '#': '#443e64', s: '#7861bb', m: '#b6baff', w: '#edfaff' },
+];
+const spread = ['ss     ss', 'swm# #mws', 'smms#smms', ' ssm#mss ', ' sms#sms ', '  s # s  '];
+const folded = ['   ss', '  sws', '#smms', ' #ms ', ' #ms ', ' #s  '];
 
 export function drawButterfly(ctx, butterfly, world, tile, time) {
   const active = butterfliesActive(world);
@@ -61,24 +45,23 @@ export function drawButterfly(ctx, butterfly, world, tile, time) {
   const x = Math.round((butterfly.x + 0.5) * tile);
   const y = Math.round((butterfly.y + 0.5) * tile) - (flying ? 8 : 4);
   const open = (active || flying) && Math.floor(time / 140 + butterfly.id) % 2 === 0;
-  const wing = ['#f4d68f', '#e7b6be', '#d4dcf2'][butterfly.id % 3];
-  if (open) {
-    mark(ctx, '#8b765b', x - 3, y - 2, 3, 3); mark(ctx, '#8b765b', x + 1, y - 2, 3, 3);
-    mark(ctx, wing, x - 3, y - 2, 2, 2); mark(ctx, wing, x + 2, y - 2, 2, 2);
-  } else mark(ctx, wing, x + 1, y - 3, 2, 3);
-  mark(ctx, '#635c46', x, y - 2, 1, 3);
+  paintPixels(ctx, open ? spread : folded, wings[butterfly.id % 3], x - (open ? 4 : 1), y - 4);
 }
+
+const cachePositions = [[-3, 0], [1, 0], [-1, -3]];
 
 /** 在庫1個につき実1個。鮮度を色で示し、器や素材を無償生成しない。 */
 export function drawFoodCache(ctx, cache, tile) {
   const x = Math.round((cache.x + 0.5) * tile), y = Math.round((cache.y + 0.5) * tile);
-  const locations = [[-3, 0], [1, 0], [-1, -3]];
-  for (const [index, fruit] of cache.fruits.entries()) {
-    const [dx, dy] = locations[index];
-    mark(ctx, '#817650', x + dx, y + dy + 2, 4);
-    const color = fruit.freshness > 0.65 ? '#e1a054' : fruit.freshness > 0.3 ? '#bc8651' : '#8f7958';
-    mark(ctx, color, x + dx, y + dy, 3, 3);
-    mark(ctx, fruit.freshness > 0.3 ? '#f2c57b' : '#b0a180', x + dx, y + dy);
-    mark(ctx, '#68744b', x + dx + 1, y + dy - 1);
+  for (let i = 0; i < cache.fruits.length; i++) {
+    const { freshness } = cache.fruits[i];
+    const px = x + cachePositions[i][0], py = y + cachePositions[i][1];
+    const color = freshness > 0.65 ? '#f39346' : freshness > 0.3 ? '#ba703d' : '#978267';
+    mark(ctx, '#7a5337', px, py, 3, 3);
+    mark(ctx, '#7a5337', px - 1, py + 1, 1);
+    mark(ctx, color, px, py, 2, 2);
+    mark(ctx, color, px + 2, py + 1);
+    mark(ctx, freshness > 0.3 ? '#ffdc86' : '#b0a180', px, py);
+    mark(ctx, freshness > 0.3 ? '#4a733c' : '#846537', px + 1, py - 1, 2);
   }
 }

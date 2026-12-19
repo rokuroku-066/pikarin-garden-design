@@ -578,9 +578,12 @@ async function widerMapCase() {
               && result.worldBounds.width === world.width * tile && result.worldBounds.height === world.height * tile,
             `${size}: 世界原点と実地図の寸法`);
             require(layers.length === 2, `${size}: 合成Canvasが${layers.length}枚`);
+            require(layers[0].width === layers[1].width && layers[0].height === layers[1].height
+              && layers[0].width * layers[0].height < canvas.width * canvas.height / 2,
+            `${size}: 主役周辺に合成範囲を限定`);
             for (const layer of [canvas, ...layers]) {
               const c = layer.getContext('2d');
-              require(layer.width === canvas.width && layer.height === canvas.height && !c.imageSmoothingEnabled
+              require(!c.imageSmoothingEnabled
                 && c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over' && c.getTransform().isIdentity,
               `${size}: サイズ切替後の合成Canvas状態`);
             }

@@ -1,50 +1,25 @@
 import { mixColor } from '../core/color.js';
 import { traitValue } from '../simulation/heritage.js';
 import { branchSegments, structureBlend, treeCrownLobes } from '../simulation/tree-structure.js';
+import { leafCluster } from './foliage.js';
 
-// 一房の中でも、光の当たる葉と下に垂れる葉を描き分ける。数字は暗い方からの色番号。
-const foliagePattern = [
-  '        33332        ',
-  '     33344433322     ',
-  '    3443333332332    ',
-  '  333323333223332    ',
-  ' 344333322232222221  ',
-  ' 3333232233222323211 ',
-  '23222222222222221121 ',
-  '222232221122212222110',
-  '212222212211222211110',
-  ' 1121121122111211100 ',
-  ' 011111111111111010  ',
-  '  0011101110111100   ',
-  '    001101110000     ',
-  '       00000         ',
-];
-// 重ならない横線を色ごとにまとめ、一房につき5回だけ描画色を切り替える。
-const leafRuns = Array.from({ length: 5 }, () => []);
-foliagePattern.forEach((row, y) => {
-  for (const run of row.matchAll(/(\d)\1*/g)) {
-    leafRuns[run[1]].push({ y, start: run.index, end: run.index + run[0].length });
-  }
-});
-
-// 房の中心から左右へ整数ドットに拡縮する。房が小さくなっても色を補間しない。
-function drawLeaves(ctx, cluster, colors) {
-  const { x, y, rx, ry, reverse } = cluster;
-  if (!rx || !ry) return;
-  const width = rx * 2 + 1, height = ry * 2 + 1;
-  for (const [tone, runs] of leafRuns.entries()) {
-    ctx.fillStyle = colors[tone];
-    for (const { start, end, y: row } of runs) {
-      const top = Math.ceil(row * height / foliagePattern.length - .5);
-      const bottom = Math.ceil((row + 1) * height / foliagePattern.length - .5);
-      if (top === bottom) continue;
-      const left = Math.round(start * width / foliagePattern[0].length);
-      const right = Math.round(end * width / foliagePattern[0].length);
-      if (right === left) continue;
-      ctx.fillRect(x - rx + (reverse ? width - right : left), y - ry + top, right - left, bottom - top);
-    }
-  }
-}
+// 葉の上面には光の斑を置き、下端は小さな房ごとに切れ込みを入れる。
+const drawLeaves = leafCluster([
+  '        3333         ',
+  '     32334433332     ',
+  '    3443332333322    ',
+  '  3323333223332232   ',
+  '  44332333222232221  ',
+  ' 3323332223322223111 ',
+  '23222222322211122212 ',
+  '222232222211222222110',
+  '212222212221221111110',
+  ' 1121121121111221100 ',
+  ' 011111011111111010  ',
+  '  0011001121011100   ',
+  '    000 01110000     ',
+  '         000         ',
+]);
 
 export function treeLine(paint, from, to) {
   const x0 = Math.round(from.x), y0 = Math.round(from.y);
@@ -195,12 +170,18 @@ function drawWood(ctx, tree, palette) {
   }
 }
 
+const leafTones = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 5], [1, 2, 3, 4, 5]];
+
+export function treeLeafColors({ leavesDark, leaves, leavesLight, leavesTop }) {
+  return [mixColor(leavesDark, '#123b40', .6), mixColor(leavesDark, '#296857', .4),
+    leaves, mixColor(leavesLight, '#bbe466', .18), mixColor(leavesTop, '#ecf676', .23),
+    mixColor(leavesTop, '#fff6a1', .72)];
+}
+
 export function drawFruitTree(ctx, tree, palette, trunkPalette) {
   drawWood(ctx, tree, trunkPalette);
-  const { leavesDark, leaves, leavesLight, leavesTop } = palette;
-  const colors = [mixColor(leavesDark, '#193d36', .42), leavesDark, leaves, leavesLight, leavesTop,
-    mixColor(leavesTop, '#fff5a4', .5)].map(color =>
-    tree.leafScale < 1 ? mixColor(color, '#9c956c', (1 - tree.leafScale) * .45) : color);
-  const shades = [colors.slice(0, 5), [colors[0], colors[1], colors[2], colors[3], colors[5]], colors.slice(1)];
-  for (const cluster of tree.clusters) drawLeaves(ctx, cluster, shades[cluster.light]);
+  const colors = tree.leafScale < 1
+    ? palette.treeLeaves.map(color => mixColor(color, '#9c956c', (1 - tree.leafScale) * .45))
+    : palette.treeLeaves;
+  for (const cluster of tree.clusters) drawLeaves(ctx, cluster, colors, leafTones[cluster.light]);
 }

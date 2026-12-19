@@ -59,14 +59,12 @@ export function manageGarden(session, loaded) {
 
 // 写真は庭全体を同じ倍率で描き、操作パネルやカメラ位置を焼き込まない。
 export function createPhotographer(session, notify) {
-  let canvas, renderer, stopped = false;
+  let stopped = false;
   return function capture(world, entry) {
     if (!entry.photoId || stopped || session.readOnly) return;
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      renderer = createRenderer(canvas);
-    }
-    renderer.render(world, 0);
+    // 写真を撮らない時間に、全景と合成用Canvas、地形データを保持しない。
+    const canvas = document.createElement('canvas');
+    createRenderer(canvas).render(world, 0);
     const ctx = canvas.getContext('2d');
     if (entry.type === 'season' || !daylight(world)) {
       const layout = gardenSceneLayout(world);
@@ -93,5 +91,7 @@ export function createPhotographer(session, notify) {
       }
       stopped = true;
     }, 'image/png');
+    // toBlobは呼び出し時の画素を取得する。保存待ちの間も描画面を残さない。
+    canvas.width = 0;
   };
 }
