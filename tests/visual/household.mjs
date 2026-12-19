@@ -74,13 +74,55 @@ export async function overlapCase(isolatedPage, output) {
         const middle = gardenSceneLayout(crossing, { compact, poses, actorId: 3 });
         const a = pixels(crossing, right), b = pixels(crossing, middle);
         const chain = a.every((v, i) => i % canvas.width >= right.characterBounds.left || v === b[i]);
-        return { image, visible, chain, sameDepth: first.every((v, i) => v === second[i]),
+
+        // 体色を変えて仲間の実画素を取り出し、地物単独の画素と重なるところだけを比べる。
+        const pair = structuredClone(w);
+        pair.characters.length = 2;
+        pair.flowers = [];
+        const [watcher, walker] = pair.characters;
+        Object.assign(watcher.character, { x: 10, y: 10 });
+        const empty = { ...pair, character: null, characters: [], social: null };
+        const landscape = gardenSceneLayout(empty, { compact });
+        const ground = pixels(empty, landscape);
+        const depth = {};
+        function checkDepth(label, x, y, objects, walkerInFront, moving = false) {
+          const poses = new Map([[walker.id, { x, y, moving, facing: 'right' }]]);
+          const scene = gardenSceneLayout(pair, { compact, poses });
+          walker.traits.hue = 1;
+          const tinted = pixels(pair, scene);
+          walker.traits.hue = 0;
+          const actors = pixels(pair, scene);
+          const terrain = pixels({ ...empty, ...objects }, landscape);
+          const together = pixels({ ...pair, ...objects }, scene);
+          const expected = walkerInFront ? actors : terrain;
+          let overlap = 0, wrong = 0;
+          for (let p = 0; p < actors.length; p++) {
+            if (actors[p] === tinted[p] || terrain[p] === ground[p] || actors[p] === terrain[p]) continue;
+            overlap++;
+            if (together[p] !== expected[p]) wrong++;
+          }
+          depth[label] = { overlap, wrong };
+        }
+        checkDepth('主役と仲間の間の木', 10, 12, { trees: [{ x: 11, y: 11, shape: 5417, growth: 1 }] }, true);
+        checkDepth('主役をよけて木の手前へ', 10, 10, { trees: [{ x: 10, y: 11, shape: 5417, growth: 1 }] }, true, true);
+        const wheel = { x: 10, y: 12, kind: 'pinwheel', branchSpread: .5, leafWidth: .5, extraLeaf: null };
+        watcher.social.task = { kind: 'ornament', site: wheel };
+        checkDepth('観察中の風車の手前', 10, 13, { ornaments: [wheel] }, true);
+        watcher.social.task = null;
+        const bloom = { flowers: [{ id: 1, x: 12, y: 12, phase: 'bloom', progress: .5 }] };
+        checkDepth('小花の奥', 12, 11.8, bloom, false);
+        checkDepth('小花の手前', 12, 12.2, bloom, true);
+        return { image, visible, chain, depth, sameDepth: first.every((v, i) => v === second[i]),
           unchanged: JSON.stringify(w) === before };
       }, world);
       await writeFile(resolve(output, `overlap-${width}.png`), Buffer.from(image.split(',')[1], 'base64'));
       checks.push({ width, ...result });
     } finally { await context.close(); }
   }
+  const failures = checks.flatMap(({ width, depth }) => Object.entries(depth)
+    .filter(([, { overlap, wrong }]) => !overlap || wrong)
+    .map(([label, { overlap, wrong }]) => `${width}px ${label}で前後が違う画素 ${wrong}/${overlap}`));
+  assert.deepEqual(failures, [], '仲間と地物の足元順');
   for (const { width, visible, chain, sameDepth, unchanged } of checks) {
     assert(unchanged, `${width}pxの描画で世界・乱数を変更しない`);
     assert(sameDepth, `${width}pxで仲間の前後関係を足元の高さで決める`);

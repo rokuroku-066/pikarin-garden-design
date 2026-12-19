@@ -9,7 +9,8 @@ export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom
 
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-const SLIDE_SPEED = 0.08; // 標準速度で横の補正を動かす上限（px/ms）
+const SLIDE_SPEED = 0.08; // 標準速度で位置の補正を動かす上限（px/ms）
+const WORK_APPROACH = 30; // 作業前の半歩（標準375ms）で戻れる距離
 
 // 道具を使う子より周囲の子を動かす。通常の立ち位置では地図の外にはみ出す分を内側に回す。
 function horizontalRange(x, action, width) {
@@ -42,9 +43,10 @@ function fitGaps(row, pairs, reversed) {
 }
 
 // 丸い体の中心を基準に、顔が隠れない程度まで横に寄り合えるようにする。
-// 追従先によらず、同じ列では個体IDを左右の順序に使う。
-function spreadFigures(figures, pairsOfFriends) {
-  const row = figures.slice().sort((a, b) => a.position.x - b.position.x || a.id - b.id);
+// 歩き終えた場所で仲間を横切らないよう、手元の届く範囲で今の並びを保つ。
+function spreadFigures(figures, pairsOfFriends, last) {
+  const order = f => clamp(last?.get(f.id)?.point.x ?? f.point.x, f.range.min, f.range.max);
+  const row = figures.slice().sort((a, b) => order(a) - order(b) || a.id - b.id);
   const pairs = [];
   for (let i = 0; i < row.length; i++) {
     for (let j = i + 1; j < row.length; j++) {
@@ -77,6 +79,83 @@ function spreadFigures(figures, pairsOfFriends) {
   row.forEach((figure, i) => { figure.point.x = (left[i] + right[i]) / 2; });
 }
 
+// 手元を合わせる作業では、最後の一歩の途中から横並びに戻す時間を取る。
+function passingAxis(pose, character, working) {
+  if (!pose?.moving) return null;
+  if (working && Math.abs(pose.x - character.x) + Math.abs(pose.y - character.y) <= 0.5) return null;
+  return pose.facing === 'front' || pose.facing === 'back' ? 'x' : 'y';
+}
+
+function passFigures(walking, standing, width, height, previous) {
+  const edge = { x: width, y: height };
+  const room = (f, sign) => !f.axis ? 0 : sign < 0 ? f.point[f.axis] : edge[f.axis] - f.point[f.axis];
+  // 歩く二人のよける側を先に決める。間に立ち止まった子がいても同じ側へ集めない。
+  const ordered = walking.concat(standing);
+  for (let i = 0; i < walking.length; i++) for (let j = i + 1; j < ordered.length; j++) {
+    const a = ordered[i], b = ordered[j];
+    const dx = b.point.x - a.point.x;
+    const dy = b.point.y - a.point.y - 20 * (b.scale - a.scale);
+    const distance = 16 * (a.scale + b.scale);
+    // 直交する道では相対的な進路の法線を使う。二人が交点を過ぎてもよける側は変えない。
+    const crossing = b.axis && a.axis !== b.axis;
+    const nx = crossing ? Math.SQRT1_2 : Number(a.axis === 'x');
+    const ny = crossing ? Math.SQRT1_2 * (['right', 'front'].includes(a.pose.facing)
+      === ['right', 'front'].includes(b.pose.facing) ? 1 : -1) : Number(a.axis === 'y');
+    const along = dx * ny - dy * nx;
+    const across = dx * nx + dy * ny;
+    // 接近と離脱の端で横速度もゼロになる弧。真横で体の間隔が最大になる。
+    const weight = Math.max(0, 1 - (along / (distance * 1.55)) ** 2) ** 2;
+    if (!weight || Math.abs(across) >= distance) continue;
+    // 歩幅の違いや立ち止まった子の並び替えがあっても、近くでは前の並びを保つ。
+    const lastA = previous?.get(a.id), lastB = previous?.get(b.id);
+    const last = lastA && lastB ? (lastB.point.x - lastA.point.x) * nx
+      + (lastB.point.y - lastA.point.y - 20 * (b.scale - a.scale)) * ny : 0;
+    const order = Math.abs(last) > 1 ? last : across;
+    // 同じ線上で向かい合うときは互いに右へ。並走時は個体番号で決める。
+    const tie = crossing || a.pose.facing === b.pose?.facing ? Math.sign(b.id - a.id)
+      : ['right', 'back'].includes(a.pose.facing) ? -1 : 1;
+    let side = Math.abs(order) > 1e-6 ? Math.sign(order) : tie;
+    if (!b.axis && a.detour) side = -Math.sign(a.detour);
+    // 端の狭い隙間へ押し込まず、進路の内側を通る。すでに間隔があれば外側を保つ。
+    if (!crossing && room(a, -side) + room(b, side) + side * across < distance * 0.6) side *= -1;
+    const signA = -side * (a.axis === 'y' ? Math.sign(ny) : 1);
+    const signB = side * (b.axis === 'y' ? Math.sign(ny) : 1);
+    const lateral = side * across;
+    const gap = (lateral < 0 ? (distance - lateral) * weight : distance * weight - lateral)
+      * (crossing ? Math.SQRT2 : 1);
+    if (gap <= 0) continue;
+    const da = Math.min(room(a, signA), Math.max(gap / 2, gap - room(b, signB)));
+    const db = Math.min(room(b, signB), Math.max(gap / 2, gap - room(a, signA)));
+    if (da > Math.abs(a.detour)) a.detour = signA * da;
+    if (db > Math.abs(b.detour)) b.detour = signB * db;
+  }
+}
+
+// 曲がり角や三人以上のすれ違いで同じ側によけた場合、体の中心を結ぶ向きに
+// 歩行中の子だけを離す。補間中に相手を突き抜けず、接したまま脇へ回り込める。
+function separateWalkers(figures) {
+  for (let i = 0; i < figures.length; i++) for (let j = i + 1; j < figures.length; j++) {
+    const a = figures[i], b = figures[j];
+    if (!a.axis && !b.axis) continue;
+    const dx = b.point.x + b.shift - a.point.x - a.shift;
+    const dy = b.point.y + b.shiftY - a.point.y - a.shiftY - 20 * (b.scale - a.scale);
+    const length = Math.hypot(dx, dy);
+    const gap = 12 * (a.scale + b.scale) - length;
+    if (gap <= 0) continue;
+    const amount = gap / (a.axis && b.axis ? 2 : 1);
+    const sx = length ? dx / length * amount : amount;
+    const sy = length ? dy / length * amount : 0;
+    if (a.axis) {
+      a.shift -= sx;
+      a.shiftY -= sy;
+    }
+    if (b.axis) {
+      b.shift += sx;
+      b.shiftY += sy;
+    }
+  }
+}
+
 /** 描画と同じ寸法・丸めで、現在のposeから配置用の形だけを求める。 */
 export function gardenSceneLayout(world, { compact = false, pose = null, poses, actorId, previous, elapsed } = {}) {
   const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
@@ -103,23 +182,53 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
     // 最後の一歩を補間している間から、到着後の作業に合わせて手元を戻す。
     const range = horizontalRange(point.x, actor.character.action, worldWidth);
-    return { id: actor.id, focused, pose: frame, position, scale, point, range };
+    const working = ['chop', 'gather', 'shareLight', 'sleep', 'build', 'nestWork'].includes(actor.character.action);
+    const axis = passingAxis(frame, actor.character, working);
+    return { id: actor.id, focused, pose: frame, position, scale, point, range, axis,
+      detour: 0, limit: working ? WORK_APPROACH : PIKARIN_SIZE };
   });
   const memories = world.weather === 'rain' && figures.length > 1 ? sharedFlowers(world) : null;
-  if (figures.length > 1) spreadFigures(figures, memories);
-  const slide = elapsed * (world.config?.speed ?? 1) * SLIDE_SPEED;
+  const last = previous?.figures && new Map(previous.figures.map(f => [f.id, f]));
+  if (figures.length > 1) {
+    const standing = figures.filter(f => !f.axis);
+    spreadFigures(standing, memories, last);
+    if (standing.length < figures.length) {
+      passFigures(figures.filter(f => f.axis), standing, worldWidth, worldHeight, last);
+    }
+  }
+  const slide = elapsed >= 0 ? elapsed * (world.config?.speed ?? 1) * SLIDE_SPEED : Infinity;
+  function easeShift(figure) {
+    const from = last?.get(figure.id);
+    if (!from) return;
+    figure.shift = clamp(figure.shift, from.shift - slide, from.shift + slide);
+    figure.shiftY = clamp(figure.shiftY, from.shiftY - slide, from.shiftY + slide);
+  }
+  for (const figure of figures) {
+    const { point, position } = figure;
+    // 歩行とは別に、向きの変更や立ち止まりで生じる補正の差だけを補間する。
+    const x = (position.x + 0.5) * tile;
+    figure.shift = figure.axis === 'x' ? figure.detour : point.x - x;
+    figure.shiftY = figure.axis === 'y' ? figure.detour : 0;
+    point.x = x;
+    easeShift(figure);
+  }
+  if (figures.length > 1 && figures.some(f => f.axis)) {
+    separateWalkers(figures);
+    if (figures.length > 2) separateWalkers(figures);
+  }
   for (const figure of figures) {
     const { point, scale, position } = figure;
-    // 左右の順序が変わっても一瞬で反対側へ飛ばない。歩行とは別に横の補正だけを補間する。
-    const x = (position.x + 0.5) * tile;
-    const last = previous?.figures?.find(other => other.id === figure.id);
-    let shift = point.x - x;
-    if (last && elapsed >= 0) {
-      shift = clamp(shift, last.shift - slide, last.shift + slide);
+    const { x, y } = point;
+    if (figure.axis) {
+      figure.shift = clamp(figure.shift, -figure.limit, figure.limit);
+      figure.shiftY = clamp(figure.shiftY, -figure.limit, figure.limit);
+      easeShift(figure);
     }
-    figure.shift = clamp(shift, -x, worldWidth - x);
+    figure.shift = clamp(figure.shift, -x, worldWidth - x);
+    if (figure.shiftY) figure.shiftY = clamp(figure.shiftY, -y, worldHeight - y);
+    figure.depth = position.y + 0.8 + figure.shiftY / tile;
     point.x = Math.round(x + figure.shift);
-    point.y = Math.round(point.y);
+    point.y = Math.round(y + figure.shiftY);
     figure.bounds = { left: point.x + offsetX - PIKARIN_ANCHOR.x * scale,
       top: point.y + offsetY - (PIKARIN_ANCHOR.y + 1) * scale,
       width: PIKARIN_SIZE * scale, height: (PIKARIN_SIZE + 2) * scale };
@@ -155,8 +264,8 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
       scene.dreamLift = ease(cloud ? lift : 0, previous?.dreamLift);
     }
   }
-  if (world.characters) scene.figures = figures.sort((a, b) => Number(a.focused) - Number(b.focused)
-    || a.position.y - b.position.y || a.id - b.id);
+  if (world.characters) scene.figures = figures.sort((a, b) => a.depth - b.depth
+    || Number(a.focused) - Number(b.focused) || a.id - b.id);
   return scene;
 }
 
