@@ -2,8 +2,10 @@ import { drawPikarin, PIKARIN_SIZE, PIKARIN_ANCHOR } from './pikarin.js';
 import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
 import { currentVisit } from '../character/flower-memory.js';
+import { watchingFamilyHabit } from '../character/family-habits.js';
 import { mixColor } from '../core/color.js';
 import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
+import { drawFamilyHearts } from './family-hearts.js';
 import { cloverExclusions, drawPathClover, pathClover, PATH_WEAR } from './path-clover.js';
 import { drawDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
@@ -1691,14 +1693,16 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   const greeting = (response || world.treasures?.viewing) && !pose?.moving && !sharing && !meal && !cutting && !gatheringPlant
     && !character.carrying && !['sleep', 'nestWork', 'build'].includes(action);
   const gesture = world.personality?.gesture;
+  const watching = figure.parentFacing && !greeting && action === 'explore' && !character.carrying
+    && !social?.task && !social?.fruit && !social?.seed && !gesture;
   const characterOptions = {
     hue: figure.hue,
     facing: greeting ? 'front' : pose?.moving ? pose.facing ?? character.facing :
-      figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
+      watching ? figure.parentFacing : figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
     interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
-    emotion: figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
+    emotion: watching ? 'gaze' : figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
     flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
     flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
     habitTicks: gesture ? world.tick - gesture.tick : 0,
@@ -1861,11 +1865,15 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const position = focus?.position ?? pose ?? character;
     const characterPoint = scene.characterPoint;
     const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
+    const witness = !pair && watchingFamilyHabit(world, world.actor);
+    const parent = witness && scene.figures.find(f => f.id === witness.parent.id);
     const drawing = figure => {
       const actor = source.characters?.find(item => item.id === figure.id);
       const view = figure.focused ? world : actorView(source, actor);
       const partnerFacing = figure === pair?.left ? 'right' : figure === pair?.right ? 'left' : null;
-      return actorDrawing(view, { ...figure, hue: actor?.traits.hue, partnerFacing }, scene, trees, bushes, time);
+      const parentFacing = parent && actor === witness.child && parent.point.x !== figure.point.x
+        ? (parent.point.x > figure.point.x ? 'right' : 'left') : null;
+      return actorDrawing(view, { ...figure, hue: actor?.traits.hue, partnerFacing, parentFacing }, scene, trees, bushes, time);
     };
     const { drawCharacter, action, sunlight, sharing } = characterPoint
       ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
@@ -2092,6 +2100,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     farewell(ctx, world, tile);
     ctx.restore();
     if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
+    if (witness) drawFamilyHearts(ctx, witness, figures, validBounds ? visibleBounds : null, time);
     const dream = characterPoint && action === 'sleep' && currentDream(world);
     if (dream) drawDream(ctx, dream, characterPoint.x + offsetX,
       characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,

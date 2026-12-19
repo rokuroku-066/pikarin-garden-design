@@ -500,17 +500,18 @@ function inspectCharacter(world, checks) {
   requireThat(typeof character.sunbathRecorded === 'boolean', '日光浴中の経験記録状態');
 }
 
-const garden47 = saved => isRecord(saved) && saved.version === 3 && saved.simulationVersion === 47;
+const canMigrate = saved => isRecord(saved) && saved.version === 3
+  && (saved.simulationVersion === 47 || saved.simulationVersion === 48);
 
 export function unsupportedVersion(saved) {
-  return isRecord(saved) && !garden47(saved)
+  return isRecord(saved) && !canMigrate(saved)
     && ((Number.isInteger(saved.version) && saved.version !== SAVE_VERSION)
       || (Number.isInteger(saved.simulationVersion) && saved.simulationVersion !== SIMULATION_VERSION));
 }
 
-// 計算版48で増えた花の記憶と光は任意。元の保存を予備に残し、過去の体験は補わない。
+// 花の記憶や光、親のしぐさを見た記録は任意。元の保存と覚えた癖を保ち、過去の体験は補わない。
 export function restoreWorld(saved) {
-  const world = garden47(saved) ? { ...saved, simulationVersion: 48 } : saved;
+  const world = canMigrate(saved) ? { ...saved, simulationVersion: SIMULATION_VERSION } : saved;
   const result = validateWorld(world);
   return result.ok ? { world: bindPrimary(world), error: null } : { world: null, error: result.error };
 }

@@ -2,6 +2,7 @@ import { LEGACY_WIDTH, LEGACY_HEIGHT, SAVE_VERSION, SIMULATION_VERSION, ENVIRONM
 import { hashString, nextRandom, randomInt } from '../core/random.js';
 import { stepCharacter, observe } from '../character/behavior.js';
 import { updatePersonality } from '../character/personality.js';
+import { observeFamilyHabits } from '../character/family-habits.js';
 import { updateTreasures } from '../character/treasures.js';
 import { updateEnvironment, updateShade, changeWeather } from './environment.js';
 import { recordEventAt } from './events.js';
@@ -149,6 +150,7 @@ export function stepWorld(world, count = 1) {
         updateTreasures(view);
         updatePersonality(view, world.stats.steps !== steps);
       }
+      if (world.simulationVersion >= 49) observeFamilyHabits(world);
       updatePopulation(world);
     } else {
       const steps = world.stats.steps;

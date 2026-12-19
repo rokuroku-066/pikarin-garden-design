@@ -1,17 +1,10 @@
-import { hashString } from '../core/random.js';
+import { HABIT_KINDS, habitStyleFor } from './family-habits.js';
 import { recordEventAt } from '../simulation/events.js';
 import { distance, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
 import { leaveFlowerGlow } from '../simulation/flower-glow.js';
 import { currentVisit, rememberFlower, validFlowerMemory } from './flower-memory.js';
 import { flowerAtStop } from './walks.js';
-
-const habits = {
-  hop: ['飛び石の最後に、ぴょん', '飛び石の最後に、高くぴょーん'],
-  fruit: ['食べる前に実をじっと見つめる', '食べる前に実を二度持ち上げる'],
-  pillow: ['眠る前に枕をぽん', '眠る前に枕をぽんぽん'],
-  bow: ['お花にぺこりとごあいさつ', 'お花に二度おじぎ'],
-};
 
 export const DREAMS = {
   butterfly: '大きな蝶に乗って空を飛ぶ夢',
@@ -45,29 +38,29 @@ export function initializePersonality(world) {
   };
 }
 
-// 性格とたねが同じなら、覚える早さとしぐさの調子は何度再開しても同じ。
 export function habitStyle(world, kind) {
-  const actor = world.actor ?? world.characters?.[0];
-  const identity = [world.config.seed, world.config.personality, kind];
-  if (actor && actor.origin !== 'founder') identity.push(actor.id);
-  const hash = hashString(JSON.stringify(identity));
-  const double = Boolean(hash >>> 31);
-  return { double, label: habits[kind][Number(double)], threshold: 2 + (hash & 0x7fffffff) % 3 };
+  return habitStyleFor(world, world.actor ?? world.characters?.[0], kind);
 }
 
 export function learnedHabits(world) {
-  return Object.keys(habits).filter(kind => world.personality.practice[kind] >= habitStyle(world, kind).threshold);
+  return HABIT_KINDS.filter(kind => world.personality.practice[kind] >= habitStyle(world, kind).threshold);
 }
 
 function practice(world, kind) {
   const { practice, gesture } = world.personality;
-  const { threshold, label, double } = habitStyle(world, kind);
-  if (practice[kind] < threshold) {
+  let style = habitStyle(world, kind);
+  if (practice[kind] < style.threshold) {
     practice[kind]++;
-    if (practice[kind] < threshold) return;
-    recordEventAt(world, 'habit', '小さな癖を発見！　' + label + '。', world.character);
+    if (practice[kind] < style.threshold) return;
+    const seen = world.personality.familyHabits?.[kind];
+    if (seen) {
+      seen.learnedTick = world.tick;
+      style = habitStyle(world, kind);
+    }
+    const message = seen ? seen.parentId + '号を見て覚えたよ。' : '小さな癖を発見！　';
+    recordEventAt(world, 'habit', message + style.label + '。', world.character);
   }
-  if (!gesture || gesture.kind !== kind) world.personality.gesture = { kind, tick: world.tick, double };
+  if (!gesture || gesture.kind !== kind) world.personality.gesture = { kind, tick: world.tick, double: style.double };
 }
 
 function inScene(world, kind) {
@@ -158,13 +151,13 @@ export function emotion(world) {
 export function validPersonality(world) {
   const p = world.personality;
   if (!p?.practice || !validFlowerMemory(world)) return false;
-  for (const kind of Object.keys(habits)) {
+  for (const kind of HABIT_KINDS) {
     const count = p.practice[kind];
     if (!Number.isInteger(count) || count < 0 || count > habitStyle(world, kind).threshold) return false;
   }
   const { gesture: g, feeling, dream, impression } = p;
   if (g !== null) {
-    if (typeof g?.kind !== 'string' || !Object.hasOwn(habits, g.kind) || !Number.isSafeInteger(g.tick) || g.tick < 0 || g.tick > world.tick
+    if (!HABIT_KINDS.includes(g?.kind) || !Number.isSafeInteger(g.tick) || g.tick < 0 || g.tick > world.tick
       || world.tick - g.tick >= gestureTicks(g.kind) || !inScene(world, g.kind)) return false;
     const style = habitStyle(world, g.kind);
     if (g.double !== style.double || p.practice[g.kind] !== style.threshold) return false;

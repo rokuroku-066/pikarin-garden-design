@@ -2,6 +2,7 @@ import { TICKS_PER_DAY } from '../core/config.js';
 import { distance } from './spatial.js';
 
 export const actorName = id => 'ぴかりん' + id + '号';
+export const NEARBY_RADIUS = 4;
 
 export function stageOf(actor) {
   const days = actor.ageTicks / TICKS_PER_DAY;

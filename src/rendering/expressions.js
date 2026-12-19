@@ -30,6 +30,10 @@ function paint(ctx, rows, x, y) {
 
 export const EXPRESSIONS = ['joy', 'shy', 'surprise', 'proud', 'sad', 'sleepy', 'gaze'];
 
+export function drawHeart(ctx, x, y) {
+  paint(ctx, heart, x - 3, y - 3);
+}
+
 // 目を開くときは原画の瞳を使い、木の実に目線を落とすときだけ少し下げる。
 export function drawFace(ctx, original, facing, name) {
   const front = facing === 'front';

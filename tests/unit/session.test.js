@@ -8,26 +8,16 @@ import { absenceLight, createGardenSession } from '../../src/persistence/session
 test('対応外の保存とバックアップをv3の庭として開かない', async () => {
   const current = createWorld();
   assert.equal(current.version, 3);
-  assert.equal(current.simulationVersion, 48);
-  for (const [version, simulationVersion] of [[1, 43], [2, 44], [2, 45], [2, 46], [2, 47], [3, 46], [3, 49], [4, 47]]) {
+  assert.equal(current.simulationVersion, 49);
+  for (const [version, simulationVersion] of [
+    [1, 43], [2, 44], [2, 45], [2, 46], [2, 47], [2, 48], [3, 46], [3, 50], [4, 47], [4, 48],
+  ]) {
     const world = { ...current, version, simulationVersion };
     assert.equal(validateWorld(world).ok, false);
     for (const data of [world, { world, photos: [] }]) {
       await assert.rejects(decodeBackup(new Blob([JSON.stringify(data)])), /対応外/);
     }
   }
-});
-
-test('v3の計算版47のバックアップは先頭個体の参照を復元し、破損は補正せず拒否する', async () => {
-  const current = createWorld();
-  const world = { ...current, simulationVersion: 47 };
-  for (const data of [world, { world, photos: [] }]) {
-    const restored = await decodeBackup(new Blob([JSON.stringify(data)]));
-    assert.deepEqual(restored.world, current);
-    assert.equal(restored.world.personality, restored.world.characters[0].personality);
-  }
-  world.character = { ...world.character, energy: 0 };
-  await assert.rejects(decodeBackup(new Blob([JSON.stringify(world)])), /先頭個体/);
 });
 
 test('不在報酬は実経過を12時間で打ち切り、端数切捨て・逆行・支給済み時間を処理する', () => {
@@ -81,30 +71,44 @@ function sessionWithRecords(t, records, full = () => false) {
   return session;
 }
 
-function snapshot47(current) {
+function oldSnapshot(current, simulationVersion) {
   const savedAt = Date.now();
   const flowers = current.flowers.filter(flower => flower.phase === 'bloom').length;
   return { generation: 1, savedAt, paidThrough: savedAt, awayAt: null, flowers,
-    world: { ...current, simulationVersion: 47 } };
+    world: { ...current, simulationVersion } };
 }
 
-for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
-  test('IndexedDBの計算版47を' + name + 'から再開し、計算版48に移行する', async t => {
-    const current = createWorld(), original = snapshot47(current);
-    const records = new Map([[source, original]]);
-    if (source === 'backup') records.set('primary', { ...original, world: { ...original.world, rngState: -1 } });
-    const session = sessionWithRecords(t, records);
-    const restored = await session.open();
-    assert.equal(restored.source, source);
-    assert.deepEqual(restored.world, current);
-    assert.deepEqual(records.get('primary').world, current);
-    assert.deepEqual(records.get('backup'), original);
+for (const simulationVersion of [47, 48]) {
+  test(`v3の計算版${simulationVersion}のバックアップは先頭個体の参照を復元し、破損は補正せず拒否する`, async () => {
+    const current = createWorld();
+    const world = { ...current, simulationVersion };
+    for (const data of [world, { world, photos: [] }]) {
+      const restored = await decodeBackup(new Blob([JSON.stringify(data)]));
+      assert.deepEqual(restored.world, current);
+      assert.equal(restored.world.personality, restored.world.characters[0].personality);
+    }
+    world.character = { ...world.character, energy: 0 };
+    await assert.rejects(decodeBackup(new Blob([JSON.stringify(world)])), /先頭個体/);
   });
+
+  for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
+    test(`IndexedDBの計算版${simulationVersion}を${name}から再開し、計算版49に移行する`, async t => {
+      const current = createWorld(), original = oldSnapshot(current, simulationVersion);
+      const records = new Map([[source, original]]);
+      if (source === 'backup') records.set('primary', { ...original, world: { ...original.world, rngState: -1 } });
+      const session = sessionWithRecords(t, records);
+      const restored = await session.open();
+      assert.equal(restored.source, source);
+      assert.deepEqual(restored.world, current);
+      assert.deepEqual(records.get('primary').world, current);
+      assert.deepEqual(records.get('backup'), original);
+    });
+  }
 }
 
-for (const simulationVersion of [46, 49]) {
+for (const simulationVersion of [46, 50]) {
   test('IndexedDBの主保存が計算版' + simulationVersion + 'なら予備を閲覧専用で開き、どちらも上書きしない', async t => {
-    const current = createWorld(), backup = snapshot47(current);
+    const current = createWorld(), backup = oldSnapshot(current, 48);
     const primary = { ...backup, generation: 2, world: { ...current, simulationVersion } };
     const records = new Map([['primary', primary], ['backup', backup]]);
     const session = sessionWithRecords(t, records);

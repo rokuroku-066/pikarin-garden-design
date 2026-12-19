@@ -3,10 +3,11 @@ import { FLOWER_COLORS } from '../core/color.js';
 import { actorName, actorView, stageOf } from '../simulation/actors.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { favoriteFlower } from '../character/flower-memory.js';
-import { drawPikarin } from '../rendering/pikarin.js';
+import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
 import { describeAction } from './narrative.js';
 import { button, el, here, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
+import { showFamilyHabits } from './family-habits.js';
 
 const stages = { baby: '幼体', young: '若体', adult: '成体', elder: '老体' };
 const causes = { age: '寿命', hunger: '飢え', crowding: '過密' };
@@ -22,7 +23,7 @@ function portrait(actor) {
   canvas.width = canvas.height = 44;
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
-  const scale = Math.min(1, 0.55 + actor.ageTicks / (2 * TICKS_PER_DAY) * 0.45);
+  const scale = pikarinScale(actor.ageTicks);
   ctx.translate(22, 42);
   ctx.scale(scale, scale);
   drawPikarin(ctx, 0, 0, { hue: actor.traits.hue });
@@ -45,6 +46,16 @@ function status(world, actor) {
   if (actor.stress > 0.55) notes.push('混雑で疲れ気味');
   if (actor.restUntil > world.tick) notes.push('子育ての休養中');
   return [stages[stageOf(actor)], age(actor), '健康 ' + Math.ceil(actor.health) + '%', ...notes].join(' · ');
+}
+
+// 親を一人でも共有すればきょうだい。直接の親子でもある場合はそちらを示す。
+function relation(focus, actor) {
+  if (!focus || actor.id === focus.id) return '';
+  const name = focus.id + '号の';
+  if (focus.parents.includes(actor.id)) return name + '親';
+  if (actor.parents.includes(focus.id)) return name + '子';
+  if (actor.parents.some(id => focus.parents.includes(id))) return name + 'きょうだい';
+  return '';
 }
 
 export function friend(world, content, { open }) {
@@ -82,7 +93,10 @@ export function companions(world, content, { selectActor, open }, ids) {
       card.setAttribute('aria-pressed', String(selected));
       const text = el('span');
       const condition = el('small'), action = el('span', '', 'activity');
-      text.append(el('strong', actorName(actor.id) + (selected ? '　観察中' : '')), condition, action);
+      text.append(el('strong', actorName(actor.id) + (selected ? '　観察中' : '')));
+      const kin = relation(world.actor, actor);
+      if (kin) text.append(el('span', kin, 'relation'));
+      text.append(condition, action);
       card.append(portrait(actor), text);
       const view = actorView(world, actor);
       updates.push(() => {
@@ -132,9 +146,29 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
       : groupName(person.groupId) + ' · ' + stages[stageOf(person)]));
     return choice;
   };
+  // 顔と一輪を描くのは、この子の親と子の分だけ。過去の一覧は文字でページ送りする。
+  const relatives = people => {
+    const links = el('div', '', 'kin-links');
+    for (const person of people) {
+      const choice = link(person);
+      choice.dataset.kin = person.id;
+      const image = el('span', '', 'kin-portrait');
+      image.append(portrait(person));
+      const flower = favoriteFlower(person);
+      if (flower) {
+        const icon = el('canvas', '', 'kin-flower');
+        icon.setAttribute('aria-hidden', 'true');
+        paintFlower(icon, flower.color);
+        image.append(icon);
+      }
+      choice.prepend(image);
+      links.append(choice);
+    }
+    return links;
+  };
   const tree = el('section', '', 'kin-tree');
   const parents = current.parents.map(parent => all.find(item => item.id === parent));
-  if (parents.length) tree.append(el('h3', '親'), row(...parents.map(link)), el('span', '│'));
+  if (parents.length) tree.append(el('h3', '親'), relatives(parents), el('span', '│'));
   const card = el('article');
   const when = tick => dayInfo({ tick }).day + '日目';
   const joined = { founder: 'に暮らし始めた', visitor: 'にやって来た', birth: 'に生まれた' }[current.origin];
@@ -146,10 +180,11 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
   } else card.append(button('この子を見る', () => selectActor(current.id)));
   const flower = favoriteFlower(current);
   if (flower) card.append(el('h3', 'お気に入りの一輪'), flowerMemory(world, current, flower, focus));
+  const refresh = showFamilyHabits(world, card, current, { open, focus });
   card.append(nature(current));
   tree.append(card);
   const children = all.filter(actor => actor.parents.includes(current.id)).sort((a, b) => a.id - b.id);
-  if (children.length) tree.append(el('span', '│'), el('h3', '子ども'), row(...children.map(link)));
+  if (children.length) tree.append(el('span', '│'), el('h3', '子ども'), relatives(children));
   content.append(tree);
   const past = world.population.history;
   if (past.length) {
@@ -166,4 +201,5 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
     batch();
     content.append(records);
   }
+  return refresh;
 }

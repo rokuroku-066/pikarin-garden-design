@@ -9,6 +9,7 @@ import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
+import { watchingFamilyHabit } from '../character/family-habits.js';
 import { TREASURE_NAMES } from '../character/treasures.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
@@ -66,9 +67,19 @@ export function describeAction(world, pose) {
   const dream = currentDream(world);
   if (!walking && dream) return DREAMS[dream] + 'を見ています';
   const visit = !walking && currentVisit(world);
-  if (visit?.visits > 1) return 'また会えたね！　この花を眺めるのは' + visit.visits + '回目';
   const gesture = world.personality?.gesture;
-  if (gesture && (!walking || gesture.kind === 'hop')) return habitStyle(world, gesture.kind).label;
+  const seen = gesture && world.personality.familyHabits?.[gesture.kind];
+  const showing = gesture && (!walking || gesture.kind === 'hop');
+  if (showing && seen?.learnedTick) return seen.parentId + '号ゆずりの癖　' + habitStyle(world, gesture.kind).label;
+  const actor = world.actor ?? world.characters?.[0];
+  const pair = watchingFamilyHabit(world, actor);
+  if (pair) {
+    const name = { hop: 'ひと跳び', fruit: '実の持ち方', pillow: '枕ぽんぽん', bow: 'おじぎ' }[pair.kind];
+    return actor === pair.child ? pair.parent.id + '号の' + name + '、じっと見てたよ'
+      : pair.child.id + '号が' + name + 'を見てたよ';
+  }
+  if (visit?.visits > 1) return 'また会えたね！　この花を眺めるのは' + visit.visits + '回目';
+  if (showing) return habitStyle(world, gesture.kind).label;
   const viewing = world.treasures?.viewing;
   if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
   if (watchingBird(world)) return '木の実を運ぶ小鳥を見ています';
