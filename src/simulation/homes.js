@@ -1,6 +1,6 @@
 import { clamp, ENVIRONMENT_INTERVAL, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY,
   FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
-import { distance, tileAt, isWalkable, ornamentAt } from './spatial.js';
+import { distance, tileAt, isWalkable, fixtureAt } from './spatial.js';
 import { recordEvent } from './events.js';
 import { materialProfile, mixMaterial } from './heritage.js';
 import { emptyFurnishings, furnishingsOf, weatherNest } from './nest-furnishing.js';
@@ -77,7 +77,7 @@ export function updateHomeExperience(world) {
 export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
     || distanceToHome(world, point) < 4 || world.groups?.some(g => g.split && distance(point, g.split) < 4)) return false;
-  if (ornamentAt(world, point) || restingPlace(world, point)
+  if (fixtureAt(world, point) || restingPlace(world, point)
     || world.foodCaches?.some(cache => !distance(cache, point))) return false;
   const tile = tileAt(world, point.x, point.y);
   if (surfaceWater(tile) > 0.22 || world.nest.dampExposure - surfaceWater(tile) < 0.35

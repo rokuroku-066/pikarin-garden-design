@@ -12,6 +12,7 @@ async function controlled(page) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { drawPikarin, loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { updateHydrology } = await import('/src/simulation/hydrology.js');
+    const { updateSeasons, stepOnSeasonGround } = await import('/src/simulation/seasons.js');
     const { updatePollinators } = await import('/src/simulation/pollinators.js');
     const { releaseFlowerSeeds } = await import('/src/simulation/dispersal.js');
     const { updateFlowers } = await import('/src/simulation/ecology.js');
@@ -118,20 +119,43 @@ async function controlled(page) {
         previous = pixels;
       }
       const winter = fixture(); winter.config.season = 'winter'; winter.weather = 'rain';
+      winter.simulationVersion = 56;
+      delete winter.seasons;
       winter.nest.leaves = 1.8; winter.nest.twigs = 1.2;
       winter.tiles[12 * winter.width + 10].footprints = .7;
       for (let i = 0; i < 80; i++) updateHydrology(winter);
-      check(winter.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${size}: 冬の雨でも雪項目を作らない`);
+      check(winter.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${size}: 旧版では冬の雨でも雪項目を作らない`);
       check(winter.hydrology.level > .4 && winter.tiles.some(cell => cell.shallow > 0), `${size}: 冬の雨も池と浅瀬へ届く`);
       rainStrokes = 0;
-      const winterPixels = capture('winter rain without snow', winter, winter.nest);
-      check(rainStrokes > 0, `${size}: 冬にも雨線を描く`);
+      const winterPixels = capture('winter rain v56', winter, winter.nest);
+      check(rainStrokes > 0, `${size}: 旧版は冬にも雨線を描く`);
       // 旧値を渡す描画単独の診断。現行保存では拒否され、表示へも作用しない。
       const obsolete = structuredClone(winter);
       for (const cell of obsolete.tiles) cell.snow = cell.terrain === 'land' ? .8 : 0;
       check(equal(winterPixels, render(obsolete)), `${size}: 旧雪値が地面/足跡/寝床を再表示しない`);
       const restoredWinter = resume(winter);
       if (restoredWinter) check(equal(winterPixels, render(restoredWinter)), `${size}: 冬の雨の保存再開一致`);
+
+      const snow = fixture(); snow.config.season = 'winter'; snow.weather = 'rain';
+      rainStrokes = 0;
+      const startSnow = render(snow);
+      for (let i = 0; i < 30; i++) { snow.tick += 20; updateSeasons(snow); }
+      const snowy = capture('winter snow', snow, snow.nest);
+      check(rainStrokes === 0 && snow.seasons.snow > .5, `${size}: 降雪と雨線を区別`);
+      check(difference(startSnow, snowy).length > tile * tile * 400, `${size}: 草地に広がる雪`);
+      stepOnSeasonGround(snow, { x: 10, y: 12 });
+      const prints = capture('snow tracks', snow, { x: 10, y: 12 });
+      check(difference(snowy, prints).length >= 8, `${size}: 雪の上の足跡`);
+
+      const rain = fixture(); rain.weather = 'rain';
+      for (let i = 0; i < 44; i++) { rain.tick += 20; updateSeasons(rain); updateHydrology(rain); }
+      check(rain.tiles.some(cell => !cell.shore && cell.shallow > .3), `${size}: 岸を越える増水`);
+      capture('flood', rain, { x: 25, y: 12 });
+      const sunny = fixture(); sunny.weather = 'rain'; updateSeasons(sunny);
+      sunny.weather = 'sunny'; sunny.tick++; updateSeasons(sunny); sunny.tick += 32;
+      const rainbow = capture('rainbow', sunny, { x: 24, y: 7 });
+      sunny.seasons.rainbow = null;
+      check(difference(rainbow, render(sunny)).length > 1000, `${size}: 雨上がりの虹`);
 
       const wind = fixture(); wind.flowers[0].phase = 'seed';
       releaseFlowerSeeds(wind, wind.flowers[0]); wind.flowers[0].phase = 'dormant';
@@ -250,18 +274,18 @@ async function naturalSnapshots(output) {
       stepWorld(world, 400);
       const result = validateWorld(world);
       assert.equal(result.ok, true, `${climate}/${world.tick}: ${result.error}`);
-      assert.ok(world.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${climate}: 雪のない自然経過`);
+      assert.ok(world.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${climate}: 旧式のマスごとの積雪量は持たない`);
       const sample = { tick: world.tick, day: world.tick / TICKS_PER_DAY,
         seeds: world.flowerSeeds.length, flyingSeeds: world.flowerSeeds.filter(seed => seed.flight > 0).length,
         flyingButterflies: world.butterflies.filter(b => b.phase === 'wander' || b.phase === 'leave'
           || (b.targetFlowerId !== null && b.visitTicks === 0)).length,
         food: world.foodCaches.reduce((sum, cache) => sum + cache.fruits.length, 0),
-        shallow: Math.max(...world.tiles.map(tile => tile.shallow)),
+        shallow: Math.max(...world.tiles.map(tile => tile.shallow)), snow: world.seasons.snow,
         meals: world.stats.meals, released: world.stats.windSeedsReleased, visits: world.stats.butterflyVisits,
         stored: world.stats.fruitStored, recovered: world.stats.fruitRecovered, spoiled: world.stats.fruitSpoiled };
       samples.push(sample);
       for (const [label, seen] of [['wind-seeds', sample.flyingSeeds > 0], ['butterflies', sample.flyingButterflies > 0],
-        ['food-cache', sample.food > 0], ['shallow', sample.shallow > .08]]) if (seen) capture(label);
+        ['food-cache', sample.food > 0], ['shallow', sample.shallow > .08], ['snow', sample.snow > .2]]) if (seen) capture(label);
     }
     capture('day24');
     assert.ok(world.stats.meals > 0, `${climate}: 自然経過に食事がある`);

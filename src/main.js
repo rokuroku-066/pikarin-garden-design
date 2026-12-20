@@ -35,6 +35,7 @@ let lastSave = 0;
 let lastDisplayTick = -1;
 let lastDisplayMoving = false;
 let lastActorId;
+let lastHighlight;
 let viewportWidth = 0;
 let viewportHeight = 0;
 let lastVisualTime = 0;
@@ -73,8 +74,11 @@ function paintScene(visualTime, poses) {
   if (!started) return renderer.render(world, visualTime);
   const { actorId } = game.camera;
   const pose = poses?.get(actorId);
-  if (world.tick !== lastDisplayTick || actorId !== lastActorId || pose?.moving !== lastDisplayMoving) {
-    ui.update(game.view(), true, pose);
+  const highlight = game.camera.tour?.shot;
+  if (world.tick !== lastDisplayTick || actorId !== lastActorId || pose?.moving !== lastDisplayMoving
+    || lastHighlight !== highlight?.caption) {
+    ui.update(game.view(), true, pose, highlight?.caption);
+    lastHighlight = highlight?.caption;
     lastDisplayTick = world.tick;
     lastActorId = actorId;
     lastDisplayMoving = pose?.moving;
@@ -82,9 +86,10 @@ function paintScene(visualTime, poses) {
   const layout = gardenSceneLayout(world, { compact, poses, actorId, previous: lastLayout,
     elapsed: motionPreference.matches ? undefined : elapsed });
   lastLayout = layout;
-  const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, game.camera);
+  const camera = game.camera.tour ? { ...game.camera, center: highlight?.point, elapsed, reduced: motionPreference.matches } : game.camera;
+  const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, camera);
   if (!view) return;
-  const duet = Boolean(layout.dreamNeighborId && !game.camera.center && !game.camera.overview && !game.camera.right && !game.camera.bottom);
+  const duet = Boolean(layout.dreamNeighborId && !camera.center && !camera.overview && !camera.right && !camera.bottom);
   const bounds = view.visibleBounds;
   document.body.classList.toggle('dreaming-pair', duet);
   document.body.classList.toggle('low-dream', duet && layout.characterBounds.top > (bounds.top + bounds.bottom) / 2);

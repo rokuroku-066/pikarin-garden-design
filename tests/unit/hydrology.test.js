@@ -24,7 +24,7 @@ test('初期化は水位・浅瀬だけをゼロにし既存の地形・水・�
   assert.equal(world.hydrology.level, 0);
 });
 
-test('CHECK-104: 冬を含む四季の降水は全量の雨となり、雪項目を生成しない', () => {
+test('CHECK-104: 冬を含む四季の降水で水位が変化し、マスごとの旧積雪項目を作らない', () => {
   for (const season of ['spring', 'summer', 'autumn', 'winter']) {
     const world = fixture(season);
     world.tick = 1800; world.weather = 'rain';
@@ -83,11 +83,12 @@ test('浅瀬を避ける経路を選べるが、必須の浅瀬も通れ、保�
   assert.equal(surfaceWater({ puddle: 0.3, shallow: 0.7 }), 0.7, '同じ地表の水を二重加算しない');
 });
 
-test('CHECK-104: 冬の固定tickでも雪を作らず、途中複製から水・世界が同じ未来になる', () => {
+test('CHECK-104: 冬も水位と積雪が増し、途中複製から水・世界が同じ未来になる', () => {
   const world = fixture('winter');
   // 最初の降水を指定する以外は通常の天候更新と生活で進める。
   world.weather = 'rain';
   stepWorld(world, 380);
+  assert.ok(world.seasons.snow > 0);
   assert.ok(world.hydrology.level > 0);
   assert.ok(land(world).some(tile => tile.puddle > 0));
   assert.ok(world.tiles.every(tile => !Object.hasOwn(tile, 'snow')));

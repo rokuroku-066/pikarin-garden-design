@@ -10,6 +10,7 @@ import { exportGarden } from './backup.js';
 import { paintFlower, paintIcons } from './icons.js';
 import { actorName, actorView } from '../simulation/actors.js';
 import { companions, friend, createGroupKey } from './companions.js';
+import { startHighlights, chooseHighlight, stopHighlights } from './highlights.js';
 
 const titles = {
   care: '手入れ', seeds: '種箱', powers: '光の力', memories: '思い出帳', ledger: '光の収支',
@@ -122,6 +123,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
 
   function update() {
     syncActor();
+    chooseHighlight(camera, getWorld());
     const world = view(), p = world.progress;
     byId('headcount').textContent = world.characters.length + '匹';
     if (page === 'companions') {
@@ -245,6 +247,11 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
   function setDisplay(mode) {
     scene.cancelPointer();
+    if (mode === 'normal') stopHighlights(camera, getWorld());
+    if (mode === 'tour') {
+      mode = 'watch';
+      startHighlights(camera);
+    }
     if (mode !== 'normal' && !controls.hidden) previousFocus = document.activeElement;
     controls.hidden = mode !== 'normal';
     // 観察中にHキーで字幕を消しても倍率は保つ。
@@ -355,6 +362,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
       const manage = el('a', '復元・庭の削除');
       manage.href = '/reset';
       content.append(el('p', '世界のたね　' + world.config.seed),
+        button('自動観察', () => follow('tour')),
+        el('p', '遊んでいる仲間や庭のお客さんを順に追います。庭を押すと元の子に戻ります。'),
         button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
         manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
         el('p', '「UIを隠す」で庭だけを表示し、庭を押すと元に戻ります。H キーでも切り替えられます。'));

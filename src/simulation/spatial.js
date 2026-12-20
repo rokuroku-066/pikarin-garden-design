@@ -3,6 +3,8 @@ import { footingWater, surfaceWater } from './hydrology.js';
 export const tileIndex = (world, x, y) => y * world.width + x;
 export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const ornamentAt = (world, point) => world.ornaments?.find(item => distance(item, point) === 0);
+export const fixtureAt = (world, point) => ornamentAt(world, point)
+  ?? world.settlements?.find(site => !distance(site, point));
 
 export function tileAt(world, x, y) {
   if (x < 0 || x >= world.width || y < 0 || y >= world.height) return null;

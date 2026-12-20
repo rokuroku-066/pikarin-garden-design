@@ -1,3 +1,7 @@
+import { friendScene } from '../simulation/friends.js';
+import { isSnowing } from '../simulation/seasons.js';
+import { outingScene } from '../simulation/outings.js';
+import { constructionCaption } from '../simulation/settlements.js';
 import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
@@ -100,6 +104,12 @@ export function describeAction(world, pose) {
   const viewing = world.treasures?.viewing;
   if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
   if (watchingBird(world)) return '木の実を運ぶ小鳥を見ています';
+  const outing = actor && outingScene(world, actor.id);
+  if (outing) return outing.caption;
+  const project = actor && constructionCaption(world, actor.id);
+  if (project) return project;
+  const company = actor && friendScene(world, actor.id);
+  if (company) return company.caption;
   if (actor?.travellingSeed) return 'ふわふわの毛に、小さな種がくっついています';
   if (!walking && actor && c.action === 'explore') {
     const wave = greetings(world).get(actor.id);
@@ -154,7 +164,7 @@ export function describeAction(world, pose) {
       return kin + 'の' + family.partnerId + '号と、両手にひかりを集めています';
     }
     return { sunny: 'ひかりを集めています', cloudy: '薄明かりを少しずつ集めています',
-      rain: '雨空のひかりを少しずつ集めています' }[sunlight.weather];
+      rain: isSnowing(world) ? '雪空のひかりを少しずつ集めています' : '雨空のひかりを少しずつ集めています' }[sunlight.weather];
   }
   const shelter = walking ? null : shelterPose(world);
   if (shelter?.kind === 'rest') {
@@ -164,11 +174,13 @@ export function describeAction(world, pose) {
       return flower.partnerId + '号と、あの' + (color ? color + 'の' : '') + '花を思い出しています';
     }
   }
-  if (shelter?.kind === 'shake') return '雨宿りしながら身震いしています';
+  const shelterName = isSnowing(world) ? '雪宿り' : '雨宿り';
+  if (shelter?.kind === 'shake') return shelterName + 'しながら身震いしています';
   if (shelter?.kind === 'look') {
     const subject = { flower: '花', bush: '花の茂み', water: '水面', puddle: '水たまり' }[shelter.subject];
-    return subject ? `雨宿りしながら${subject}を眺めています` : '雨宿りしながらあたりを見まわしています';
+    return shelterName + 'しながら' + (subject ?? 'あたり') + (subject ? 'を眺めています' : 'を見まわしています');
   }
+  if (c.intent === 'shelter' && isSnowing(world)) return walking ? '雪をしのげる場所へ' : '雪宿りしながらひと休みしています';
   if (c.intent === 'inspect') {
     if (visit) return '花の色が、ふわっと光に映りました';
     if (!walking && c.action === 'inspect' && c.inspectKind === 'flower'

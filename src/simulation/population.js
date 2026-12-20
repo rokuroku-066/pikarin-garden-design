@@ -148,7 +148,8 @@ export function foodMargin(world) {
 }
 
 function settlement(world) {
-  const blocked = [...world.trees, ...world.flowers, ...world.bushes, ...world.ornaments, ...world.foodCaches];
+  const blocked = [...world.trees, ...world.flowers, ...world.bushes, ...world.ornaments,
+    ...world.foodCaches, ...(world.settlements ?? [])];
   const available = p => {
     const t = tileAt(world, p.x, p.y);
     return t?.terrain === 'land' && surfaceWater(t) < 0.25 && !t.stone

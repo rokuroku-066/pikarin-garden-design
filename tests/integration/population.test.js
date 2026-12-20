@@ -90,7 +90,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 3190532443);
+  assert.equal(world.rngState, 1935352109);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);
@@ -209,12 +209,13 @@ test('小鳥を見送る子だけが立ち止まり、別の子が忙しくて�
   const w = pair();
   const [a, b] = w.characters.map(actor => actorView(w, actor));
   w.bird = { phase: 'carry', x: b.character.x, y: b.character.y, watchUntil: 0 };
+  const since = w.records.nextId;
   assert.equal(watchBird(b, () => false), true);
   assert.equal(watchBird(a, () => true), false);
   assert.equal(watchBird(b, () => false), true);
   assert.match(describeAction(b), /小鳥/);
   assert.doesNotMatch(describeAction(a), /小鳥/);
-  assert.deepEqual(w.diary.filter(e => e.type === 'bird-watch').map(e => e.actorId), [b.actor.id]);
+  assert.deepEqual(w.diary.filter(e => e.type === 'bird-watch' && e.id >= since).map(e => e.actorId), [b.actor.id]);
 });
 
 test('寿命直前と無人の庭を再開でき、環境が整えば古い記録を残して再定住する', () => {

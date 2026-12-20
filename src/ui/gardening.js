@@ -2,6 +2,7 @@ import { MAX_FLOWERS, MAX_TREES, NEST_MATERIAL_CAPACITY } from '../core/config.j
 import { daylight } from '../simulation/time.js';
 import { ornamentAt, tileAt } from '../simulation/spatial.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
+import { BUILDINGS, constructionProgress } from '../simulation/settlements.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { canPlant } from '../progression/lineage.js';
 import { AUTOMATIC, groundChange } from '../progression/care.js';
@@ -137,15 +138,28 @@ export function home(world, content, { queue, aim, focus, confirm, open }) {
     content.append(el('p', 'お気に入りの飾り　' + (flower?.name ?? 'もらった花')));
   }
   const colors = el('article', '', 'roof-flowers');
+  const project = el('article');
+  const visit = button('', () => {
+    const site = world.settlements?.find(s => s.groupId === nest.id);
+    if (site) focus(site, BUILDINGS[site.kind]);
+  });
+  const progress = el('small');
+  project.append(visit, progress);
   const roof = Object.assign(el('canvas'), { width: 56, height: 17 });
   roof.setAttribute('aria-hidden', 'true');
-  content.append(colors);
+  content.append(project, colors);
   let last, tick;
   function refresh() {
     // 引っ越し・独立・合流後は、訪問先や旧居の一覧も新しい寝床に合わせる。
     if (nest !== world.nest) return open('home');
     if (tick === world.tick) return;
     tick = world.tick;
+    const site = world.settlements?.find(s => s.groupId === nest.id);
+    project.hidden = !site;
+    if (site) {
+      visit.textContent = BUILDINGS[site.kind] + pos(site);
+      progress.textContent = constructionProgress(site);
+    }
     comfort.textContent = '居心地 ' + percent(nest.comfort);
     for (const { key, meter, value } of meters) {
       meter.value = nest[key];
@@ -241,6 +255,24 @@ export function inspect(world, content, actions, point) {
   const at = here(point);
   const nest = world.nests.some(at);
   const ornament = ornamentAt(world, point);
+  const site = world.settlements?.find(at);
+  const updates = [];
+  if (site || world.foodCaches?.some(at)) {
+    const info = el('article');
+    const title = el('h3'), detail = el('p');
+    info.append(title, detail);
+    content.append(info);
+    const refresh = () => {
+      const current = world.settlements?.find(at), cache = world.foodCaches.find(at);
+      info.hidden = !current && !cache;
+      if (info.hidden) return;
+      title.textContent = current ? BUILDINGS[current.kind] : '木の実の貯蔵庫';
+      detail.textContent = current ? '群れ' + current.groupId + '　' + constructionProgress(current)
+        : '木の実を' + cache.fruits.length + '個、蓄えています。';
+    };
+    refresh();
+    updates.push(refresh);
+  }
   if (ornament) {
     const detail = el('article');
     detail.append(el('h3', ORNAMENTS[ornament.kind]), traits(ornament));
@@ -249,7 +281,6 @@ export function inspect(world, content, actions, point) {
     content.append(detail);
   }
   if (nest || (world.character && world.abandonedNests.some(at))) content.append(button('寝床を見る', () => open('home', point)));
-  const updates = [];
   for (const [kind, plants] of [['flower', world.flowers], ['tree', world.trees], ['bush', world.bushes]]) {
     const plant = plants.find(at);
     if (!plant) continue;
@@ -262,7 +293,7 @@ export function inspect(world, content, actions, point) {
   }
   if (tile.puddle > 0) content.append(button('水たまりを調べる', () => queue({ type: 'inspect', ...point })));
   if (tile.stone) content.append(el('p', '飛び石があります。'));
-  else if (surfaceWater(tile) > 0 && !nest && !ornament && !world.abandonedNests.some(at)) {
+  else if (surfaceWater(tile) > 0 && !nest && !ornament && !site && !world.abandonedNests.some(at)) {
     content.append(button('飛び石を置く', () => confirm({ type: 'stone', ...point })));
   }
   const seeds = world.flowerSeeds.filter(item => !item.flight && at(item));

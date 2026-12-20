@@ -1,3 +1,4 @@
+import { bestFriend } from '../simulation/friends.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { flowerColorName } from '../core/color.js';
 import { relation } from '../records/kin.js';
@@ -181,7 +182,9 @@ export function friend(world, content, { open }) {
     row(button('家系図', () => open('memories', { kin: actor.id })),
       button('癖と宝物', () => open('memories', 'keepsakes'))));
   return () => {
-    identity.textContent = groupName(actor.groupId) + '　' + age(actor) + '　' + stages[stageOf(actor)];
+    const friend = bestFriend(world, actor.id);
+    identity.textContent = groupName(actor.groupId) + '　' + age(actor) + '　' + stages[stageOf(actor)]
+      + (friend ? '　仲良しの' + friend + '号' : '');
     health.textContent = '健康 ' + Math.ceil(actor.health) + '%　空腹 ' + Math.floor(actor.character.hunger) +
       '%　ストレス ' + percent(actor.stress);
   };

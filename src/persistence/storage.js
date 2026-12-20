@@ -13,6 +13,10 @@ import { validPersonality } from '../character/personality.js';
 import { validTreasures } from '../character/treasures.js';
 import { validateCacheTask, validateEmergence } from './emergence.js';
 import { validateFireflies } from './fireflies.js';
+import { validateFriends } from '../simulation/friends.js';
+import { validateSeasons } from '../simulation/seasons.js';
+import { validateOutings } from '../simulation/outings.js';
+import { validateSettlements } from '../simulation/settlements.js';
 
 export const SAVE_KEY = 'pikarin-garden.v3.world';
 export const BACKUP_KEY = 'pikarin-garden.v3.backup';
@@ -259,6 +263,12 @@ export function validateWorld(world) {
     validateEmergence(world, checks);
     validateFireflies(world, checks);
     for (const actor of world.characters) inspectCharacter(actorView(world, actor), checks);
+    if (world.simulationVersion >= 57) {
+      requireThat(validateOutings(world), '外出と来訪者');
+      requireThat(validateFriends(world), '仲良しと遊び');
+      requireThat(validateSeasons(world), '季節と天候');
+      requireThat(validateSettlements(world), '集落の建築');
+    }
     array(world.diary, MAX_DIARY, '日記');
     let previousTick = 0;
     for (const entry of world.diary) {

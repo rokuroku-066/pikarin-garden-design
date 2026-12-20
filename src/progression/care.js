@@ -1,5 +1,5 @@
 import { clamp, FLOWER_LIGHT_CAPACITY, MAX_FLOWERS, MAX_SEEDS, PREVIOUS_WIDTH, PREVIOUS_HEIGHT } from '../core/config.js';
-import { distance, tileAt, neighbors } from '../simulation/spatial.js';
+import { distance, fixtureAt, tileAt, neighbors } from '../simulation/spatial.js';
 import { MAX_FLOWER_SEEDS } from '../simulation/dispersal.js';
 import { mixMaterial } from '../simulation/heritage.js';
 import { recordEvent } from '../simulation/events.js';
@@ -175,8 +175,8 @@ function specialCare(world, op, apply) {
     const tile = tileAt(world, op.x, op.y);
     if (tile.stone) return failure('ここにはもう飛び石があります');
     if (!surfaceWater(tile)) return failure('水たまりか浅瀬を選んでください');
-    if (at(world.ornaments, op) || !distanceToHome(world, op) || at(world.abandonedNests, op)) {
-      return failure('寝床や飾りのない場所を選んでください');
+    if (fixtureAt(world, op) || !distanceToHome(world, op) || at(world.abandonedNests, op)) {
+      return failure('寝床や建物、飾りのない場所を選んでください');
     }
     if (apply) {
       tile.stone = true;

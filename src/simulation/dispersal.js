@@ -156,6 +156,7 @@ export function updateFlowerSeeds(world, siteQuality, season, roots = flowerRoot
   const retained = [];
   const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));
   for (const item of world.ornaments ?? []) occupied.add(item.y * world.width + item.x);
+  for (const item of world.settlements ?? []) occupied.add(item.y * world.width + item.x);
   const firstSeed = world.flowerSeeds.find(seed => seed.firstGift);
   if (firstSeed) occupied.add(firstSeed.y * world.width + firstSeed.x);
   for (const seed of world.flowerSeeds) {

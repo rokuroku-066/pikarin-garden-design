@@ -74,20 +74,35 @@ export function drawButterfly(ctx, butterfly, world, tile, time) {
   paintPixels(ctx, pattern, { ...base, p: color ?? base.m }, x - (open ? 4 : 1), y - 4);
 }
 
-const cachePositions = [[-3, 0], [1, 0], [-1, -3]];
+const cachePositions = [[-6, -5], [1, -5], [-2, -10]];
 
-/** 在庫1個につき実1個。鮮度を色で示し、器や素材を無償生成しない。 */
+/** 場所ごとに葉の日よけがある貯蔵庫。山の高さと色は実の数・鮮度から決まる。 */
 export function drawFoodCache(ctx, cache, tile) {
   const x = Math.round((cache.x + 0.5) * tile), y = Math.round((cache.y + 0.5) * tile);
+  if (!cache.fruits.length) return;
+  const post = '#6e4830';
+  for (const dx of [-9, 7]) {
+    mark(ctx, post, x + dx, y - 13, 3, 14);
+    mark(ctx, '#e8a451', x + dx + 1, y - 12, 1, 11);
+  }
+  mark(ctx, post, x - 10, y - 1, 21, 4);
+  mark(ctx, '#cb8047', x - 9, y, 19, 2);
+  mark(ctx, '#ffda86', x - 7, y, 14);
+  for (let step = 0; step < 4; step++) {
+    const span = 5 + step * 2;
+    mark(ctx, '#375343', x - span, y - 19 + step, 2 * span + 1, 4);
+    mark(ctx, '#84a939', x - span + 1, y - 18 + step, 2 * span - 1, 2);
+    mark(ctx, '#c0dc62', x - span + 1, y - 18 + step, span);
+  }
+  for (const dx of [-9, -5, -1, 3, 7]) mark(ctx, '#639446', x + dx, y - 14, 3, 2);
   for (let i = 0; i < cache.fruits.length; i++) {
     const { freshness } = cache.fruits[i];
-    const px = x + cachePositions[i][0], py = y + cachePositions[i][1];
-    const color = freshness > 0.65 ? '#f39346' : freshness > 0.3 ? '#ba703d' : '#978267';
-    mark(ctx, '#7a5337', px, py, 3, 3);
-    mark(ctx, '#7a5337', px - 1, py + 1, 1);
-    mark(ctx, color, px, py, 2, 2);
-    mark(ctx, color, px + 2, py + 1);
-    mark(ctx, freshness > 0.3 ? '#ffdc86' : '#b0a180', px, py);
-    mark(ctx, freshness > 0.3 ? '#4a733c' : '#846537', px + 1, py - 1, 2);
+    const px = x + (cache.fruits.length === 1 ? -2 : cachePositions[i][0]), py = y + cachePositions[i][1];
+    const color = freshness > 0.65 ? '#ff8743' : freshness > 0.3 ? '#ba703d' : '#978267';
+    mark(ctx, '#713c35', px, py, 5, 5);
+    mark(ctx, '#713c35', px - 1, py + 1, 7, 3);
+    mark(ctx, color, px, py + 1, 5, 3);
+    mark(ctx, freshness > 0.3 ? '#ffdc86' : '#b0a180', px + 1, py + 1, 2);
+    mark(ctx, freshness > 0.3 ? '#488248' : '#846537', px + 2, py - 1, 3, 2);
   }
 }

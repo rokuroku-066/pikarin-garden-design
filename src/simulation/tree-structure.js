@@ -94,7 +94,7 @@ export function treeLitterCoefficients(tree) {
 export function prepareTreeCrown(tree, seasonalFoliage = 1) {
   const foliage = clamp(finite(tree.growth)) * Math.sqrt(clamp(finite(tree.vitality, 1))) * clamp(seasonalFoliage);
   const blend = structureBlend(tree), radius = foliage * 3.5
-    * (1 + (traitValue(tree, 'leafWidth') - 0.5) * 0.16);
+    * (1 + (traitValue(tree, 'leafWidth') - 0.5) * 0.16) * (1 + (tree.giant ?? 0));
   const lobes = blend > 0 ? treeCrownLobes(tree, seasonalFoliage) : [];
   const extent = lobes.reduce((maximum, lobe) => Math.max(maximum, Math.hypot(lobe.x, lobe.y) + radius), radius);
   return { x: tree.x, y: tree.y, foliage, blend, radius, lobes, bounds: Math.ceil(extent) };

@@ -197,10 +197,12 @@ test('新しい庭には備蓄も採取の予約もない', () => {
   assert.equal(world.character.lastCacheTick, world.tick);
 });
 
-test('CHECK-106: 冬の雨宿りも雨の文で伝え、描画用の読み取りで状態を変えない', () => {
+test('CHECK-106: 冬の降水は計算版57で雪、従来の庭では雨。字幕で状態を変えない', () => {
   const world = garden();
   world.config.season = 'winter'; world.tick = 1600; world.weather = 'rain';
   Object.assign(world.character, { action: 'shelter', intent: 'shelter', target: { x: 10, y: 10 }, path: [] });
+  assert.match(describeAction(world), /雪/);
+  world.simulationVersion = 56;
   const snapshot = structuredClone(world);
   assert.match(describeAction(world), /雨/);
   assert.doesNotMatch(describeAction(world), /雪/);

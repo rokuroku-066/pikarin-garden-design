@@ -18,6 +18,7 @@ import { pettingCase } from './petting.mjs';
 import { treasureShelfCase } from './treasure-shelf.mjs';
 import { treasureAlbumCase } from './treasure-album.mjs';
 import { parentApproachCase } from './parent-approach.mjs';
+import { gardenScenesCase } from './garden-scenes.mjs';
 import { lessonVisibilityCase } from './lesson-visibility.mjs';
 import { habitRelayCase } from './habit-relay.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
@@ -1866,6 +1867,7 @@ try {
   browser = await loadBrowser();
   await startServer();
   for (const width of [1280, 375]) {
+    await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));
     await check('花色の帯・種箱と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
@@ -2070,7 +2072,7 @@ try {
     try { return await generationsCase(page, output); }
     finally { await context.close(); }
   });
-  await check('創発の風種・蝶・食料・浅瀬と雪廃止・保存再開', async () => {
+  await check('創発の風種・蝶・食料・浅瀬と積雪・保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await emergenceCase(page, output); }
     finally { await context.close(); }
