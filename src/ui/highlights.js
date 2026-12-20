@@ -1,7 +1,27 @@
 import { friendScene } from '../simulation/friends.js';
-import { outingScene, guests } from '../simulation/outings.js';
-import { construction } from '../simulation/settlements.js';
+import { outingScene } from '../simulation/outings.js';
+import { construction, renovationCaption } from '../simulation/settlements.js';
 import { waveAge, WAVE_GLOW } from '../simulation/seasons.js';
+import { familyStory } from './family-story.js';
+import { nightHighlight } from './night-watch.js';
+import { followVisit, rememberVisit, visitReaction } from './visit.js';
+
+// 雨や雪の中で一人が長く光を集めている時、見始めた時点からの回復を伝える。
+function watchLight(world, tour, shot) {
+  const actor = world.weather === 'rain' && !shot.caption && world.characters.find(a => a.id === shot.key);
+  const c = actor?.character;
+  if (c?.action !== 'sunbathe' || c.path.length || actor.social.response) {
+    tour.light = null;
+    return;
+  }
+  const start = tour.light;
+  if (start?.id !== actor.id || world.tick - c.actionTicks > start.tick) {
+    tour.light = { id: actor.id, tick: world.tick, value: c.light };
+  } else if (world.tick - start.tick >= 128 && c.light > start.value) {
+    const amount = Math.floor(c.light / 10);
+    shot.caption = actor.id + '号　ひかりが戻って、今は' + (amount ? amount + '割ほど' : 'ほんのり');
+  }
+}
 
 // 観察対象を決める履歴はカメラにだけ置く。庭の行動選択や交流予約とは独立。
 export function startHighlights(camera) {
@@ -18,16 +38,27 @@ export function stopHighlights(camera, world) {
 export function chooseHighlight(camera, world) {
   const tour = camera.tour;
   if (!tour) return;
-  const shots = world.characters.map(({ id, character: c, social }) => {
+  const guest = followVisit(world, tour);
+  const shots = world.characters.map(actor => {
+    const { id, character: c, social } = actor;
     const company = friendScene(world, id);
+    if (company && company.kind !== 'wave') return { key: id, score: 3 + company.priority };
+    const story = familyStory(world, actor);
+    if (story) return { key: id, score: 6, caption: story.caption, story: story.kind };
+    const work = renovationCaption(world, id);
+    if (work) return { key: id, score: 6, caption: id + '号　' + work, story: 'renovation' };
+    const outing = outingScene(world, id);
+    const reaction = visitReaction(world, tour, actor, outing);
+    if (reaction) return reaction;
     const playing = ['play', 'butterfly', 'firefly'].includes(social.task?.kind);
-    const score = company ? 3 + company.priority : outingScene(world, id) || playing ? 5
+    const score = company ? 3 + company.priority : outing || playing ? 5
       : construction(world, id) ? 4 : c.action === 'sleep' ? 0 : c.action === 'shelter' ? 1
         : ['build', 'shareLight', 'chop', 'eat'].includes(c.action) ? 3 : 2;
     return { key: id, score };
   });
-  const guest = world.simulationVersion >= 57 && world.outings?.guest;
-  if (guest) shots.push({ key: 'guest', score: 4, point: { x: guest.x, y: guest.y }, caption: guests[guest.kind] + 'が遊びに来ました' });
+  if (guest) shots.push(guest);
+  const night = nightHighlight(world, tour);
+  if (night) shots.push(night);
   const wave = world.simulationVersion >= 57 && world.seasons?.wave;
   if (wave) {
     const active = world.flowers.filter(f => {
@@ -43,7 +74,7 @@ export function chooseHighlight(camera, world) {
   const previous = shots.find(s => s.key === tour.shot?.key);
   const age = world.tick - tour.since;
   const last = s => tour.seen.get(s.key) ?? -Infinity;
-  const rank = s => s.score - (s.score && s.score < 7 && world.tick - last(s) < 100 ? 2 : 0);
+  const rank = s => s.score - (s.score && s.score < 6 && world.tick - last(s) < 100 ? 2 : 0);
   shots.sort((a, b) => rank(b) - rank(a) || last(a) - last(b)
     || Number(b.key === tour.original) - Number(a.key === tour.original));
   const next = shots[0];
@@ -52,7 +83,7 @@ export function chooseHighlight(camera, world) {
     return;
   }
   // 原則7秒以上同じ場面を映す。打ち上げの最中や、全員が眠った時には巡回しない。
-  const hold = previous && (age < 28 && next.score < 8 || previous.score >= 7
+  const hold = previous && (age < 28 && next.score < 7 || previous.score >= 7 && previous.score >= next.score
     || previous.score >= next.score && age < 64 || !next.score);
   const shot = hold ? previous : next;
   if (shot.key !== previous?.key || age >= 64) {
@@ -60,5 +91,7 @@ export function chooseHighlight(camera, world) {
     tour.seen.set(shot.key, world.tick);
   }
   if (!shot.point) camera.actorId = shot.key;
+  rememberVisit(tour, shot);
+  watchLight(world, tour, shot);
   tour.shot = shot;
 }

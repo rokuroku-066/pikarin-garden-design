@@ -9,6 +9,8 @@ import { flowerMemory } from './flower-album.js';
 import { showFamilyHabits } from './family-habits.js';
 import { showSeedJourney } from './seed-journey.js';
 import { showTreasureAlbum } from './treasure-album.js';
+import { showStories } from './story-album.js';
+import { compareYear } from './year-photos.js';
 
 function table(headings, entries) {
   const table = el('table');
@@ -112,13 +114,15 @@ async function showPhoto(session, entry, holder) {
   holder.append(image, button('画像を保存', () => download(blob, '庭の思い出-' + entry.id + '.png')));
 }
 
-const pages = { diary: '今日のできごと', memories: 'ふたりの思い出', kin: '家系図', family: '庭の系譜',
+const pages = { diary: '今日のできごと', memories: 'ふたりの思い出', kin: '家系図', stories: '家族の物語', family: '庭の系譜',
   choices: '好きなもの', keepsakes: '癖と宝物', photos: '季節の一枚' };
 
 export function memories(world, content, actions, page = 'diary') {
   const { session, focus, queue, open } = actions;
   const kin = page.kin;
+  const story = page.story;
   if (kin != null) page = 'kin';
+  if (story != null) page = 'stories';
   const tabs = row();
   for (const [key, label] of Object.entries(pages)) {
     const tab = button(label, () => open('memories', key));
@@ -127,6 +131,7 @@ export function memories(world, content, actions, page = 'diary') {
   }
   content.append(tabs);
   if (page === 'kin') return familyTree(world, content, actions, kin);
+  if (page === 'stories') return showStories(world, content, actions, story);
   if (!world.actor && (page === 'choices' || page === 'keepsakes')) {
     content.append(el('p', '今は庭に住む仲間がいません。これまでの仲間は家系図で見られます。'));
     return;
@@ -134,6 +139,7 @@ export function memories(world, content, actions, page = 'diary') {
   if (page === 'keepsakes') return keepsakes(world, content, actions);
   if (page === 'choices') return favorites(world, content, focus);
   if (page === 'family') return genealogy(world, content, actions);
+  const compare = page === 'photos' ? compareYear(world, content, actions) : undefined;
   const entries = page === 'diary' ? world.diary : world.records[page];
   if (!entries.length) content.append(el('p', 'ここにはまだ記録がありません。'));
   const pinned = new Set(world.records.memories.map(item => item.id));
@@ -177,4 +183,5 @@ export function memories(world, content, actions, page = 'diary') {
     more.hidden = index === 0;
   }
   batch();
+  return compare;
 }

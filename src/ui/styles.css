@@ -689,11 +689,11 @@ body.observing { overflow: hidden; }
   box-shadow: none;
   font-size: 12px;
   font-weight: 400;
-  color: rgb(255 253 235 / 70%);
-  text-shadow: 0 1px 3px #192a1d77;
+  color: rgb(255 253 235 / 94%);
+  text-shadow: 0 1px 2px #152d23, 0 0 4px #13281cc9;
   pointer-events: none;
 }
-.quiet #observation-panel { bottom: var(--base); }
+.quiet #observation-panel { bottom: var(--base); max-width: calc(100% - 2 * var(--edge)); text-align: left; }
 .quiet #world-time { max-width: none; }
 .ui-hidden .garden-caption, .ui-hidden #observation-panel { display: none; }
 .ui-hidden .canvas-wrap, .quiet .canvas-wrap { cursor: pointer; }

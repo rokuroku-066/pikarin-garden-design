@@ -7,6 +7,7 @@ import { gardenSceneLayout, gardenSceneViewport } from './rendering/scene-layout
 import { loadPikarinSprites } from './rendering/pikarin.js';
 import { createGardenSession } from './persistence/session.js';
 import { createObservationUI } from './ui/observation.js';
+import { highlightCenter } from './ui/visit.js';
 import { createGameUI } from './ui/game.js';
 import { createPhotographer, manageGarden } from './ui/backup.js';
 
@@ -86,14 +87,15 @@ function paintScene(visualTime, poses) {
   const layout = gardenSceneLayout(world, { compact, poses, actorId, previous: lastLayout,
     elapsed: motionPreference.matches ? undefined : elapsed });
   lastLayout = layout;
-  const camera = game.camera.tour ? { ...game.camera, center: highlight?.point, elapsed, reduced: motionPreference.matches } : game.camera;
+  const camera = game.camera.tour ? { ...game.camera, center: highlightCenter(world, layout, highlight),
+    elapsed, reduced: motionPreference.matches } : game.camera;
   const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, camera);
   if (!view) return;
   const duet = Boolean(layout.dreamNeighborId && !camera.center && !camera.overview && !camera.right && !camera.bottom);
   const bounds = view.visibleBounds;
   document.body.classList.toggle('dreaming-pair', duet);
   document.body.classList.toggle('low-dream', duet && layout.characterBounds.top > (bounds.top + bounds.bottom) / 2);
-  const { dreamBounds } = renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds });
+  const { dreamBounds } = renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds, highlight });
   for (const [property, value] of Object.entries(view.placement)) {
     const pixels = value + 'px';
     if (canvas.style[property] !== pixels) canvas.style[property] = pixels;

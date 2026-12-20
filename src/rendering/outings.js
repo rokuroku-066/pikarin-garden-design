@@ -8,6 +8,7 @@ const colors = {
   g: '#70c458', l: '#beeb79', d: '#2c714e', y: '#ffe69d', o: '#db7442',
   r: '#974934', a: '#79b5cd', s: '#43748a', f: '#f6b14b',
 };
+const rim = Object.fromEntries(Object.keys(colors).map(key => [key, '#fff0ad']));
 const visitors = {
   frog: [
     '   ###  ###   ',
@@ -59,7 +60,7 @@ const dot = (ctx, color, x, y, w = 1, h = 1) => {
   ctx.fillRect(Math.round(x), Math.round(y), w, h);
 };
 
-export function addVisitors(objects, world, tile, time) {
+export function addVisitors(objects, world, tile, time, companion) {
   const g = world.simulationVersion >= 57 && world.outings?.guest;
   if (!g) return;
   const sprite = visitors[g.kind];
@@ -67,12 +68,36 @@ export function addVisitors(objects, world, tile, time) {
   const x = g.from.x + (g.x - g.from.x) * progress;
   const y = g.from.y + (g.y - g.from.y) * progress;
   const jump = g.kind === 'snail' ? 0 : Math.round(Math.sin(progress * Math.PI) * (g.kind === 'frog' ? 9 : 4));
+  let cx = Math.round((x + .5) * tile), foot = Math.round((y + .8) * tile);
+  const radius = sprite[0].length / 2;
+  let mirror = g.x < g.from.x;
+  if (companion) {
+    // にらめっこで顔の中央に乗らないように、足元の横に並べる。地図端なら広い側へ。
+    const { point, scale } = companion;
+    const gap = Math.ceil(19 * scale + radius);
+    if (Math.abs(cx - point.x) < gap && foot - jump < point.y + sprite.length
+      && foot - jump > point.y - 40 * scale) {
+      let side = cx < point.x ? -1 : 1;
+      const target = point.x + side * gap;
+      if (target < radius || target > world.width * tile - radius) side *= -1;
+      cx = Math.round(point.x + side * gap);
+      foot = Math.round(point.y);
+      mirror = side > 0;
+    }
+  }
+  const bob = time && !jump && Math.floor(time / 450) % 2;
+  const left = cx - radius, top = foot - sprite.length - jump - bob;
   objects.push({ kind: 'guest', y: y + .8, index: -2, draw(ctx) {
-    const cx = Math.round((x + .5) * tile), foot = Math.round((y + .8) * tile);
     dot(ctx, '#29473138', cx - 7, foot - 1, 14, 2);
-    const bob = time && !jump && Math.floor(time / 450) % 2;
-    paintPixels(ctx, sprite, colors, cx - sprite[0].length / 2, foot - sprite.length - jump - bob, g.x < g.from.x);
+    paintPixels(ctx, sprite, colors, left, top, mirror);
+  }, reveal(ctx) {
+    // 注目中だけ枝葉の手前にも縁を付けて描く。影は奥行き順の一枚だけ。
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      paintPixels(ctx, sprite, rim, left + dx, top + dy, mirror);
+    }
+    paintPixels(ctx, sprite, colors, left, top, mirror);
   } });
+  return objects.at(-1);
 }
 
 export function nestDecoration(world, actor) {

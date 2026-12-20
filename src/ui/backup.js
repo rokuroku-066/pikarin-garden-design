@@ -57,25 +57,39 @@ export function manageGarden(session, loaded) {
   byId('confirm-import').onclick = () => update(() => session.importBackup(file.files[0]));
 }
 
-// 写真は庭全体を同じ倍率で描き、操作パネルやカメラ位置を焼き込まない。
+export const PHOTO_LABEL_HEIGHT = 26;
+
+// 季節の一枚と見比べ用の現在の庭を、カメラや操作パネルに関係なく同じ倍率で描く。
+export function gardenPhoto(world, entry) {
+  const canvas = document.createElement('canvas');
+  createRenderer(canvas).render(world, 0);
+  if (entry.type === 'season' || !daylight(world)) {
+    const ctx = canvas.getContext('2d');
+    const layout = gardenSceneLayout(world);
+    ctx.save();
+    ctx.translate(layout.offsetX, layout.offsetY);
+    drawSeasonLight(ctx, entry.areas ?? world.progress.seasonal, layout.tile, 0);
+    ctx.restore();
+  }
+  return canvas;
+}
+
 export function createPhotographer(session, notify) {
   let stopped = false;
   return function capture(world, entry) {
     if (!entry.photoId || stopped || session.readOnly) return;
     // 写真を撮らない時間に、全景と合成用Canvas、地形データを保持しない。
-    const canvas = document.createElement('canvas');
-    createRenderer(canvas).render(world, 0);
-    const ctx = canvas.getContext('2d');
-    if (entry.type === 'season' || !daylight(world)) {
-      const layout = gardenSceneLayout(world);
-      ctx.save();
-      ctx.translate(layout.offsetX, layout.offsetY);
-      drawSeasonLight(ctx, entry.areas ?? world.progress.seasonal, layout.tile, 0);
-      ctx.restore();
-    }
+    let canvas = gardenPhoto(world, entry);
     if (entry.type === 'season') {
+      const garden = canvas;
+      canvas = document.createElement('canvas');
+      canvas.width = garden.width;
+      canvas.height = garden.height + PHOTO_LABEL_HEIGHT;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(garden, 0, 0);
+      garden.width = 0;
       ctx.fillStyle = entry.color;
-      ctx.fillRect(0, canvas.height - 26, canvas.width, 26);
+      ctx.fillRect(0, canvas.height - PHOTO_LABEL_HEIGHT, canvas.width, PHOTO_LABEL_HEIGHT);
       ctx.fillStyle = '#203a2d';
       ctx.font = '13px sans-serif';
       ctx.fillText(entry.text, 10, canvas.height - 9);

@@ -13,7 +13,7 @@ import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
-import { dreamNeighbor } from '../character/dreams.js';
+import { dreamNeighbor, dreamScene } from '../character/dreams.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
 import { greetings } from '../character/greeting.js';
 import { familySunbaths } from '../character/family-sunbath.js';
@@ -71,6 +71,31 @@ function shortDream({ dream, flowerDreamColor }) {
   return (color ? color + 'の' : '') + 'お花の夢';
 }
 
+const dreamSubjects = { butterfly: '蝶', play: '光の玉', fruit: '木の実', flower: 'お花' };
+const dreamShowers = { butterfly: '蝶の羽からきらきらと粉が舞います', play: '光のしずくがぽつぽつ',
+  fruit: '木の実のまわりを葉っぱがくるり', flower: '花びらがひらひら' };
+
+function dreamStory(world) {
+  const { dream, flowerDreamColor, flowerVisits } = world.personality;
+  const color = dream === 'flower' && flowerColorName(flowerDreamColor);
+  const subject = color ? color + 'の花' : dreamSubjects[dream];
+  switch (dreamScene(world.character.actionTicks)) {
+    case 'lift': {
+      const visit = flowerVisits?.at(-1);
+      if (dream === 'flower' && flowerDreamColor && visit?.color === flowerDreamColor && visit.visits > 0) {
+        return '夢で、' + visit.visits + '回眺めた' + subject + 'を見上げています';
+      }
+      return '夢で、' + subject + 'が頭の上にふわり';
+    }
+    case 'ride': return '夢で、' + subject + 'に乗って雲の上へ';
+    case 'shower': return '夢で、' + dreamShowers[dream];
+    case 'follow': return '夢で、' + subject + 'を追いかけています';
+    case 'stars': return '夢で、' + subject + 'と星のあいだをお散歩';
+    case 'hug': return '夢で、' + subject + 'をぎゅっと抱っこ';
+    case 'hush': return '夢の中でも、' + subject + 'とすやすや';
+  }
+}
+
 export function describeAction(world, pose) {
   const c = world.character;
   if (!c) return '木の実と乾いた居場所がそろうと、旅の仲間が訪れます';
@@ -82,6 +107,8 @@ export function describeAction(world, pose) {
   const dream = currentDream(world);
   if (!walking && dream) {
     const neighbor = dreamNeighbor(world);
+    const story = dreamStory(world);
+    if (story) return neighbor ? story + '。' + neighbor.id + '号は' + shortDream(neighbor.personality) : story;
     if (!neighbor) return DREAMS[dream] + 'を見ています';
     const mine = shortDream(world.personality), theirs = shortDream(neighbor.personality);
     if (mine === theirs) return neighbor.id + '号と、ふたりとも' + mine;

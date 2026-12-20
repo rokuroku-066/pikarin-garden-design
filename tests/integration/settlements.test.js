@@ -8,12 +8,13 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { canStoreFruitAt } from '../../src/character/food-cache.js';
 import { openPlantingSite } from '../../src/progression/lineage.js';
 import { makeOrnament } from '../../src/simulation/ornaments.js';
-import { addSettlements } from '../../src/rendering/settlements.js';
+import { addSettlements, paintSettlement } from '../../src/rendering/settlements.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 
-function startBuilding(terrain = 'meadow') {
+function startBuilding(terrain = 'meadow', version) {
   const w = createWorld({ terrain });
+  if (version) w.simulationVersion = version;
   w.nest.leaves = w.nest.twigs = 1.4;
   stepWorld(w);
   const site = construction(w, 1);
@@ -56,8 +57,8 @@ test('集落の敷地はほかの用途と重複せず、運搬途中と組み�
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 
-test('一日一束ずつ四工程で完成し、移転で敷地の実材料だけが地面へ一度戻る', () => {
-  const w = startBuilding(), [site] = w.settlements;
+function finishBuilding(version) {
+  const w = startBuilding('meadow', version), [site] = w.settlements;
   for (let i = 0; i < 4; i++) {
     if (i) {
       // この朝の着工に必要な在庫を維持し、時間帯と作業間隔を前の朝とそろえる。
@@ -73,6 +74,102 @@ test('一日一束ずつ四工程で完成し、移転で敷地の実材料だ�
     assert.equal(site.parts.length, i + 1);
   }
   assert.equal(w.records.memories.filter(entry => entry.type === 'settlement').length, 1);
+  return w;
+}
+
+test('一日一束ずつ四工程で完成し、移転で敷地の実材料だけが地面へ一度戻る', () => {
+  const w = finishBuilding(), [site] = w.settlements;
+  const tile = tileAt(w, site.x, site.y);
+  tile.twigs = 0;
+  tile.fertility = 0.5;
+  w.nest.x++;
+  updateSettlements(w);
+  updateSettlements(w);
+  assert.equal(w.settlements.length, 0);
+  assert.equal(tile.twigs, 0.32);
+  assert.equal(tile.fertility, 0.5 + 0.32 * 0.06);
+});
+
+function pauseNearSite(version) {
+  const w = finishBuilding(version), [{ x, y }] = w.settlements;
+  w.tick = 4 * TICKS_PER_DAY + 600;
+  // 足を止めている間は宝物を拾いに行かない体内光にそろえる。
+  Object.assign(w.character, { x, y, previousX: x, previousY: y, target: { x, y }, path: [],
+    action: 'explore', intent: 'explore', actionTicks: 0, energy: 80, hunger: 10, light: 44 });
+  return w;
+}
+
+test('増築途中の復元と雨での中断。版57の探索と経路・乱数・作業時間・材料は変わらない', () => {
+  const w = pauseNearSite(), old = pauseNearSite(57), [site] = w.settlements;
+  stepWorld(w, 4);
+  assert.match(constructionCaption(w, 1), /縁台を組んで/);
+  const restored = resume(w);
+  const broken = structuredClone(w);
+  broken.settlements[0].renovator.since--;
+  assert.equal(validateWorld(broken).ok, false);
+  const late = structuredClone(w);
+  late.characters[0].bornTick = w.tick;
+  assert.equal(validateWorld(late).ok, false);
+  const rain = structuredClone(w);
+  rain.weather = 'rain';
+  stepWorld(rain);
+  assert.equal(rain.settlements[0].renovator, null);
+  assert.equal(rain.settlements[0].renovations.length, 0);
+  assert.deepEqual(validateWorld(rain), { ok: true });
+  stepWorld(restored, 4);
+  stepWorld(w, 4);
+  assert.deepEqual(w, restored);
+  assert.match(constructionCaption(w, 1), /縁台ができた/);
+  assert.equal(w.diary.filter(e => e.type === 'renovation').length, 1);
+  assert.deepEqual(site.renovations, [{ slot: 0, id: 1, tick: w.tick, remade: false }]);
+  stepWorld(old, 8);
+  assert.equal(old.settlements[0].renovations, undefined);
+  assert.equal(constructionCaption(old, 1), null);
+  assert.deepEqual(validateWorld(old), { ok: true });
+  for (const key of ['rngState', 'characters', 'nests', 'population']) assert.deepEqual(w[key], old[key]);
+  stepWorld(w, 32);
+  assert.equal(constructionCaption(w, 1), null);
+});
+
+test('三箇所を古い順に模様替えし、二巡目の途中も復元できる。移転時に増築分を複製しない', () => {
+  const w = pauseNearSite(), [site] = w.settlements;
+  stepWorld(w, 8);
+  const visitor = createWorld().characters[0];
+  for (let id = 2; id <= 7; id++) {
+    w.tick += TICKS_PER_DAY;
+    const previous = w.characters.at(-1).character;
+    previous.actionTicks = 1;
+    updateSettlements(w);
+    assert.equal(site.renovator, null, '同じ子で続けない');
+    previous.actionTicks = 8;
+    const actor = structuredClone(visitor);
+    Object.assign(actor, { id: w.population.nextId++, origin: 'visitor', bornTick: w.tick - 300,
+      character: structuredClone(w.character) });
+    w.population.arrivals++;
+    w.characters.push(actor);
+    for (let i = 1; i <= 8; i++) {
+      w.tick++;
+      actor.character.actionTicks = i;
+      updateSettlements(w);
+    }
+    const work = site.renovations;
+    assert.equal(work.length, Math.min(3, id));
+    assert.deepEqual(work.at(-1), { slot: (id - 1) % 3, id, tick: w.tick, remade: id > 3 });
+    if (id > 3) assert.match(constructionCaption(w, id), /模様替え/);
+    resume(w);
+  }
+  for (const damage of [
+    r => { r[0].id = 90; },
+    r => { r[2].id = r[1].id; },
+    r => { r[1].slot = 0; },
+    r => { r[1].tick = r[0].tick; },
+    r => { r[2].remade = false; },
+    r => { r.push(r[0]); },
+  ]) {
+    const bad = structuredClone(w);
+    damage(bad.settlements[0].renovations);
+    assert.equal(validateWorld(bad).ok, false);
+  }
   const tile = tileAt(w, site.x, site.y);
   tile.twigs = 0;
   tile.fertility = 0.5;
@@ -127,7 +224,11 @@ test('草原・森・水辺で集落が異なり、貯蔵庫は在庫と鮮度�
     assert.equal(site.kind, kind);
     const fruits = [], figures = [{ point: { x: 2, y: 2 }, scale: 1, depth: 0.2 }];
     world.foodCaches = [{ x: 0, y: 0, fruits }];
+    for (let id = 2; id <= 4; id++) {
+      world.population.history.push({ id, generation: id - 1, traits: { appearance: { cheek: 'peach' } } });
+    }
     for (const tile of [8, 12]) {
+      site.renovations = [];
       const render = kind => {
         const objects = [], pixels = [];
         const ctx = { fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
@@ -147,7 +248,26 @@ test('草原・森・水辺で集落が異なり、貯蔵庫は在庫と鮮度�
         assert.deepEqual(world, before);
         previous = pixels;
       }
-      assert.ok(render('border').length > 0);
+      let border = render('border');
+      assert.ok(border.length > 0);
+      for (let id = 1; id <= 4; id++) {
+        if (id === 4) site.renovations.shift();
+        site.renovations.push({ slot: (id - 1) % 3, id, tick: TICKS_PER_DAY * (id + 4), remade: id === 4 });
+        const before = structuredClone(world);
+        const image = render('settlement'), edge = render('border');
+        assert.notDeepEqual(previous, image);
+        assert.notDeepEqual(border, edge);
+        assert.deepEqual(image, render('settlement'));
+        assert.deepEqual(edge, render('border'));
+        const preview = [];
+        const canvas = { getContext: () => ({ fillRect(...args) { preview.push([this.fillStyle, ...args]); } }) };
+        paintSettlement(canvas, world, site);
+        assert.ok(preview.every(([color, x, y, w, h]) =>
+          color && x >= 0 && y >= 0 && x + w <= canvas.width && y + h <= canvas.height));
+        assert.deepEqual(world, before);
+        previous = image;
+        border = edge;
+      }
       fruits.length = 0;
       const sizes = [];
       for (const freshness of [1, 0.55, 0.2]) {

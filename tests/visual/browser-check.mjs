@@ -19,6 +19,7 @@ import { treasureShelfCase } from './treasure-shelf.mjs';
 import { treasureAlbumCase } from './treasure-album.mjs';
 import { parentApproachCase } from './parent-approach.mjs';
 import { gardenScenesCase } from './garden-scenes.mjs';
+import { familyStoryCase } from './family-story.mjs';
 import { lessonVisibilityCase } from './lesson-visibility.mjs';
 import { habitRelayCase } from './habit-relay.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
@@ -1868,6 +1869,7 @@ try {
   await startServer();
   for (const width of [1280, 375]) {
     await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));
+    await check('家族の物語・前年と今年の写真 ' + width, () => familyStoryCase(isolatedPage, screenshot, width));
     await check('花色の帯・種箱と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));

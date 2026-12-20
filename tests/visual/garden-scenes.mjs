@@ -62,7 +62,7 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
         else if (kind === 'wind') w.outings.trips = [{ kind, id: 1, since: 495, from: { x: 10, y: c.y }, to: c }];
         else {
           Object.assign(c, { x: w.width - 1, y: w.height - 1 });
-          w.outings.guest = { x: c.x - 4, y: c.y, kind: 'squirrel', from: c, moved: 490 };
+          w.outings.guest = { x: c.x, y: c.y - 2, kind: 'squirrel', from: c, moved: 490, since: 468 };
         }
         const before = JSON.stringify(w);
         const scene = gardenSceneLayout(w, { compact });
@@ -70,11 +70,23 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
         const x = Math.max(0, Math.min(scene.pixelWidth - 192, scene.offsetX + point.x - 88));
         const y = Math.max(0, Math.min(scene.pixelHeight - 144, scene.offsetY + point.y - 94));
         const bounds = { left: x, right: x + 192, top: y, bottom: y + 144 };
-        const paint = () => renderer.render(w, 540, null, { layout: scene, visibleBounds: bounds });
+        const highlight = kind === 'guest' ? { key: 1, guestSince: 468 } : null;
+        const paint = () => renderer.render(w, 540, null, { layout: scene, visibleBounds: bounds, highlight });
         paint();
         const first = canvas.toDataURL();
         paint();
         if (JSON.stringify(w) !== before || canvas.toDataURL() !== first) throw Error(kind + 'の描画が変化');
+        if (kind === 'guest') {
+          const cx = scene.offsetX + point.x, cy = scene.offsetY + point.y;
+          const data = canvas.getContext('2d').getImageData(Math.round(cx) - 44, Math.round(cy) - 37, 63, 38).data;
+          let fur = 0;
+          for (let j = 0; j < data.length; j += 4) {
+            if (data[j] !== 219 || data[j + 1] !== 116 || data[j + 2] !== 66) continue;
+            if (j / 4 % 63 > 26) throw Error('リスが主役の顔に重なっています');
+            fur++;
+          }
+          if (fur < 10) throw Error('地図端でリスを見失いました');
+        }
         states.push(kind);
         context.drawImage(canvas, x, y, 192, 144, i % 3 * 192, Math.floor(i / 3) * 144, 192, 144);
       }

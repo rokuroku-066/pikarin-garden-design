@@ -9,7 +9,7 @@ import { absenceLight, createGardenSession } from '../../src/persistence/session
 test('対応外の保存とバックアップをv3の庭として開かない', async () => {
   const current = createWorld();
   assert.equal(current.version, 3);
-  assert.equal(current.simulationVersion, 57);
+  assert.equal(current.simulationVersion, 58);
   for (const [version, simulationVersion] of [
     [1, 43], [2, 52], [4, 52], [3, 47], [3, 48], [3, 49], [3, 50], [3, SIMULATION_VERSION + 1],
   ]) {
@@ -91,7 +91,7 @@ test('現行バックアップは先頭個体の参照を復元し、破損は�
 });
 
 for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
-  for (const version of [51, 52, 53, 54, 55, 56, 57]) test('IndexedDBの' + name + 'から計算版' + version + 'のまま庭を再開する', async t => {
+  for (const version of [51, 52, 53, 54, 55, 56, 57, 58]) test('IndexedDBの' + name + 'から計算版' + version + 'のまま庭を再開する', async t => {
     const current = createWorld();
     current.simulationVersion = version;
     const original = snapshot(current);

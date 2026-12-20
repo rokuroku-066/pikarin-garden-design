@@ -1,8 +1,8 @@
 import { MAX_FLOWERS, MAX_TREES, NEST_MATERIAL_CAPACITY } from '../core/config.js';
-import { daylight } from '../simulation/time.js';
+import { daylight, dayInfo } from '../simulation/time.js';
 import { ornamentAt, tileAt } from '../simulation/spatial.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
-import { BUILDINGS, constructionProgress } from '../simulation/settlements.js';
+import { ADDITIONS, BUILDINGS, constructionProgress, renovationMaker } from '../simulation/settlements.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { canPlant } from '../progression/lineage.js';
 import { AUTOMATIC, groundChange } from '../progression/care.js';
@@ -14,6 +14,7 @@ import { paintFlower } from './icons.js';
 import { flowerColorName } from '../core/color.js';
 import { roofFlowers } from '../records/roof-flowers.js';
 import { paintRoof } from '../rendering/renderer.js';
+import { paintSettlement } from '../rendering/settlements.js';
 
 const effects = {
   dry: '水たまりを先に乾かします。',
@@ -122,6 +123,34 @@ export function seedBox(world, content, { aim, confirm, focus }, point) {
   }
 }
 
+function workshop(world, content, open) {
+  const panel = el('div');
+  content.append(panel);
+  let previous, job, latest;
+  return site => {
+    panel.hidden = !site?.renovations || site.parts.length < 4;
+    if (panel.hidden) return;
+    if (previous === site && job === site.renovator && latest === site.renovations.at(-1)) return;
+    previous = site;
+    job = site.renovator;
+    latest = site.renovations.at(-1);
+    const drawing = el('canvas');
+    drawing.style.width = '112px';
+    drawing.style.margin = '0 auto';
+    drawing.setAttribute('role', 'img');
+    drawing.setAttribute('aria-label', BUILDINGS[site.kind] + '　' + site.renovations.map(r => ADDITIONS[r.slot]).join('・'));
+    paintSettlement(drawing, world, site);
+    panel.replaceChildren(drawing, el('small', latest ? '作り手のほっぺの色と世代の柄。名前を押すと家系図を開きます。'
+      : '近くで足を止めた子が、枝先や葉先で縁台を作ります。'));
+    for (const part of site.renovations) {
+      const actor = renovationMaker(world, part.id);
+      const link = button(part.id + '号 · 第' + (actor.generation + 1) + '世代', () => open('memories', { kin: part.id }));
+      const detail = dayInfo(part).day + '日目　' + ADDITIONS[part.slot] + (part.remade ? 'を模様替え' : 'を増築');
+      panel.append(row(link, el('small', detail)));
+    }
+  };
+}
+
 export function home(world, content, { queue, aim, focus, confirm, open }) {
   const { nest, social } = world;
   const comfort = el('p');
@@ -145,6 +174,7 @@ export function home(world, content, { queue, aim, focus, confirm, open }) {
   });
   const progress = el('small');
   project.append(visit, progress);
+  const updateWorkshop = workshop(world, project, open);
   const roof = Object.assign(el('canvas'), { width: 56, height: 17 });
   roof.setAttribute('aria-hidden', 'true');
   content.append(project, colors);
@@ -159,6 +189,7 @@ export function home(world, content, { queue, aim, focus, confirm, open }) {
     if (site) {
       visit.textContent = BUILDINGS[site.kind] + pos(site);
       progress.textContent = constructionProgress(site);
+      updateWorkshop(site);
     }
     comfort.textContent = '居心地 ' + percent(nest.comfort);
     for (const { key, meter, value } of meters) {
@@ -261,6 +292,7 @@ export function inspect(world, content, actions, point) {
     const info = el('article');
     const title = el('h3'), detail = el('p');
     info.append(title, detail);
+    const updateWorkshop = workshop(world, info, open);
     content.append(info);
     const refresh = () => {
       const current = world.settlements?.find(at), cache = world.foodCaches.find(at);
@@ -269,6 +301,7 @@ export function inspect(world, content, actions, point) {
       title.textContent = current ? BUILDINGS[current.kind] : '木の実の貯蔵庫';
       detail.textContent = current ? '群れ' + current.groupId + '　' + constructionProgress(current)
         : '木の実を' + cache.fruits.length + '個、蓄えています。';
+      updateWorkshop(current);
     };
     refresh();
     updates.push(refresh);

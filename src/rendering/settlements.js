@@ -1,15 +1,36 @@
 import { groupMarks } from './group-map.js';
 import { paintPixels } from './pixels.js';
 import { drawFoodCache } from './emergence.js';
+import { CHEEK_COLORS } from './coat.js';
 import { tileAt } from '../simulation/spatial.js';
+import { renovationMaker } from '../simulation/settlements.js';
 
 const ink = '#583e33', wood = '#a96741', grain = '#dd9757', light = '#ffda85';
 const rose = '#e67483', gold = '#f9b14b';
 const flower = ['  ##  ', ' #pp# ', '#pwwp#', '#pggp#', ' #pp# ', '  ##  '];
 const leaf = ['   ###', ' ##ll#', '#lgdg#', '#gdg# ', '#dd#  ', '###   '];
 
+const crests = [
+  ['   #   ', '  #c#  ', ' #cwc# ', '#cwtwc#', ' #cwc# ', '  #t#  ', '   #   '],
+  [' ##### ', '#wwcct#', '#tcwct#', '#tccwt#', '#ttttt#', '#tc#ct#', ' ## ## '],
+  [' ## ## ', '#cw#wc#', '#wcwcw#', ' #ctc# ', ' #ttt# ', '  #t#  ', '   #   '],
+];
+
+// 現在の三箇所に残った作り手の頬の色と世代を、寝床と建物の双方で使う。
+function decorations(world, site) {
+  const result = [];
+  for (const { slot, id } of site.renovations ?? []) {
+    const actor = renovationMaker(world, id);
+    const pattern = actor.generation % crests.length;
+    const c = CHEEK_COLORS[actor.traits.appearance.cheek] ?? '#ffbd91';
+    const t = ['#289e9d', '#9a66b0', '#cc4c64'][pattern];
+    result[slot] = { pattern, colors: { '#': ink, c, t, w: '#fff8dc' } };
+  }
+  return result;
+}
+
 // 完成した建物と同じ意匠を寝床の両端にも置く。中央の敷面と宝物台は空けておく。
-function drawBorder(ctx, site, x, y, flag) {
+function drawBorder(ctx, site, x, y, flag, [porch, shade, crest]) {
   for (const side of [-1, 1]) {
     const box = (color, dx, dy, width, height) => {
       ctx.fillStyle = color;
@@ -50,11 +71,23 @@ function drawBorder(ctx, site, x, y, flag) {
       box('#315962', 15, -17, 9, 6);
       box(flag, 15, -16, 8, 3);
     }
+    if (porch) {
+      box(ink, 14, -4, 16, 5);
+      box(porch.colors.t, 15, -3, 14, 3);
+      for (let i = 0; i < 3; i++) box(porch.colors.c, 16 + i * 5, -3, 2, 3);
+    }
+    if (shade) {
+      const bough = { '#': '#365043', d: shade.colors.t, g: '#8cba53', l: shade.colors.c };
+      for (let i = 0; i < 3; i++) {
+        paintPixels(ctx, leaf, bough, x + side * (16 + i * 5) - 3, y - 24 + i * 2, side > 0);
+      }
+    }
+    if (crest) paintPixels(ctx, crests[crest.pattern], crest.colors, x + side * 22 - 3, y - 13);
   }
 }
 
 // 正面の木口・編み目と日なた側の縁が共通。届けられた束の太さを柱と葉に残す。
-function drawBuilding(ctx, site, x, y, flag, time) {
+function drawBuilding(ctx, site, x, y, flag, time, [porch, shade, crest]) {
   const stage = site.parts.length;
   const post = site.materialTraits.branchSpread > 0.52 ? 5 : 4;
   const broad = site.materialTraits.leafWidth > 0.5;
@@ -171,6 +204,50 @@ function drawBuilding(ctx, site, x, y, flag, time) {
       bloom(-4, -32, flag);
     }
   }
+  if (porch) {
+    for (const dx of [-22, 18]) {
+      box(ink, dx, -7, 4, 11);
+      box(grain, dx + 1, -6, 2, 9);
+    }
+    log(-24, -4, 48);
+    log(-15, 0, 30);
+    box(porch.colors.t, -12, -3, 24, 7);
+    for (let i = 0; i < 8; i++) {
+      const top = [-2, -1, 0][(i + porch.pattern) % 3];
+      box(porch.colors.c, -12 + i * 3, top, 3, 3);
+      box(porch.colors.w, -12 + i * 3, top, 3, 1);
+    }
+  }
+  if (shade) {
+    const bough = { '#': '#365043', d: shade.colors.t, g: '#8cba53', l: '#dcf076' };
+    for (let i = -4; i <= 4; i++) {
+      const dx = 4 * i, top = -24 + Math.abs(i);
+      paintPixels(ctx, leaf, bough, x + dx - 3, y + top, i > 0);
+      box(ink, dx - 2, top + 4, 5, 3);
+      box(i % 2 ? shade.colors.c : shade.colors.t, dx - 1, top + 4, 3, 2);
+    }
+  }
+  if (crest) {
+    for (const side of [-1, 1]) {
+      const sway = time ? Math.round(Math.sin(time / 480 + site.x + side)) : 0;
+      box(ink, side * 17, -14, 1, 4);
+      paintPixels(ctx, crests[crest.pattern], crest.colors, x + side * 17 + sway - 3, y - 11);
+    }
+  }
+  if (site.renovator) {
+    const lift = time ? Math.round(2 * Math.sin(time / 80)) : 0;
+    for (const side of [-1, 1]) {
+      box('#fff6a0', side * 20 - 2, -24 + lift, 5, 1);
+      box('#fff6a0', side * 20, -26 + lift, 1, 5);
+    }
+  }
+}
+
+export function paintSettlement(canvas, world, site) {
+  canvas.width = 56;
+  canvas.height = 52;
+  const flag = groupMarks(world.groups).get(site.groupId)?.color ?? '#fff3a6';
+  drawBuilding(canvas.getContext('2d'), site, 28, 45, flag, 0, decorations(world, site));
 }
 
 // 水位によって桟橋が向きを変えないよう岸の地形を使う。陸地の端まで板を渡す。
@@ -248,6 +325,7 @@ export function addSettlements(objects, world, tile, time, figures) {
   for (const site of world.settlements) {
     const x = Math.round((site.x + 0.5) * tile), y = Math.round((site.y + 0.7) * tile);
     const flag = marks.get(site.groupId)?.color ?? '#fff3a6';
+    const trim = decorations(world, site);
     const span = site.kind === 'lookout' && site.parts.length >= 3 && bridgeSpan(world, site);
     if (span) {
       const length = span.steps * tile;
@@ -255,13 +333,14 @@ export function addSettlements(objects, world, tile, time, figures) {
       objects.push({ kind: 'bridge', y: depth, index: -5,
         draw: context => drawBridge(context, x, y, tile, span, site.parts.length === 4) });
     }
-    objects.push({ kind: 'settlement', item: site, y: depthAt(x, y, site.y + 0.7, 19, 44), index: -3,
-      draw: context => drawBuilding(context, site, x, y, flag, time) });
+    const width = trim.length || site.renovator ? 24 : 19;
+    objects.push({ kind: 'settlement', item: site, y: depthAt(x, y, site.y + 0.7, width, 44), index: -3,
+      draw: context => drawBuilding(context, site, x, y, flag, time, trim) });
     if (site.parts.length === 4) {
       const hx = Math.max(7, Math.min(world.width * tile - 7, Math.round((site.home.x + 0.5) * tile)));
       const hy = Math.round((site.home.y + 0.7) * tile);
-      objects.push({ kind: 'border', y: depthAt(hx, hy, site.home.y - 1.3, 30, 22), index: -3,
-        draw: context => drawBorder(context, site, hx, hy, flag) });
+      objects.push({ kind: 'border', y: depthAt(hx, hy, site.home.y - 1.3, 30, trim[1] ? 24 : 22), index: -3,
+        draw: context => drawBorder(context, site, hx, hy, flag, trim) });
     }
   }
 }
