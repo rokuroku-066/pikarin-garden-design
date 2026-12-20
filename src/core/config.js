@@ -6,8 +6,8 @@ export const INITIAL_WIDTH = 32;
 export const INITIAL_HEIGHT = 24;
 export const TICK_MS = 250;
 export const TICKS_PER_DAY = 2400;
-export const SIMULATION_VERSION = 52;
-export const supportsSimulation = version => version === 51 || version === SIMULATION_VERSION;
+export const SIMULATION_VERSION = 53;
+export const supportsSimulation = version => version === 51 || version === 52 || version === SIMULATION_VERSION;
 export const SAVE_VERSION = 3;
 export const MAX_TREES = 64;
 export const MAX_DEADWOOD = 16;
@@ -27,6 +27,7 @@ export const NEST_MATERIAL_CAPACITY = 2.4;
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
 export const ENVIRONMENT_INTERVAL = 20;
+export const LOOK_AROUND_TICKS = 12;
 export const FOOTSTEP_WEAR = 0.075;
 export const FOOTSTEP_GRASS_LOSS = 0.055;
 export const DEFAULT_CONFIG = Object.freeze({

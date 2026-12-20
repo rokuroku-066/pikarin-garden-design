@@ -6,7 +6,8 @@ import { multiplier, formatLight } from '../progression/economy.js';
 import { button, el, pos, row, types } from './elements.js';
 import { download } from './backup.js';
 import { actorName } from '../simulation/actors.js';
-import { familyTree, flowerMemory } from './companions.js';
+import { familyTree } from './companions.js';
+import { flowerMemory } from './flower-album.js';
 import { showFamilyHabits } from './family-habits.js';
 import { showSeedJourney } from './seed-journey.js';
 

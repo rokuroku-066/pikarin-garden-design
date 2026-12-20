@@ -1,7 +1,44 @@
-import { FLOWER_COLORS, petalColor } from '../core/color.js';
+import { flowerColorName, flowerHue, petalColor } from '../core/color.js';
 import { flowerMap } from '../records/flower-map.js';
 import { byId, here, phases } from './elements.js';
 import { paintFlower } from './icons.js';
+
+// 同じ色でも別の株。開花株が入れ替わった時だけ帯の並びを作り直す。
+function flowerPalette(select) {
+  const label = byId('flower-palette');
+  const slider = label.querySelector('input');
+  const band = slider.parentElement;
+  let signature, plants;
+  const choose = () => select(plants[slider.valueAsNumber]);
+  slider.oninput = choose;
+  slider.onclick = () => { if (band.hasAttribute('data-empty')) choose(); };
+  return ({ order, selected }) => {
+    const blooms = order.filter(f => f.phase === 'bloom');
+    label.hidden = blooms.length < 2;
+    if (label.hidden) return;
+    const key = blooms.map(f => f.id + petalColor(f)).join('/');
+    if (signature !== key) {
+      signature = key;
+      const colors = blooms.map(plant => {
+        const color = petalColor(plant);
+        return { plant, color, hue: flowerHue(color) };
+      });
+      colors.sort((a, b) => a.hue - b.hue || a.plant.id - b.plant.id);
+      plants = colors.map(item => item.plant);
+      const width = 100 / colors.length;
+      const stops = colors.map(({ color }, i) => color + ' ' + i * width + '% ' + (i + 1) * width + '%');
+      band.style.backgroundImage = 'linear-gradient(to right,' + stops.join(',') + ')';
+      band.style.setProperty('--inset', width / 2 + '%');
+      slider.max = plants.length - 1;
+    }
+    const index = plants.findIndex(f => f.id === selected?.id);
+    slider.value = Math.max(index, 0);
+    band.toggleAttribute('data-empty', index < 0);
+    band.style.setProperty('--mark', (index + 0.5) * 100 / plants.length + '%');
+    slider.setAttribute('aria-valuetext', index < 0 ? '開花株が未選択'
+      : (flowerColorName(petalColor(selected)) ?? '小花') + '　株 ' + selected.id);
+  };
+}
 
 export function createFlowerMap(camera, getWorld, refresh, inspect) {
   const panel = byId('flower-map'), key = byId('flower-key');
@@ -9,6 +46,7 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
   const icon = visit.querySelector('canvas');
   const title = visit.querySelector('strong'), detail = visit.querySelector('small');
   let map;
+  const palette = flowerPalette(select);
 
   function describe(name, note) {
     if (title.textContent !== name) title.textContent = name;
@@ -25,6 +63,7 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
       below: Math.max(left.bottom, right.bottom) + 6,
       bottom: panel.getBoundingClientRect().top - 8,
     };
+    byId('message').style.setProperty('--above-flowers', innerHeight - camera.mapBounds.bottom + 'px');
     refresh();
   });
   for (const element of [key, panel, byId('canvas-wrap')]) resize.observe(element);
@@ -53,6 +92,7 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
       return;
     }
     map = flowerMap(getWorld(), camera.flowerId, camera.actorId);
+    palette(map);
     const { selected, visitor, order, parent, child } = map;
     const carrier = selected?.journey?.actorId;
     if (selected) camera.flowerId = selected.id;
@@ -76,7 +116,7 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
       paintFlower(icon, color);
       icon.dataset.color = color;
     }
-    const name = FLOWER_COLORS[color.toLowerCase()];
+    const name = flowerColorName(color);
     const bloom = name ? name + 'の花' : '小花';
     const generation = selected.heritage ? '　第' + selected.heritage.generation + '世代' : '';
     const note = visitor ? '　' + visitor.actorId + '号が' + visitor.visits + '回眺めた' : generation;

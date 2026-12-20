@@ -85,7 +85,9 @@ function validPlants(world) {
       if (plant[key] !== undefined && !boolean(plant[key])) return false;
     }
     for (const key of ['color', 'bloomTime', 'retention']) {
-      if (plant.heritage?.[key] !== undefined && !validTrait(key, plant.heritage[key])) return false;
+      for (const traits of [plant.heritage, plant.pollen?.heritage]) {
+        if (traits?.[key] !== undefined && !validTrait(key, traits[key])) return false;
+      }
     }
     if (plant.pollen !== undefined && (!count(plant.pollen?.id) || plant.pollen.id === plant.id
       || !validHeritage(plant.pollen.heritage, false))) return false;

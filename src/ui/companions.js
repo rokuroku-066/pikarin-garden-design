@@ -1,14 +1,15 @@
 import { TICKS_PER_DAY } from '../core/config.js';
-import { FLOWER_COLORS } from '../core/color.js';
+import { relation } from '../records/kin.js';
 import { actorName, actorView, stageOf } from '../simulation/actors.js';
-import { dayInfo, seasonInfo } from '../simulation/time.js';
+import { dayInfo } from '../simulation/time.js';
 import { favoriteFlower } from '../character/flower-memory.js';
 import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
 import { coatTone } from '../rendering/coat.js';
 import { describeAction } from './narrative.js';
-import { button, el, here, percent, pos, row } from './elements.js';
+import { button, el, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
 import { showFamilyHabits } from './family-habits.js';
+import { showFlowerAlbum } from './flower-album.js';
 import { showHabitRelay } from './habit-relay.js';
 import { showSeedJourney } from './seed-journey.js';
 
@@ -69,16 +70,6 @@ function status(world, actor) {
   return [stages[stageOf(actor)], age(actor), '健康 ' + Math.ceil(actor.health) + '%', ...notes].join(' · ');
 }
 
-// 親を一人でも共有すればきょうだい。直接の親子でもある場合はそちらを示す。
-function relation(focus, actor) {
-  if (!focus || actor.id === focus.id) return '';
-  const name = focus.id + '号の';
-  if (focus.parents.includes(actor.id)) return name + '親';
-  if (actor.parents.includes(focus.id)) return name + '子';
-  if (actor.parents.some(id => focus.parents.includes(id))) return name + 'きょうだい';
-  return '';
-}
-
 export function friend(world, content, { open }) {
   const actor = world.actor;
   const identity = el('p'), health = el('p');
@@ -116,7 +107,7 @@ export function companions(world, content, { selectActor, open }, ids) {
       const condition = el('small'), action = el('span', '', 'activity');
       text.append(el('strong', actorName(actor.id) + (selected ? '　観察中' : '')));
       const kin = relation(world.actor, actor);
-      if (kin) text.append(el('span', kin, 'relation'));
+      if (kin) text.append(el('span', world.actor.id + '号の' + kin, 'relation'));
       text.append(condition, action);
       card.append(portrait(actor), text);
       const view = actorView(world, actor);
@@ -130,31 +121,6 @@ export function companions(world, content, { selectActor, open }, ids) {
   const update = () => { for (const refresh of updates) refresh(); };
   update();
   return update;
-}
-
-// 花色と行き先は眺めた当時の記録を使う。同じ場所に別の株が育つこともある。
-export function flowerMemory(world, actor, visit, focus) {
-  const date = tick => seasonInfo({ tick, config: world.config }).label + ' ' + dayInfo({ tick }).day + '日目';
-  const first = date(visit.firstTick), last = date(visit.lastTick);
-  const plant = world.flowers.find(here(visit));
-  const place = !plant ? '咲いていた場所' : plant.id === visit.id ? '花の場所' : '今は別の株';
-  const name = FLOWER_COLORS[visit.color.toLowerCase()];
-  const title = name ? name + 'の花' : '小花';
-  const card = button('', () => {
-    const note = actorName(actor.id) + 'が' + title + 'を眺めた場所' + pos(visit);
-    const current = world.flowers.find(here(visit));
-    focus(visit, current && current.id !== visit.id ? note + '。今は別の株が育っています。' : note);
-  }, 'flower-memory');
-  card.dataset.flower = visit.id;
-  const icon = el('canvas');
-  paintFlower(icon, visit.color);
-  icon.setAttribute('aria-hidden', 'true');
-  const text = el('span');
-  text.append(el('strong', title + '　' + visit.visits + '回'),
-    el('small', first === last ? first : first + ' → ' + last),
-    el('small', place + pos(visit)));
-  card.append(icon, text, el('span', '訪ねる', 'visit-flower'));
-  return card;
 }
 
 export function familyTree(world, content, { selectActor, open, focus }, id) {
@@ -200,8 +166,7 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
       button('最後の場所を見る', () => focus(current, actorName(current.id) + 'の思い出')));
   } else card.append(button('この子を見る', () => selectActor(current.id)));
   const refreshRelay = showHabitRelay(world, card, current.id, open);
-  const flower = favoriteFlower(current);
-  if (flower) card.append(el('h3', 'お気に入りの一輪'), flowerMemory(world, current, flower, focus));
+  const refreshAlbum = showFlowerAlbum(world, card, current, { open, focus });
   const refreshJourney = showSeedJourney(world, card, current, focus);
   const refreshHabits = showFamilyHabits(world, card, current, { open, focus });
   card.append(nature(current, parents));
@@ -228,6 +193,7 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
     // 観察中の子とは別の家系を読んでいる間にも、運び手が光に還ることがある。
     if (!current.cause && !world.characters.includes(current)) return open('memories', { kin: current.id });
     refreshRelay();
+    refreshAlbum();
     refreshJourney();
     refreshHabits?.();
   };

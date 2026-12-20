@@ -1,4 +1,4 @@
-import { FLOWER_COLORS } from '../core/color.js';
+import { flowerColorName } from '../core/color.js';
 import { button, el } from './elements.js';
 import { paintFlower } from './icons.js';
 
@@ -13,7 +13,7 @@ function flower(plant, label, visit) {
     card.append(icon);
   }
   const text = el('span', label + ' ' + plant.id);
-  if (color) text.append(el('small', FLOWER_COLORS[color.toLowerCase()] ?? color));
+  if (color) text.append(el('small', flowerColorName(color) ?? color));
   card.append(text);
   return card;
 }

@@ -234,6 +234,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     scene.cancelPointer();
     if (mode !== 'normal' && !controls.hidden) previousFocus = document.activeElement;
     controls.hidden = mode !== 'normal';
+    // 観察中にHキーで字幕を消しても倍率は保つ。
+    if (mode !== 'hidden') camera.watch = mode === 'watch';
     document.body.classList.toggle('quiet', mode === 'watch');
     document.body.classList.toggle('ui-hidden', mode === 'hidden');
     fit();

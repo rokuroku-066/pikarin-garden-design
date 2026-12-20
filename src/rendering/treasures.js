@@ -102,11 +102,13 @@ export function drawTreasureShelf(ctx, world, tile) {
   }
 }
 
-export function drawHeldTreasure(ctx, world, x, y, facing) {
+export function drawHeldTreasure(ctx, world, x, y, facing, wave) {
   const item = heldTreasure(world);
   if (!item) return;
   const viewing = world.treasures.viewing;
-  const px = Math.round(x) + (facing === 'left' ? -15 : facing === 'right' || facing === 'back' ? 15 : 0);
+  const side = wave ? (wave.right ? -1 : 1)
+    : facing === 'left' ? -1 : facing === 'right' || facing === 'back' ? 1 : 0;
+  const px = Math.round(x) + 15 * side;
   const lift = viewing ? Math.min(3, viewing.until - world.tick) : 0;
   const py = Math.round(y) - 11 - lift;
   drawTreasure(ctx, item, px, py);

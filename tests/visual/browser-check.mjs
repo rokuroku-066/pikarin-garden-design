@@ -26,6 +26,10 @@ import { shelterFlowerCase } from './shelter-flower.mjs';
 import { pathCloverCase } from './path-clover.mjs';
 import { pondAndPollenCase } from './pond-and-pollen.mjs';
 import { pollenCase } from './pollen.mjs';
+import { greetingCase } from './greeting.mjs';
+import { flowerAlbumCase } from './flower-album.mjs';
+import { meadowWindCase } from './meadow-wind.mjs';
+import { gardenColorsCase } from './garden-colors.mjs';
 import { familyHabitsCase } from './family-habits.mjs';
 import { habitMomentsCase } from './habit-moments.mjs';
 import { householdCase, overlapCase } from './household.mjs';
@@ -1849,11 +1853,14 @@ try {
   browser = await loadBrowser();
   await startServer();
   for (const width of [1280, 375]) {
+    await check('花色の帯・種箱と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
     await check('みんなの宝物台と見守る子の切替 ' + width, () => treasureShelfCase(isolatedPage, output, width));
     await check('最初の案内と夢の雲 ' + width, () => lessonVisibilityCase(isolatedPage, screenshot, width));
     await check('家系図・しぐさが伝わった日 ' + width, () => habitRelayCase(isolatedPage, screenshot, width));
+    await check('仲間と手を振り合う ' + width, () => greetingCase(isolatedPage, screenshot, width));
+    await check('家系図・同じ花を眺めた日 ' + width, () => flowerAlbumCase(isolatedPage, screenshot, width));
     await check('となりの夢・二人の雲と字幕と保存再開 ' + width, () => dreamPairCase(isolatedPage, screenshot, width));
     await check('花あかり・花との再会・思い出帳と家系図 ' + width, () => flowerMemoryCase(isolatedPage, screenshot, width));
     await check('旅した種・毛の綿毛と開花の案内と二つの場所 ' + width, () => seedJourneyCase(isolatedPage, screenshot, width));
@@ -1892,6 +1899,11 @@ try {
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
   await check('マップ拡張の新旧倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
+  await check('草原を渡る風', async () => {
+    const { context, page } = await isolatedPage({ width: 1280, height: 800 });
+    try { return await meadowWindCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('四季・花の段階・寝床・雨の痕跡・新しい仕草の描画', gardenFeaturesCase);
   await check('花の群落の初期・24・120・240日と描画不変', flowerRenewalCase);
   await check('大きな花の茂みの成長・段階・季節・木との多重遮蔽', bushesCase);

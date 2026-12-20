@@ -97,13 +97,13 @@ function prepareSheets(source) {
   faces = face.canvas;
 }
 
-function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting }, sleep) {
+function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, wave }, sleep) {
   const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
   const color = coatTone(hue).index;
   const size = PIKARIN_SIZE;
   if (sleep) {
     drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep, appearance?.cheek);
-  } else if (petting?.lift) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y);
+  } else if (petting?.lift || wave) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y, wave);
   else ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
   if (!sleep && appearance) drawCheeks(ctx, faces, CHEEKS_Y, row, appearance.cheek);
   if (sleep || facing === 'back' || expression === 'normal') return;
@@ -126,7 +126,7 @@ function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting },
   }
   const { x, y, width, height } = FACE;
   ctx.drawImage(faces, column * width, row * height, width, height, x, y, width, height);
-  if (petting) drawPettingHands(ctx, bodies, color * size, PETTING_BASE_Y, petting);
+  if (petting || wave) drawPettingHands(ctx, bodies, color * size, PETTING_BASE_Y, petting ?? wave);
 }
 
 /** 原稿を一度だけ読み、描画専用の小さなキャッシュを作る。保存データには入れない。 */
@@ -280,7 +280,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const progressing = collecting || building || chopping || tending || caching;
   const gesture = progressing || (moving && options.habit !== 'hop') ? null : habitPose(options, facing);
   const emotion = sleeping || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
-  const expression = sleeping ? 'sleep' : petting?.smile ? 'grin' : gesture?.face ?? emotion ?? (
+  const expression = sleeping ? 'sleep' : petting?.smile || options.wave ? 'grin' : gesture?.face ?? emotion ?? (
     stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
       : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。

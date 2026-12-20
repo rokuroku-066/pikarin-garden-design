@@ -238,7 +238,12 @@ body.observing { overflow: hidden; }
 .overview #garden { box-shadow: 0 0 0 3px #fffde9, 0 8px 40px #17221c; }
 .overview #tools { width: 66px; left: auto; right: var(--edge); transform: none; }
 .overview #tools button:not(#hide-ui), .overview #follow { display: none; }
-.overview #observation-panel { bottom: var(--base); max-width: calc(100% - 2 * (var(--edge) + 74px)); }
+.overview #observation-panel {
+  bottom: var(--base);
+  max-width: calc(100% - 2 * (var(--edge) + 74px));
+  padding-inline: 8px;
+  text-wrap: balance;
+}
 #map-layers { display: flex; padding: 2px; }
 #group-key, #flower-key {
   left: var(--edge);
@@ -276,6 +281,52 @@ body.observing { overflow: hidden; }
   padding: 3px;
 }
 #flower-map button { border-radius: 14px; }
+#flower-palette {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 15px 7px;
+  font-size: 12px;
+  color: #426341;
+}
+#flower-palette span {
+  flex: 1;
+  position: relative;
+  height: 16px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px #452d1830;
+}
+#flower-palette span::after {
+  content: '';
+  position: absolute;
+  left: var(--mark);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  height: 20px;
+  border-radius: 5px;
+  border: 2px solid #fffde7;
+  box-shadow: 0 0 0 2px #314e36;
+  pointer-events: none;
+}
+#flower-palette span[data-empty]::after { display: none; }
+#flower-palette input {
+  position: absolute;
+  inset: -7px 0;
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  padding: 0 var(--inset);
+  border: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: pointer;
+}
+#flower-palette input::-webkit-slider-thumb { appearance: none; width: 1px; height: 30px; }
+#flower-palette input::-moz-range-thumb { width: 1px; height: 30px; }
+#flower-palette span:focus-within { outline: 2px solid #426341; outline-offset: 4px; }
+@media (max-height: 520px) { #flower-palette { display: none; } }
 #flower-prev, #flower-next { font-size: 28px; color: var(--green); }
 #flower-visit {
   display: flex;
@@ -300,9 +351,9 @@ body.observing { overflow: hidden; }
 }
 @media (max-width: 760px) and (min-height: 521px), (max-width: 559px) {
   #flower-map { bottom: calc(var(--base) + 86px); }
-  .overview:has(#flower-map:not([hidden])) #message { bottom: calc(var(--base) + 158px); }
 }
 .overview #message { top: auto; bottom: calc(var(--base) + 85px); }
+.overview #flower-map:not([hidden]) ~ #message { bottom: var(--above-flowers); }
 #companions .portrait { width: 28px; height: 28px; }
 .inspect-edge #tools, .inspect-edge #observation-panel {
   translate: 0 calc(0px - var(--inspect-lift, 0px));
@@ -333,6 +384,8 @@ body.observing { overflow: hidden; }
 #sheet label { display: block; font-size: 12px; }
 #sheet article + article, #sheet details + details { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #cbd4b8; }
 #sheet summary { font-size: 13px; font-weight: 600; padding: 8px 0; }
+#sheet .flower-sample { display: inline-block; width: 28px; height: 28px; vertical-align: middle; margin-right: 5px; }
+#sheet .row > .flower-sample { flex: none; margin-right: 0; }
 #sheet-content button, #manage-panel button {
   min-height: 40px;
   padding: 8px 11px;
@@ -385,6 +438,20 @@ body.observing { overflow: hidden; }
 #sheet-content .flower-memory canvas { width: 48px; height: 48px; }
 #sheet-content .flower-memory small { color: #4c603b; font-weight: 400; }
 .visit-flower { color: var(--green); font-size: 12px; border-bottom: 1px solid; }
+.favorite-flower h3 { margin-bottom: 6px; }
+.flower-album {
+  padding: 8px;
+  border: 1px solid #e3cfb5;
+  border-radius: 14px;
+  background: #fff9f0;
+  font-size: 13px;
+}
+.album-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.flower-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-block: 5px; }
+.flower-pair canvas { width: min(100%, 128px); border-radius: 9px; }
+#sheet-content .flower-album small { color: #604d3e; }
+#sheet-content .flower-album button { padding-inline: 4px; }
+#sheet-content .flower-album button[aria-pressed=true] { color: var(--paper); background: var(--green); }
 .seed-journey {
   padding: 9px;
   border: 1px solid #bbd7ca;

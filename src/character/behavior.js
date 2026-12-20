@@ -1,4 +1,5 @@
-import { clamp, NEST_MATERIAL_CAPACITY, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS } from '../core/config.js';
+import { clamp, NEST_MATERIAL_CAPACITY, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS,
+  LOOK_AROUND_TICKS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent, recordEventAt } from '../simulation/events.js';
 import { isClaimed, stageOf } from '../simulation/actors.js';
@@ -916,7 +917,7 @@ export function stepCharacter(world) {
       if (world.weather === 'rain' && character.hunger < 55 && character.light > 26
         && character.actionTicks < 180) return;
       finish(character);
-    } else if (character.actionTicks >= 12) {
+    } else if (character.actionTicks >= LOOK_AROUND_TICKS) {
       finish(character);
     } else return;
   }

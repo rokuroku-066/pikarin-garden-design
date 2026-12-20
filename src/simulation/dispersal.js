@@ -17,20 +17,28 @@ export function initializeDispersal(world) {
   return world;
 }
 
-/** 風向は天候区間ごとに固定。風上の生きた木立が移動量を減らす。描画も同じ値を読める。 */
-export function windAt(world, point = world.nest, direction = null) {
+/** 天候区間の風向と風上の木立。草地の描画では同じ一枚の全地点で共有する。 */
+export function gardenWind(world, direction = null) {
   const weatherSpan = Math.floor(world.tick / 400);
   const h = hashString(`${world.config.seed}:wind:${weatherSpan}`);
   const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][direction === null ? h % 4 : direction];
-  let shelter = 0;
-  for (const plant of [...world.trees, ...(world.bushes ?? [])]) {
-    const along = (point.x - plant.x) * dx + (point.y - plant.y) * dy;
-    const across = Math.abs((point.x - plant.x) * dy - (point.y - plant.y) * dx);
-    if (along < 0 || along > 5 || across > 2) continue;
-    shelter += (1 - along / 6) * (1 - across / 3) * plant.growth * plant.vitality * 0.5;
-  }
+  const plants = [...world.trees, ...(world.bushes ?? [])];
   const strength = (0.22 + ((h >>> 8) % 100) / 500) * (world.weather === 'rain' ? 1.35 : 1);
-  return { dx, dy, strength: strength * (1 - clamp(shelter, 0, 0.85)), shelter: clamp(shelter) };
+  function at(x, y) {
+    let shelter = 0;
+    for (const plant of plants) {
+      const along = (x - plant.x) * dx + (y - plant.y) * dy;
+      const across = Math.abs((x - plant.x) * dy - (y - plant.y) * dx);
+      if (along < 0 || along > 5 || across > 2) continue;
+      shelter += (1 - along / 6) * (1 - across / 3) * plant.growth * plant.vitality * 0.5;
+    }
+    return { dx, dy, strength: strength * (1 - clamp(shelter, 0, 0.85)), shelter: clamp(shelter) };
+  }
+  return { dx, dy, strength, at };
+}
+
+export function windAt(world, point = world.nest, direction = null) {
+  return gardenWind(world, direction).at(point.x, point.y);
 }
 
 /** 一つの成熟した種房につき有限の種。受粉の利得にも根の蓄えを使う。 */
