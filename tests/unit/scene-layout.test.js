@@ -1,3 +1,4 @@
+import { garden53 } from '../support/previous-garden.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
@@ -258,7 +259,8 @@ test('仲間の隣で止まる最後の一歩で眠っている子を押さず�
 });
 
 test('寝床へ曲がって到着する間、眠っている子の足元を保ち、歩く子が逆行も足踏みもしない（REQ-58）', () => {
-  const w = stepWorld(createWorld(), 3847);
+  // 2号が角を曲がって1号のそばへ帰った当時の飛散規則で、この経路を再生する。
+  const w = stepWorld(garden53(), 3847);
   const motion = createGardenMotion();
   const layouts = new Map();
   const elapsed = TICK_MS / 15;

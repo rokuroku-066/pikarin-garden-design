@@ -1,4 +1,6 @@
 import { butterfliesActive, POLLINATION_TICKS } from '../simulation/pollinators.js';
+import { FLOWER_SEED_FLIGHT, seedDrift } from '../simulation/dispersal.js';
+import { ENVIRONMENT_INTERVAL } from '../core/config.js';
 import { mixColor } from '../core/color.js';
 import { paintPixels } from './pixels.js';
 
@@ -7,24 +9,31 @@ const mark = (ctx, color, x, y, width = 1, height = 1) => {
   ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
 };
 
+// 風向が変わるまでは、環境更新までの一歩を少しずつ見せる。奥行きにも同じ位置を使う。
+export function flyingSeedPosition(world, seed, time) {
+  const fraction = time ? world.tick % ENVIRONMENT_INTERVAL / ENVIRONMENT_INTERVAL : 0;
+  if (!fraction) return seed;
+  const { dx, dy } = seedDrift(world, seed);
+  return { ...seed, x: seed.x + dx * fraction, y: seed.y + dy * fraction };
+}
+
 export function drawWindSeed(ctx, seed, tile, time) {
   const airborne = seed.flight > 0;
-  const x = Math.round((seed.x + 0.5) * tile), y = Math.round((seed.y + 0.5) * tile)
-    - (airborne ? 5 + Math.floor((time / 240 + seed.id) % 2) : 0);
+  const rise = airborne ? tile * seed.flight / FLOWER_SEED_FLIGHT : 0;
+  const bob = airborne && time ? Math.sin(time / 470 + seed.id) : 0;
+  const x = Math.round((seed.x + 0.5) * tile), y = Math.round((seed.y + 0.5) * tile - rise - bob);
+  if (airborne) {
+    paintPixels(ctx, ['w  w  w', ' wswsw ', '  sss  ', '   w   ', '  #cc# ', '   c#  '],
+      { w: '#fffef3', s: '#f9ebc9', '#': '#80583e', c: seed.heritage?.color ?? '#d4aa6e' },
+      x - 3, y - 5);
+    return;
+  }
   mark(ctx, '#866c46', x, y);
   if (seed.journey) {
     mark(ctx, '#664636', x - 1, y, 3);
     mark(ctx, '#e0a54f', x, y - 1, 2);
     mark(ctx, '#fffce3', x - 2, y - 3, 3);
     mark(ctx, '#f5dba5', x - 1, y - 2, 2);
-  }
-  if (airborne) {
-    mark(ctx, '#d4aa6e', x - 1, y, 1);
-    mark(ctx, '#a6845b', x, y - 1);
-    mark(ctx, '#ffe4b3', x - 2, y - 2, 4);
-    mark(ctx, '#fffbe8', x - 2, y - 3);
-    mark(ctx, '#fffbe8', x, y - 3);
-    mark(ctx, '#fffbe8', x + 2, y - 3);
   }
 }
 

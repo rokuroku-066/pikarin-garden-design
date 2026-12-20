@@ -1,4 +1,5 @@
 import { drawLilyPad } from './lily-pads.js';
+import { drawPondRipples } from './rain-ripples.js';
 
 function line(ctx, color, x, y, length) {
   ctx.fillStyle = color;
@@ -13,16 +14,7 @@ function surface(ctx, px, py, tile, h, time, weather) {
     line(ctx, '#54b1c4', px + 1, level + 1, mid + 1);
     line(ctx, '#75c9d0', px + 2 + drift, level, mid);
   }
-  if (weather === 'rain') {
-    const phase = (time + h % 1700) % 1700;
-    if (h % 6 || phase >= 1150) return;
-    const radius = 1 + Math.floor(phase / 390);
-    const color = phase < 780 ? '#c6ebe3' : '#93d7da';
-    line(ctx, color, px + mid - radius + 1, level - 1, radius * 2 - 1);
-    line(ctx, color, px + mid - radius + 1, level + 1, radius * 2 - 1);
-    line(ctx, color, px + mid - radius, level, 1);
-    line(ctx, color, px + mid + radius, level, 1);
-  } else if (h % 7 === 0) {
+  if (weather !== 'rain' && h % 7 === 0) {
     const glow = weather === 'sunny' ? '#dbfcf2' : '#a3d9db';
     line(ctx, '#90dedc', px + 1 + drift, level, mid + 2);
     line(ctx, glow, px + 2 + drift, level, 2 + (h >>> 12) % 3);
@@ -68,6 +60,7 @@ export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad)
   ctx.fillRect(px, py, tile, tile);
   surface(ctx, px, py, tile, h, time, world.weather);
   if (!pattern) return; // 地図の余白には草岸を複製しない。
+  if (world.weather === 'rain') drawPondRipples(ctx, world, x, y, tile, time, pattern.seed);
   if (pad) drawLilyPad(ctx, pad, px, py, tile, h);
 
   const n = isBank(world, x, y - 1), s = isBank(world, x, y + 1);

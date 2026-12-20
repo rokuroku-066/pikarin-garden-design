@@ -3,12 +3,13 @@ import { relation } from '../records/kin.js';
 import { actorName, actorView, stageOf } from '../simulation/actors.js';
 import { dayInfo } from '../simulation/time.js';
 import { favoriteFlower } from '../character/flower-memory.js';
-import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
+import { drawPikarin, GROWTH_TICKS, pikarinScale } from '../rendering/pikarin.js';
 import { coatTone } from '../rendering/coat.js';
 import { describeAction } from './narrative.js';
 import { button, el, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
 import { showFamilyHabits } from './family-habits.js';
+import { showFamilyHeight } from './family-height.js';
 import { showFlowerAlbum } from './flower-album.js';
 import { showHabitRelay } from './habit-relay.js';
 import { showSeedJourney } from './seed-journey.js';
@@ -24,8 +25,7 @@ const groupName = id => '群れ ' + id;
 
 export const groupColor = id => ['#fff3a6', '#a2f0ec', '#ffb4a9', '#b9beff', '#f2c4ff'][(id - 1) % 5];
 
-function portrait(actor) {
-  const canvas = el('canvas', '', 'member-portrait');
+function portrait(actor, canvas = el('canvas', '', 'member-portrait')) {
   const scale = pikarinScale(actor.ageTicks, actor.traits.appearance.size);
   canvas.width = 44;
   canvas.height = scale > 1 ? 46 : 44;
@@ -154,17 +154,23 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
     return links;
   };
   const tree = el('section', '', 'kin-tree');
-  const parents = current.parents.map(parent => all.find(item => item.id === parent));
+  const parents = current.parents.map(parent => all.find(item => item.id === parent)).filter(Boolean);
   if (parents.length) tree.append(el('h3', '親'), relatives(parents), el('span', '│'));
   const card = el('article');
   const when = tick => dayInfo({ tick }).day + '日目';
   const joined = { founder: 'に暮らし始めた', visitor: 'にやって来た', birth: 'に生まれた' }[current.origin];
-  card.append(portrait(current), el('h3', actorName(current.id) + ' · 第' + (current.generation + 1) + '世代'),
-    el('p', when(current.bornTick) + joined + ' · ' + age(current)));
+  const face = portrait(current);
+  const heading = el('h3', actorName(current.id) + ' · 第' + (current.generation + 1) + '世代', 'kin-name');
+  heading.prepend(face);
+  const since = when(current.bornTick) + joined + ' · ';
+  const date = el('p', since + age(current));
+  let shown = current.ageTicks;
+  card.append(heading, date);
   if (current.cause) {
     card.append(el('p', when(current.deathTick) + 'に光に還った（' + causes[current.cause] + '）'),
       button('最後の場所を見る', () => focus(current, actorName(current.id) + 'の思い出')));
   } else card.append(button('この子を見る', () => selectActor(current.id)));
+  const refreshHeight = showFamilyHeight(world, card, current, parents);
   const refreshRelay = showHabitRelay(world, card, current.id, open);
   const refreshAlbum = showFlowerAlbum(world, card, current, { open, focus });
   const refreshJourney = showSeedJourney(world, card, current, focus);
@@ -192,6 +198,13 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
   return () => {
     // 観察中の子とは別の家系を読んでいる間にも、運び手が光に還ることがある。
     if (!current.cause && !world.characters.includes(current)) return open('memories', { kin: current.id });
+    if (shown !== current.ageTicks) {
+      const label = since + age(current);
+      if (date.textContent !== label) date.textContent = label;
+      if (shown < GROWTH_TICKS) portrait(current, face);
+      shown = current.ageTicks;
+    }
+    refreshHeight?.();
     refreshRelay();
     refreshAlbum();
     refreshJourney();

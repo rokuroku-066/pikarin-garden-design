@@ -181,8 +181,8 @@ export async function householdCase(isolatedPage, screenshot) {
   for (let day = 0; day < 7 && world.characters.length < 3; day++) stepWorld(world, TICKS_PER_DAY);
   const child = world.characters.find(actor => actor.parents.length === 2);
   assert(child, '親子のいる庭');
-  // 誕生の朝は2号が背を向けている。寝床で親子が正面を向き、両方の頬が見えるまで進める。
-  stepWorld(world, 120);
+  // 誕生の朝、親たちが採食に向かい、ひなたぼっこ中の子の手前に重ならないところ。
+  stepWorld(world, 24);
   assert.deepEqual(validateWorld(world), { ok: true });
   const checks = [];
   for (const width of [1280, 375]) {
@@ -231,7 +231,7 @@ export async function householdCase(isolatedPage, screenshot) {
         return { unchanged: JSON.stringify(w) === before, scale: actor.scale,
           selected: point.actorIds[0], count: layout.figures.length };
       }, { w: saved, id: child.id });
-      assert(figures.unchanged && figures.scale < 1 && figures.selected === child.id);
+      assert(figures.unchanged && figures.scale < 1 && figures.selected === child.id, JSON.stringify({ width, ...figures }));
       assert.equal(figures.count, world.characters.length);
       await click('#companions');
       assert.equal(await page.locator('.companion').count(), world.characters.length);
