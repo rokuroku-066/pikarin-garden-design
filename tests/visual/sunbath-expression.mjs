@@ -190,20 +190,22 @@ export async function sunbathExpressionCase(page, output) {
             const absent = structuredClone(world); absent.character = null;
             const ground = render(bare, time), actorOnly = render(plain, time);
             const backdrop = render(absent, time), combined = render(world, time);
+            const bushesOnly = render({ ...world, trees: [] }, time);
+            const points = particles.flat();
             let particleOverlap = 0, retentionFailures = 0;
             const visible = particles.map(pixels => pixels.filter(({ p }) => !same(actorOnly, ground, p)).length);
-            for (const { p } of particles.flat()) {
-              if (!same(backdrop, ground, p)) particleOverlap++;
+            for (const { p } of points) {
+              if (!same(backdrop, ground, p) && !same(combined, actorOnly, p)) particleOverlap++;
               for (let c = 0; c < 3; c++) if (combined[p + c] < actorOnly[p + c] * 0.68 - 3
                 || combined[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
             }
-            // compactは44px本体に対して前方の木が低く、この頭脇の粒までは届かない。
-            // 実粒の前景遮蔽はnormalで必須とし、compactで架空の重なりを作らない。
-            require(visible.every(count => count > 0) && (compact ? particleOverlap === 0 : particleOverlap > 0)
+            // どちらの幅でも、低い茂みは粒まで届かず、手前の成木は左右の粒に重なる。
+            require(points.every(({ p }) => same(bushesOnly, actorOnly, p)), `${size}/${weather}/${time}: 茂みが頭脇の粒を隠す`);
+            require(visible.every(count => count > 0) && particleOverlap === points.length
               && retentionFailures === 0,
               `${size}/${weather}/${time}: 実粒の表示・前景関係・保持 ${visible}/${particleOverlap}/${retentionFailures}`);
             checks.push({ size, weather, time, particleVisible: visible, particleOverlap,
-              particleOcclusionExpected: !compact, retentionFailures });
+              particleOcclusionExpected: true, retentionFailures });
           }
           const world = structuredClone(base); world.weather = weather;
           const pose = { x: 15.25, y: 12.25, moving: true };

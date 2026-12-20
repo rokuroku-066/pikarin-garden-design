@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 export async function nestVisibilityCase(page, output) {
   const facts = await page.evaluate(async () => {
     const { createRenderer } = await import('/src/rendering/renderer.js');
+    const { PREVIOUS_WIDTH, PREVIOUS_HEIGHT } = await import('/src/core/config.js');
     const { createWorld } = await import('/src/simulation/world.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const storage = await import('/src/persistence/storage.js');
@@ -300,9 +301,10 @@ export async function nestVisibilityCase(page, output) {
         world.trees[0].y = place.y - 0.25; render(nearPose);
         world.trees[0].y = place.y + 1; render(nearPose);
         const allocated = layers;
-        world.width = 32; world.height = 24; world.tiles = world.tiles.slice(0, 32 * 24); render(nearPose);
-        world.width = 40; world.height = 30;
-        world.tiles = Array.from({ length: 1200 }, (_, i) => world.tiles[i] ?? { ...world.tiles[0] }); render(nearPose);
+        const tiles = world.tiles.filter((_, i) =>
+          i % world.width < PREVIOUS_WIDTH && Math.floor(i / world.width) < PREVIOUS_HEIGHT);
+        render(nearPose, { ...world, width: PREVIOUS_WIDTH, height: PREVIOUS_HEIGHT, tiles });
+        render(nearPose);
         require(layers === allocated && layers <= 2, `${size}: Canvasの再利用/サイズ変更 (${layers})`);
 
         // 新しい立ち位置の到着中だけ、既存の寝床の実画素補助を保つ。

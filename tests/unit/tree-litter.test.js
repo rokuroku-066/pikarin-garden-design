@@ -94,10 +94,10 @@ test('微小な実伸長の分配は連続的で、純粋係数は有限近傍�
 test('端と水面へ落ちる分をほかの陸地へ再配分しない', () => {
   const interior = garden(6);
   interior.trees[0].branches.push({ parent: 0, direction: 4, length: 1 }, { parent: 1, direction: 0, length: 1 });
-  for (const [x, y] of [[0, 0], [39, 29]]) {
+  for (const [x, y] of [[0, 0], [interior.width - 1, interior.height - 1]]) {
     const edge = structuredClone(interior), reference = structuredClone(interior);
     Object.assign(edge.trees[0], { x, y });
-    const water = tileAt(edge, x === 0 ? 1 : 38, y);
+    const water = tileAt(edge, x === 0 ? 1 : x - 1, y);
     water.terrain = 'water';
     updateGarden(reference); updateGarden(edge);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) {

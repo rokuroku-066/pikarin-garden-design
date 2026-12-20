@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { WIDTH, HEIGHT } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
 import { updateGarden } from '../../src/simulation/ecology.js';
@@ -36,8 +37,8 @@ test('固定shapeから南縁を巡回し、水と範囲外を避け、全て不
     { label: '東西が水', shape: 2, water: [[11, 11], [9, 11]], expected: [10, 11] },
     { label: '南側全て水', shape: 2, water: [[9, 11], [10, 11], [11, 11]], expected: [10, 10] },
     { label: '左端', shape: 0, root: [0, 10], expected: [0, 11] },
-    { label: '右端', shape: 2, root: [39, 10], expected: [38, 11] },
-    { label: '下端', shape: 1, root: [10, 29], expected: [10, 29] },
+    { label: '右端', shape: 2, root: [WIDTH - 1, 10], expected: [WIDTH - 2, 11] },
+    { label: '下端', shape: 1, root: [10, HEIGHT - 1], expected: [10, HEIGHT - 1] },
   ];
   for (const fixture of cases) {
     const world = nursery(), plant = world.bushes[0];

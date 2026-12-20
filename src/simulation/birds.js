@@ -11,7 +11,7 @@ import { prepareTreeSpace, seedHasTreeSpace } from './tree-spacing.js';
 const PERCH_TICKS = 32;
 const WATCH_TICKS = 12;
 const SPEED = 0.16;
-const outsideX = (world, x) => x < world.width / 2 ? -3 : world.width + 2;
+export const birdExitX = (world, x) => x < world.width / 2 ? -3 : world.width + 2;
 
 function hasFruit(tree) {
   return tree && !tree.dormant && tree.growth >= 0.8 && tree.fruit >= 2
@@ -25,14 +25,14 @@ function arrive(world) {
   const tree = world.trees.filter(hasFruit).sort((a, b) => distance(c, a) - distance(c, b) || a.id - b.id)[0];
   if (!tree) return;
   world.bird = {
-    phase: 'arrive', treeId: tree.id, x: outsideX(world, tree.x), y: tree.y,
+    phase: 'arrive', treeId: tree.id, x: birdExitX(world, tree.x), y: tree.y,
     target: { x: tree.x, y: tree.y }, rest: 0, heritage: null, watchUntil: 0,
   };
 }
 
 function leave(world, bird) {
   bird.phase = 'leave';
-  bird.target = { x: outsideX(world, bird.x), y: bird.y };
+  bird.target = { x: birdExitX(world, bird.x), y: bird.y };
   bird.rest = 0;
   bird.watchUntil = 0;
   delete bird.watcherId;
@@ -150,7 +150,7 @@ export function validBird(world, validHeritage) {
   if (b.phase !== 'carry' && b.watchUntil !== 0) return false;
   if (b.phase !== 'perch' && b.rest !== 0) return false;
   if (b.heritage !== null && !validHeritage(b.heritage, false)) return false;
-  if (b.phase === 'leave') return b.target.y === b.y && b.target.x === outsideX(world, b.x);
+  if (b.phase === 'leave') return b.target.y === b.y && b.target.x === birdExitX(world, b.x);
   if (!Number.isInteger(b.target.y) || tileAt(world, b.target.x, b.target.y)?.terrain !== 'land') return false;
   if (b.phase === 'carry') return b.heritage !== null;
   if (b.heritage !== null || b.y !== b.target.y) return false;

@@ -1,4 +1,4 @@
-import { clamp, WIDTH, INITIAL_WIDTH, INITIAL_HEIGHT,
+import { clamp, WIDTH, PREVIOUS_WIDTH, PREVIOUS_HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT,
   FLOWER_LIGHT_DECAY, FLOWER_LIGHT_USE, FLOWER_LIGHT_GAIN } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
@@ -74,10 +74,11 @@ function updateGround(world, light, season) {
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
     if (tile.terrain !== 'land') continue;
-    // 生成時と同じく、初期領域とその外側で排水の基準となる添字を分ける。
+    // 地図を広げても同じ土地の水はけを保つため、追加時の幅を使う。
     const x = index % world.width, y = Math.floor(index / world.width);
     const fixedIndex = x < INITIAL_WIDTH && y < INITIAL_HEIGHT ? y * INITIAL_WIDTH + x
-      : INITIAL_WIDTH * INITIAL_HEIGHT + y * WIDTH + x;
+      : INITIAL_WIDTH * INITIAL_HEIGHT + (x < PREVIOUS_WIDTH && y < PREVIOUS_HEIGHT
+        ? y * PREVIOUS_WIDTH + x : PREVIOUS_WIDTH * PREVIOUS_HEIGHT + y * WIDTH + x);
     const retention = 0.35 + ((Math.imul(fixedIndex + 1, 1103515245) >>> 0) % 1000) / 1540;
     // 通行や寝床で踏まれた場所には雨水が溜まりやすい。
     const rainRetention = retention + 0.20 * tile.wear * (1 - retention);

@@ -64,8 +64,8 @@ test('左右2セルの連続陸地を使い、岸・端・同点では安定し�
     ['右端', world => relocate(world, world.width - 1, 10), 'left'],
     ['上端の左半分', world => relocate(world, 8, 0), 'right'],
     ['下端の右半分', world => relocate(world, 30, world.height - 1), 'left'],
-    ['中央の左セル', world => relocate(world, 19, 10), 'right'],
-    ['中央の右セル', world => relocate(world, 20, 10), 'left'],
+    ['中央の左セル', world => relocate(world, world.width / 2 - 1, 10), 'right'],
+    ['中央の右セル', world => relocate(world, world.width / 2, 10), 'left'],
   ];
   for (const [name, change, facing] of cases) {
     const world = meal(); change(world);

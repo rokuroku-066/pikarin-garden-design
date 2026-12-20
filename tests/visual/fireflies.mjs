@@ -128,7 +128,8 @@ export async function firefliesCase(page, output) {
       const canopy = structuredClone(bright);
       // 主役への植物透過から独立に、通常の樹冠による遮蔽を検査する。
       canopy.character = null;
-      canopy.trees = [{ ...tree, x: insect.x, y: insect.y + 2, growth: 1, vitality: 1 }];
+      // 両幅で成木の背丈が同じなので、蛍の光を根元から約40px上の葉に重ねる。
+      canopy.trees = [{ ...tree, x: insect.x, y: insect.y + Math.round(32 / tile), growth: 1, vitality: 1 }];
       const underTree = render(canopy), noTreeInsect = structuredClone(canopy); noTreeInsect.fireflies = [];
       scenes.push({ name: `fireflies-${size}-canopy`, data: canvas.toDataURL() });
       check(equal(underTree, render(noTreeInsect)), `${size}: 前景の木が蛍を隠す`);

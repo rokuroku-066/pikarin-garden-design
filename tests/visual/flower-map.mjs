@@ -3,6 +3,7 @@ import { TICK_MS } from '../../src/core/config.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { savedWorld } from './saved-garden.mjs';
+import { journeyBloomTick } from './seed-journey.mjs';
 
 export async function flowerRelativesCase(isolatedPage) {
   // 形質のない株と、それを親に持つ株を用意した表示用試料。
@@ -50,7 +51,7 @@ export async function flowerRelativesCase(isolatedPage) {
 
 export async function flowerMapCase(isolatedPage, screenshot, width) {
   // 1号の毛にくっついた種。開花すると地図での並びが変わる。
-  const world = stepWorld(createWorld({ climate: 'dry' }), 5059);
+  const world = stepWorld(createWorld({ climate: 'dry' }), journeyBloomTick - 1);
   const flower = world.flowers.find(f => f.journey?.actorId === 1);
   assert.equal(flower.phase, 'bud');
   const compact = width < 384;

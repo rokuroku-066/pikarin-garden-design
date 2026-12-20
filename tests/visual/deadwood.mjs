@@ -108,12 +108,12 @@ export async function deadwoodCase(page, output) {
           require(points.length > 0, `${size}/${growth}: 元の成長量の跡`);
           formFrames.push({ label: `fixed growth ${growth}`, pixels });
         }
-        const boundaryCounts = [];
-        for (const position of [{ x: 0, y: 0 }, { x: 39, y: 0 }, { x: 0, y: 29 }, { x: 39, y: 29 }, place]) {
+        const boundaryCounts = [], right = world.width - 1, bottom = world.height - 1;
+        for (const position of [{ x: 0, y: 0 }, { x: right, y: 0 }, { x: 0, y: bottom }, { x: right, y: bottom }, place]) {
           const shore = fixture();
-          for (let y = Math.max(0, position.y - 1); y <= Math.min(29, position.y + 1); y++) {
-            for (let x = Math.max(0, position.x - 1); x <= Math.min(39, position.x + 1); x++) {
-              if (x !== position.x || y !== position.y) shore.tiles[y * 40 + x].terrain = 'water';
+          for (let y = Math.max(0, position.y - 1); y <= Math.min(bottom, position.y + 1); y++) {
+            for (let x = Math.max(0, position.x - 1); x <= Math.min(right, position.x + 1); x++) {
+              if (x !== position.x || y !== position.y) shore.tiles[y * shore.width + x].terrain = 'water';
             }
           }
           const empty = render(shore); shore.deadwood = [{ ...remnant(), ...position }];

@@ -4,6 +4,9 @@ import { validateWorld } from '../../src/persistence/storage.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
+// 標準のたね・乾いた庭で1号が8歩運んだ種。花の地図でも同じ開花を追う。
+export const journeyBloomTick = 6040;
+
 async function seedPixels(page, world) {
   return page.evaluate(async w => {
     const { createRenderer } = await import('/src/rendering/renderer.js');
@@ -25,9 +28,9 @@ async function seedPixels(page, world) {
 }
 
 export async function seedJourneyCase(isolatedPage, screenshot, width) {
-  // 乾いた庭で、毛についた一粒が11歩先で落ちて開花するまでを自然に進める。
-  const world = stepWorld(createWorld({ climate: 'dry' }), 1032);
+  const world = stepWorld(createWorld({ climate: 'dry' }), 835);
   const seed = world.characters[0].travellingSeed;
+  assert.ok(seed, '歩行中の1号の毛に種がついている');
   const compact = width < 384;
   const open = (garden = world) => isolatedPage({ width, height: 800 }, {
     world: garden, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
@@ -48,7 +51,7 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
     await screenshot(page, 'journey-drop-' + width);
   } finally { await walking.context.close(); }
 
-  stepWorld(world, 5058 - world.tick);
+  stepWorld(world, journeyBloomTick - 2 - world.tick);
   const past = structuredClone(world);
   stepWorld(world);
   const flower = world.flowers.find(item => item.originSeedId === seed.id);

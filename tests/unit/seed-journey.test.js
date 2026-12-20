@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { MAX_FLOWERS } from '../../src/core/config.js';
+import { MAX_FLOWERS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { carriedSeeds } from '../../src/simulation/actors.js';
 import { updateTravellingSeed, releaseFlowerSeeds, MAX_FLOWER_SEEDS } from '../../src/simulation/dispersal.js';
 import { tileAt } from '../../src/simulation/spatial.js';
@@ -139,7 +139,7 @@ test('毛についている種も総数に含め、種房から余分に放た�
 
 test('同じ庭で実際に毛が種を運んで咲かせるまで、刻みを変えてもすべての状態が一致する', () => {
   const a = createWorld({ climate: 'dry' }), b = createWorld({ climate: 'dry' });
-  for (let tick = 0; tick < 6000 && !a.characters[0].seedBloom; tick++) stepWorld(a);
+  while (a.tick < 3 * TICKS_PER_DAY && !a.characters[0].seedBloom) stepWorld(a);
   assert.ok(a.characters[0].seedBloom);
   assert.deepEqual(stepWorld(b, a.tick), a);
 });

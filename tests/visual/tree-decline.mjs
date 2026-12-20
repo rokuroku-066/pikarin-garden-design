@@ -62,18 +62,18 @@ export async function treeDeclineCase(page, output) {
           return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         };
         const gallery = (name, frames, columns = 6) => {
-          const image = document.createElement('canvas'); image.width = columns * 144; image.height = 34 + Math.ceil(frames.length / columns) * 152;
+          const image = document.createElement('canvas'); image.width = columns * 144; image.height = 34 + Math.ceil(frames.length / columns) * 216;
           const g = image.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#edf0e2'; g.fillRect(0, 0, image.width, image.height);
           g.fillStyle = '#34452c'; g.font = '11px sans-serif'; g.fillText(`CONTROLLED tree vitality / ${size}; state values set directly`, 5, 18);
           const source = document.createElement('canvas'); source.width = canvas.width; source.height = canvas.height;
           const s = source.getContext('2d');
           for (const [index, frame] of frames.entries()) {
-            const x = index % columns * 144, y = 34 + Math.floor(index / columns) * 152;
+            const x = index % columns * 144, y = 34 + Math.floor(index / columns) * 216;
             g.fillText(frame.label, x + 4, y + 14);
             s.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
             const focus = frame.focus ?? place, sx = Math.max(0, Math.min(canvas.width - 72, canvasX(focus.x + 0.5) - 36));
-            const sy = Math.max(0, Math.min(canvas.height - 64, canvasY(focus.y + 0.7) - 57));
-            g.drawImage(source, sx, sy, 72, 64, x, y + 20, 144, 128);
+            const sy = Math.max(0, Math.min(canvas.height - 96, canvasY(focus.y + 0.7) - 89));
+            g.drawImage(source, sx, sy, 72, 96, x, y + 20, 144, 192);
           }
           scenes.push({ name: `${name}-${size}`, data: image.toDataURL() });
         };
@@ -151,7 +151,8 @@ export async function treeDeclineCase(page, output) {
           const pixels = render(world); require(equal(pixels, render(world)), `${size}/growth${growth}: 小木再描画差`);
           forms.push({ label: `small growth ${growth}`, pixels });
         }
-        for (const position of [{ x: 0, y: 0 }, { x: 39, y: 0 }, { x: 0, y: 29 }, { x: 39, y: 29 }]) {
+        const right = worldBounds.width / tile - 1, bottom = worldBounds.height / tile - 1;
+        for (const position of [{ x: 0, y: 0 }, { x: right, y: 0 }, { x: 0, y: bottom }, { x: right, y: bottom }]) {
           const world = fixture(); world.trees = [tree(0.12, { ...position, fruit: 4 })];
           for (const [index, cell] of world.tiles.entries()) {
             if (Math.abs(index % world.width - position.x) + Math.abs(Math.floor(index / world.width) - position.y) === 1) cell.terrain = 'water';

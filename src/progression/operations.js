@@ -180,6 +180,7 @@ export function validQueue(world) {
     if (item?.tick !== world.tick + 1 || item.seq !== p.nextSeq - p.queue.length + index
       || item.seq <= 0 || !actions.includes(item.op?.type)) return false;
     const op = item.op;
+    if (op.limitToPreviousMap !== undefined && (op.limitToPreviousMap !== true || !op.area)) return false;
     if (interaction.includes(op.type) && (!id(op.actorId) || !op.actorId || op.actorId >= world.population.nextId)) return false;
     switch (op.type) {
       case 'pinwheel': case 'mobile': {
