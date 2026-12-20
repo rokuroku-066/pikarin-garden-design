@@ -35,6 +35,48 @@ function crowded() {
   return w;
 }
 
+test('独立心の高い二人を一緒に送り出すと親が足りないときは、若い成体を両家に残す', () => {
+  const w = family();
+  const ages = [10, 8, 0, 3, 3];
+  w.characters.forEach((actor, i) => { actor.ageTicks = ages[i] * TICKS_PER_DAY; });
+  w.groups[0].crowdedTicks = 280;
+  updateGroups(w);
+  const { builders } = w.groups[0].split;
+  assert.ok(builders.includes(5));
+  assert.ok(!builders.includes(4));
+  assert.ok(!builders.includes(1));
+
+  const blocked = family();
+  blocked.characters.slice(0, 2).forEach(a => { a.ageTicks = 10 * TICKS_PER_DAY; });
+  blocked.groups[0].crowdedTicks = 280;
+  updateGroups(blocked);
+  assert.equal(blocked.groups[0].split, null, '両家で成体の期間が重ならなければ分家しない');
+});
+
+test('子育ての機会が途切れる家に、元の家で親が残る成体だけが移り、資材や個体を増やさない', () => {
+  const w = family();
+  const second = createGroup(w.population.nextGroupId++);
+  w.groups.push(second);
+  w.nests.push({ ...structuredClone(w.nest), id: second.id, x: 8, y: 10 });
+  const [a, b, c, adult, older] = w.characters;
+  c.traits.independence = 1;
+  adult.groupId = older.groupId = second.id;
+  older.ageTicks = 10 * TICKS_PER_DAY;
+  second.foodMemory = [{ x: 11, y: 13, fruit: 2, lastSeen: w.tick }];
+  const before = structuredClone({ nests: w.nests, population: w.population });
+  const withoutPartner = structuredClone(w);
+  withoutPartner.characters[0].ageTicks = older.ageTicks;
+  updateGroups(withoutPartner);
+  assert.deepEqual(withoutPartner.characters.map(a => a.groupId), [1, 1, 1, 2, 2]);
+
+  updateGroups(w);
+  assert.deepEqual([a, b, c, adult, older].map(a => a.groupId), [1, 1, 2, 2, 2]);
+  assert.deepEqual({ nests: w.nests, population: w.population }, before);
+  assert.equal(w.diary.filter(e => e.type === 'group-merge').length, 1);
+  assert.equal(w.progress.saveTick, w.tick);
+  assert.deepEqual(validateWorld(w), { ok: true });
+});
+
 test('分家の二人は葉と小枝を実際に運び、両方の到着後に独立する。片方の到着後からも再現できる', () => {
   const w = crowded(), site = w.groups[0].split;
   assert.ok(distance(site, w.nest) >= 6);

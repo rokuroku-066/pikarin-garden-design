@@ -70,6 +70,7 @@ export function initializeGarden(world) {
 
 function updateGround(world, light, season) {
   const rain = world.weather === 'rain';
+  const rainfall = 0.015;
   const recovering = world.characters?.length === 0 && world.population.samples.some(sample => !sample.dry);
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
@@ -84,7 +85,7 @@ function updateGround(world, light, season) {
     const rainRetention = retention + 0.20 * tile.wear * (1 - retention);
     // 樹冠が雨と日射を遮る。地面固有の排水は保ち、木陰でも無雨なら乾く。
     const shade = clamp(tile.shade);
-    const added = rain ? 0.015 * rainRetention * (0.4 + tile.moisture) * (1 - 0.65 * shade) : 0;
+    const added = rain ? rainfall * rainRetention * (0.4 + tile.moisture) * (1 - 0.65 * shade) : 0;
     const drainage = 0.0025 * (1.25 - retention)
       + light * 0.004 * (0.5 + season.temperature / 28) * (1 - 0.7 * shade);
     // 無人で乾いた住みかを失った庭では、踏まれなくなった水はけの良い土から回復する。
@@ -102,6 +103,10 @@ function updateGround(world, light, season) {
     for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
+      // 根に沿う排水はたまった雨水だけに働く。大きく健全な木の周りに乾いた足場が残る。
+      if (world.simulationVersion >= 56 && tree.growth >= 0.8 && !tree.dormant && tile.shade > 0) {
+        tile.puddle -= tile.puddle * rainfall * tree.growth * tree.vitality;
+      }
       const center = dx === 0 && dy === 0;
       if (!litter) addGroundMaterial(tile, 'leaf', amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6), tree);
       if (center || (drift === 0 && dx === -1) || (drift === 1 && dx === 1)

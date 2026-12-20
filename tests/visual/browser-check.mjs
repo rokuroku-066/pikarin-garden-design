@@ -44,6 +44,7 @@ import { gardenColorsCase } from './garden-colors.mjs';
 import { familyHabitsCase } from './family-habits.mjs';
 import { habitMomentsCase } from './habit-moments.mjs';
 import { householdCase, overlapCase } from './household.mjs';
+import { groupMapCase } from './group-map.mjs';
 import { nestRelocationCase } from './nest-relocation.mjs';
 import { nestVisibilityCase } from './nest-visibility.mjs';
 import { bushObservationCase } from './bush-observation.mjs';
@@ -1869,6 +1870,7 @@ try {
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
     await check('みんなの宝物台と見守る子の切替 ' + width, () => treasureShelfCase(isolatedPage, output, width));
+    await check('群れの見比べと地図の印 ' + width, () => groupMapCase(isolatedPage, screenshot, width));
     await check('宝物を拾った日と眺めた日 ' + width, () => treasureAlbumCase(isolatedPage, screenshot, width));
     await check('親のそばで、ばんざい ' + width, () => parentApproachCase(isolatedPage, screenshot, width));
     await check('最初の案内と夢の雲 ' + width, () => lessonVisibilityCase(isolatedPage, screenshot, width));

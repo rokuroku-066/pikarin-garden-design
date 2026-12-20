@@ -53,21 +53,6 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
     if (detail.textContent !== note) detail.textContent = note;
   }
 
-  // 文字が折り返す幅でも、印の上に操作ボタンを置かない。Hで隠す間は同じ視点を保つ。
-  const resize = new ResizeObserver(() => {
-    if (!panel.getClientRects().length) return;
-    const left = key.getBoundingClientRect(), right = byId('companions').getBoundingClientRect();
-    camera.mapBounds = {
-      top: byId('map-layers').getBoundingClientRect().bottom + 6,
-      gap: Math.max(0, innerWidth - 2 * Math.max(left.right, innerWidth - right.left) - 12),
-      below: Math.max(left.bottom, right.bottom) + 6,
-      bottom: panel.getBoundingClientRect().top - 8,
-    };
-    byId('message').style.setProperty('--above-flowers', innerHeight - camera.mapBounds.bottom + 'px');
-    refresh();
-  });
-  for (const element of [key, panel, byId('canvas-wrap')]) resize.observe(element);
-
   function select(plant) {
     if (!plant) return;
     camera.flowerId = plant.id;
@@ -88,7 +73,6 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
     panel.hidden = key.hidden = camera.layer !== 'flowers';
     if (panel.hidden) {
       map = null;
-      camera.mapBounds = null;
       return;
     }
     map = flowerMap(getWorld(), camera.flowerId, camera.actorId);

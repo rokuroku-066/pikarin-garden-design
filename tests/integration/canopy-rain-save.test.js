@@ -60,11 +60,14 @@ function resume(world) {
 
 test('樹冠下に雨が溜まる途中と晴天で乾く途中は保存再開しても全状態が一致する（CHECK-55）', () => {
   for (const weather of ['rain', 'sunny']) {
-    const initial = garden(weather), control = structuredClone(initial);
-    const point = { x: 14, y: 10 }, before = tileAt(initial, point.x, point.y).puddle;
-    assert.ok(tileAt(initial, point.x, point.y).shade > .25);
+    const initial = garden(weather);
+    const root = tileAt(initial, 14, 10);
+    assert.ok(root.shade > .25);
+    // 深い水たまりでは雨の間も根からの排水が勝つため、降り始めは浅くする。
+    if (weather === 'rain') root.puddle = .1;
+    const before = root.puddle, control = structuredClone(initial);
     stepWorld(control, 180); // tick800の天候抽選前まで、同じ雨/晴れを実更新する。
-    const after = tileAt(control, point.x, point.y).puddle;
+    const after = tileAt(control, 14, 10).puddle;
     assert.ok(weather === 'rain' ? after > before : after < before);
     for (const checkpoint of [19, 87]) {
       const world = structuredClone(initial); stepWorld(world, checkpoint);

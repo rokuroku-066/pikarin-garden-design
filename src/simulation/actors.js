@@ -3,10 +3,12 @@ import { distance } from './spatial.js';
 
 export const actorName = id => 'ぴかりん' + id + '号';
 export const NEARBY_RADIUS = 4;
+export const ADULT_AGE = 2 * TICKS_PER_DAY;
+export const ELDER_AGE = 10 * TICKS_PER_DAY;
 
 export function stageOf(actor) {
-  const days = actor.ageTicks / TICKS_PER_DAY;
-  return days < 1 ? 'baby' : days < 2 ? 'young' : days < 10 ? 'adult' : 'elder';
+  const age = actor.ageTicks;
+  return age < TICKS_PER_DAY ? 'baby' : age < ADULT_AGE ? 'young' : age < ELDER_AGE ? 'adult' : 'elder';
 }
 
 export const residents = world => world.characters ?? [world];

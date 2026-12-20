@@ -9,7 +9,7 @@ import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/sim
 import { enqueueOperation, applyOperations } from '../../src/progression/operations.js';
 import { validateWorld, saveWorld, loadWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
-import { garden53 } from '../support/previous-garden.js';
+import { garden53, garden55 } from '../support/previous-garden.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -28,6 +28,23 @@ test('計算版53の庭は保存から再開しても初産の日まで元の乱
   assert.equal(world.population.rngState, 4246276591);
 });
 
+test('計算版55の庭は保存から再開しても出生・独立・合流の順と乱数列を保つ', () => {
+  const world = resume(stepWorld(garden55(), 6 * DAY));
+  stepWorld(world, 2 * DAY);
+  assert.equal(world.simulationVersion, 55);
+  assert.deepEqual(world.characters.map(a => a.parents), [[], [], [1, 2], [3, 1], [4, 3]]);
+  assert.deepEqual(world.characters.map(a => a.groupId), [1, 2, 2, 1, 1]);
+  assert.deepEqual(world.nests.map(n => [n.x, n.y]), [[17, 12], [20, 4]]);
+  assert.equal(world.rngState, 255173546);
+  assert.equal(world.population.rngState, 2598958069);
+
+  const reunited = stepWorld(resume(world), 4 * DAY);
+  assert.deepEqual(reunited.characters.map(a => [a.id, a.groupId]), [[3, 1], [4, 1], [5, 1]]);
+  assert.deepEqual(reunited.nests.map(n => n.id), [1]);
+  assert.equal(reunited.rngState, 1318978218);
+  assert.equal(reunited.population.rngState, 135556586);
+});
+
 let firstMorning;
 function pair() {
   firstMorning ??= stepWorld(createWorld(), DAY);
@@ -39,8 +56,8 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   const world = stepWorld(createWorld(), DAY - 1);
   assert.equal(world.characters.length, 1);
   const resumed = resume(world);
-  stepWorld(world, DAY * 2);
-  stepWorld(resumed, DAY * 2);
+  stepWorld(world, DAY);
+  stepWorld(resumed, DAY);
   assert.deepEqual(resumed, world);
   assert.equal(world.characters.length, 2);
   const beforeBirth = resume(world);
@@ -73,7 +90,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 2767174349);
+  assert.equal(world.rngState, 3190532443);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);
@@ -82,7 +99,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
 });
 
 test('同じ黄色の親からも大きめの変異で違う濃さの子が生まれ、再開後も色を保つ', () => {
-  const world = stepWorld(pair(), 2 * DAY - 1);
+  const world = stepWorld(pair(), DAY - 1);
   world.characters[1].traits.hue = world.characters[0].traits.hue;
   world.population.rngState = 2; // 初産が成立し、色合いの変異幅が大きい場合。
   const restored = resume(world);

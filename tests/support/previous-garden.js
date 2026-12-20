@@ -8,6 +8,13 @@ export function garden53(config) {
   return world;
 }
 
+// 繁殖と独立の規則が変わる前の、既知の家系や群れを再生する。
+export function garden55(config) {
+  const world = createWorld(config);
+  world.simulationVersion = 55;
+  return world;
+}
+
 // 初期配置は地図の拡張前に決まる。旧保存の試料は同じ庭から元の範囲だけを取り出す。
 export function previousGarden(world) {
   const tiles = world.tiles.filter((_, i) => i % world.width < PREVIOUS_WIDTH && Math.floor(i / world.width) < PREVIOUS_HEIGHT);

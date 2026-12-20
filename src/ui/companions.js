@@ -1,10 +1,12 @@
 import { TICKS_PER_DAY } from '../core/config.js';
+import { flowerColorName } from '../core/color.js';
 import { relation } from '../records/kin.js';
 import { actorName, actorView, stageOf } from '../simulation/actors.js';
 import { dayInfo } from '../simulation/time.js';
 import { favoriteFlower } from '../character/flower-memory.js';
 import { drawPikarin, GROWTH_TICKS, pikarinScale } from '../rendering/pikarin.js';
 import { coatTone } from '../rendering/coat.js';
+import { drawGroupMark, groupMarks } from '../rendering/group-map.js';
 import { describeAction } from './narrative.js';
 import { button, el, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
@@ -23,7 +25,13 @@ const sizes = { small: '小柄', medium: '標準', large: '大柄' };
 const age = actor => (Math.floor(actor.ageTicks / TICKS_PER_DAY * 10) / 10) + '日齢';
 const groupName = id => '群れ ' + id;
 
-export const groupColor = id => ['#fff3a6', '#a2f0ec', '#ffb4a9', '#b9beff', '#f2c4ff'][(id - 1) % 5];
+function groupIcon(mark) {
+  const icon = el('canvas', '', 'group-mark');
+  icon.width = icon.height = 17;
+  icon.setAttribute('aria-hidden', 'true');
+  drawGroupMark(icon.getContext('2d'), mark, 8.5, 8.5);
+  return icon;
+}
 
 function portrait(actor, canvas = el('canvas', '', 'member-portrait')) {
   const scale = pikarinScale(actor.ageTicks, actor.traits.appearance.size);
@@ -35,6 +43,102 @@ function portrait(actor, canvas = el('canvas', '', 'member-portrait')) {
   ctx.scale(scale, scale);
   drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance });
   return canvas;
+}
+
+function growingPortrait(actor, updates) {
+  const face = portrait(actor);
+  let shown = actor.ageTicks;
+  if (shown < GROWTH_TICKS) updates.push(() => {
+    if (shown === actor.ageTicks || shown >= GROWTH_TICKS) return;
+    portrait(actor, face);
+    shown = actor.ageTicks;
+  });
+  return face;
+}
+
+function groupPicture(actor, updates) {
+  const person = el('span', '', 'group-picture');
+  const icon = el('canvas');
+  icon.setAttribute('aria-hidden', 'true');
+  person.append(growingPortrait(actor, updates), icon);
+  const { hue, appearance } = actor.traits;
+  const description = [actor.id + '号', coatTone(hue).name, cheeks[appearance.cheek] + 'の頬', sizes[appearance.size]].join('、');
+  person.setAttribute('role', 'img');
+  updates.push(() => {
+    const color = favoriteFlower(actor)?.color ?? '';
+    if (icon.dataset.color === color) return;
+    icon.hidden = !color;
+    icon.dataset.color = color;
+    if (color) paintFlower(icon, color);
+    person.title = description + (color ? '、お気に入りは' + (flowerColorName(color) ?? color) + 'の花' : '');
+    person.setAttribute('aria-label', person.title);
+  });
+  return person;
+}
+
+function groupTraits(members) {
+  const bars = el('span', '', 'group-traits');
+  for (const key of ['activity', 'sociality', 'independence']) {
+    const average = members.reduce((total, actor) => total + actor.traits[key], 0) / members.length;
+    const bar = el('span', traits[key]);
+    bar.append(el('b', percent(average)));
+    bar.style.setProperty('--portion', percent(average));
+    bars.append(bar);
+  }
+  return bars;
+}
+
+function groupRow(group, members, mark, updates, heading) {
+  const line = heading ? button('', () => {
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }) : el('div');
+  line.className = 'group-row';
+  const name = el('strong', groupName(group.id) + ' · ' + members.length + '匹');
+  name.prepend(groupIcon(mark));
+  const info = el('span');
+  info.append(name);
+  const faces = el('span', '', 'group-faces');
+  line.append(info, faces);
+  if (heading) {
+    const generations = members.map(a => a.generation + 1);
+    const first = Math.min(...generations), last = Math.max(...generations);
+    info.append(el('small', '第' + first + (first === last ? '' : '〜' + last) + '世代'));
+    faces.append(...members.map(actor => groupPicture(actor, updates)));
+    line.style.setProperty('--group-color', mark.color);
+    line.append(groupTraits(members));
+  } else {
+    faces.append(...members.map(actor => growingPortrait(actor, updates)));
+  }
+  return line;
+}
+
+// 全景と一覧のどちらでも、現在の所属と本人の姿を使う。食料の変化で肖像を作り直さない。
+export function createGroupKey(key) {
+  const summary = el('div'), groups = el('div');
+  key.append(summary, groups, el('div', '家は寝床、赤い印は混雑の疲れ'));
+  let membership, updates;
+  return (world, visible) => {
+    key.hidden = !visible;
+    if (!visible) {
+      if (membership != null) groups.replaceChildren();
+      membership = updates = undefined;
+      return;
+    }
+    const meals = world.population.samples.at(-1).stock;
+    summary.textContent = world.groups.length + '群れ · ' + world.characters.length + '匹 · 食料 ' + meals + '個';
+    const ids = world.characters.map(a => [a.id, a.groupId]).join('/');
+    if (membership !== ids) {
+      membership = ids;
+      updates = [];
+      const marks = groupMarks(world.groups);
+      groups.replaceChildren(...world.groups.map(group => {
+        const members = world.characters.filter(a => a.groupId === group.id);
+        return groupRow(group, members, marks.get(group.id), updates);
+      }));
+    }
+    for (const update of updates) update();
+  };
 }
 
 function nature(actor, parents = []) {
@@ -90,13 +194,24 @@ export function companions(world, content, { selectActor, open }, ids) {
   content.append(row(el('strong', ids ? 'どの子を見る？' : list.length + '匹 · ' + world.groups.length + 'つの群れ'),
     button('家系図', () => open('memories', 'kin'))));
   if (!list.length) content.append(el('p', '木の実と乾いた居場所がそろうと、旅の仲間がやって来ます。'));
+  const marks = groupMarks(world.groups);
+  const comparison = el('div', '', 'group-comparison');
+  if (!ids && list.length) {
+    comparison.append(el('small', '生まれ持った特徴の平均と、お気に入りの花'));
+    content.append(comparison);
+  }
   for (const group of world.groups) {
     const members = list.filter(actor => actor.groupId === group.id);
     if (!members.length) continue;
     const heading = el('h3', '', 'group-title');
     const nest = world.nests.find(item => item.id === group.nestId);
-    heading.style.borderColor = groupColor(group.id);
+    const mark = marks.get(group.id);
     heading.textContent = groupName(group.id) + '　寝床' + pos(nest) + (group.split ? '　独立準備中' : '');
+    heading.prepend(groupIcon(mark));
+    if (!ids) {
+      heading.tabIndex = -1;
+      comparison.append(groupRow(group, members, mark, updates, heading));
+    }
     content.append(heading);
     for (const actor of members) {
       const card = button('', () => selectActor(actor.id), 'companion');
@@ -109,7 +224,7 @@ export function companions(world, content, { selectActor, open }, ids) {
       const kin = relation(world.actor, actor);
       if (kin) text.append(el('span', world.actor.id + '号の' + kin, 'relation'));
       text.append(condition, action);
-      card.append(portrait(actor), text);
+      card.append(growingPortrait(actor, updates), text);
       const view = actorView(world, actor);
       updates.push(() => {
         condition.textContent = status(world, actor);
