@@ -15,6 +15,15 @@ function group(...places) {
 
 const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
 
+// 1コマの歩幅は1px未満なので、丸める前の足元で足踏みと逆行を判定する。
+function assertForward(last, next, tile) {
+  const dx = (next.pose.x - last.pose.x) * tile, dy = (next.pose.y - last.pose.y) * tile;
+  if (dx || dy) {
+    assert(dx * (dx + next.shift - last.shift) + dy * (dy + next.shiftY - last.shiftY) > 0,
+      `${next.id}号が歩く方向へ進む`);
+  } else assert.deepEqual(next.point, last.point, '歩いていないコマで動かない');
+}
+
 test('雨宿りして向き合う二人の口元を離し、画面端や一時停止中の交代でも両方の顔を追える', () => {
   for (const x of [0, 12, 39]) {
     const w = group([x, 10], [x, 10]);
@@ -100,6 +109,39 @@ test('地図の左右の端で同じマスに集まっても足元が重なら�
   }
 });
 
+test('仲間の出現・移動・退出だけでは立ち位置も追従画面も動かない', () => {
+  for (const compact of [false, true]) for (const x of [0, 15, 39]) {
+    const w = group([x, 14]);
+    const first = gardenSceneLayout(w, { compact });
+    const visitor = { id: 2, character: { x, y: 14 } };
+    w.characters.push(visitor);
+    let previous = first;
+    for (const y of [14, 15, 16, null]) {
+      if (y === null) w.characters.pop();
+      else visitor.character.y = y;
+      const scene = gardenSceneLayout(w, { compact, previous });
+      assert.deepEqual(scene.characterPoint, first.characterPoint);
+      assert.deepEqual(gardenSceneViewport(scene, 375, 800), gardenSceneViewport(first, 375, 800));
+      if (y === 14) assert.notEqual(byId(scene)[1].x, first.characterPoint.x);
+      previous = scene;
+    }
+  }
+});
+
+test('同じ場所から並んで歩き始めても互いに引き寄せたり押し離したりしない', () => {
+  for (const compact of [false, true]) {
+    const w = group([15, 14], [15, 14]);
+    let previous = gardenSceneLayout(w, { compact });
+    const xs = byId(previous).map(p => p.x);
+    for (let i = 0; i <= 90; i++) {
+      const poses = new Map([1, 2].map(id => [id, { x: 15, y: 14 + i / 45, moving: true, facing: 'front' }]));
+      const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed: TICK_MS / 15 });
+      assert.deepEqual(byId(scene).map(p => p.x), xs);
+      previous = scene;
+    }
+  }
+});
+
 test('接近・交差・離脱で横の補正が飛ばず、同じフレームの再描画では進まない', () => {
   const w = group([15, 14], [15, 13]);
   for (const compact of [false, true]) {
@@ -179,8 +221,7 @@ test('並んで歩く途中で片方が曲がり、もう片方が止まって�
           const last = previous.figures.find(other => other.id === f.id);
           assert(Math.hypot(f.shift - last.shift, f.shiftY - last.shiftY) <= scene.tile * 2 / 45 + 1e-8,
             'よける向きが変わっても縦横を合わせた補正が急に増えない');
-          if (f.pose.x < last.pose.x) assert(f.point.x <= last.point.x, '左へ歩く途中に押し戻されない');
-          if (f.pose.y > last.pose.y) assert(f.point.y >= last.point.y, '手前へ歩く途中に押し戻されない');
+          assertForward(last, f, scene.tile);
         }
       }
     }
@@ -188,11 +229,12 @@ test('並んで歩く途中で片方が曲がり、もう片方が止まって�
   assert.deepEqual(w, stepWorld(control, w.tick - control.tick));
 });
 
-test('仲間の隣で止まる最後の一歩では脇へ飛び出さずに並ぶ', () => {
+test('仲間の隣で止まる最後の一歩で眠っている子を押さず、離れても引きずらない', () => {
   for (const compact of [false, true]) for (const action of ['sleep', 'inspect']) {
     const w = group([17, 14], [15, 14]);
     w.characters[1].character.action = 'sleep';
     let previous = gardenSceneLayout(w, { compact });
+    const [start, resting] = byId(previous);
     Object.assign(w.character, { x: 16, path: [], action });
     for (let i = 0; i <= 45; i++) {
       const pose = { x: 17 - i / 45, y: 14, facing: 'left', moving: i < 45 };
@@ -200,8 +242,40 @@ test('仲間の隣で止まる最後の一歩では脇へ飛び出さずに並�
       const [arriving, neighbor] = byId(scene);
       assert.equal(arriving.y, neighbor.y);
       assert(arriving.x <= previous.characterPoint.x);
-      assert.equal(arriving.x - neighbor.x, 32);
+      assert.deepEqual(neighbor, resting);
       previous = scene;
+    }
+    assert(previous.characterPoint.x < start.x);
+    assert(previous.characterPoint.x > resting.x + previous.tile);
+    w.character.path = [{ x: 18, y: 14 }];
+    w.character.action = 'walk';
+    for (let i = 0; i <= 45; i++) {
+      const pose = { x: 16 + i / 45, y: 14, facing: 'right', moving: true };
+      previous = gardenSceneLayout(w, { compact, pose, previous, elapsed: TICK_MS / 15 });
+      assert.deepEqual(byId(previous)[1], resting);
+    }
+  }
+});
+
+test('寝床へ曲がって到着する間、眠っている子の足元を保ち、歩く子が逆行も足踏みもしない（REQ-58）', () => {
+  const w = stepWorld(createWorld(), 3847);
+  const motion = createGardenMotion();
+  const layouts = new Map();
+  const elapsed = TICK_MS / 15;
+  while (w.tick < 3867) {
+    stepWorld(w);
+    for (let i = 0; i < 15; i++) {
+      const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
+      for (const compact of [false, true]) {
+        const previous = layouts.get(compact);
+        const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed });
+        layouts.set(compact, scene);
+        if (!previous) continue;
+        assert.deepEqual(scene.characterPoint, previous.characterPoint, '寝ている1号を押さない');
+        const a = previous.figures.find(f => f.id === 2), b = scene.figures.find(f => f.id === 2);
+        assertForward(a, b, scene.tile);
+        if (w.tick >= 3864) assert(Math.abs(b.point.x - scene.characterPoint.x) > scene.tile);
+      }
     }
   }
 });
