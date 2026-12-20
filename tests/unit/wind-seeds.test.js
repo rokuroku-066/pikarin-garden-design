@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { flowerSiteQuality, updateFlowers } from '../../src/simulation/ecology.js';
-import { initializeDispersal, windAt, releaseFlowerSeeds, updateFlowerSeeds,
+import { initializeDispersal, windAt, seedDrift, releaseFlowerSeeds, updateFlowerSeeds,
   MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../../src/simulation/dispersal.js';
 import { neutralHeritage } from '../../src/simulation/heritage.js';
 import { MAX_FLOWERS } from '../../src/core/config.js';
@@ -108,6 +108,39 @@ test('着地した種は浅瀬の後退を待ち、定着時に種を消費し�
   assert.equal(world.rngState, rng);
   assert.equal(world.flowerSeeds.length, 0);
   assert.equal(world.stats.flowersSeeded, 1);
+});
+
+test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風に乗る。以前の庭は同じ風で進む', () => {
+  const world = nursery();
+  world.progress.wind = 0;
+  releaseFlowerSeeds(world, world.flowers[0]);
+  const seed = world.flowerSeeds[0], tile = tileAt(world, seed.x, seed.y);
+  const original = windAt(world, seed, 0).strength;
+  const rng = world.rngState;
+  tile.grass = 0;
+  for (const simulationVersion of [51, 52, 53]) {
+    const legacy = { ...world, simulationVersion };
+    assert.deepEqual(seedDrift(legacy, seed), { dx: original, dy: -.075, shelter: 0 });
+  }
+  const drift = seedDrift(world, seed);
+  assert.ok(drift.dx > original);
+  assert.equal(drift.dy, -.075);
+  const tall = { ...seed, heritage: { ...seed.heritage, height: 1 } };
+  assert.ok(seedDrift(world, tall).dx > seedDrift(world, { ...seed, heritage: { height: 0 } }).dx);
+  assert.ok(seedDrift(world, { ...seed, flight: 20 }).dx < drift.dx);
+  for (const effect of ['puddle', 'grass']) {
+    tile[effect] = .5;
+    assert.ok(seedDrift(world, seed).dx < drift.dx && seedDrift(world, seed).dx > original);
+    tile[effect] = 1;
+    assert.equal(seedDrift(world, seed).dx, original);
+    tile[effect] = 0;
+  }
+  tile.terrain = 'water';
+  assert.equal(seedDrift(world, seed).dx, original);
+  tile.terrain = 'land';
+  updateFlowerSeeds(world, flowerSiteQuality, spring);
+  assert.deepEqual([seed.x, seed.y], [12 + drift.dx, 12 + drift.dy]);
+  assert.equal(world.rngState, rng);
 });
 
 test('株上限と同地点競合を守り、満席で待った種も期限で消える', () => {

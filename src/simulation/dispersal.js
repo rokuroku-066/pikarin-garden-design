@@ -2,6 +2,7 @@ import { carriedSeeds, distanceToHome, residents } from './actors.js';
 import { clamp, ENVIRONMENT_INTERVAL, MAX_FLOWERS, TICKS_PER_DAY } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { distance, neighbors, tileAt } from './spatial.js';
+import { traitValue } from './heritage.js';
 import { flowerOffspring, openPlantingSite, preserveSeed } from '../progression/lineage.js';
 
 export const MAX_FLOWER_SEEDS = 96;
@@ -39,6 +40,22 @@ export function gardenWind(world, direction = null) {
 
 export function windAt(world, point = world.nest, direction = null) {
   return gardenWind(world, direction).at(point.x, point.y);
+}
+
+// 草の切れ目を飛ぶ間は風を受けやすい。風陰で落ちるかどうかは移動後に判定する。
+export function seedDrift(world, seed) {
+  const wind = windAt(world, seed, seed.wind);
+  let speed = wind.strength;
+  if (world.simulationVersion >= 54) {
+    const tile = tileAt(world, Math.round(seed.x), Math.round(seed.y));
+    if (tile?.terrain === 'land') {
+      const opening = (1 - tile.grass) * (1 - tile.puddle);
+      speed *= 1 + opening * (1 + traitValue(seed, 'height')) * seed.flight / FLOWER_SEED_FLIGHT;
+    }
+  }
+  // 同じ株の種も完全には重ならない。横ずれはIDから決まり乱数列を消費しない。
+  const cross = (seed.id % 3 - 1) * 0.075;
+  return { dx: wind.dx * speed - wind.dy * cross, dy: wind.dy * speed + wind.dx * cross, shelter: wind.shelter };
 }
 
 /** 一つの成熟した種房につき有限の種。受粉の利得にも根の蓄えを使う。 */
@@ -146,15 +163,13 @@ export function updateFlowerSeeds(world, siteQuality, season, roots = flowerRoot
     seed.age += ENVIRONMENT_INTERVAL;
     if (seed.age >= FLOWER_SEED_LIFETIME) continue;
     if (seed.flight > 0) {
-      const wind = windAt(world, seed, seed.wind);
-      // 同じ株の種も完全には重ならない。横ずれはIDから決まり乱数列を消費しない。
-      const cross = (seed.id % 3 - 1) * 0.075;
-      seed.x += wind.dx * wind.strength - wind.dy * cross;
-      seed.y += wind.dy * wind.strength + wind.dx * cross;
+      const drift = seedDrift(world, seed);
+      seed.x += drift.dx;
+      seed.y += drift.dy;
       seed.flight = Math.max(0, seed.flight - ENVIRONMENT_INTERVAL);
       if (seed.x < 0 || seed.y < 0 || seed.x > world.width - 1 || seed.y > world.height - 1) continue;
       const below = tileAt(world, Math.round(seed.x), Math.round(seed.y));
-      if (wind.shelter > 0.4 || (seed.age >= 80 && below?.moisture > 0.7)) seed.flight = 0;
+      if (drift.shelter > 0.4 || (seed.age >= 80 && below?.moisture > 0.7)) seed.flight = 0;
       if (seed.flight === 0) { seed.x = Math.round(seed.x); seed.y = Math.round(seed.y); }
     }
     if (seed.flight > 0) { retained.push(seed); continue; }

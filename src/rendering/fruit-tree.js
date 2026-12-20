@@ -183,10 +183,30 @@ export function treeLeafColors({ leavesDark, leaves, leavesLight, leavesTop }) {
     mixColor(leavesTop, '#fff6a1', .72)];
 }
 
+// 枝先から木陰までの明暗を保ったまま、同じ葉の色が季節とともに変わる。
+const fine = ['#354a36', '#66803f', '#a9bb47', '#c9d858', '#e6f77b', '#fff8b0'];
+const broad = ['#103749', '#1b635c', '#328f79', '#62be92', '#93dfa0', '#d7fdb3'];
+const gold = ['#683d2a', '#aa6c2a', '#ecac32', '#ffcd56', '#ffea82', '#fff5bd'];
+const red = ['#552740', '#923543', '#d44d45', '#f77354', '#ff9968', '#ffd190'];
+
+export function orchardPalette(palette, season) {
+  const tint = (green, autumn) => green.map((color, i) => mixColor(color, autumn[i], season.leafFall ** 2));
+  return { base: treeLeafColors(palette), fine: tint(fine, gold), broad: tint(broad, red), foliage: season.foliage };
+}
+
+export function individualLeaves(tree, moisture, palette) {
+  const water = Number.isFinite(moisture) ? moisture : .5;
+  const bias = (traitValue(tree, 'leafWidth') - .5) + (water - .5) / 2;
+  if (!bias) return palette.base;
+  const target = bias < 0 ? palette.fine : palette.broad;
+  const amount = Math.sqrt(Math.abs(bias)) * palette.foliage;
+  return palette.base.map((color, i) => mixColor(color, target[i], amount));
+}
+
 export function drawFruitTree(ctx, tree, palette, trunkPalette) {
   drawWood(ctx, tree, trunkPalette);
   const colors = tree.leafScale < 1
-    ? palette.treeLeaves.map(color => mixColor(color, '#9c956c', (1 - tree.leafScale) * .45))
-    : palette.treeLeaves;
+    ? palette.map(color => mixColor(color, '#9c956c', (1 - tree.leafScale) * .45))
+    : palette;
   for (const cluster of tree.clusters) drawLeaves(ctx, cluster, colors, leafTones[cluster.light]);
 }

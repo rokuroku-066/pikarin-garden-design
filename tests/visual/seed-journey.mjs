@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { TICK_MS } from '../../src/core/config.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { stepWorld } from '../../src/simulation/world.js';
+import { garden53 } from '../support/previous-garden.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
 // 標準のたね・乾いた庭で1号が8歩運んだ種。花の地図でも同じ開花を追う。
@@ -28,7 +29,7 @@ async function seedPixels(page, world) {
 }
 
 export async function seedJourneyCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(createWorld({ climate: 'dry' }), 835);
+  const world = stepWorld(garden53({ climate: 'dry' }), 835);
   const seed = world.characters[0].travellingSeed;
   assert.ok(seed, '歩行中の1号の毛に種がついている');
   const compact = width < 384;

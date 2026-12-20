@@ -16,7 +16,7 @@ import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
 import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { nestCarePlan, canContinueNestCare } from './nest-care.js';
 import { NEST_WORK_TICKS, completeNestTask, removeNestMaterial, flattenNest, nestRoofProtection } from '../simulation/nest-furnishing.js';
-import { sunbathGain } from './sunlight.js';
+import { SUNBATH_EXPERIENCE_GAIN, sunbathGain } from './sunlight.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
@@ -664,7 +664,7 @@ function updateBody(world) {
     + (tile.shallow ?? 0) * (sheltering || sleeping ? 0.0005 : 0.002));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
-    if (character.sunbathGain >= 8) {
+    if (character.sunbathGain >= SUNBATH_EXPERIENCE_GAIN) {
       rememberSuccess(world, 'sunbathe', character);
       character.sunbathRecorded = true;
     }

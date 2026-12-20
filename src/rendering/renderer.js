@@ -23,15 +23,17 @@ import { WORLD_MARGIN, gardenSceneLayout } from './scene-layout.js';
 import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simulation/nest-furnishing.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { drawBird } from './birds.js';
-import { drawFruitTree, fruitTreeGeometry, treeLeafColors, treeLine } from './fruit-tree.js';
+import { drawFruitTree, fruitTreeGeometry, individualLeaves, orchardPalette, treeLine } from './fruit-tree.js';
 import { drawOrnament } from './ornaments.js';
 import { flowerAtStop } from '../character/walks.js';
-import { drawWindSeed, drawButterfly, drawFoodCache } from './emergence.js';
+import { drawWindSeed, flyingSeedPosition, drawButterfly, drawFoodCache } from './emergence.js';
 import { drawPond, drawShallow } from './pond.js';
 import { meadowWind } from './meadow-wind.js';
 import { lilyPad } from './lily-pads.js';
-import { paintPixels } from './pixels.js';
+import { hash, paintPixels } from './pixels.js';
+import { drawPuddleRipple } from './rain-ripples.js';
 import { drawFirefly } from './fireflies.js';
+import { paintMemoryGround } from './memory-landscape.js';
 
 const PALETTE = Object.freeze({
   grass: ['#89c678', '#8ec97a', '#93cc7e', '#98ce81', '#9ed285'],
@@ -103,7 +105,7 @@ function seasonalPalette(season) {
   const palette = Object.fromEntries(Object.keys(from).map(key => [key, Array.isArray(from[key])
     ? from[key].map((color, i) => mixColor(color, to[key][i], ratio)) : mixColor(from[key], to[key], ratio)]));
   // 同じ季節の配色は一度だけ混ぜ、全ての株と遮蔽用の描画で共有する。
-  palette.treeLeaves = treeLeafColors(palette);
+  palette.treeLeaves = orchardPalette(palette, season);
   palette.bushLeaves = [
     mixColor('#31554e', palette.leavesDark, .35), mixColor('#46785e', palette.leavesDark, .35),
     mixColor('#659568', palette.leaves, .35), mixColor('#8bb97c', palette.leavesLight, .35),
@@ -112,12 +114,7 @@ function seasonalPalette(season) {
   return palette;
 }
 
-// 描画専用の座標ハッシュ。シミュレーションの乱数や状態には触れない。
-export function hash(x, y, seed = 0) {
-  let value = Math.imul(x + 37, 374761393) ^ Math.imul(y + 91, 668265263) ^ seed;
-  value = Math.imul(value ^ (value >>> 13), 1274126177);
-  return (value ^ (value >>> 16)) >>> 0;
-}
+export { hash };
 
 export function seedNumber(seed) {
   let result = 2166136261;
@@ -500,19 +497,7 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, r
   if (h % 5 === 0 && onWater(cx - 1, cy) && onWater(cx, cy) && onWater(cx + 1, cy)) {
     rect(ctx, reflection, px + cx - 1, py + cy, 3, 1);
   }
-  const phase = (visualTime + h % 2300) % 2300;
-  if (raining && h % 4 === 0 && onWater(cx, cy) && phase < 1050) {
-    const radius = 1 + Math.floor(phase / 360);
-    // 波紋の点も水面の形で切り取り、草地や隣の岸へ白い輪をはみ出させない。
-    for (let dx = -radius + 1; dx < radius; dx += 1) {
-      for (const dy of [-1, 1]) if (onWater(cx + dx, cy + dy)) {
-        rect(ctx, reflection, px + cx + dx, py + cy + dy);
-      }
-    }
-    for (const dx of [-radius, radius]) if (onWater(cx + dx, cy)) {
-      rect(ctx, reflection, px + cx + dx, py + cy);
-    }
-  }
+  if (raining && !cell.stone) drawPuddleRipple(ctx, px, py, tile, h, visualTime, cell, onWater, reflection);
 }
 
 // 外側は描画だけの背景。隣接セルの状態を読み、地色の模様は外側の座標へ続ける。資源や通行跡は複製しない。
@@ -565,7 +550,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain';
   const wetColor = mixColor(seasonPalette.grass[2], '#7caaa9', 0.56);
-  const wetReflection = mixColor(wetColor, '#c7d7ce', 0.35);
+  const wetReflection = mixColor(wetColor, '#c7d7ce', raining ? .55 : .35);
   const firstX = visibleRange ? clamp(visibleRange.firstX, 0, width) : 0;
   const lastX = visibleRange ? clamp(visibleRange.lastX, 0, width) : width;
   const firstY = visibleRange ? clamp(visibleRange.firstY, 0, height) : 0;
@@ -1200,11 +1185,24 @@ function treeOverlaps(tree, point, shapeForTree) {
     && point.y + 5 > bounds.top && point.y - PIKARIN_ANCHOR.y - 4 < bounds.bottom;
 }
 
-function drawTree(ctx, tree, palette, shapeForTree) {
+function drawTree(ctx, tree, palette, structure, moisture) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
-  const structure = shapeForTree(tree);
-  drawFruitTree(ctx, structure, palette, PALETTE);
+  drawFruitTree(ctx, structure, individualLeaves(tree, moisture, palette.treeLeaves), PALETTE);
   structure.fruits.forEach(({ x, y }, i) => drawFruit(ctx, x, y, finite(tree.fruit) - i));
+}
+
+// 親子を比べる時だけ光と根元をそろえる。枝ぶりも熟した実も今の庭と同じものを描く。
+export function paintTreePortraits(world, portraits) {
+  const season = seasonInfo(world), palette = seasonalPalette(season);
+  const scene = { tile: 12, offsetX: 0, offsetY: 0, pixelWidth: 96 };
+  for (const { canvas, tree } of portraits) {
+    const ctx = canvas.getContext('2d');
+    const shadow = paintMemoryGround(ctx, 0, { phase: '昼', index: season.index }, 96, 96);
+    const base = { ...treeGeometry(tree, scene.tile, season.foliage), x: 48, y: 89 };
+    const shape = fruitTreeGeometry(tree, base, scene, tree.shape, 0, season.foliage);
+    rect(ctx, shadow, 48 - shape.shadowWidth, 89, shape.shadowWidth * 2 + 1, 2);
+    drawTree(ctx, tree, palette, shape, world.tiles[tree.y * world.width + tree.x].moisture);
+  }
 }
 
 function drawFruit(ctx, lx, ly, portion) {
@@ -1540,13 +1538,14 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     && character.x === world.nest.x && character.y === world.nest.y;
   const characterOptions = {
     hue: figure.traits?.hue, appearance: figure.traits?.appearance,
-    facing: greeting || onPillow || figure.wave ? 'front' : pose?.moving ? pose.facing ?? character.facing :
+    facing: greeting || onPillow || figure.wave || figure.familySunbath ? 'front' : pose?.moving ? pose.facing ?? character.facing :
       watching ? figure.parentFacing : figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
     interaction: response?.kind, responseTicks: response ? response.until - world.tick : 0,
     petting: greeting && shelter?.kind !== 'shake' ? pettingPose(world, time === 0) : null,
     wave: figure.wave && !time ? { ...figure.wave, lift: 1 } : figure.wave,
+    familySunbath: figure.familySunbath && !time ? { lift: 1 } : figure.familySunbath,
     emotion: watching ? 'gaze' : figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
     flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
     flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
@@ -1746,7 +1745,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
     const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
     // 描画用の項目に遮蔽の有無を持たせる。対象ごとに植物の集合を複製しない。
-    const friend = focus?.wave && scene.figures.find(f => f.id === focus.wave.partnerId);
+    const meeting = focus?.wave ?? focus?.familySunbath;
+    const friend = meeting && scene.figures.find(f => f.id === meeting.partnerId);
     let characterCovers = 0, friendCovers = 0, nestCovers = 0, flowerCovers = 0;
     let lastCover = -Infinity;
     function covers(kind, item, point) {
@@ -1786,7 +1786,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       if (figure.focused) continue;
       const companion = drawing(figure);
       objects.push({ kind: 'companion', y: figure.depth, index: -1, draw: companion.drawCharacter,
-        waving: figure === friend });
+        partner: figure === friend });
       if (companion.sharing) {
         const { sharing } = companion;
         objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
@@ -1826,14 +1826,17 @@ export function createRenderer(canvas, { compact = false } = {}) {
       objects.push({ kind: 'firefly', y: firefly.y + 0.6, index: firefly.id, item: firefly });
     }
     for (const seed of world.flowerSeeds ?? []) if (seed.flight > 0) {
-      objects.push({ kind: 'windSeed', y: seed.y + 0.6, index: seed.id, item: seed });
+      const item = flyingSeedPosition(world, seed, time);
+      objects.push({ kind: 'windSeed', y: item.y + 0.6, index: seed.id, item });
     }
     if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
       draw: context => drawSharedLight(context, sharing, characterPoint, tile, character.actionTicks, time, focus?.scale) });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
-    const characterErase = Math.pow(0.68, 1 / Math.max(1, characterCovers));
-    const friendErase = Math.pow(0.68, 1 / Math.max(1, friendCovers));
+    // 何枚も枝葉の模様が重なるほど、一枚ごとの色を抑える。一本なら元の濃さを保つ。
+    const bodyErase = count => Math.pow(0.68, 1 / Math.max(1, 2 * count - 1));
+    const characterErase = bodyErase(characterCovers);
+    const friendErase = bodyErase(friendCovers);
     const nestErase = Math.pow(0.68, 1 / Math.max(1, nestCovers));
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerCovers));
     function drawObject(context, { kind, item, draw }, dx, dy) {
@@ -1846,7 +1849,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         case 'windSeed': return drawWindSeed(context, item, tile, time);
         case 'butterfly': return drawButterfly(context, item, world, tile, time);
         case 'firefly': return drawFirefly(context, item, world, tile);
-        case 'tree': return drawTree(context, item, palette, paintTreeShape);
+        case 'tree': return drawTree(context, item, palette, paintTreeShape(item), world.tiles[item.y * width + item.x]?.moisture);
         case 'bush': return drawBush(context, item, tile, time, world.weather === 'rain', palette, foliage);
       }
     }
@@ -1894,7 +1897,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       drawObject(ctx, object);
       if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
       const strength = object.kind === 'character' ? characterErase
-        : object.waving ? friendErase
+        : object.partner ? friendErase
         : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
         : object.kind === 'flower' && object.item === flower ? flowerErase : 0;
       if (!strength && !maskActive) continue;

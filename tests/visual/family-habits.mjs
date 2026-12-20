@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS } from '../../src/core/config.js';
-import { previousGarden } from '../support/previous-garden.js';
+import { garden53, previousGarden } from '../support/previous-garden.js';
 
 // コマ列を左右に分け、親と子の両方に動きがあることを画素で確かめる。
 async function frameFacts(card) {
@@ -59,10 +59,10 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
   });
   // 旧地図で実の持ち方を見た瞬間から再開し、拡張後も二人の頭上にハートを描く。
-  await checkHearts(open, stepWorld(previousGarden(createWorld({ climate: 'dry' })), 5063), /1号.*3号.*実の持ち方/, 2,
+  await checkHearts(open, stepWorld(previousGarden(garden53({ climate: 'dry' })), 5063), /1号.*3号.*実の持ち方/, 2,
     page => screenshot(page, 'family-watching-' + width));
   // おじぎを見た時、狭幅では子のハートが親の体に重なるため両方を隠す。字幕は残る。
-  const world = stepWorld(previousGarden(createWorld({ climate: 'wet' })), 5153);
+  const world = stepWorld(previousGarden(garden53({ climate: 'wet' })), 5153);
   await checkHearts(open, world, /1号.*3号.*おじぎ/, compact ? 0 : 2);
   stepWorld(world, 12788 - world.tick);
   const { page, context } = await open(world);

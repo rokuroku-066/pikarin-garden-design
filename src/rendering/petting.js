@@ -44,8 +44,8 @@ export function drawPettingBody(ctx, sheet, x, top, wave) {
 }
 
 // 頬の赤みが手先にはみ出さないよう、顔より後に重ねる。
-export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right }) {
-  if (lift) {
+export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right }, sunbath = false) {
+  if (lift || sunbath) {
     const width = hand.length * ctx.getTransform().d;
     const part = hands.find(h => h.pixels.length <= width) ?? hands.at(-1);
     const size = part.pixels.length, left = x + part.x;
@@ -54,10 +54,29 @@ export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right }) {
       ctx.drawImage(sheet, left + (right ? size : 0), top + side.length,
         size, size, right ? 36 - reach : reach, 25 - Math.round(lift * 6), 8, 8);
     } else {
-      const inward = Math.round(4 * lift), y = 25 - inward;
+      const inward = Math.round((sunbath ? 7 : 4) * lift);
+      const y = sunbath ? 27 - Math.round(lift * 2) : 25 - inward;
       ctx.drawImage(sheet, left, top + side.length, size, size, 2 + inward, y, 8, 8);
       ctx.drawImage(sheet, left + size, top + side.length, size, size, 34 - inward, y, 8, 8);
+      if (sunbath) drawSunbeam(ctx, y + 5, lift);
     }
   }
   if (rise != null) drawHeart(ctx, 40 - Math.round(rise / 2), 9 - rise);
+}
+
+// 小さな子でも光の芯が消えないように中央の2列を残す。
+function drawSunbeam(ctx, y, lift) {
+  const radius = 1 + Math.round(3 * lift);
+  // 縁を一段ずつ細めて、光が大きい時も手のひらと口元の間に収める。
+  ctx.fillStyle = '#cd641f';
+  for (let x = 1; x <= radius + 1; x++) {
+    const h = radius + 2 - x;
+    ctx.fillRect(22 - x, y - h, 2 * x, 2 * h);
+  }
+  ctx.fillStyle = '#ffae37';
+  ctx.fillRect(22 - radius, y - 1, 2 * radius, 2);
+  ctx.fillRect(21, y - radius, 2, 2 * radius);
+  ctx.fillStyle = '#fffde1';
+  const core = Math.ceil(radius / 2);
+  ctx.fillRect(22 - core, y - core, 2 * core, 2 * core);
 }

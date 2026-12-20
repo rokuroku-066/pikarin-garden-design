@@ -12,6 +12,7 @@ import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
 import { dreamNeighbor } from '../character/dreams.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
 import { greetings } from '../character/greeting.js';
+import { familySunbaths } from '../character/family-sunbath.js';
 import { relation } from '../records/kin.js';
 import { TREASURE_NAMES } from '../character/treasures.js';
 
@@ -141,6 +142,11 @@ export function describeAction(world, pose) {
   if (!walking && c.action === 'sunbathe') {
     const sunlight = sunbathPose(world);
     if (!sunlight) return 'ひと休みしています';
+    const family = actor && familySunbaths(world).get(actor.id);
+    if (family) {
+      const kin = actor.parents.includes(family.partnerId) ? '親' : '子';
+      return kin + 'の' + family.partnerId + '号と、両手にひかりを集めています';
+    }
     return { sunny: 'ひかりを集めています', cloudy: '薄明かりを少しずつ集めています',
       rain: '雨空のひかりを少しずつ集めています' }[sunlight.weather];
   }

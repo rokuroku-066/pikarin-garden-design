@@ -9,6 +9,7 @@ import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/sim
 import { enqueueOperation, applyOperations } from '../../src/progression/operations.js';
 import { validateWorld, saveWorld, loadWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
+import { garden53 } from '../support/previous-garden.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -18,6 +19,14 @@ function resume(world) {
   assert.deepEqual(restored.world, world);
   return restored.world;
 }
+
+test('計算版53の庭は保存から再開しても初産の日まで元の乱数列を保つ', () => {
+  const world = resume(stepWorld(garden53(), DAY));
+  stepWorld(world, 2 * DAY);
+  assert.equal(world.simulationVersion, 53);
+  assert.equal(world.rngState, 1464706803);
+  assert.equal(world.population.rngState, 4246276591);
+});
 
 let firstMorning;
 function pair() {
@@ -64,7 +73,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 1464706803);
+  assert.equal(world.rngState, 2767174349);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);
