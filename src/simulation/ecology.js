@@ -8,7 +8,7 @@ import { recordEventAt, recordFact } from './events.js';
 import { homes } from './actors.js';
 import { initializeBushes, updateBushes } from './bushes.js';
 import { updateNestComfort, updateAbandonedNests } from './homes.js';
-import { heritageWater, heritageGrowthFactor, addGroundMaterial } from './heritage.js';
+import { flowerMoistureGap, heritageGrowthFactor, addGroundMaterial } from './heritage.js';
 import { weatherNest } from './nest-furnishing.js';
 import { FLOWER_UPKEEP, flowerRootCounts, releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
 import { fadeFlowerGlow } from './flower-glow.js';
@@ -125,8 +125,8 @@ function updateGround(world, light, season) {
 
 // 寒さや夜だけでは地下の蓄えを消耗しない。土地と株の適性を全段階で共有する。
 export function flowerSiteQuality(tile, kind, heritage = null) {
-  const idealMoisture = [0.34, 0.52, 0.68][kind];
-  const water = heritageWater(heritage, tile.moisture, idealMoisture, 2.4) * clamp(tile.moisture / 0.18);
+  const gap = flowerMoistureGap(heritage, kind, tile.moisture);
+  const water = clamp(1 - Math.abs(gap) * 2.4) * clamp(tile.moisture / 0.18);
   return water * (0.4 + tile.fertility * 0.6) * (1 - tile.shade * 0.8)
     * (1 - tile.wear) ** 2 * (1 - tile.puddle * 0.55)
     * (1 - (tile.shallow ?? 0) * 0.35)

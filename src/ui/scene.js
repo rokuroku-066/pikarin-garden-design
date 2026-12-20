@@ -133,6 +133,12 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       if (!blocked(left, top)) return '';
       let x = Math.round((wrap.clientWidth - width) / 2);
       const gap = 6;
+      if (label === caption) {
+        // 観察中は左下に字幕がある。画面下端まで来たら本人と夢の上へよける。
+        const y = Math.floor(placement.top + Math.min(characterBounds?.top ?? Infinity,
+          dreamBounds?.top ?? Infinity) * scale) - gap - height;
+        return y >= clock.offsetTop + clock.offsetHeight + gap ? `0px ${y - top}px` : '';
+      }
       if (label === clock && x + width + gap <= (status.offsetLeft || wrap.clientWidth) && !blocked(x, top)) {
         return `${x - left}px`;
       }
@@ -145,6 +151,8 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       return `${x - left}px ${y - top}px`;
     }
     const guideShift = shift(lesson), clockShift = shift(clock);
+    const captionShift = camera.watch ? shift(caption) : '';
+    if (caption.style.translate !== captionShift) caption.style.translate = captionShift;
     if (lesson.style.translate !== guideShift) lesson.style.translate = guideShift;
     if (clock.style.translate !== clockShift) clock.style.translate = clockShift;
   }

@@ -64,9 +64,16 @@ export function addGroundMaterial(tile, kind, amount, source) {
 }
 
 /** 中立形は従来と一致。広葉は湿潤向き、細葉は乾燥向きになる小さな適性差。 */
+function preferredWater(entity, ideal) {
+  return ideal + (traitValue(entity, 'leafWidth') - 0.5) * 0.16;
+}
+
 export function heritageWater(entity, moisture, ideal, slope, minimum = 0) {
-  const leaf = traitValue(entity, 'leafWidth') - 0.5;
-  return clamp(1 - Math.abs(moisture - (ideal + leaf * 0.16)) * slope, minimum, 1);
+  return clamp(1 - Math.abs(moisture - preferredWater(entity, ideal)) * slope, minimum, 1);
+}
+
+export function flowerMoistureGap(heritage, kind, moisture) {
+  return moisture - preferredWater(heritage, [0.34, 0.52, 0.68][kind]);
 }
 
 /** 高い/密な株ほど生育費用を払う一方、背丈は木陰下で利点を持つ。 */

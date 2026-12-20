@@ -1,5 +1,6 @@
-import { FLOWER_COLORS, mixColor } from '../core/color.js';
+import { flowerColorName } from '../core/color.js';
 import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
+import { paintMemoryLandscape } from '../rendering/memory-landscape.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, here, phases, pos } from './elements.js';
 import { paintFlower } from './icons.js';
@@ -19,27 +20,8 @@ function illustration(actor, item, start, bloom) {
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  for (const [x, { phase, index }] of [[0, start], [64, bloom]]) {
-    const sky = { 朝: '#b1dfdf', 昼: '#9edaf2', 夕方: '#f4ac92', 夜: '#414e79' }[phase];
-    const grass = ['#bdde8a', '#94cf7a', '#e8c275', '#b6cbae'][index];
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = mixColor(sky, phase === '夜' ? '#bd9ab7' : '#fff3bc', i / 5);
-      ctx.fillRect(x, i * 9, 64, 9);
-    }
-    ctx.fillStyle = mixColor(grass, sky, phase === '夜' ? 0.68 : 0.08);
-    ctx.fillRect(x, 35, 64, 13);
-    ctx.fillStyle = mixColor(grass, '#274840', phase === '夜' ? 0.7 : 0.34);
-    ctx.fillRect(x + 17, 42, 30, 3);
-    for (const [dx, y] of [[4, 40], [13, 46], [50, 37], [56, 44]]) {
-      ctx.fillRect(x + dx, y, 4, 1);
-      ctx.fillRect(x + dx + 1, y - 2, 1, 2);
-    }
-    ctx.fillStyle = '#fffcec';
-    for (const [dx, y] of [[7, 9], [54, 5]]) {
-      ctx.fillRect(x + dx - 1, y, 3, 1);
-      ctx.fillRect(x + dx, y - 1, 1, 3);
-    }
-  }
+  paintMemoryLandscape(ctx, 0, start);
+  paintMemoryLandscape(ctx, 64, bloom);
   const age = actor.origin === 'birth' ? item.tick - actor.bornTick : undefined;
   const scale = pikarinScale(age, actor.traits.appearance.size);
   ctx.save();
@@ -71,7 +53,7 @@ export function showSeedJourney(world, container, actor, focus) {
     if (item !== previous) {
       previous = item;
       const start = timeOf(world.config, item.tick), bloom = timeOf(world.config, item.bloomTick);
-      const name = FLOWER_COLORS[item.color.toLowerCase()];
+      const name = flowerColorName(item.color);
       const title = name ? name + 'の花' : '小花';
       const who = item.actorId + '号';
       const note = actor.deathTick < item.bloomTick ? who + 'が光に還ったあと、' : who + 'が運んだ種から、';

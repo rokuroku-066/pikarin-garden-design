@@ -1,7 +1,7 @@
 import { familyHabitsOf, habitStyleFor } from '../character/family-habits.js';
 import { learnedMoments } from '../character/habit-moments.js';
 import { learnedHabits } from '../character/personality.js';
-import { FLOWER_COLORS } from '../core/color.js';
+import { flowerColorName } from '../core/color.js';
 import { paintHabitMoment, paintHabitPair } from '../rendering/habit-portraits.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, pos, row } from './elements.js';
@@ -26,7 +26,7 @@ function momentText(kind, item, phase) {
   if (kind === 'hop') return '最後の一歩で、からだがふわり。';
   if (kind === 'fruit') return '木の実とにらめっこ。いただきます。';
   if (kind === 'pillow') return '葉っぱの枕で、おやすみなさい。';
-  const color = FLOWER_COLORS[item.color?.toLowerCase()];
+  const color = flowerColorName(item.color);
   const greeting = phase === '朝' ? 'おはよう' : phase === '昼' ? 'こんにちは' : 'こんばんは';
   return (color ? color + 'の' : '') + 'お花に、' + greeting + '。';
 }

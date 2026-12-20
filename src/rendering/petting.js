@@ -31,22 +31,33 @@ export function paintPettingParts(ctx, top) {
   }
 }
 
-export function drawPettingBody(ctx, sheet, x, top) {
+export function drawPettingBody(ctx, sheet, x, top, wave) {
   const below = armY + side.length;
   ctx.drawImage(sheet, x, 0, 44, armY, 0, 0, 44, armY);
-  ctx.drawImage(sheet, x, top, 44, side.length, 0, armY, 44, side.length);
+  // 手を振る側だけを差し替え、もう一方は原稿のまま残す。
+  if (!wave) ctx.drawImage(sheet, x, top, 44, side.length, 0, armY, 44, side.length);
+  else {
+    ctx.drawImage(sheet, x, wave.right ? armY : top, 22, side.length, 0, armY, 22, side.length);
+    ctx.drawImage(sheet, x + 22, wave.right ? top : armY, 22, side.length, 22, armY, 22, side.length);
+  }
   ctx.drawImage(sheet, x, below, 44, 44 - below, 0, below, 44, 44 - below);
 }
 
 // 頬の赤みが手先にはみ出さないよう、顔より後に重ねる。
-export function drawPettingHands(ctx, sheet, x, top, { lift, rise }) {
+export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right }) {
   if (lift) {
-    const inward = Math.round(4 * lift), y = 25 - inward;
     const width = hand.length * ctx.getTransform().d;
     const part = hands.find(h => h.pixels.length <= width) ?? hands.at(-1);
     const size = part.pixels.length, left = x + part.x;
-    ctx.drawImage(sheet, left, top + side.length, size, size, 2 + inward, y, 8, 8);
-    ctx.drawImage(sheet, left + size, top + side.length, size, size, 34 - inward, y, 8, 8);
+    if (right != null) {
+      const reach = 2 + Math.round(lift * 3);
+      ctx.drawImage(sheet, left + (right ? size : 0), top + side.length,
+        size, size, right ? 36 - reach : reach, 25 - Math.round(lift * 6), 8, 8);
+    } else {
+      const inward = Math.round(4 * lift), y = 25 - inward;
+      ctx.drawImage(sheet, left, top + side.length, size, size, 2 + inward, y, 8, 8);
+      ctx.drawImage(sheet, left + size, top + side.length, size, size, 34 - inward, y, 8, 8);
+    }
   }
-  drawHeart(ctx, 40 - Math.round(rise / 2), 9 - rise);
+  if (rise != null) drawHeart(ctx, 40 - Math.round(rise / 2), 9 - rise);
 }

@@ -8,6 +8,8 @@ import { AUTOMATIC, groundChange } from '../progression/care.js';
 import { POWERS, TOOLS, previewOperation } from '../progression/garden.js';
 import { el, button, row, select, pos, traits, phases, percent, types, familyName, here } from './elements.js';
 import { showPollen } from './pollen.js';
+import { paintFlower } from './icons.js';
+import { flowerColorName } from '../core/color.js';
 
 const effects = {
   dry: '水たまりを先に乾かします。',
@@ -64,6 +66,15 @@ export function care(world, content, { open, aim, queue, focus }) {
   }
 }
 
+function colorSample(plant) {
+  const color = plant.heritage.color;
+  const icon = el('canvas', '', 'flower-sample');
+  icon.setAttribute('role', 'img');
+  icon.setAttribute('aria-label', flowerColorName(color) ?? color);
+  paintFlower(icon, color);
+  return icon;
+}
+
 export function seedBox(world, content, { aim, confirm, focus }, point) {
   const p = world.progress;
   if (world.flowers.length >= MAX_FLOWERS - 4 || world.trees.length >= MAX_TREES - 2) {
@@ -79,7 +90,9 @@ export function seedBox(world, content, { aim, confirm, focus }, point) {
     const name = seed.kind === 'tree' ? '果樹' : familyName(world, seed);
     const kind = seed.representative ? '代表種' : seed.commemorative ? '記念の種' : '種';
     const show = el('details');
-    show.append(el('summary', name + 'の' + kind + '　第' + seed.heritage.generation + '世代'), traits(seed.heritage));
+    const summary = el('summary', name + 'の' + kind + '　第' + seed.heritage.generation + '世代');
+    if (seed.kind === 'flower') summary.prepend(colorSample(seed));
+    show.append(summary, traits(seed.heritage));
     if (seed.parents.length) show.append(el('small', '親株 ' + seed.parents.join('・')));
     const op = { type: 'sow', id: seed.id };
     card.append(show, button(point ? 'ここにまく' : 'まく場所を選ぶ',
@@ -99,7 +112,9 @@ export function seedBox(world, content, { aim, confirm, focus }, point) {
     const label = kind === 'tree' ? '果樹' : familyName(world, item);
     // 一覧を開いている間に、通りかかった子が別の場所まで運ぶことがある。
     const source = { x: item.x, y: item.y, family: item.heritage.family };
-    content.append(row(button(label + pos(source), () => focus(source, label)),
+    const place = button(label + pos(source), () => focus(source, label));
+    if (kind === 'flower' && item.heritage.color) place.prepend(colorSample(item));
+    content.append(row(place,
       button('採取', () => confirm({ type: 'collect', kind, id, x: source.x, y: source.y, source }))));
   }
 }
@@ -259,8 +274,17 @@ export function confirmation(world, content, actions, op) {
   if (op.type === 'pollinate') {
     const parents = [op.id, op.fatherId].map(id => world.flowers.find(f => f.id === id));
     if (parents.every(Boolean)) {
-      content.append(el('p', parents.map(parent => familyName(world, parent)).join(' × ')),
-        el('p', '花色候補　' + parents.map(parent => parent.heritage.color).join(' ・ ')));
+      const pair = row();
+      for (const parent of parents) {
+        if (pair.childElementCount) pair.append(' × ');
+        if (parent.heritage?.color) pair.append(colorSample(parent));
+        pair.append(el('span', familyName(world, parent)));
+      }
+      content.append(pair);
+      if (world.simulationVersion >= 53) {
+        content.append(el('small', world.progress.families[parents[0].heritage.family]?.trait === 'color'
+          ? '母株の系統で残した花色を受け継ぎます。' : '土の湿りや足もとの花あかりも、次の花色に混ざります。'));
+      }
     }
   }
   if (world.progress.powers.spread && AUTOMATIC.includes(type)) {

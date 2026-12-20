@@ -2,7 +2,7 @@ import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
 import { sharedFlower, shelterPose } from '../character/shelter-pose.js';
-import { FLOWER_COLORS } from '../core/color.js';
+import { flowerColorName } from '../core/color.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
 import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
@@ -11,6 +11,8 @@ import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
 import { dreamNeighbor } from '../character/dreams.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
+import { greetings } from '../character/greeting.js';
+import { relation } from '../records/kin.js';
 import { TREASURE_NAMES } from '../character/treasures.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
@@ -59,7 +61,7 @@ const shortDreams = { butterfly: '蝶に乗る夢', play: '光の玉と遊ぶ夢
 
 function shortDream({ dream, flowerDreamColor }) {
   if (dream !== 'flower') return shortDreams[dream];
-  const color = FLOWER_COLORS[flowerDreamColor?.toLowerCase()];
+  const color = flowerColorName(flowerDreamColor);
   return (color ? color + 'の' : '') + 'お花の夢';
 }
 
@@ -97,6 +99,14 @@ export function describeAction(world, pose) {
   if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
   if (watchingBird(world)) return '木の実を運ぶ小鳥を見ています';
   if (actor?.travellingSeed) return 'ふわふわの毛に、小さな種がくっついています';
+  if (!walking && actor && c.action === 'explore') {
+    const wave = greetings(world).get(actor.id);
+    if (wave) {
+      const friend = world.characters.find(other => other.id === wave.partnerId);
+      const kin = relation(actor, friend);
+      return (kin ? kin + 'の' : '') + friend.id + '号と、手を振ってごあいさつ';
+    }
+  }
   const site = world.group?.split;
   if (site?.builders.includes(world.actor.id) && c.target && !distance(site, c.target)) {
     if (c.intent === 'build') return walking ? '材料を運んで、新しい寝床へ' : '独立に向けて寝床を作っています';
@@ -138,7 +148,7 @@ export function describeAction(world, pose) {
   if (shelter?.kind === 'rest') {
     const flower = sharedFlower(world);
     if (flower) {
-      const color = FLOWER_COLORS[flower.color.toLowerCase()];
+      const color = flowerColorName(flower.color);
       return flower.partnerId + '号と、あの' + (color ? color + 'の' : '') + '花を思い出しています';
     }
   }
