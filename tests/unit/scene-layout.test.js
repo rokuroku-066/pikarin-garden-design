@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 import { sharedFlowerLayout } from '../../src/rendering/flower-glow.js';
+import { createGardenMotion } from '../../src/rendering/motion.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { TICK_MS } from '../../src/core/config.js';
 
 const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
 
@@ -152,6 +155,91 @@ test('正面と直角のすれ違いで歩みを止めず、進路を外れて�
     }
   }
   assert.deepEqual(w, before);
+});
+
+test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
+  // 初期の庭で2号が左→手前→左と曲がり、1号が実の木に着く。合流前から補間する。
+  const w = stepWorld(createWorld(), 2398);
+  const control = structuredClone(w);
+  const motion = createGardenMotion();
+  const layouts = new Map();
+  const elapsed = TICK_MS / 15;
+  while (w.tick < 2423) {
+    stepWorld(w);
+    for (let i = 0; i < 15; i++) {
+      const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
+      for (const compact of [false, true]) {
+        const previous = layouts.get(compact);
+        const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed });
+        layouts.set(compact, scene);
+        if (w.tick < 2413) continue;
+        const [a, b] = byId(scene);
+        assert(Math.hypot(a.x - b.x, a.y - b.y) >= 22, '曲がり角で二人の姿を残す');
+        for (const f of scene.figures) {
+          const last = previous.figures.find(other => other.id === f.id);
+          assert(Math.hypot(f.shift - last.shift, f.shiftY - last.shiftY) <= scene.tile * 2 / 45 + 1e-8,
+            'よける向きが変わっても縦横を合わせた補正が急に増えない');
+          if (f.pose.x < last.pose.x) assert(f.point.x <= last.point.x, '左へ歩く途中に押し戻されない');
+          if (f.pose.y > last.pose.y) assert(f.point.y >= last.point.y, '手前へ歩く途中に押し戻されない');
+        }
+      }
+    }
+  }
+  assert.deepEqual(w, stepWorld(control, w.tick - control.tick));
+});
+
+test('仲間の隣で止まる最後の一歩では脇へ飛び出さずに並ぶ', () => {
+  for (const compact of [false, true]) for (const action of ['sleep', 'inspect']) {
+    const w = group([17, 14], [15, 14]);
+    w.characters[1].character.action = 'sleep';
+    let previous = gardenSceneLayout(w, { compact });
+    Object.assign(w.character, { x: 16, path: [], action });
+    for (let i = 0; i <= 45; i++) {
+      const pose = { x: 17 - i / 45, y: 14, facing: 'left', moving: i < 45 };
+      const scene = gardenSceneLayout(w, { compact, pose, previous, elapsed: TICK_MS / 15 });
+      const [arriving, neighbor] = byId(scene);
+      assert.equal(arriving.y, neighbor.y);
+      assert(arriving.x <= previous.characterPoint.x);
+      assert.equal(arriving.x - neighbor.x, 32);
+      previous = scene;
+    }
+  }
+});
+
+test('経路が空でも到着マスから離れた歩行姿では、仲間をよけた足元で奥行きを決める', () => {
+  const w = group([12, 10], [10, 10]);
+  w.character.path = [];
+  const pose = { x: 10, y: 10, facing: 'right', moving: true };
+  for (const compact of [false, true]) {
+    const scene = gardenSceneLayout(w, { compact, pose });
+    const [walker, neighbor] = byId(scene);
+    assert.equal(walker.x, neighbor.x);
+    assert(walker.y > neighbor.y + scene.tile);
+    assert(scene.figures.find(f => f.focused).depth > 11.7, '手前の木の根元を越える');
+  }
+});
+
+test('すれ違い中に伐採場所に着くと、歩き終わるまでに斧の届く位置へ戻る', () => {
+  for (const compact of [false, true]) for (const speed of [0.5, 1, 2]) {
+    const w = group([15, 14], [15, 14]);
+    w.config.speed = speed;
+    const pose = { x: 15, y: 14, facing: 'right', moving: true };
+    const previous = gardenSceneLayout(w, { compact, pose });
+    assert(previous.characterPoint.y > byId(previous)[1].y + 20);
+    Object.assign(w.character, { x: 16, path: [], action: 'chop' });
+    for (const ticks of [3, 6]) {
+      let scene = gardenSceneLayout(w, { compact, pose, previous, elapsed: 0 });
+      const frames = ticks * 15;
+      for (let i = 1; i <= frames; i++) {
+        const frame = { ...pose, x: 15 + i / frames, moving: i < frames };
+        const next = gardenSceneLayout(w, { compact, pose: frame, previous: scene, elapsed: TICK_MS / 15 / speed });
+        const dy = scene.characterPoint.y - next.characterPoint.y;
+        assert(dy >= 0 && dy <= 1, '手前へ跳ね返らず、最後の一歩で少しずつ戻る');
+        scene = next;
+      }
+      assert.deepEqual(scene.characterPoint, gardenSceneLayout(world(16, 14), { compact }).characterPoint);
+    }
+  }
 });
 
 test('立ち止まった子を押し動かさず地図の内側を通り、追従・タップと表示の足元が合う', () => {

@@ -3,14 +3,16 @@ import { gardenViewport } from './viewport.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
 import { dreamNeighbor } from '../character/dreams.js';
 import { actorView } from '../simulation/actors.js';
+import { distance } from '../simulation/spatial.js';
+import { TICK_MS } from '../core/config.js';
 import { DREAM_HEIGHT, DREAM_WIDTH, dreamPlacement } from './dream-pair.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-const SLIDE_SPEED = 0.08; // 標準速度で位置の補正を動かす上限（px/ms）
-const WORK_APPROACH = 30; // 作業前の半歩（標準375ms）で戻れる距離
+const CAMERA_SPEED = 0.08;
+const STEP_MS = 3 * TICK_MS;
 
 // 道具を使う子より周囲の子を動かす。通常の立ち位置では地図の外にはみ出す分を内側に回す。
 function horizontalRange(x, action, width) {
@@ -79,13 +81,6 @@ function spreadFigures(figures, pairsOfFriends, last) {
   row.forEach((figure, i) => { figure.point.x = (left[i] + right[i]) / 2; });
 }
 
-// 手元を合わせる作業では、最後の一歩の途中から横並びに戻す時間を取る。
-function passingAxis(pose, character, working) {
-  if (!pose?.moving) return null;
-  if (working && Math.abs(pose.x - character.x) + Math.abs(pose.y - character.y) <= 0.5) return null;
-  return pose.facing === 'front' || pose.facing === 'back' ? 'x' : 'y';
-}
-
 function passFigures(walking, standing, width, height, previous) {
   const edge = { x: width, y: height };
   const room = (f, sign) => !f.axis ? 0 : sign < 0 ? f.point[f.axis] : edge[f.axis] - f.point[f.axis];
@@ -106,11 +101,13 @@ function passFigures(walking, standing, width, height, previous) {
     // 接近と離脱の端で横速度もゼロになる弧。真横で体の間隔が最大になる。
     const weight = Math.max(0, 1 - (along / (distance * 1.55)) ** 2) ** 2;
     if (!weight || Math.abs(across) >= distance) continue;
-    // 歩幅の違いや立ち止まった子の並び替えがあっても、近くでは前の並びを保つ。
+    // 曲がった直後、前の補正だけで並びが逆に見えるときは近い側を通る。
+    // 体半分より離れているか、同じ線上を歩くときは前の並びを保つ。
     const lastA = previous?.get(a.id), lastB = previous?.get(b.id);
     const last = lastA && lastB ? (lastB.point.x - lastA.point.x) * nx
       + (lastB.point.y - lastA.point.y - 20 * (b.scale - a.scale)) * ny : 0;
-    const order = Math.abs(last) > 1 ? last : across;
+    const keepSide = Math.abs(last) > distance / 2 || (Math.abs(across) < 1 && Math.abs(last) > 1);
+    const order = keepSide ? last : across;
     // 同じ線上で向かい合うときは互いに右へ。並走時は個体番号で決める。
     const tie = crossing || a.pose.facing === b.pose?.facing ? Math.sign(b.id - a.id)
       : ['right', 'back'].includes(a.pose.facing) ? -1 : 1;
@@ -136,23 +133,50 @@ function passFigures(walking, standing, width, height, previous) {
 function separateWalkers(figures) {
   for (let i = 0; i < figures.length; i++) for (let j = i + 1; j < figures.length; j++) {
     const a = figures[i], b = figures[j];
-    if (!a.axis && !b.axis) continue;
+    if (!a.walking && !b.walking) continue;
     const dx = b.point.x + b.shift - a.point.x - a.shift;
     const dy = b.point.y + b.shiftY - a.point.y - a.shiftY - 20 * (b.scale - a.scale);
     const length = Math.hypot(dx, dy);
     const gap = 12 * (a.scale + b.scale) - length;
     if (gap <= 0) continue;
-    const amount = gap / (a.axis && b.axis ? 2 : 1);
+    const amount = gap / (a.walking && b.walking ? 2 : 1);
     const sx = length ? dx / length * amount : amount;
     const sy = length ? dy / length * amount : 0;
-    if (a.axis) {
+    if (a.walking) {
       a.shift -= sx;
       a.shiftY -= sy;
     }
-    if (b.axis) {
+    if (b.walking) {
       b.shift += sx;
       b.shiftY += sy;
     }
+  }
+}
+
+// 曲がり角で補正の向きが変わっても、縦横合わせて普段の歩幅の2倍までに収める。
+function easeShift(figure, from, dt, tile) {
+  if (!from || !Number.isFinite(dt)) return;
+  const dx = figure.shift - from.shift, dy = figure.shiftY - from.shiftY;
+  const length = Math.hypot(dx, dy);
+  if (!length) return;
+  const ratio = Math.min(1, dt * tile * 2 / STEP_MS / length);
+  figure.shift = from.shift + dx * ratio;
+  figure.shiftY = from.shiftY + dy * ratio;
+  if (figure.walking && from.pose) {
+    // よけた分を戻すときも、そのコマで歩いた距離を打ち消して後退しない。
+    const stepX = (figure.pose.x - from.pose.x) * tile;
+    const stepY = (figure.pose.y - from.pose.y) * tile;
+    if (stepX * (stepX + dx * ratio) < 0) figure.shift = from.shift - stepX;
+    if (stepY * (stepY + dy * ratio) < 0) figure.shiftY = from.shiftY - stepY;
+  }
+  // 疲れて歩みが遅いときも、実際に進んだ割合に合わせて作業に必要な分だけ戻す。
+  if (figure.working && from.workSteps > figure.workSteps && dt > 0) {
+    const fraction = 1 - figure.workSteps / from.workSteps;
+    if (fraction <= ratio) return;
+    const at = from.shift + figure.point.x;
+    const { min, max } = figure.range;
+    figure.shift = clamp(figure.shift, from.shift + (min - at) * fraction, from.shift + (max - at) * fraction);
+    figure.shiftY = from.shiftY * (1 - fraction);
   }
 }
 
@@ -180,12 +204,16 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const position = frame ?? (actors.length === 1 ? c : actor.character);
     const scale = pikarinScale(actor.ageTicks);
     const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
-    // 最後の一歩を補間している間から、到着後の作業に合わせて手元を戻す。
     const range = horizontalRange(point.x, actor.character.action, worldWidth);
-    const working = ['chop', 'gather', 'shareLight', 'sleep', 'build', 'nestWork'].includes(actor.character.action);
-    const axis = passingAxis(frame, actor.character, working);
+    // 経路を使い切り、表示位置も到着マスまでの一歩に入ったら、隣に並び始める。
+    const remaining = frame?.moving ? distance(frame, actor.character) : 0;
+    const working = remaining <= 1
+      && ['chop', 'gather', 'shareLight', 'sleep', 'build', 'nestWork'].includes(actor.character.action);
+    const walking = frame?.moving && !working;
+    const passing = walking && (remaining > 1 || actor.character.path?.length !== 0);
+    const axis = passing ? (frame.facing === 'front' || frame.facing === 'back' ? 'x' : 'y') : null;
     return { id: actor.id, focused, pose: frame, position, scale, point, range, axis,
-      detour: 0, limit: working ? WORK_APPROACH : PIKARIN_SIZE };
+      walking, working, workSteps: working ? remaining : 0, detour: 0 };
   });
   const memories = world.weather === 'rain' && figures.length > 1 ? sharedFlowers(world) : null;
   const last = previous?.figures && new Map(previous.figures.map(f => [f.id, f]));
@@ -196,13 +224,7 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
       passFigures(figures.filter(f => f.axis), standing, worldWidth, worldHeight, last);
     }
   }
-  const slide = elapsed >= 0 ? elapsed * (world.config?.speed ?? 1) * SLIDE_SPEED : Infinity;
-  function easeShift(figure) {
-    const from = last?.get(figure.id);
-    if (!from) return;
-    figure.shift = clamp(figure.shift, from.shift - slide, from.shift + slide);
-    figure.shiftY = clamp(figure.shiftY, from.shiftY - slide, from.shiftY + slide);
-  }
+  const dt = elapsed >= 0 ? elapsed * (world.config?.speed ?? 1) : Infinity;
   for (const figure of figures) {
     const { point, position } = figure;
     // 歩行とは別に、向きの変更や立ち止まりで生じる補正の差だけを補間する。
@@ -210,19 +232,19 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     figure.shift = figure.axis === 'x' ? figure.detour : point.x - x;
     figure.shiftY = figure.axis === 'y' ? figure.detour : 0;
     point.x = x;
-    easeShift(figure);
+    easeShift(figure, last?.get(figure.id), dt, tile);
   }
-  if (figures.length > 1 && figures.some(f => f.axis)) {
+  if (figures.length > 1 && figures.some(f => f.walking)) {
     separateWalkers(figures);
     if (figures.length > 2) separateWalkers(figures);
   }
   for (const figure of figures) {
     const { point, scale, position } = figure;
     const { x, y } = point;
-    if (figure.axis) {
-      figure.shift = clamp(figure.shift, -figure.limit, figure.limit);
-      figure.shiftY = clamp(figure.shiftY, -figure.limit, figure.limit);
-      easeShift(figure);
+    if (figure.walking) {
+      figure.shift = clamp(figure.shift, -PIKARIN_SIZE, PIKARIN_SIZE);
+      figure.shiftY = clamp(figure.shiftY, -PIKARIN_SIZE, PIKARIN_SIZE);
+      easeShift(figure, last?.get(figure.id), dt, tile);
     }
     figure.shift = clamp(figure.shift, -x, worldWidth - x);
     if (figure.shiftY) figure.shiftY = clamp(figure.shiftY, -y, worldHeight - y);
@@ -251,8 +273,9 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     }
     if (flower) scene.sharedFlower = flower;
   }
-  // 横の補間と同じ速さで二人の中間に寄り、休憩後は元の追従に戻る。
+  // すれ違いの歩幅とは独立に、二人の中間に寄り、休憩後は元の追従に戻る。
   if (scene.sharedFlower || scene.dreamNeighborId || previous?.partnerShift || previous?.dreamLift) {
+    const slide = dt * CAMERA_SPEED;
     const goal = scene.sharedFlower || scene.dreamNeighborId ? (partner.point.x - focus.point.x) / 2 : 0;
     const following = previous?.figures?.some(f => f.focused && f.id === selected.id);
     const ease = (target, last = 0) => following && elapsed >= 0 ? clamp(target, last - slide, last + slide) : target;
