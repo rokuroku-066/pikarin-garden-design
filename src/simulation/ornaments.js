@@ -33,8 +33,9 @@ export function validOrnaments(world) {
 function freeSite(world, point) {
   if (!onLand(world, point) || tileAt(world, point.x, point.y).stone) return false;
   const here = item => distance(item, point) === 0;
-  return !homes(world).some(here) && ![world.trees, world.flowers, world.bushes, world.ornaments, world.abandonedNests,
-    world.seeds, world.foodCaches, world.deadwood].some(items => items.some(here))
+  return !world.settlements?.some(here) && !homes(world).some(here)
+    && ![world.trees, world.flowers, world.bushes, world.ornaments, world.abandonedNests,
+      world.seeds, world.foodCaches, world.deadwood].some(items => items.some(here))
     && !world.flowerSeeds.some(seed => !seed.flight && here(seed));
 }
 

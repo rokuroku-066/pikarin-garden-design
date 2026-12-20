@@ -12,6 +12,7 @@ import { flowerMoistureGap, heritageGrowthFactor, addGroundMaterial } from './he
 import { weatherNest } from './nest-furnishing.js';
 import { FLOWER_UPKEEP, flowerRootCounts, releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
 import { fadeFlowerGlow } from './flower-glow.js';
+import { autumnLeafCover, fadeSeasonGround, bloomWave, applyBloomWave } from './seasons.js';
 export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
@@ -70,6 +71,7 @@ export function initializeGarden(world) {
 
 function updateGround(world, light, season) {
   const rain = world.weather === 'rain';
+  const autumn = world.simulationVersion >= 57 && season.key === 'autumn';
   const rainfall = 0.015;
   const recovering = world.characters?.length === 0 && world.population.samples.some(sample => !sample.dry);
   for (let index = 0; index < world.tiles.length; index += 1) {
@@ -94,12 +96,20 @@ function updateGround(world, light, season) {
     if (tile.flowerGlow) fadeFlowerGlow(tile, rain);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
     tile.twigs = clamp(tile.twigs - 0.00004 - tile.moisture * 0.00004);
+    if (tile.leafCover || tile.snowStep !== undefined || tile.leafStep !== undefined) {
+      fadeSeasonGround(tile, world.tick, autumn, rain);
+    }
   }
 
   for (const tree of world.trees) {
     const amount = tree.growth * (0.35 + tree.vitality * 0.65);
     const drift = tree.shape % 4;
     const litter = structureBlend(tree) > 0 ? treeLitterCoefficients(tree) : null;
+    const fall = (tile, coefficient) => {
+      const loss = amount * (0.00035 + season.leafFall * 0.0022) * coefficient;
+      addGroundMaterial(tile, 'leaf', loss, tree);
+      if (autumn) autumnLeafCover(tile, loss);
+    };
     for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
@@ -108,7 +118,7 @@ function updateGround(world, light, season) {
         tile.puddle -= tile.puddle * rainfall * tree.growth * tree.vitality;
       }
       const center = dx === 0 && dy === 0;
-      if (!litter) addGroundMaterial(tile, 'leaf', amount * (0.00035 + season.leafFall * 0.0022) * (center ? 1 : 0.6), tree);
+      if (!litter) fall(tile, center ? 1 : 0.6);
       if (center || (drift === 0 && dx === -1) || (drift === 1 && dx === 1)
         || (drift === 2 && dy === -1) || (drift === 3 && dy === 1)) {
         addGroundMaterial(tile, 'twig', amount * (rain ? 0.0005 : 0.00022), tree);
@@ -118,7 +128,7 @@ function updateGround(world, light, season) {
     if (litter) for (const { dx, dy, coefficient } of litter) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
-      addGroundMaterial(tile, 'leaf', amount * (0.00035 + season.leafFall * 0.0022) * coefficient, tree);
+      fall(tile, coefficient);
     }
   }
   for (const nest of homes(world)) {
@@ -186,7 +196,9 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   }
 
   const blossomed = [];
-  for (const { flower, quality, warmth } of growing) {
+  const wave = bloomWave(world, growing, light);
+  for (const current of growing) {
+    const { flower, quality, warmth } = current;
     if (flower.early) {
       flower.vitality = Math.max(0.6, flower.vitality);
       flower.reserve = Math.max(0.4, flower.reserve);
@@ -224,6 +236,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
         flower.lightReserve = Math.max(0, flower.lightReserve - used);
       }
     }
+    if (wave && flower.phase === 'bud' && applyBloomWave(wave, world.tick, current, light)) continue;
     if (flower.progress < 1) continue;
     if (flower.phase === 'bud' && !flower.early) {
       const period = flower.heritage?.bloomTime;

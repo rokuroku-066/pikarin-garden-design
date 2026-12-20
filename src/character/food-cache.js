@@ -1,6 +1,6 @@
 import { clamp, MAX_SEEDS } from '../core/config.js';
 import { daylight, dayInfo } from '../simulation/time.js';
-import { distance, findPath, ornamentAt, tileAt } from '../simulation/spatial.js';
+import { distance, findPath, fixtureAt, tileAt } from '../simulation/spatial.js';
 import { inheritHeritage, neutralHeritage } from '../simulation/heritage.js';
 import { recordEventAt } from '../simulation/events.js';
 import { distanceToHome, isClaimed } from '../simulation/actors.js';
@@ -26,7 +26,7 @@ export function canStoreFruitAt(world, point) {
   if (!point) return false;
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || tile.puddle > 0.18 || (tile.shallow ?? 0) > 0.08
-    || tile.moisture > 0.78 || distanceToHome(world, point) < 2 || ornamentAt(world, point)) return false;
+    || tile.moisture > 0.78 || distanceToHome(world, point) < 2 || fixtureAt(world, point)) return false;
   if (world.trees.some(tree => distance(tree, point) < 2)
     || world.bushes.some(bush => distance(bush, point) < 2)
     || world.flowers.some(flower => distance(flower, point) === 0)) return false;

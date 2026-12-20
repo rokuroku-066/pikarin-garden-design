@@ -36,8 +36,9 @@ export function fruitTreeGeometry(tree, base, scene, shape, sway, foliage) {
   const tall = traitValue(tree, 'height') - .5, broad = traitValue(tree, 'branchSpread') - .5;
   // 全景の外縁では、広葉の張り出しと幹の傾き・揺れを含めて余白に収める。
   const room = Math.min(x + offsetX, pixelWidth - 1 - x - offsetX);
-  const height = Math.min(y + offsetY - 2, Math.round(base.height * (1.12 + tall * .15)));
-  const width = Math.min(Math.floor((room - 4) / 1.12), Math.round(base.width * (1.04 + broad * .2 - tall * .14)));
+  const scale = 1 + (tree.giant ?? 0);
+  const height = Math.min(y + offsetY - 2, Math.round(base.height * (1.12 + tall * .15) * scale));
+  const width = Math.min(Math.floor((room - 4) / 1.12), Math.round(base.width * (1.04 + broad * .2 - tall * .14) * scale));
   const lean = ((shape >>> 8) % 7 - 3) * growth * tile / 12;
   const highSide = shape & 1 ? -1 : 1;
   const point = (dx, up) => ({ x: x + Math.round(dx * width + lean * up), y: y - Math.round(up * height) });
@@ -114,7 +115,7 @@ export function fruitTreeGeometry(tree, base, scene, shape, sway, foliage) {
   const ground = treeCrownLobes(tree, foliage).reduce((point, lobe) => ({
     x: point.x + lobe.x * lobe.weight, y: point.y + lobe.y * lobe.weight,
   }), { x: 0, y: 0 });
-  return { ...base, tile, height, width, fork, upperFork, leader, top, anchors, limbs, lines, clusters, fruits, bounds,
+  return { ...base, tile, height, width, scale, fork, upperFork, leader, top, anchors, limbs, lines, clusters, fruits, bounds,
     ground, blend: structureBlend(tree), shadowWidth: radius(width),
     shadowHeight: Math.max(1, radius(height * .13)) };
 }
@@ -123,7 +124,7 @@ const bark = '#624534', wood = '#996541', light = '#c88e51';
 
 function drawWood(ctx, tree, palette) {
   const { x, y, growth, tile, fork, upperFork, leader, top, limbs, lines } = tree;
-  const radius = Math.max(1, Math.round(tile / 12 + growth * 2.7));
+  const radius = Math.max(1, Math.round((tile / 12 + growth * 2.7) * tree.scale));
   const twig = (px, py) => ctx.fillRect(px, py, 1, 1);
   ctx.fillStyle = bark;
   for (const line of lines) treeLine(twig, line.from, line.to);

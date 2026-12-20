@@ -26,6 +26,10 @@ import { automate } from '../progression/automation.js';
 import { passiveIncome } from '../progression/economy.js';
 import { settleEvents } from '../records/journal.js';
 import { actorView } from './actors.js';
+import { initializeSeasons, updateSeasons, stepOnSeasonGround } from './seasons.js';
+import { initializeFriends, planFriends, updateFriends } from './friends.js';
+import { initializeOutings, updateGuest, finishOutings } from './outings.js';
+import { initializeSettlements, updateSettlements } from './settlements.js';
 import { initialBody, initializePopulation, updatePopulation } from './population.js';
 export { dayInfo, seasonInfo } from './time.js';
 
@@ -111,6 +115,10 @@ export function createWorld(input = {}) {
   initializeFireflies(world);
   initializeProgression(world);
   initializePopulation(world);
+  initializeSeasons(world);
+  initializeFriends(world);
+  initializeOutings(world);
+  initializeSettlements(world);
   return world;
 }
 
@@ -120,6 +128,7 @@ export function stepWorld(world, count = 1) {
     world.tick += 1;
     const occupied = applyOperations(world);
     if (world.tick % 400 === 0) changeWeather(world);
+    updateSeasons(world);
     automate(world, occupied);
     if (world.tick % ENVIRONMENT_INTERVAL === 0) {
       updateEnvironment(world);
@@ -128,6 +137,10 @@ export function stepWorld(world, count = 1) {
     updatePollinators(world);
     updateFireflies(world);
     updateBird(world);
+    if (world.simulationVersion >= 57) {
+      updateGuest(world);
+      planFriends(world);
+    }
     for (const actor of world.characters) {
       const view = actorView(world, actor);
       // 行動後にほかの子の引っ越しで道が途切れたなら、次の行き先を決める前に落とす。
@@ -136,11 +149,17 @@ export function stepWorld(world, count = 1) {
       stepCharacter(view);
       updateTreasures(view);
       const moved = world.stats.steps !== steps;
+      if (moved && world.simulationVersion >= 57) stepOnSeasonGround(world, actor.character);
       updatePersonality(view, moved);
       updateTravellingSeed(world, actor, moved);
     }
     observeFamilyHabits(world);
     updatePopulation(world);
+    if (world.simulationVersion >= 57) {
+      updateFriends(world);
+      updateSettlements(world);
+      finishOutings(world);
+    }
     settleEvents(world);
     passiveIncome(world);
   }

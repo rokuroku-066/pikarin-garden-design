@@ -6,7 +6,7 @@ import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.
 import { updateNestComfort } from '../simulation/homes.js';
 import { nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { ornamentViewingSpots } from '../simulation/ornaments.js';
-import { distance, findPath, isWalkable, neighbors, ornamentAt, tileAt } from '../simulation/spatial.js';
+import { distance, findPath, fixtureAt, isWalkable, neighbors, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
 import { LEAF_BUNDLE } from './plant-leaves.js';
 import { validWalks } from './walks.js';
@@ -98,7 +98,7 @@ export function socialAction(world, op, apply = false) {
   }
   if (op.type === 'suggest') {
     if (distanceToHome(world, op) < 4 || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
-      || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone || ornamentAt(world, op)
+      || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone || fixtureAt(world, op)
       || [...world.flowers, ...world.trees, ...world.bushes].some(plant => distance(plant, op) === 0)) {
       return invalid('寝床から少し離れた、乾いた草地を選んでね');
     }

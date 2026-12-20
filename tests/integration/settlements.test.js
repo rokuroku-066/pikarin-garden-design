@@ -1,0 +1,197 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { actorView } from '../../src/simulation/actors.js';
+import { construction, constructionCaption, tryConstruction, updateSettlements } from '../../src/simulation/settlements.js';
+import { tileAt } from '../../src/simulation/spatial.js';
+import { canStoreFruitAt } from '../../src/character/food-cache.js';
+import { openPlantingSite } from '../../src/progression/lineage.js';
+import { makeOrnament } from '../../src/simulation/ornaments.js';
+import { addSettlements } from '../../src/rendering/settlements.js';
+import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage } from '../support/memory-storage.js';
+
+function startBuilding(terrain = 'meadow') {
+  const w = createWorld({ terrain });
+  w.nest.leaves = w.nest.twigs = 1.4;
+  stepWorld(w);
+  const site = construction(w, 1);
+  assert.ok(site);
+  assert.equal(site.parts.length, 0);
+  assert.equal(w.character.carrying, 'twig');
+  assert.equal(w.nest.twigs, 1.4 - 0.16);
+  assert.match(constructionCaption(w, 1), /小枝を運ぶ/);
+  return w;
+}
+
+function resume(w) {
+  const storage = memoryStorage();
+  assert.deepEqual(saveWorld(w, storage), { ok: true });
+  const restored = loadWorld(storage).world;
+  assert.deepEqual(restored, w);
+  return restored;
+}
+
+test('集落の敷地はほかの用途と重複せず、運搬途中と組み立て途中の再開で一束だけ届く', () => {
+  const w = startBuilding(), [site] = w.settlements;
+  assert.equal(openPlantingSite(w, site), false);
+  assert.equal(canStoreFruitAt(w, site), false);
+  assert.equal(makeOrnament(w, { type: 'pinwheel', x: site.x, y: site.y }, false).ok, false);
+  const moving = resume(w);
+  for (let i = 0; i < 50 && w.character.path.length; i++) stepWorld(w);
+  assert.equal(w.character.action, 'build');
+  assert.match(constructionCaption(w, 1), /土台/);
+  const working = resume(w);
+  stepWorld(w, 24);
+  assert.equal(site.parts.length, 1);
+  assert.equal(site.builder, null);
+  assert.equal(w.character.carrying, null);
+  assert.equal(w.diary.filter(entry => entry.type === 'settlement').length, 1);
+  for (const other of [moving, working]) {
+    stepWorld(other, w.tick - other.tick);
+    assert.deepEqual(other, w);
+  }
+  assert.equal(tryConstruction(actorView(w, w.characters[0]), assert.fail), false);
+  assert.deepEqual(validateWorld(w), { ok: true });
+});
+
+test('一日一束ずつ四工程で完成し、移転で敷地の実材料だけが地面へ一度戻る', () => {
+  const w = startBuilding(), [site] = w.settlements;
+  for (let i = 0; i < 4; i++) {
+    if (i) {
+      // この朝の着工に必要な在庫を維持し、時間帯と作業間隔を前の朝とそろえる。
+      w.tick = TICKS_PER_DAY * i;
+      const { x, y } = w.nest;
+      Object.assign(w.character, { x, y, previousX: x, previousY: y, target: null, path: [],
+        action: 'explore', intent: 'explore', lastBuildTick: w.tick, lastLeisureTick: w.tick,
+        lastCacheTick: w.tick, lastNestWorkTick: w.tick });
+      stepWorld(w);
+      assert.equal(w.character.carrying, i === 2 ? 'twig' : 'leaf');
+    }
+    for (let j = 0; j < 60 && site.builder; j++) stepWorld(w);
+    assert.equal(site.parts.length, i + 1);
+  }
+  assert.equal(w.records.memories.filter(entry => entry.type === 'settlement').length, 1);
+  const tile = tileAt(w, site.x, site.y);
+  tile.twigs = 0;
+  tile.fertility = 0.5;
+  w.nest.x++;
+  updateSettlements(w);
+  updateSettlements(w);
+  assert.equal(w.settlements.length, 0);
+  assert.equal(tile.twigs, 0.32);
+  assert.equal(tile.fertility, 0.5 + 0.32 * 0.06);
+});
+
+test('持ち出し前の不足と雨、足場の冠水、存在しない担当者や工程の破損を区別する', () => {
+  const poor = createWorld();
+  const view = actorView(poor, poor.characters[0]);
+  assert.equal(tryConstruction(view, assert.fail), false);
+  poor.nest.twigs = 2;
+  poor.weather = 'rain';
+  assert.equal(tryConstruction(view, assert.fail), false);
+  assert.equal(poor.nest.twigs, 2);
+  const w = startBuilding();
+  for (const damage of [
+    site => { site.builder = 9; },
+    site => { site.parts = [{ tick: 0 }, { tick: 1 }]; },
+    site => { site.materialTraits.leafWidth = -1; },
+    site => { site.home.x++; },
+  ]) {
+    const bad = structuredClone(w);
+    damage(bad.settlements[0]);
+    assert.equal(validateWorld(bad).ok, false);
+  }
+  const rain = structuredClone(w);
+  rain.weather = 'rain';
+  const ground = tileAt(rain, rain.character.x, rain.character.y);
+  const twigs = ground.twigs;
+  stepWorld(rain);
+  assert.equal(rain.settlements.length, 0);
+  assert.equal(ground.twigs, twigs + 0.16);
+  assert.equal(rain.character.carrying, null);
+  assert.deepEqual(validateWorld(rain), { ok: true });
+  const [site] = w.settlements;
+  const tile = tileAt(w, site.x, site.y);
+  tile.puddle = 1;
+  for (let i = 0; i < 50 && site.builder; i++) stepWorld(w);
+  assert.equal(site.parts.length, 0);
+  assert.equal(w.settlements.length, 0);
+  assert.equal(w.character.carrying, null);
+});
+
+test('草原・森・水辺で集落が異なり、貯蔵庫は在庫と鮮度を描く。通常幅と狭幅で再描画が一致する', () => {
+  for (const [terrain, kind] of [['meadow', 'arch'], ['grove', 'lodge'], ['waterside', 'lookout']]) {
+    const world = startBuilding(terrain), [site] = world.settlements;
+    assert.equal(site.kind, kind);
+    const fruits = [], figures = [{ point: { x: 2, y: 2 }, scale: 1, depth: 0.2 }];
+    world.foodCaches = [{ x: 0, y: 0, fruits }];
+    for (const tile of [8, 12]) {
+      const render = kind => {
+        const objects = [], pixels = [];
+        const ctx = { fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
+        addSettlements(objects, world, tile, 700, figures);
+        const item = objects.find(entry => entry.kind === kind);
+        item.draw(ctx);
+        if (kind === 'cache') assert.ok(item.y <= figures[0].depth);
+        return pixels;
+      };
+      let previous;
+      for (let i = 0; i <= 4; i++) {
+        site.parts = Array.from({ length: i }, (_, n) => ({ tick: n * TICKS_PER_DAY }));
+        const before = structuredClone(world);
+        const pixels = render('settlement');
+        assert.notDeepEqual(previous, pixels);
+        assert.deepEqual(pixels, render('settlement'));
+        assert.deepEqual(world, before);
+        previous = pixels;
+      }
+      assert.ok(render('border').length > 0);
+      fruits.length = 0;
+      const sizes = [];
+      for (const freshness of [1, 0.55, 0.2]) {
+        fruits.push({ freshness });
+        const pixels = render('cache');
+        assert.ok(pixels.some(([color]) => color === ['#ff8743', '#ba703d', '#978267'][sizes.length]));
+        sizes.push(pixels.length);
+      }
+      assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2]);
+    }
+  }
+});
+
+test('水辺の展望台は岸まで板を渡し、仕上げで手すりを付ける。池の向こうや陸地だけには架けない', () => {
+  const w = startBuilding('waterside'), [site] = w.settlements;
+  const render = tile => {
+    const objects = [], pixels = [];
+    addSettlements(objects, w, tile, 0, []);
+    objects.find(item => item.kind === 'bridge')?.draw({ fillRect(...args) { pixels.push(args); } });
+    return pixels;
+  };
+  site.parts = [{}, {}, {}];
+  assert.ok(render(12).length > 0, '標準の水辺では岸の展望台へ陸から架かる');
+  for (const tile of [8, 12]) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, shallow: 0 });
+      site.parts = [{}, {}, {}];
+      assert.deepEqual(render(tile), []);
+      const shore = tileAt(w, site.x + 3 * dx, site.y + 3 * dy);
+      Object.assign(shore, { shore: true, shallow: 0.4 });
+      site.parts.pop();
+      assert.deepEqual(render(tile), []);
+      site.parts.push({});
+      const boards = render(tile);
+      assert.ok(boards.length > 0);
+      site.parts.push({});
+      const before = structuredClone(w);
+      const finished = render(tile);
+      assert.ok(finished.length > boards.length);
+      assert.deepEqual(w, before);
+      shore.shallow = 0;
+      assert.deepEqual(render(tile), finished);
+      tileAt(w, site.x + dx, site.y + dy).terrain = 'water';
+      assert.deepEqual(render(tile), []);
+    }
+  }
+});

@@ -17,6 +17,10 @@
 | [assets/](assets/) | ぴかりんの原稿と原参考画像。[素材仕様](ASSET_SPECIFICATION.md)に用途と寸法を記載 |
 | [scripts/serve.mjs](scripts/serve.mjs) | 開発用HTTPサーバー。入口・ソース・素材を配信 |
 
+## 季節と観察の処理
+
+[季節](src/simulation/seasons.js)、[仲間](src/simulation/friends.js)、[建築](src/simulation/settlements.js)、[来訪者と外出](src/simulation/outings.js)は世界の更新と保存検証を担当する。[探索時の選択](src/character/outings.js)から建築や葉の追跡を始める。描画は同名のファイルを src/rendering/ に分け、[自動観察](src/ui/highlights.js)の選択履歴はカメラにだけ持たせる。
+
 ## テスト
 
 [実行手順](README.md#テスト)と[変更対象ごとの確認項目](AGENTS.md#確認の選び方)を参照する。コマンドは [package.json](package.json) で定義する。

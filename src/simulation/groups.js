@@ -6,7 +6,7 @@ import { materialProfile } from './heritage.js';
 import { abandonNest, changeHome, neutralArchitecture, returnNestMaterials, updateNestComfort } from './homes.js';
 import { surfaceWater } from './hydrology.js';
 import { emptyFurnishings, removeNestMaterial } from './nest-furnishing.js';
-import { distance, findPath, isWalkable, neighbors, ornamentAt, tileAt } from './spatial.js';
+import { distance, findPath, isWalkable, neighbors, fixtureAt, tileAt } from './spatial.js';
 import { breedingWindow, floorWater } from './habitat.js';
 import { daylight } from './time.js';
 
@@ -52,7 +52,7 @@ export function sharedFood(world) {
 function available(world, point) {
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || tile.stone || surfaceWater(tile) > 0.22
-    || distanceToHome(world, point) < 6 || ornamentAt(world, point)) return false;
+    || distanceToHome(world, point) < 6 || fixtureAt(world, point)) return false;
   return ![world.trees, world.flowers, world.bushes, world.foodCaches, world.abandonedNests]
     .some(list => list.some(other => !distance(point, other)));
 }

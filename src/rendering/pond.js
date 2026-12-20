@@ -1,5 +1,6 @@
 import { drawLilyPad } from './lily-pads.js';
 import { drawPondRipples } from './rain-ripples.js';
+import { isSnowing } from '../simulation/seasons.js';
 
 const WATER = '#61bdcf';
 
@@ -92,7 +93,7 @@ export function drawPondReflections(ctx, world, scene, drawings, wind, time, scr
     const ink = scratch(radius * 2, size);
     ink.clearRect(0, 0, radius * 2, size);
     drawings[i].drawCharacter(ink, radius - point.x, size - point.y);
-    const rainy = world.weather === 'rain';
+    const rainy = world.weather === 'rain' && !isSnowing(world);
     const gust = wind?.gust(point.x / tile, point.y / tile) ?? 0;
     for (let row = 0; row < rows; row++) {
       const distance = row / rows;
@@ -117,7 +118,7 @@ export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad,
   }
   surface(ctx, px, py, tile, h, time, world.weather);
   if (!pattern) return; // 地図の余白には草岸を複製しない。
-  if (world.weather === 'rain') drawPondRipples(ctx, world, x, y, tile, time, pattern.seed);
+  if (world.weather === 'rain' && !isSnowing(world)) drawPondRipples(ctx, world, x, y, tile, time, pattern.seed);
   if (pad) drawLilyPad(ctx, pad, px, py, tile, h);
 
   const n = isBank(world, x, y - 1), s = isBank(world, x, y + 1);
@@ -145,11 +146,13 @@ export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad,
   }
 }
 
-/** 浅瀬は実際に池と接する陸だけに、水量に応じた幅で広げる。 */
+/** 長雨では水没した低地からも隣へ広げる。岸の外では水の涸れた向きから引く。 */
 export function drawShallow(ctx, world, cell, x, y, tile, time, pattern) {
   if (!(cell.shallow > .035)) return;
-  const n = neighbor(world, x, y - 1)?.terrain === 'water', s = neighbor(world, x, y + 1)?.terrain === 'water';
-  const w = neighbor(world, x - 1, y)?.terrain === 'water', e = neighbor(world, x + 1, y)?.terrain === 'water';
+  const flood = world.simulationVersion >= 57 && world.seasons?.runoff > 20;
+  const connected = cell => cell?.terrain === 'water' || flood && cell?.shallow >= .6;
+  const n = connected(neighbor(world, x, y - 1)), s = connected(neighbor(world, x, y + 1));
+  const w = connected(neighbor(world, x - 1, y)), e = connected(neighbor(world, x + 1, y));
   if (!(n || s || w || e)) return;
   const px = x * tile, py = y * tile, extent = Math.max(1, Math.round(cell.shallow * tile));
   const glint = Math.floor(time / 760 + x * 3 + y) % 5;
@@ -163,7 +166,7 @@ export function drawShallow(ctx, world, cell, x, y, tile, time, pattern) {
       let next = null;
       if (depth === 1) next = '#bcdbb6';
       else if (depth > 1) {
-        next = depth <= 2 ? '#9bdac5' : '#7dcaca';
+        next = depth <= 2 ? '#9bdac5' : flood && depth >= 4 ? WATER : '#7dcaca';
         if (depth <= 3 && (j + glint) % 5 === 0 && i % 6 < 3) next = '#d3f5e2';
       }
       if (next === color) continue;

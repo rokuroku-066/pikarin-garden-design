@@ -23,3 +23,17 @@ export function gardenViewport(width, height, viewportWidth, viewportHeight, cha
   const top = Math.round(Math.max(viewportHeight - displayHeight, Math.min(0, viewportHeight / 2 - centerY * scale)));
   return { width: displayWidth, height: displayHeight, left, top };
 }
+
+// 連続したフレーム間で表示範囲を補間する。倍率変更時と動きを減らす設定では即時に合わせる。
+export function panHighlight(tour, placement, elapsed, reduced) {
+  const last = tour.frame;
+  if (!reduced && last && last.width === placement.width && last.height === placement.height) {
+    const ratio = 1 - Math.exp(-Math.max(0, Math.min(100, elapsed)) / 320);
+    for (const key of ['left', 'top']) {
+      if (Math.abs(placement[key] - last[key]) > 1) placement[key] = last[key] + (placement[key] - last[key]) * ratio;
+    }
+  }
+  tour.frame = { ...placement };
+  placement.left = Math.round(placement.left);
+  placement.top = Math.round(placement.top);
+}

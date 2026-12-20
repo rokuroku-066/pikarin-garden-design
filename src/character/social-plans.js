@@ -8,6 +8,7 @@ import { canRelocateTo } from '../simulation/homes.js';
 import { enjoyOrnament, ornamentPlan } from '../simulation/ornaments.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { dayInfo, daylight } from '../simulation/time.js';
+import { rememberLeisure } from '../simulation/friends.js';
 import { completePlay, plantingPlace, PLAY_STEPS, react, rememberChoice } from './social.js';
 import { detourFlowerAtStop, flowerAtStop, strollPath, strollPlan, strollStep } from './walks.js';
 
@@ -233,6 +234,7 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
   if (task.kind === 'stroll' || task.kind === 'ornament') lookAround(world, task);
   if (c.actionTicks < PAUSE_TICKS) return;
   if (task.kind === 'ornament') {
+    rememberLeisure(world, task.kind);
     s.lastChoice = task.kind;
     finishSocial(world, finish);
     return;
@@ -250,6 +252,7 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
     return;
   }
   const day = dayInfo(world).day;
+  rememberLeisure(world, task.kind);
   s.lastChoice = task.kind;
   if (task.kind === 'stroll') {
     s.walks.lastDay = day;

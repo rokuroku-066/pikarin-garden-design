@@ -28,6 +28,9 @@ import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
   canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
 import { rememberChoice, sharedRepair, tickSocial } from './social.js';
 import { socialCandidates, startMove, startSocial, stepSocialTask } from './social-plans.js';
+import { rememberLeisure, repetitionCost, stepFriend } from '../simulation/friends.js';
+import { tryOuting } from './outings.js';
+import { deliverConstruction } from '../simulation/settlements.js';
 
 const LEISURE_INTERVAL = 120;
 const BUILD_INTERVAL = 120;
@@ -379,6 +382,9 @@ function leisure(world, rain = false) {
     for (const point of points) candidates.push({ ...point, kind: 'bush',
       score: interest - distance(c, point) * 0.25 - (point.y < bush.y ? 0.05 : 0) });
   }
+  if (world.simulationVersion >= 57) {
+    for (const point of candidates) point.score -= repetitionCost(world, point.task?.kind ?? point.kind);
+  }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) {
     if (point.kind === 'social') {
@@ -446,6 +452,7 @@ function findSun(world, requireGain = false) {
 }
 
 function explore(world) {
+  if (world.simulationVersion >= 57 && tryOuting(world, start)) return;
   const character = world.character;
   const activity = world.actor?.traits.activity ?? 0.5;
   const range = { curious: 12, balanced: 9, cautious: 6 }[world.config.personality];
@@ -704,6 +711,7 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  if (stepFriend(world, start, move)) return;
   if (watchBird(world, needsCare)) return;
   if (character.intent === 'social') {
     stepSocialTask(world, { start, move, finish, needsCare });
@@ -832,7 +840,7 @@ export function stepCharacter(world) {
     } else if (character.intent === 'build') {
       faceNestTarget(world);
       if (character.actionTicks < 24) return;
-      if (deliverSplitMaterial(world)) {
+      if (deliverSplitMaterial(world) || deliverConstruction(world)) {
         finish(character);
         decide(world);
         return;
@@ -870,6 +878,7 @@ export function stepCharacter(world) {
         : subject.y < character.y ? 'back' : 'front';
       if (character.actionTicks < 20) return;
       world.stats.inspections += 1;
+      rememberLeisure(world, character.inspectKind);
       finish(character);
     } else if (character.intent === 'shake') {
       if (character.actionTicks < 8) return;

@@ -1,5 +1,6 @@
 import { PIKARIN_SIZE, PIKARIN_ANCHOR, pikarinScale } from './pikarin.js';
-import { gardenViewport } from './viewport.js';
+import { gardenViewport, panHighlight } from './viewport.js';
+import { friendScene } from '../simulation/friends.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
 import { greetings } from '../character/greeting.js';
 import { familySunbaths } from '../character/family-sunbath.js';
@@ -333,7 +334,7 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
   const flower = memories?.get(selected.id);
   const neighbor = figures.length > 1 && selected.character.action === 'sleep'
     ? dreamNeighbor(actorView(world, selected)) : null;
-  const meeting = focus.wave ?? focus.familySunbath ?? focus.approach;
+  const meeting = focus.wave ?? focus.familySunbath ?? focus.approach ?? friendScene(world, focus.id);
   const partnerId = neighbor?.id ?? flower?.partnerId ?? meeting?.partnerId;
   const partner = partnerId != null && figures.find(f => f.id === partnerId);
   let pairCenter;
@@ -353,7 +354,7 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     pairCenter = (left + right) / 2 - offsetX;
   }
   // すれ違いの歩幅とは独立に、二人の中間に寄り、休憩後は元の追従に戻る。
-  const together = scene.sharedFlower || scene.dreamNeighborId || meeting;
+  const together = partner && (scene.sharedFlower || scene.dreamNeighborId || meeting);
   if (together || previous?.partnerShift || previous?.dreamLift) {
     const slide = dt * CAMERA_SPEED;
     const goal = together ? (pairCenter ?? (partner.point.x + focus.point.x) / 2) - focus.point.x : 0;
@@ -413,6 +414,7 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
     placement.top = Math.round(bounds
       ? clamp(centered, top - margin * scale, bounds.bottom - placement.height) : centered);
   }
+  if (camera.tour) panHighlight(camera.tour, placement, camera.elapsed ?? 0, camera.reduced);
   const scale = placement.width / layout.pixelWidth;
   const visibleBounds = {
     left: clamp(-placement.left / scale, 0, layout.pixelWidth),

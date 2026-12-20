@@ -2,7 +2,8 @@ import { clamp, ENVIRONMENT_INTERVAL, MAX_TREES, MAX_FRUIT, MAX_SEEDS, TICKS_PER
 import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent, recordEventAt } from './events.js';
 import { daylight, seasonInfo } from './time.js';
-import { distance, ornamentAt, reachableIndices, tileAt, tileIndex } from './spatial.js';
+import { growLandmark, isSnowing } from './seasons.js';
+import { distance, fixtureAt, reachableIndices, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
 import { initialHeritage, inheritHeritage, heritageWater, traitValue, addGroundMaterial } from './heritage.js';
 import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
@@ -64,7 +65,7 @@ export function changeWeather(world) {
   const weather = chance < rain ? 'rain' : chance < rain + sun ? 'sunny' : 'cloudy';
   if (world.weather !== weather) {
     world.weather = weather;
-    recordEvent(world, 'weather', { rain: '雨が降りはじめた。',
+    recordEvent(world, 'weather', { rain: isSnowing(world) ? '雪が降りはじめた。' : '雨が降りはじめた。',
       sunny: '空が晴れた。', cloudy: '雲が広がった。' }[weather]);
   }
 }
@@ -83,7 +84,7 @@ function restoreFoodSource(world) {
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
     const tile = world.tiles[index];
     if (distanceToHome(world, point) < 2 || tile.wear >= 0.3 || tile.shallow >= 0.55 || tile.shade >= 0.7
-      || tile.fertility < 0.24 || bushCrowdsPoint(world, point) || ornamentAt(world, point)
+      || tile.fertility < 0.24 || bushCrowdsPoint(world, point) || fixtureAt(world, point)
       || world.trees.some(tree => distance(point, tree) < 4)
       || world.seeds.some(seed => !distance(seed, point))) continue;
     world.seeds.push({ ...point, wild: true, age: 0, heritage: initialHeritage(world, point, 'wild-tree') });
@@ -149,6 +150,7 @@ export function updateEnvironment(world) {
       * (1 - tile.shallow * 0.8);
     // 既存の木部は縮めず、若木の今後の成長だけを実際に空いている広さへ制限する。
     tree.growth += Math.min(Math.max(0, space.limit - tree.growth), growth * space.rate);
+    growLandmark(world, tree, tile, assimilation, room);
     if (before < 0.8 && tree.growth >= 0.8) {
       world.stats.matured += 1;
       recordEventAt(world, 'growth', `若木が育ち、実をつけられる大きさになった（${tree.x + 1}, ${tree.y + 1}）。`, tree, { treeId: tree.id });
@@ -202,7 +204,7 @@ export function updateEnvironment(world) {
       && tile.fertility > 0.24 && tile.wear < 0.48 && tile.shade < 0.7
       && tile.shallow < 0.55
       && distanceToHome(world, seed) > 1
-      && !bushCrowdsPoint(world, seed) && !ornamentAt(world, seed)
+      && !bushCrowdsPoint(world, seed) && !fixtureAt(world, seed)
       && world.trees.every(tree => distance(tree, seed) >= 4)
       && seedHasTreeSpace(seed, tile, seedSpace);
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
