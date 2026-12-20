@@ -23,6 +23,8 @@
 
 [観察中の出会い](src/ui/visit.js)と[夜の蛍](src/ui/night-watch.js)は、カメラが選んだ対象を追う。[夢の進行](src/character/dreams.js)は睡眠時間に応じた場面を描画と字幕に渡す。[親子の出来事](src/ui/family-story.js)を自動観察と[家族の物語](src/ui/story-album.js)で共有し、[前年との比較](src/ui/year-photos.js)は保存した季節写真と現在の全景から同じ場所を切り出す。
 
+[広場・敷石・花壇の描画](src/rendering/village.js)は現在の建物と踏み跡を読み、[夢のしぐさ](src/rendering/dream-poses.js)は一人と二人の雲で共有する。[建物と親子の小窓](src/ui/story-picture.js)は完成記録や習得時のしぐさと観察対象を照合し、字幕を配置した後の空きに表示する。
+
 ## テスト
 
 [実行手順](README.md#テスト)と[変更対象ごとの確認項目](AGENTS.md#確認の選び方)を参照する。コマンドは [package.json](package.json) で定義する。

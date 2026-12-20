@@ -3,6 +3,7 @@ import { CHEEK_COLORS, dreamColor } from './coat.js';
 import { mixColor } from '../core/color.js';
 import { dreamScene } from '../character/dreams.js';
 import { DREAM_WIDTH, DREAM_HEIGHT, dreamPlacement, dreamBeat } from './dream-pair.js';
+import { poses, smallPoses } from './dream-poses.js';
 
 const WIDTH = 39, HEIGHT = 28;
 const EDGE = '#635786', MILK = '#fffdf5', SHADE = '#dbd8f7';
@@ -242,12 +243,33 @@ const tiny = {
   fruit: ['    # gg ', '  dd#gad ', ' dtwdoood', ' dowooodd', ' dooooodd', '  dooood ', '   dddd  '],
   play: ['   sss   ', '  syyys  ', ' sywwwys ', ' sywwwys ', ' sywwwys ', '  syyys  ', '   sss   '],
 };
-const sleepy = pikarin.map(row => row.replaceAll('we', 'yy'));
-const sleepyLittle = little.map(row => row.replaceAll('w', 'y'));
+const hug = pikarin.map(row => row.replaceAll('we', 'yy'));
+const hugLittle = little.map(row => row.replaceAll('w', 'y').replaceAll('eyyye', 'eeyee'));
+
+// 翼や花弁を左右に広げ、足を乗せても題材の色と輪郭を残す。
+const rideColumns = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7, 7, 8];
+const rides = Object.fromEntries(Object.entries(tiny).map(([kind, rows]) =>
+  [kind, rows.map(row => rideColumns.map(i => row[i]).join(''))]));
+const flakes = {
+  butterfly: [' b ', 'blb', ' b '], flower: [' ff', 'fhf', 'ff '],
+  fruit: [' ag', 'gag', 'gg '], play: [' s ', 'sys', ' s '],
+};
+
+function starrySky(ctx, x, y, dir, bob) {
+  for (let i = -9; i <= 9; i++) {
+    const span = Math.round(11 * Math.sqrt(1 - (i / 9) ** 2));
+    ctx.fillStyle = i < 1 ? '#7163ad' : '#9785d4';
+    ctx.fillRect(x - span, y + 14 + i, span * 2 + 1, 1);
+  }
+  for (const [dx, dy] of [[-6, 9], [0, 7], [6, 10], [9, 14], [-9, 15]]) {
+    stamp(ctx, [' y ', 'ywy', ' y '], x + dir * (dx - 1), y + dy - 1 + bob, dir);
+  }
+}
 
 // 両側の物語を雲の内側に向ける。座標の基準は各自の場面の上辺中央。
 function story(ctx, beat, body, x, y, dir) {
   const { page, kind, phase, color } = beat;
+  const pose = body === little ? smallPoses : poses;
   const bob = Math.round(Math.sin(phase)), sway = Math.round(2 * Math.cos(phase));
   // 上端に寄るときは、二人の雲の外側のくびれをよける。
   const drift = Math.round(Math.cos(phase));
@@ -259,41 +281,45 @@ function story(ctx, beat, body, x, y, dir) {
   switch (page) {
     case 'lift':
       subject(drift, 4 + bob);
-      actor(0, 23);
+      actor(0, 24, pose.lift);
       break;
     case 'ride':
-      subject(drift, 16 + bob);
-      actor(drift, 16 + bob);
+      for (const s of [-1, 1]) {
+        stamp(ctx, ['l', 'l', 'l', ' ', 'l'], side(s * 10), y + 14 + bob);
+      }
+      stamp(ctx, rides[kind], side(-7), y + 15 + bob, dir, colors);
+      actor(0, 15 + bob, pose.cheer);
       break;
     case 'shower': {
-      const tint = { butterfly: palette.b, flower: colors.f, fruit: palette.g, play: palette.s }[kind];
-      for (let i = 0; i < 5; i++) {
-        const fall = Math.floor(6 + (phase * 4 + i * 9) % 14);
-        ctx.fillStyle = tint;
-        ctx.fillRect(side(i * 4 - 8 + Math.round(Math.sin(phase + i))), y + fall, 2, 1);
+      for (let i = 0; i < 6; i++) {
+        const fall = Math.floor(7 + (phase * 4 + i * 7) % 12);
+        const dx = i * 3 - 9 + Math.round(Math.sin(phase + i));
+        stamp(ctx, flakes[kind], side(dx), y + fall, dir, colors);
       }
-      subject(6, 7 + bob);
-      actor(-3, 22);
+      subject(6, 5 + bob);
+      actor(-2, 23, pose.cheer);
       break;
     }
     case 'follow':
-      subject(7 + bob, 10 + sway);
-      actor(-4 + bob, 22 - Math.round(Math.abs(Math.sin(phase * 2)) * 3));
+      stamp(ctx, ['lllll', '     ', ' lll '], side(-11), y + 10 + bob, dir);
+      subject(8 + bob, 10 + sway);
+      actor(-3, 21 - Math.round(Math.abs(Math.sin(phase * 2)) * 3), pose.run);
       break;
     case 'stars':
-      for (let i = -1; i <= 1; i++) sparkle(ctx, side(i * 7 + sway), y + 6 + i * i, i === bob);
+      starrySky(ctx, x, y, dir, bob);
       subject(6, 15 + bob);
-      actor(-3, 19 + bob);
+      actor(-3, 21 + bob);
       break;
     case 'hug':
-      actor(0, 19 + bob);
+      actor(0, 19 + bob, body === little ? hugLittle : hug);
       subject(0, 15 + bob);
-      stamp(ctx, ['#ys     sy#', ' ##     ## '], side(-5), y + 17 + bob, dir, colors);
+      dreamer(ctx, ['##       ##', '#ys     sy#', ' ##     ## '], side(-5), y + 16 + bob, beat, dir);
       break;
     case 'hush':
-      actor(-3, 22, body === little ? sleepyLittle : sleepy);
-      subject(6, 15);
-      stamp(ctx, ['vvvv', '  v ', ' v  ', 'vvvv'], side(4 + bob), y + 6 + bob, 1);
+      subject(7, 15);
+      actor(-3, 21, pose.sleep);
+      stamp(ctx, ['vvv', ' v ', 'vvv'], x - 4, y + 9);
+      stamp(ctx, ['vvvvv', '   v ', '  v  ', ' v   ', 'vvvvv'], x + 1 + bob, y + 5 + bob);
       break;
   }
 }

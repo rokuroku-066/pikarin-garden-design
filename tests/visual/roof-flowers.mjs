@@ -41,8 +41,9 @@ export async function roofFlowersCase(isolatedPage, screenshot, width) {
         }
         return n;
       });
-    }, colors);
+    }, [...colors, '#ffdf69']);
     assert.ok(counts.every(n => n > 0));
+    assert.match(await roof.textContent(), /金の房/);
     assert.ok(await page.locator('#sheet-content').evaluate(el => el.scrollWidth <= el.clientWidth));
     await screenshot(page, 'roof-flowers-' + width);
     await press(roof.getByRole('button', { name: /1号の家系図/ }));

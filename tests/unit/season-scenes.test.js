@@ -4,10 +4,13 @@ import { createWorld } from '../../src/simulation/world.js';
 import { updateFlowers, updateGarden } from '../../src/simulation/ecology.js';
 import { updateHydrology } from '../../src/simulation/hydrology.js';
 import { tileAt, reachableIndices } from '../../src/simulation/spatial.js';
+import { sunbathPose } from '../../src/character/sunbath-pose.js';
+import { gardenSceneLayout, WORLD_MARGIN } from '../../src/rendering/scene-layout.js';
 import { treeShadeAt } from '../../src/simulation/tree-structure.js';
 import { fruitTreeGeometry } from '../../src/rendering/fruit-tree.js';
 import { updateSeasons, stepOnSeasonGround, growLandmark, isSnowing, RAINBOW_TICKS } from '../../src/simulation/seasons.js';
-import { drawSeasonGround, drawRainbow, drawBloomWave, drawSnowfall, drawRoofSnow, drawTreeSnow } from '../../src/rendering/seasons.js';
+import { drawSeasonGround, drawSeasonLife, seasonBlend, drawRainbow, drawBloomWave,
+  drawSnowfall, drawRoofSnow, drawTreeSnow } from '../../src/rendering/seasons.js';
 
 function weather(world, name, intervals) {
   world.weather = name;
@@ -131,6 +134,110 @@ function pixels(draw) {
   } });
   return dots;
 }
+
+test('季節の前半は当季の色を保ち、後半は次の色へ連続して移る', () => {
+  assert.deepEqual([0, .25, .5, .75, 1].map(seasonBlend), [0, 0, 0, .5, 1]);
+  assert.ok(seasonBlend(.6) > 0 && seasonBlend(.6) < .5);
+  assert.ok(seasonBlend(.99) < 1 && seasonBlend(.99) > .99);
+});
+
+test('春の花びらは開花中の株の色で、そばを歩く時だけ舞う。水面・雪には出ない', () => {
+  const w = readyPatch(), flower = w.flowers[0];
+  flower.heritage.color = '#ff9588';
+  w.weather = 'sunny';
+  for (const t of w.tiles) Object.assign(t, { terrain: 'land', shallow: 0, puddle: 0, stone: false });
+  for (const compact of [false, true]) {
+    const pose = { x: flower.x, y: flower.y, moving: true };
+    const scene = gardenSceneLayout(w, { compact, pose });
+    const petals = time => pixels(ctx => drawSeasonLife(ctx, w, scene, { key: 'spring' }, time));
+    assert.deepEqual(petals(0), []);
+    flower.phase = 'bloom';
+    const snapshot = structuredClone(w), resting = petals(0);
+    assert.equal(resting.filter(([color]) => color === flower.heritage.color).length, 4);
+    assert.ok(resting.every(([, , , y]) => y > (flower.y + .7) * scene.tile));
+    assert.notDeepEqual(petals(710), resting);
+    assert.deepEqual(petals(0), resting);
+    assert.deepEqual(w, snapshot);
+    pose.moving = false;
+    assert.deepEqual(petals(710), resting);
+    pose.moving = true;
+    w.weather = 'rain';
+    assert.deepEqual(petals(710), resting);
+    w.weather = 'sunny';
+    w.seasons.snow = .1;
+    assert.deepEqual(petals(710), []);
+    w.seasons.snow = 0;
+    for (const t of w.tiles) t.shallow = .5;
+    assert.deepEqual(petals(0), []);
+    for (const t of w.tiles) t.shallow = 0;
+    const x = flower.x;
+    delete flower.x;
+    assert.deepEqual(petals(0), []);
+    flower.x = x;
+    flower.phase = 'bud';
+  }
+});
+
+test('夏の日なたは日光浴で回復中の住人だけを照らし、木陰で弱まり曇天・夜には出ない', () => {
+  const w = createWorld({ season: 'summer' });
+  const c = w.character, cell = tileAt(w, c.x, c.y);
+  Object.assign(c, { path: [], target: { x: c.x, y: c.y }, intent: 'sunbathe', action: 'sunbathe', light: 50 });
+  for (const compact of [false, true]) {
+    w.weather = 'sunny';
+    w.tick = 600;
+    cell.shade = 0;
+    const scene = gardenSceneLayout(w, { compact });
+    const light = time => pixels(ctx => drawSeasonLife(ctx, w, scene, { key: 'summer' }, time,
+      [{ sunlight: sunbathPose(w) }]));
+    const full = light(0);
+    assert.ok(full.length);
+    assert.notDeepEqual(light(700), full);
+    assert.deepEqual(light(0), full);
+    cell.shade = .5;
+    assert.ok(light(0)[0][1] < full[0][1]);
+    w.weather = 'cloudy';
+    assert.deepEqual(light(0), []);
+    w.weather = 'sunny';
+    w.tick = 1800;
+    assert.deepEqual(light(0), []);
+    w.tick = 600;
+    c.path.push({ x: c.x + 1, y: c.y });
+    assert.deepEqual(light(0), []);
+    c.path = [];
+  }
+});
+
+test('四隅で舞い上がる落ち葉と雪は余白内。動き軽減中や踏んでいない場所には舞わない', () => {
+  const w = createWorld();
+  w.tick = 600;
+  for (const tile of [8, 12]) for (const x of [0, w.width - 1]) for (const y of [0, w.height - 1]) {
+    const cell = tileAt(w, x, y);
+    Object.assign(cell, { terrain: 'land', stone: false, puddle: 0, shallow: 0 });
+    const airborne = time => pixels(ctx => {
+      const paint = drawSeasonGround(ctx, w, cell, x, y, tile, 31, time);
+      if (paint) assert.ok(time > 0);
+      paint?.();
+    });
+    for (const snow of [0, .75]) {
+      w.seasons.snow = snow;
+      cell.leafCover = snow ? 0 : 1;
+      assert.deepEqual(airborne(1000), airborne(0));
+      stepOnSeasonGround(w, { x, y });
+      w.tick += 4;
+      const snapshot = structuredClone(cell), still = airborne(0), moving = airborne(1000);
+      assert.notDeepEqual(moving, still);
+      assert.deepEqual(airborne(1000), moving);
+      assert.deepEqual(cell, snapshot);
+      for (const [, , px, py, width, height] of moving) {
+        assert.ok(px >= -WORLD_MARGIN.left && px + width <= w.width * tile + WORLD_MARGIN.right);
+        assert.ok(py >= -WORLD_MARGIN.top && py + height <= w.height * tile + WORLD_MARGIN.bottom);
+      }
+      w.tick += 10;
+      assert.deepEqual(airborne(1000), airborne(0));
+      if (snow) assert.deepEqual(airborne(0), still);
+    }
+  }
+});
 
 test('踏んだ落ち葉、積雪、足跡、虹、開花を両画面幅で描き、再描画しても庭を変えない', () => {
   const w = createWorld({ season: 'autumn' });

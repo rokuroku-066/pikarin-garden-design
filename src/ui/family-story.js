@@ -72,8 +72,7 @@ function moments(world, actor, since, parentId) {
 export function familyStory(world, actor) {
   const items = moments(world, actor, world.tick - 31);
   if (!items.length) return null;
-  const { kind, tick, caption } = items.reduce((best, item) => item.tick > best.tick ? item : best);
-  return { kind, tick, caption };
+  return items.reduce((best, item) => item.tick > best.tick ? item : best);
 }
 
 export function familyStories(world, actor) {

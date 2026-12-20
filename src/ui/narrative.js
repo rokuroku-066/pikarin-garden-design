@@ -1,7 +1,7 @@
 import { friendScene } from '../simulation/friends.js';
 import { isSnowing } from '../simulation/seasons.js';
 import { outingScene } from '../simulation/outings.js';
-import { constructionCaption } from '../simulation/settlements.js';
+import { BUILDINGS, completedBuilding, constructionCaption } from '../simulation/settlements.js';
 import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
@@ -135,6 +135,8 @@ export function describeAction(world, pose) {
   if (outing) return outing.caption;
   const project = actor && constructionCaption(world, actor.id);
   if (project) return project;
+  const finished = actor && completedBuilding(world, actor.id);
+  if (finished) return BUILDINGS[finished.site.kind] + 'が完成したよ！';
   const company = actor && friendScene(world, actor.id);
   if (company) return company.caption;
   if (actor?.travellingSeed) return 'ふわふわの毛に、小さな種がくっついています';

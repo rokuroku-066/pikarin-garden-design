@@ -87,7 +87,8 @@ function paintScene(visualTime, poses) {
   const layout = gardenSceneLayout(world, { compact, poses, actorId, previous: lastLayout,
     elapsed: motionPreference.matches ? undefined : elapsed });
   lastLayout = layout;
-  const camera = game.camera.tour ? { ...game.camera, center: highlightCenter(world, layout, highlight),
+  const camera = game.camera.tour ? { ...game.camera,
+    center: highlightCenter(world, layout, highlight, viewportWidth, viewportHeight),
     elapsed, reduced: motionPreference.matches } : game.camera;
   const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, camera);
   if (!view) return;

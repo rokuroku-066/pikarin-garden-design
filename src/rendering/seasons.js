@@ -3,6 +3,20 @@ import { petalColor, mixColor } from '../core/color.js';
 import { RAINBOW_TICKS, PRINT_TICKS, LEAF_TICKS, WAVE_GLOW, waveAge } from '../simulation/seasons.js';
 import { hash, paintPixels } from './pixels.js';
 
+export const summerPalette = {
+  grass: ['#53a46d', '#58a970', '#5dae74', '#62b277', '#67b67b'],
+  dry: ['#93ae5c', '#98b260', '#9db664', '#a2ba68', '#a7be6b'],
+  shaded: ['#45966b', '#4a9b6e', '#4fa072', '#54a475', '#59a879'],
+  tuft: '#347f55', tuftLight: '#ade573', leavesDark: '#2e604a', leaves: '#407c4c',
+  leavesLight: '#5e9953', leavesTop: '#8bbb66',
+};
+
+/** 先の季節への色移りは後半だけ。日照や生長の係数には使わない。 */
+export function seasonBlend(progress) {
+  const t = clamp(progress * 2 - 1);
+  return t * t * (3 - 2 * t);
+}
+
 const spectrum = ['#ff737f', '#ffaf57', '#fff178', '#91e78c', '#73e3f3', '#849aff', '#d7a0ff'];
 const leaves = [
   { s: '#a33f2b', c: '#ec5435', h: '#ffaf57' },
@@ -10,14 +24,82 @@ const leaves = [
   { s: '#8e392f', c: '#df473e', h: '#ff9670' },
 ];
 const leaf = [' hh ', 'hccs', 'css ', 's   '];
+const broadLeaf = [' hh ', 'hchc', 'cccs', ' ss '];
 const snowTones = ['#eef9ff', '#e8f6ff', '#e4f1fd', '#e7f3ff'];
 const freshLeaf = [' hh ', 'hccs', 'css '];
 const crystal = [' h ', 'hwh', ' s '];
 const frost = { h: '#eaf8ff', w: '#ffffff', s: '#bad8ee' };
+const SNOW_PUFF_TICKS = 6;
 
 function box(ctx, color, x, y, width = 1, height = 1) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), width, height);
+}
+
+function petalGround(world, tile, x, y) {
+  if (x < 0 || y < 0 || x + 2 >= world.width * tile || y + 1 >= world.height * tile) return false;
+  for (let row = Math.floor(y / tile); row <= Math.floor((y + 1) / tile); row++) {
+    for (let col = Math.floor(x / tile); col <= Math.floor((x + 2) / tile); col++) {
+      const cell = world.tiles[row * world.width + col];
+      if (cell?.terrain !== 'land' || cell.stone || cell.shallow > .035 || cell.puddle > .35) return false;
+    }
+  }
+  return true;
+}
+
+function springPetals(ctx, world, { tile, figures }, flower, time) {
+  const x = (flower.x + .5) * tile, y = (flower.y + .7) * tile;
+  let breeze = 0;
+  if (time > 0 && world.weather !== 'rain') {
+    for (const { pose, point } of figures ?? []) {
+      if (pose?.moving) breeze = Math.max(breeze, 1 - Math.hypot(point.x - x, point.y - y) / (2 * tile));
+    }
+  }
+  const color = petalColor(flower);
+  for (let i = 0; i < 4; i++) {
+    const h = hash(flower.x, flower.y, flower.id * 4 + i);
+    const side = i % 2 ? 1 : -1;
+    const lift = breeze ? breeze * (.5 + .5 * Math.sin(time / 360 + h % 7)) : 0;
+    const px = Math.round(x + side * (tile / 2 + h % tile + 8 * lift));
+    // 地面の花びらは同じ列に並ぶ隣の花や茎よりも下に散らす。
+    const py = Math.round(y + 3 + (h >>> 8) % tile - 16 * lift);
+    if (!petalGround(world, tile, px, py)) continue;
+    box(ctx, color, px, py + 1, 3);
+    box(ctx, '#fff7ea', px + (h & 1), py, 2);
+  }
+}
+
+function summerLight(ctx, { point: { x, y }, scale }, strength, time) {
+  const pulse = time ? .88 + .12 * Math.sin(time / 710) : 1;
+  ctx.save();
+  // 日なたの斑。影を消さずに足元の外側まで照らす。
+  for (let row = -6; row <= 5; row++) {
+    const radius = Math.round((22 - row * row / 2) * scale);
+    ctx.globalAlpha = strength * pulse * (.36 - Math.abs(row) * .04);
+    box(ctx, '#fff691', x - radius, y + row, radius * 2);
+  }
+  ctx.globalAlpha = strength * pulse * .84;
+  for (const side of [-1, 1]) {
+    box(ctx, '#fffbc6', x + side * 16 * scale - 3, y + side, 6);
+    box(ctx, '#ffed75', x + side * 20 * scale - 1, y + side - 2, 3);
+  }
+  ctx.restore();
+}
+
+/** 住人や株より奥に描き、顔や行動の対象に重ねない。 */
+export function drawSeasonLife(ctx, world, scene, season, time, drawings) {
+  if (!(world.simulationVersion >= 57) || !world.seasons || world.seasons.snow > 0) return;
+  if (season.key === 'spring' && Array.isArray(world.flowers)) {
+    for (const flower of world.flowers) {
+      if (flower?.phase !== 'bloom' || !Number.isFinite(flower.x) || !Number.isFinite(flower.y)) continue;
+      springPetals(ctx, world, scene, flower, time);
+    }
+  } else if (season.key === 'summer' && world.weather === 'sunny') {
+    for (const [i, figure] of (scene.figures ?? []).entries()) {
+      const light = drawings?.[i]?.sunlight;
+      if (light?.strength > 0) summerLight(ctx, figure, light.strength, time);
+    }
+  }
 }
 
 /** 虹は視野いっぱいに弧を描く。地面の上、人物や木の奥に置く。 */
@@ -73,13 +155,30 @@ function snowCover(ctx, cell, tile, px, py, h, depth, age) {
     box(ctx, '#d4e5f8', x - 1, y + 1, 4);
     box(ctx, '#ffffff', x, y, 3);
   } else if (h % 7 === 0) paintPixels(ctx, crystal, frost, x, y);
-  if (age < PRINT_TICKS && !cell.stone) {
+  if (age >= 0 && age < PRINT_TICKS && !cell.stone) {
     ctx.globalAlpha = clamp(white * 3) * clamp((PRINT_TICKS - age) / 50);
+    const width = tile > 8 ? 3 : 2;
     for (const side of [-1, 1]) {
-      const dx = px + tile / 2 + (side < 0 ? -3 : 1), dy = py + tile / 2 + side;
-      box(ctx, '#6d97c2', dx, dy - 1, 2, 2);
-      box(ctx, '#9cbcdb', dx, dy, 2);
-      box(ctx, '#fff', dx, dy + 1, 2);
+      const dx = px + tile / 2 + (side < 0 ? -width - 1 : 1), dy = py + tile / 2 + side;
+      box(ctx, '#537fa7', dx, dy - 1, width);
+      box(ctx, '#94b8d9', dx, dy, width);
+      box(ctx, '#fff', dx, dy + 1, width);
+    }
+  }
+  ctx.restore();
+}
+
+// 着地したマスから広がる雪は、積雪量と踏んでからの経過時間で濃さを決める。
+function snowPuff(ctx, cx, cy, h, depth, age) {
+  const t = age / SNOW_PUFF_TICKS;
+  ctx.save();
+  ctx.globalAlpha = clamp(depth * 3) * (1 - t * t);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = cx + side * (8 + i * 2 + t * 10);
+      const y = cy - (5 + i * 4 + (h & 3)) * Math.sin(Math.PI * t);
+      box(ctx, '#93b9d9', x, y + 1, 3 - i);
+      box(ctx, '#fff', x, y, 3 - i);
     }
   }
   ctx.restore();
@@ -93,10 +192,10 @@ function leafPile(ctx, cell, tile, px, py, h, lift, airborne) {
     const x = px + a % (tile - 3), y = py + (a >>> 9) % (tile - 3);
     const colors = leaves[a % leaves.length];
     if (airborne) {
-      const dx = (a & 2 ? 1 : -1) * (9 + n * 4) * lift;
-      const dy = (11 + n * 3) * lift;
+      const dx = ((n + h) % 2 ? 1 : -1) * (16 + n * 3) * lift;
+      const dy = (9 + n * 4) * lift;
       paintPixels(ctx, leaf, colors, Math.round(x + dx), Math.round(y - dy), lift > .75);
-    } else paintPixels(ctx, freshLeaf, colors, x, y, !!(a & 2));
+    } else paintPixels(ctx, a & 1 ? freshLeaf : broadLeaf, colors, x, y, !!(a & 2));
   }
 }
 
@@ -108,11 +207,17 @@ export function drawSeasonGround(ctx, world, cell, x, y, tile, h, time) {
   let airborne;
   if (land && cell.leafCover && !cell.stone && cell.puddle < .65) {
     const age = world.tick - cell.leafStep;
-    const lift = time > 0 && age < LEAF_TICKS ? Math.sin(Math.PI * age / LEAF_TICKS) : 0;
+    const lift = time > 0 && age >= 0 && age < LEAF_TICKS ? Math.sin(Math.PI * age / LEAF_TICKS) : 0;
     leafPile(ctx, cell, tile, x * tile, y * tile, h, lift, false);
     if (lift > 0) airborne = () => leafPile(ctx, cell, tile, x * tile, y * tile, h, lift, true);
   }
-  if (snow) snowCover(ctx, cell, tile, x * tile, y * tile, h, snow, land ? world.tick - cell.snowStep : Infinity);
+  if (snow) {
+    const age = land ? world.tick - cell.snowStep : Infinity;
+    snowCover(ctx, cell, tile, x * tile, y * tile, h, snow, age);
+    if (time > 0 && !cell.stone && age >= 0 && age < SNOW_PUFF_TICKS) {
+      return () => snowPuff(ctx, (x + .5) * tile, (y + .5) * tile, h, snow, age);
+    }
+  }
   return airborne;
 }
 

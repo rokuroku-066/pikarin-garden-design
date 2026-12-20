@@ -462,6 +462,8 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     update();
     if (confirming) confirm(confirming);
     announce(paused ? '一時停止中。手入れを予約できます。' : '再開しました');
+    // 停止中は次のフレームが来ないので、案内を避けて小窓を置き直す。
+    if (paused) redraw();
   };
   for (const opener of controls.querySelectorAll('[data-open]')) {
     opener.onclick = () => page === opener.dataset.open ? close() : open(opener.dataset.open);

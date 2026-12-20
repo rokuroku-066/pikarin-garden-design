@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { drawDream, drawPairedDream } from '../../src/rendering/dreams.js';
+import { drawFirefly, fireflyPoint } from '../../src/rendering/fireflies.js';
+import { gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { nightHighlight } from '../../src/ui/night-watch.js';
+import { highlightCenter } from '../../src/ui/visit.js';
 import { chooseHighlight, startHighlights, stopHighlights } from '../../src/ui/highlights.js';
 
 function sleepingGarden() {
@@ -95,6 +98,30 @@ test('二人の夢は別々の入眠時刻と花色を保ち、最後に眺め�
   assert.doesNotMatch(describeAction(world), /夢/);
 });
 
+test('二人の雲でも横顔と正面を描き分け、静止時も動いている時も雲のふちを隠さない', () => {
+  const world = sleepingGarden();
+  const [adult] = world.characters;
+  adult.personality.dream = 'flower';
+  const child = structuredClone(adult);
+  child.id = 2;
+  child.ageTicks = 400;
+  child.personality.dream = 'butterfly';
+  adult.traits.appearance = { cheek: 'peach' };
+  child.traits.appearance = { cheek: 'honey' };
+  world.characters.push(child);
+  for (let page = 1; page < 8; page++) {
+    child.character.actionTicks = world.character.actionTicks = 12 + page * 136;
+    for (const time of [0, 100, 920, 1800, 2700, 3400]) {
+      const colors = [...paint(world, time).values()];
+      const count = color => colors.filter(c => c === color).length;
+      const cheekDots = page === 4 || page === 7 ? 2 : 4;
+      assert.equal(count('#ffaeba'), cheekDots);
+      assert.equal(count('#ffc35e'), cheekDots);
+      assert.equal(colors.includes('#7163ad'), page === 5);
+    }
+  }
+});
+
 const firefly = (id, x) => ({ id, x, y: 4, phase: 'glow', age: 80, remainingTicks: 400 });
 
 test('自動観察では花色を映す蛍を優先し、同じ一匹を追ってから夢に戻る', () => {
@@ -117,8 +144,10 @@ test('自動観察では花色を映す蛍を優先し、同じ一匹を追っ�
   assert.deepEqual(watch(35).point, { x: fly.x, y: fly.y });
   assert.equal(watch(36).key, 1);
   assert.equal(nightHighlight({ ...world, tick: 1835 }, camera.tour), null);
-  assert.match(watch(236).caption, /呼び交わして/);
-  world.fireflies[0].phase = 'fade';
+  const next = watch(236);
+  assert.match(next.caption, /呼び交わして/);
+  assert.equal(next.fireflyId, 2);
+  world.fireflies.find(f => f.id === next.fireflyId).phase = 'fade';
   assert.equal(watch(237).key, 1);
   stopHighlights(camera, world);
   assert.equal(camera.actorId, 1);
@@ -136,4 +165,56 @@ test('登場・消灯時や雨・昼間、木の陰では、蛍を新しい観�
   assert.equal(nightHighlight(world, {}).fireflyId, 5);
   assert.equal(nightHighlight({ ...world, weather: 'rain' }, {}), null);
   assert.equal(nightHighlight({ ...world, tick: 400 }, {}), null);
+});
+
+test('通常幅と狭幅で蛍と同じ画面に仲間や寝床、岸を残し、地図端でも芯を見失わない', () => {
+  const world = sleepingGarden();
+  const fly = firefly(0, 23);
+  fly.y = 14;
+  world.fireflies = [fly];
+  const shot = { key: 'firefly', fireflyId: fly.id, point: { x: fly.x, y: fly.y } };
+  for (const [width, height, compact] of [[1280, 800, false], [375, 812, true]]) {
+    const layout = gardenSceneLayout(world, { compact });
+    const before = structuredClone(world);
+    const center = highlightCenter(world, layout, shot, width, height);
+    assert.ok(center.x < fly.x && center.x > world.character.x);
+    const { visibleBounds: view } = gardenSceneViewport(layout, width, height, { center, watch: true });
+    const b = layout.characterBounds;
+    assert.ok(b.left >= view.left && b.left + b.width <= view.right);
+    assert.ok(b.top >= view.top && b.top + b.height <= view.bottom);
+    const away = { ...layout, figures: undefined };
+    assert.ok(highlightCenter(world, away, shot, width, height).x < fly.x);
+    const shore = { ...world, nests: [], tiles: world.tiles.map((_, i) => ({ shore: i === 14 * world.width + 27 })) };
+    assert.ok(highlightCenter(shore, away, shot, width, height).x > fly.x);
+    for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
+      const moving = { ...world, fireflies: [{ ...fly, x, y }] };
+      const center = highlightCenter(moving, layout, shot, width, height);
+      const { visibleBounds: bounds } = gardenSceneViewport(layout, width, height, { center, watch: true });
+      const point = fireflyPoint(moving.fireflies[0], layout.tile);
+      const px = point.x + layout.offsetX, py = point.y + layout.offsetY;
+      assert.ok(bounds.left < px && px < bounds.right && bounds.top < py && py < bounds.bottom);
+    }
+    assert.deepEqual(world, before);
+  }
+});
+
+test('注目した蛍の羽と光を明滅の谷でも残し、消灯に入ったら強調と追従を終える', () => {
+  const world = sleepingGarden();
+  world.tick = 1624;
+  const fly = firefly(0, 12);
+  world.fireflies = [fly];
+  for (const tile of [8, 12]) {
+    const marks = focused => {
+      const rects = [];
+      drawFirefly({ save() {}, restore() {}, globalAlpha: 1,
+        fillRect(x, y, w, h) { rects.push([x, y, w, h, this.fillStyle]); } }, fly, world, tile, focused);
+      return rects;
+    };
+    const span = rects => Math.max(...rects.map(rect => rect[2]));
+    assert.ok(span(marks(true)) > span(marks(false)));
+    Object.assign(fly, { phase: 'fade', fadeTicks: 35 });
+    assert.deepEqual(marks(true), marks(false));
+    assert.equal(highlightCenter(world, {}, { key: 'firefly', fireflyId: fly.id }, 375, 812), undefined);
+    fly.phase = 'glow';
+  }
 });

@@ -39,9 +39,10 @@ import { paintMemoryGround } from './memory-landscape.js';
 import { friendScene } from '../simulation/friends.js';
 import { drawFriends } from './friends.js';
 import { isSnowing } from '../simulation/seasons.js';
-import { drawSeasonGround, drawRainbow, drawSnowfall, drawTreeSnow, drawRoofSnow, drawBloomWave } from './seasons.js';
+import { drawSeasonGround, drawSeasonLife, drawRainbow, drawSnowfall, drawTreeSnow, drawRoofSnow,
+  drawBloomWave, seasonBlend, summerPalette } from './seasons.js';
 import { addSettlements } from './settlements.js';
-import { renovationSite } from '../simulation/settlements.js';
+import { villageGround } from './village.js';
 import { addVisitors, characterScene, leafUmbrellas, drawUmbrella, drawOuting, nestDecoration } from './outings.js';
 
 const PALETTE = Object.freeze({
@@ -73,10 +74,7 @@ const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_PALETTES = Object.freeze({
   spring: { grass: PALETTE.grass, dry: PALETTE.dry, shaded: PALETTE.shaded,
     tuft: '#6aaa63', tuftLight: '#c5e889', leavesDark: '#557d50', leaves: '#6c965b', leavesLight: '#87ad6b', leavesTop: '#a4c27a' },
-  summer: { grass: ['#77b971', '#7cbd73', '#81c177', '#86c57a', '#8bc97d'],
-    dry: ['#a5b965', '#abbc69', '#b0c06c', '#b5c46f', '#b9c873'],
-    shaded: ['#6db172', '#72b575', '#77b978', '#7dbd7c', '#82c17e'],
-    tuft: '#589958', tuftLight: '#b0dc78', leavesDark: '#496f49', leaves: '#5c864f', leavesLight: '#79a05e', leavesTop: '#95b673' },
+  summer: summerPalette,
   autumn: { grass: ['#b2ad75', '#b9b47a', '#bfbb80', '#c4bf83', '#c9c58a'],
     dry: ['#b6a675', '#bcad79', '#c1b47e', '#c7ba86', '#ccc18d'],
     shaded: ['#9f9c73', '#a6a47b', '#adaa80', '#b4b185', '#b9b78a'],
@@ -110,7 +108,7 @@ function seasonalPalette(season) {
   const index = Math.max(0, SEASON_ORDER.indexOf(season.key));
   const from = SEASON_PALETTES[SEASON_ORDER[index]], to = SEASON_PALETTES[SEASON_ORDER[(index + 1) % 4]];
   const progress = clamp(finite(season.progress), 0, 1);
-  const ratio = progress * progress * (3 - 2 * progress);
+  const ratio = seasonBlend(progress);
   const palette = Object.fromEntries(Object.keys(from).map(key => [key, Array.isArray(from[key])
     ? from[key].map((color, i) => mixColor(color, to[key][i], ratio)) : mixColor(from[key], to[key], ratio)]));
   // 同じ季節の配色は一度だけ混ぜ、全ての株と遮蔽用の描画で共有する。
@@ -569,6 +567,7 @@ function drawSteppingStone(ctx, x, y, tile, wet) {
 const SHORE_DIRECTIONS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
 function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange, foliage, wind, reflected) {
+  const village = villageGround(world);
   const airborne = [];
   const light = daylight(world);
   const night = !light;
@@ -658,6 +657,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
         ellipse(ctx, shaded ? '#a7aa7c' : '#b6b782', centerX, centerY, radius, Math.max(1, radius - 1));
       }
 
+      village?.(ctx, x, y, tile);
       drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, wetColor, wetReflection, wetPattern);
       drawShallow(ctx, world, cell, x, y, tile, visualTime, wetPattern);
 
@@ -696,7 +696,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       if (cell.stone) drawSteppingStone(ctx, centerX, centerY + 1, tile, surfaceWater(cell) > 0.05);
     }
   }
-  // 舞い上がった葉だけ、隣のマスの地面を描き終えてから重ねる。
+  // 舞い上がった葉と雪は、隣のマスの地面を描き終えてから重ねる。
   for (const paint of airborne) paint();
 }
 
@@ -903,12 +903,22 @@ function drawNestRoof(ctx, nest, geometry, colors, world = null) {
   }
   if (abandoned) return;
   const memories = roofFlowers(world, nest, f.roof);
-  for (const [i, { flower }] of memories.entries()) {
+  for (const [i, { flower, id }] of memories.entries()) {
     const dx = (2 * i + 1 - memories.length) * 4;
     const px = x + dx;
     const py = eave - Math.round((1 - Math.abs(dx) / 26) * (2 + support * 4)) + 2;
     rect(ctx, colors.leafShade, px - 2, py + 1, 5);
     rect(ctx, colors.leafShade, px - 1, py + 2, 3);
+    if (!world.characters.some(actor => actor.id === id)) {
+      // 先代の花を金糸で縁取り、同じ色の房を葉先に結ぶ。
+      for (let dy = -3; dy <= 3; dy++) {
+        const r = 3 - Math.abs(dy);
+        rect(ctx, dy > 0 ? '#ffb93f' : '#fff5ad', px - r, py + dy, 2 * r + 1);
+      }
+      rect(ctx, '#794129', px - 1, py + 4, 3, 2);
+      rect(ctx, flower.color, px - 1, py + 5, 3, 2);
+      rect(ctx, '#ffdf69', px, py + 4, 1, 4);
+    }
     rect(ctx, flower.color, px - 1, py - 1, 3, 3);
     rect(ctx, flower.color, px - 2, py, 5);
     rect(ctx, flower.color, px, py - 2);
@@ -1773,6 +1783,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       return characterLayer.ctx;
     });
     drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind, reflected);
+    drawSeasonLife(ctx, source, scene, season, time, drawings);
     drawRainbow(ctx, world, scene, visibleBounds);
     const paintTreeShape = treeShapesForFrame(scene, foliage, time, world.weather === 'rain');
     // 粗い遮蔽範囲は従来の時刻0/雨なしを保つ。揺れる葉の形と混ぜない。
@@ -1835,9 +1846,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
       ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
     const objects = [];
     addSettlements(objects, source, tile, time, figures);
-    const site = highlight?.story === 'renovation' && renovationSite(source, highlight.key);
-    const worksite = site && objects.find(o => o.kind === 'settlement' && o.item === site);
-    const workPoint = site && { x: (site.x + .5) * tile, y: (site.y + .7) * tile };
+    const buildings = objects.filter(o => o.kind === 'settlement' && (!validBounds
+      || o.bounds.right + offsetX > visibleBounds.left && o.bounds.left + offsetX < visibleBounds.right
+      && o.bounds.bottom + offsetY > visibleBounds.top && o.bounds.top + offsetY < visibleBounds.bottom));
     const watchingGuest = highlight?.guestSince != null && highlight.guestSince === source.outings?.guest?.since;
     const visitor = addVisitors(objects, source, tile, time, watchingGuest && !highlight.point ? focus : null);
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
@@ -1860,7 +1871,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
         friendCovers++;
         object.obscures = true;
       }
-      if (worksite && object.y >= worksite.y && covers(kind, item, workPoint)) object.obscures = true;
+      if (!object.obscures && buildings.length) {
+        const b = plantBounds(object, tile, foliage, paintTreeShape);
+        if (b && buildings.some(({ y, bounds }) => object.y >= y && b.right > bounds.left && b.left < bounds.right
+          && b.bottom > bounds.top && b.top < bounds.bottom)) object.obscures = true;
+      }
       if (nestVisibility > 0 && object.y >= nest.y + (hasRoof ? -1.3 : 0.7)
         && plantOverlapsNest(object, tile, nest, foliage, overlapTreeShape)) {
         nestCovers++;
@@ -1960,9 +1975,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     // 透過に使わない地図の余白や遠くの木は合成用Canvasに含めない。
     let layerX, layerY, layerWidth, layerHeight;
     if (lastCover > -Infinity) {
-      layerX = characterPoint.x - 52;
-      layerY = characterPoint.y - 68;
-      let right = characterPoint.x + 52, bottom = characterPoint.y + 20;
+      layerX = characterPoint ? characterPoint.x - 52 : Infinity;
+      layerY = characterPoint ? characterPoint.y - 68 : Infinity;
+      let right = characterPoint ? characterPoint.x + 52 : -Infinity;
+      let bottom = characterPoint ? characterPoint.y + 20 : -Infinity;
       for (const object of objects) {
         if (!object.obscures) continue;
         const bounds = plantBounds(object, tile, foliage, paintTreeShape);
@@ -2000,7 +2016,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       drawObject(ctx, object);
       if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
       const strength = object.kind === 'character' ? characterErase
-        : object === worksite ? .94
+        : object.kind === 'settlement' ? .94
         : object.partner ? friendErase
         : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
         : object.kind === 'flower' && object.item === flower ? flowerErase : 0;

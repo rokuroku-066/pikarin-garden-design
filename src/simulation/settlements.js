@@ -28,6 +28,19 @@ export function construction(world, id) {
   return world.settlements?.find(site => site.builder === id) ?? null;
 }
 
+// 移転後の同じ群れや同じ場所の別の建物に、以前の完成記録を結び付けない。
+export function completedBuilding(world, id) {
+  for (const site of world.settlements ?? []) {
+    if (site.parts.length !== PARTS.length) continue;
+    const tick = site.parts.at(-1).tick;
+    if (tick > world.tick || world.tick - tick >= 32) continue;
+    const entry = world.records?.memories.findLast(e => e.type === 'settlement' && e.actorId === id
+      && e.tick === tick && e.groupId === site.groupId && at(e, site));
+    if (entry) return { site, caption: entry.text };
+  }
+  return null;
+}
+
 export function constructionCaption(world, id) {
   const site = construction(world, id);
   if (!site) return renovationCaption(world, id);
@@ -48,7 +61,7 @@ export function constructionProgress(site) {
 }
 
 // 何年経っても今の三箇所だけを保存する。次はまだない箇所か、最も古い箇所。
-function nextAddition(site) {
+export function nextAddition(site) {
   return site.renovations.length < ADDITIONS.length ? site.renovations.length : site.renovations[0].slot;
 }
 

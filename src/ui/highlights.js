@@ -1,6 +1,6 @@
 import { friendScene } from '../simulation/friends.js';
 import { outingScene } from '../simulation/outings.js';
-import { construction, renovationCaption } from '../simulation/settlements.js';
+import { completedBuilding, construction, renovationCaption } from '../simulation/settlements.js';
 import { waveAge, WAVE_GLOW } from '../simulation/seasons.js';
 import { familyStory } from './family-story.js';
 import { nightHighlight } from './night-watch.js';
@@ -47,6 +47,8 @@ export function chooseHighlight(camera, world) {
     if (story) return { key: id, score: 6, caption: story.caption, story: story.kind };
     const work = renovationCaption(world, id);
     if (work) return { key: id, score: 6, caption: id + '号　' + work, story: 'renovation' };
+    const finished = completedBuilding(world, id);
+    if (finished) return { key: id, score: 6, caption: finished.caption, story: 'completion' };
     const outing = outingScene(world, id);
     const reaction = visitReaction(world, tour, actor, outing);
     if (reaction) return reaction;
