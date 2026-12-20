@@ -3,6 +3,7 @@ import { gardenViewport } from './viewport.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
 import { dreamNeighbor } from '../character/dreams.js';
 import { actorView } from '../simulation/actors.js';
+import { distance } from '../simulation/spatial.js';
 import { TICK_MS } from '../core/config.js';
 import { DREAM_HEIGHT, DREAM_WIDTH, dreamPlacement } from './dream-pair.js';
 
@@ -78,12 +79,6 @@ function spreadFigures(figures, pairsOfFriends, last) {
   pushLeft(left);
   pushRight(left);
   row.forEach((figure, i) => { figure.point.x = (left[i] + right[i]) / 2; });
-}
-
-// 最後の一歩は相手の脇を通り抜けず、到着後の並びへそのまま近づく。
-function passingAxis(pose, character) {
-  if (character.path?.length === 0) return null;
-  return pose.facing === 'front' || pose.facing === 'back' ? 'x' : 'y';
 }
 
 function passFigures(walking, standing, width, height, previous) {
@@ -210,13 +205,15 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const scale = pikarinScale(actor.ageTicks);
     const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
     const range = horizontalRange(point.x, actor.character.action, worldWidth);
-    const working = ['chop', 'gather', 'shareLight', 'sleep', 'build', 'nestWork'].includes(actor.character.action);
+    // 経路を使い切り、表示位置も到着マスまでの一歩に入ったら、隣に並び始める。
+    const remaining = frame?.moving ? distance(frame, actor.character) : 0;
+    const working = remaining <= 1
+      && ['chop', 'gather', 'shareLight', 'sleep', 'build', 'nestWork'].includes(actor.character.action);
     const walking = frame?.moving && !working;
-    const axis = walking ? passingAxis(frame, actor.character) : null;
-    const workSteps = working && frame?.moving
-      ? Math.abs(frame.x - actor.character.x) + Math.abs(frame.y - actor.character.y) : 0;
+    const passing = walking && (remaining > 1 || actor.character.path?.length !== 0);
+    const axis = passing ? (frame.facing === 'front' || frame.facing === 'back' ? 'x' : 'y') : null;
     return { id: actor.id, focused, pose: frame, position, scale, point, range, axis,
-      walking, working, workSteps, detour: 0 };
+      walking, working, workSteps: working ? remaining : 0, detour: 0 };
   });
   const memories = world.weather === 'rain' && figures.length > 1 ? sharedFlowers(world) : null;
   const last = previous?.figures && new Map(previous.figures.map(f => [f.id, f]));

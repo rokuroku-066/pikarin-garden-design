@@ -206,6 +206,19 @@ test('仲間の隣で止まる最後の一歩では脇へ飛び出さずに並�
   }
 });
 
+test('経路が空でも到着マスから離れた歩行姿では、仲間をよけた足元で奥行きを決める', () => {
+  const w = group([12, 10], [10, 10]);
+  w.character.path = [];
+  const pose = { x: 10, y: 10, facing: 'right', moving: true };
+  for (const compact of [false, true]) {
+    const scene = gardenSceneLayout(w, { compact, pose });
+    const [walker, neighbor] = byId(scene);
+    assert.equal(walker.x, neighbor.x);
+    assert(walker.y > neighbor.y + scene.tile);
+    assert(scene.figures.find(f => f.focused).depth > 11.7, '手前の木の根元を越える');
+  }
+});
+
 test('すれ違い中に伐採場所に着くと、歩き終わるまでに斧の届く位置へ戻る', () => {
   for (const compact of [false, true]) for (const speed of [0.5, 1, 2]) {
     const w = group([15, 14], [15, 14]);
