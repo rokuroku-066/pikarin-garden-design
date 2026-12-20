@@ -1,6 +1,7 @@
 import { PIKARIN_ANCHOR, PIKARIN_SIZE, pikarinScale } from './pikarin.js';
 import { CHEEK_COLORS, dreamColor } from './coat.js';
 import { mixColor } from '../core/color.js';
+import { dreamScene } from '../character/dreams.js';
 import { DREAM_WIDTH, DREAM_HEIGHT, dreamPlacement, dreamBeat } from './dream-pair.js';
 
 const WIDTH = 39, HEIGHT = 28;
@@ -199,8 +200,8 @@ function scene(ctx, kind, x, y, time, color, look) {
   dreamer(ctx, pikarin, x + 6, y + 10 + bob, look);
 }
 
-/** 空想の中は保存された題材と表示時刻だけで描く。座標はCanvas上の足元。 */
-export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null, flowerColor = null, traits) {
+/** 入眠時の題材と睡眠の長さで場面を選び、表示時刻で動かす。座標はCanvas上の足元。 */
+export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null, flowerColor = null, traits, actionTicks) {
   if (!['butterfly', 'play', 'flower', 'fruit'].includes(kind)) return;
   const bubble = placement(Math.round(x), Math.round(y), visibleBounds
     ?? { left: 0, top: 0, right: ctx.canvas.width, bottom: ctx.canvas.height });
@@ -211,8 +212,11 @@ export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null,
   cloud(ctx, bubble.x, bubble.y);
   sparkle(ctx, bubble.x + 8, bubble.y + 8, twinkle);
   sparkle(ctx, bubble.x + 34, bubble.y + 15, !twinkle);
-  scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor,
-    { appearance: traits?.appearance, fur: dreamColor(traits?.hue, palette.y) });
+  const look = { appearance: traits?.appearance, fur: dreamColor(traits?.hue, palette.y) };
+  const page = dreamScene(actionTicks);
+  if (page === 'begin') scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor, look);
+  else story(ctx, { ...look, page, kind, color: flowerColor, phase: visualTime / 620 }, pikarin,
+    bubble.x + 19, bubble.y, 1);
   ctx.restore();
   return { left: bubble.x, top: bubble.y, width: WIDTH, height: HEIGHT };
 }
@@ -231,6 +235,69 @@ const little = [
 ];
 const heart = [' rr rr ', 'rwhfhhr', 'rhffffr', ' rfffr ', '  rfr  ', '   r   '];
 
+// 二人で一つの雲に入るときも、一人分の幅に収まる小さな題材。
+const tiny = {
+  butterfly: [' vv   vv ', 'vcbv vbcv', 'vwcbvbcwv', 'vbbblbbbv', ' vlbvblv ', ' vbcvcbv ', '  vv vv  '],
+  flower: ['   rrr   ', ' rrfhfrr ', 'rhhfyfhhr', ' rfyysfr ', 'rhffsffhr', ' rrfhfrr ', '   rrr   '],
+  fruit: ['    # gg ', '  dd#gad ', ' dtwdoood', ' dowooodd', ' dooooodd', '  dooood ', '   dddd  '],
+  play: ['   sss   ', '  syyys  ', ' sywwwys ', ' sywwwys ', ' sywwwys ', '  syyys  ', '   sss   '],
+};
+const sleepy = pikarin.map(row => row.replaceAll('we', 'yy'));
+const sleepyLittle = little.map(row => row.replaceAll('w', 'y'));
+
+// 両側の物語を雲の内側に向ける。座標の基準は各自の場面の上辺中央。
+function story(ctx, beat, body, x, y, dir) {
+  const { page, kind, phase, color } = beat;
+  const bob = Math.round(Math.sin(phase)), sway = Math.round(2 * Math.cos(phase));
+  // 上端に寄るときは、二人の雲の外側のくびれをよける。
+  const drift = Math.round(Math.cos(phase));
+  const side = offset => x + dir * offset;
+  const colors = kind === 'flower' ? petals(color) : kind === 'play' ? { ...palette, s: '#f6a92f' } : palette;
+  const subject = (dx, top) => stamp(ctx, tiny[kind], side(dx - 4), y + top, dir, colors);
+  const actor = (dx, feet, rows = body) =>
+    dreamer(ctx, rows, side(dx - Math.floor(rows[0].length / 2)), y + feet - rows.length, beat, dir);
+  switch (page) {
+    case 'lift':
+      subject(drift, 4 + bob);
+      actor(0, 23);
+      break;
+    case 'ride':
+      subject(drift, 16 + bob);
+      actor(drift, 16 + bob);
+      break;
+    case 'shower': {
+      const tint = { butterfly: palette.b, flower: colors.f, fruit: palette.g, play: palette.s }[kind];
+      for (let i = 0; i < 5; i++) {
+        const fall = Math.floor(6 + (phase * 4 + i * 9) % 14);
+        ctx.fillStyle = tint;
+        ctx.fillRect(side(i * 4 - 8 + Math.round(Math.sin(phase + i))), y + fall, 2, 1);
+      }
+      subject(6, 7 + bob);
+      actor(-3, 22);
+      break;
+    }
+    case 'follow':
+      subject(7 + bob, 10 + sway);
+      actor(-4 + bob, 22 - Math.round(Math.abs(Math.sin(phase * 2)) * 3));
+      break;
+    case 'stars':
+      for (let i = -1; i <= 1; i++) sparkle(ctx, side(i * 7 + sway), y + 6 + i * i, i === bob);
+      subject(6, 15 + bob);
+      actor(-3, 19 + bob);
+      break;
+    case 'hug':
+      actor(0, 19 + bob);
+      subject(0, 15 + bob);
+      stamp(ctx, ['#ys     sy#', ' ##     ## '], side(-5), y + 17 + bob, dir, colors);
+      break;
+    case 'hush':
+      actor(-3, 22, body === little ? sleepyLittle : sleepy);
+      subject(6, 15);
+      stamp(ctx, ['vvvv', '  v ', ' v  ', 'vvvv'], side(4 + bob), y + 6 + bob, 1);
+      break;
+  }
+}
+
 // 二人の題材は左右それぞれの側に置き、姿や花色を入れ替えない。
 function dreamSide(ctx, beat, x, y, dir) {
   const { kind, phase, rise, color, ageTicks } = beat;
@@ -238,6 +305,7 @@ function dreamSide(ctx, beat, x, y, dir) {
   const side = offset => x + dir * offset;
   const center = side((kind === 'butterfly' ? 15 : 17) + Math.round(rise * 2));
   const body = pikarinScale(ageTicks, beat.appearance?.size) < little[0].length / pikarin[0].length ? little : pikarin;
+  if (beat.page !== 'begin') return story(ctx, beat, body, side(14), y + 1, dir);
   const base = y + 25 - lift;
   const flutter = Math.sin(phase * 3) > 0;
   if (kind === 'butterfly') {

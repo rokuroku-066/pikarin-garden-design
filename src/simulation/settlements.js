@@ -1,5 +1,5 @@
 import { LEAF_BUNDLE } from '../character/plant-leaves.js';
-import { actorName, stageOf } from './actors.js';
+import { actorName, stageOf, ADULT_AGE, ELDER_AGE } from './actors.js';
 import { recordEvent } from './events.js';
 import { materialProfile, mixMaterial } from './heritage.js';
 import { returnNestMaterials, updateNestComfort } from './homes.js';
@@ -10,6 +10,8 @@ import { daylight, dayInfo } from './time.js';
 
 export const BUILDINGS = Object.freeze({ arch: '花のアーチ', lodge: '丸太の秘密基地', lookout: '水辺の展望台' });
 const PARTS = ['土台', '葉かざり', '骨組み', '仕上げ'];
+export const ADDITIONS = Object.freeze(['縁台', '葉のひさし', '紋飾り']);
+const WORK_TICKS = 8;
 const WORK = ['の土台を作る', 'に葉を飾る', 'の骨組みを組む', 'を仕上げる'];
 const kindOf = step => step % 2 ? 'leaf' : 'twig';
 const fieldOf = kind => kind === 'twig' ? 'twigs' : 'leaves';
@@ -28,7 +30,7 @@ export function construction(world, id) {
 
 export function constructionCaption(world, id) {
   const site = construction(world, id);
-  if (!site) return null;
+  if (!site) return renovationCaption(world, id);
   const c = world.characters.find(actor => actor.id === id)?.character;
   const name = BUILDINGS[site.kind];
   const stage = site.parts.length;
@@ -38,9 +40,115 @@ export function constructionCaption(world, id) {
 
 export function constructionProgress(site) {
   const count = site.parts.length;
+  if (site.renovator) return site.renovator.id + '号が' + ADDITIONS[nextAddition(site)]
+    + (site.renovations.length < ADDITIONS.length ? 'を増築中' : 'を模様替え中');
   if (count === PARTS.length) return '完成！';
   return count + '/4　' + (site.builder ? site.builder + '号が' + PARTS[count] + 'の作業中'
     : '次は' + PARTS[count] + 'です');
+}
+
+// 何年経っても今の三箇所だけを保存する。次はまだない箇所か、最も古い箇所。
+function nextAddition(site) {
+  return site.renovations.length < ADDITIONS.length ? site.renovations.length : site.renovations[0].slot;
+}
+
+export function renovationMaker(world, id) {
+  return world.characters.find(a => a.id === id) ?? world.population.history.findLast(a => a.id === id);
+}
+
+export function renovationSite(world, id) {
+  if (world.simulationVersion < 58 || !id) return null;
+  return world.settlements?.find(site => {
+    const last = site.renovations?.at(-1);
+    return site.renovator?.id === id || last?.id === id && world.tick - last.tick < 32;
+  });
+}
+
+export function renovationCaption(world, id) {
+  const site = renovationSite(world, id);
+  if (!site) return null;
+  const name = BUILDINGS[site.kind];
+  if (site.renovator?.id === id) return name + 'の' + ADDITIONS[nextAddition(site)]
+    + (site.renovations.length < ADDITIONS.length ? 'を組んでいます' : 'を編み直しています');
+  const last = site.renovations.at(-1);
+  return name + 'の' + ADDITIONS[last.slot] + (last.remade ? 'を模様替えしたよ！' : 'ができたよ！');
+}
+
+function canDecorate(site, id) {
+  const work = site.renovations;
+  return work.length < ADDITIONS.length ? !work.some(r => r.id === id) : work.every(r => r.id < id);
+}
+
+function ready(world, site, actor, started) {
+  if (!actor || actor.groupId !== site.groupId || stageOf(actor) !== 'adult') return false;
+  const c = actor.character;
+  return c.action === 'explore' && c.intent === 'explore' && !c.path.length && at(c, c.target)
+    && c.actionTicks === world.tick - started + 1 && distance(c, site) <= 2
+    && !c.carrying && !actor.social.task && !actor.social.fruit && !actor.social.seed && !actor.social.packed
+    && !actor.treasures.viewing && !actor.treasures.carrying
+    && c.hunger < 48 && c.energy >= 25 && c.light >= 40 && world.weather !== 'rain'
+    && daylight(world) > 0 && dry(world, site) && dry(world, c)
+    && !world.outings.trips.some(t => t.id === actor.id) && !world.friends.game?.ids.includes(actor.id)
+    && canDecorate(site, actor.id);
+}
+
+function updateRenovation(world, site) {
+  const work = site.renovations;
+  const previous = work.at(-1)?.tick ?? site.parts.at(-1).tick;
+  if (dayAt(previous) === dayAt(world.tick)) return;
+  const job = site.renovator;
+  if (!job) {
+    const actor = world.characters.find(a => ready(world, site, a, world.tick));
+    if (actor) site.renovator = { id: actor.id, since: world.tick };
+    return;
+  }
+  const maker = world.characters.find(a => a.id === job.id);
+  if (!ready(world, site, maker, job.since)) {
+    site.renovator = null;
+    return;
+  }
+  if (world.tick - job.since + 1 < WORK_TICKS) return;
+  const slot = nextAddition(site), remade = work.length === ADDITIONS.length;
+  if (remade) work.shift();
+  work.push({ slot, id: maker.id, tick: world.tick, remade });
+  site.renovator = null;
+  recordEvent(world, 'renovation', actorName(maker.id) + 'が' + BUILDINGS[site.kind] + 'の'
+    + ADDITIONS[slot] + (remade ? 'を編み直した。' : 'を作り足した。'),
+    { ...point(site), groupId: site.groupId, actorId: maker.id });
+}
+
+function validRenovations(world, site, lastDay) {
+  const { renovations: work, renovator: job } = site;
+  if (world.simulationVersion < 58) return work === undefined && job === undefined;
+  if (!Array.isArray(work) || work.length > ADDITIONS.length) return false;
+  if (site.parts.length < PARTS.length) return !work.length && job === null;
+  // 先頭の増築が順に押し出されるので、未交換の箇所は交換した数から始まる。
+  const replacements = work.filter(part => part?.remade).length;
+  if (work.length && replacements < ADDITIONS.length && work[0]?.slot !== replacements) return false;
+  const adultDuring = (actor, start, end) => {
+    const first = actor.bornTick + (actor.origin === 'birth' ? ADULT_AGE : 0);
+    return start >= first && end < first + ELDER_AGE - ADULT_AGE;
+  };
+  const makers = new Set();
+  let remade = false;
+  for (const [i, part] of work.entries()) {
+    const actor = renovationMaker(world, part?.id);
+    if (!actor || makers.has(actor.id) || !Number.isSafeInteger(part.tick)
+      || dayAt(part.tick) <= lastDay || part.tick > world.tick || part.tick >= actor.deathTick
+      || typeof part.remade !== 'boolean' || (remade && !part.remade)
+      || (part.remade && (work.length < ADDITIONS.length || [...makers].some(id => id > actor.id)))
+      || !Number.isInteger(part.slot) || !ADDITIONS[part.slot]
+      || (i && part.slot !== (work[i - 1].slot + 1) % ADDITIONS.length)) return false;
+    if (!adultDuring(actor, part.tick - WORK_TICKS + 1, part.tick)) return false;
+    lastDay = dayAt(part.tick);
+    remade = part.remade;
+    makers.add(actor.id);
+  }
+  if (job === null) return true;
+  const maker = world.characters.find(a => a.id === job?.id);
+  return Number.isSafeInteger(job?.since) && job.since <= world.tick
+    && world.tick - job.since < WORK_TICKS - 1 && dayAt(job.since) > lastDay
+    && ready(world, site, maker, job.since) && adultDuring(maker, job.since, world.tick);
 }
 
 // 岸や花、木が身近なほど選びやすく、条件が近ければ先客と異なる建物を選ぶ。
@@ -109,6 +217,7 @@ export function tryConstruction(world, start) {
   if (!site) {
     site = { ...point(target), home: point(nest), groupId: group.id, kind: design(world, nest),
       parts: [], materialTraits: materialProfile() };
+    if (world.simulationVersion >= 58) Object.assign(site, { renovations: [], renovator: null });
     settlements.push(site);
   }
   site.builder = actor.id;
@@ -159,7 +268,10 @@ export function updateSettlements(world) {
     const site = world.settlements[i];
     const home = world.nests.find(n => n.id === site.groupId);
     if (site.builder && !underway(site, world.characters.find(a => a.id === site.builder))) site.builder = null;
-    if (at(home, site.home) && (site.parts.length || site.builder)) continue;
+    if (at(home, site.home) && (site.parts.length || site.builder)) {
+      if (world.simulationVersion >= 58 && site.parts.length === PARTS.length) updateRenovation(world, site);
+      continue;
+    }
     if (site.parts.length) returnNestMaterials(world, {
       ...point(site), materialTraits: site.materialTraits,
       twigs: Math.ceil(site.parts.length / 2) * LEAF_BUNDLE, leaves: Math.floor(site.parts.length / 2) * LEAF_BUNDLE,
@@ -190,6 +302,7 @@ export function validateSettlements(world) {
         || dayAt(part.tick) <= lastDay) return false;
       lastDay = dayAt(part.tick);
     }
+    if (!validRenovations(world, site, lastDay)) return false;
     if (site.builder === null) return site.parts.length > 0
       && !world.characters.some(a => a.groupId === site.groupId
         && a.character.intent === 'build' && at(a.character.target, site));

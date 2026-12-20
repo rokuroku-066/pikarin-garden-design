@@ -56,11 +56,11 @@ export function reflectedPetals(world, firefly) {
   return color && { color, strength: clamp(strength) };
 }
 
-export function drawFirefly(ctx, firefly, world, tile) {
+export function drawFirefly(ctx, firefly, world, tile, focused = false) {
   const appearance = visibility(firefly);
   if (appearance === 0) return;
   const { pulse, company } = fireflyPulse(firefly, world);
-  const glow = (0.16 + 0.84 * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
+  const glow = (focused ? 0.64 + 0.36 * pulse : 0.16 + 0.84 * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
   const compact = tile <= 8;
   const x = Math.round((firefly.x + 0.5) * tile);
   const y = Math.round((firefly.y + 0.5) * tile) - (tile <= 8 ? 5 : 7);
@@ -81,6 +81,15 @@ export function drawFirefly(ctx, firefly, world, tile) {
     ctx.restore();
   };
   const reflection = reflectedPetals(world, firefly);
+  if (focused) {
+    light(radius * 3, '#fcf881', glow * .10);
+    light(radius * 2, '#fbff8e', glow * .14);
+    light(radius + Math.round(radius * pulse), '#fff98a', glow * .23);
+    for (const side of [-1, 1]) {
+      mark('255,251,201', glow * .9, side * 3 - 1, -2, 3, 1);
+      mark('255,251,201', glow * .7, side * 4, -3, 1, 1);
+    }
+  }
   if (reflection) {
     const shine = glow * Math.sqrt(reflection.strength);
     light(radius + Math.round(radius * pulse), reflection.color, shine * .42);

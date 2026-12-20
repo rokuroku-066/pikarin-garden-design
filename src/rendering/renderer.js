@@ -41,6 +41,7 @@ import { drawFriends } from './friends.js';
 import { isSnowing } from '../simulation/seasons.js';
 import { drawSeasonGround, drawRainbow, drawSnowfall, drawTreeSnow, drawRoofSnow, drawBloomWave } from './seasons.js';
 import { addSettlements } from './settlements.js';
+import { renovationSite } from '../simulation/settlements.js';
 import { addVisitors, characterScene, leafUmbrellas, drawUmbrella, drawOuting, nestDecoration } from './outings.js';
 
 const PALETTE = Object.freeze({
@@ -1689,7 +1690,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     return layer ?? { canvas: buffer, ctx: context };
   }
 
-  function render(source, visualTime = 0, pose = null, { visibleBounds = null, layout } = {}) {
+  function render(source, visualTime = 0, pose = null, { visibleBounds = null, layout, highlight } = {}) {
     const scene = layout ?? gardenSceneLayout(source, { compact, pose });
     const focus = scene.figures?.find(figure => figure.focused);
     const world = focus && source.characters.length > 1
@@ -1834,7 +1835,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
       ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
     const objects = [];
     addSettlements(objects, source, tile, time, figures);
-    addVisitors(objects, source, tile, time);
+    const site = highlight?.story === 'renovation' && renovationSite(source, highlight.key);
+    const worksite = site && objects.find(o => o.kind === 'settlement' && o.item === site);
+    const workPoint = site && { x: (site.x + .5) * tile, y: (site.y + .7) * tile };
+    const watchingGuest = highlight?.guestSince != null && highlight.guestSince === source.outings?.guest?.since;
+    const visitor = addVisitors(objects, source, tile, time, watchingGuest && !highlight.point ? focus : null);
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
     const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
     // 描画用の項目に遮蔽の有無を持たせる。対象ごとに植物の集合を複製しない。
@@ -1855,6 +1860,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         friendCovers++;
         object.obscures = true;
       }
+      if (worksite && object.y >= worksite.y && covers(kind, item, workPoint)) object.obscures = true;
       if (nestVisibility > 0 && object.y >= nest.y + (hasRoof ? -1.3 : 0.7)
         && plantOverlapsNest(object, tile, nest, foliage, overlapTreeShape)) {
         nestCovers++;
@@ -1913,7 +1919,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const butterfly of world.butterflies ?? []) {
       objects.push({ kind: 'butterfly', y: butterfly.y + 0.6, index: butterfly.id, item: butterfly });
     }
+    const featuredFly = highlight?.key === 'firefly'
+      && world.fireflies?.find(f => f.id === highlight.fireflyId && f.phase === 'glow');
     for (const firefly of world.fireflies ?? []) {
+      if (firefly === featuredFly) continue;
       objects.push({ kind: 'firefly', y: firefly.y + 0.6, index: firefly.id, item: firefly });
     }
     for (const seed of world.flowerSeeds ?? []) if (seed.flight > 0) {
@@ -1991,6 +2000,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       drawObject(ctx, object);
       if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
       const strength = object.kind === 'character' ? characterErase
+        : object === worksite ? .94
         : object.partner ? friendErase
         : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
         : object.kind === 'flower' && object.item === flower ? flowerErase : 0;
@@ -2017,17 +2027,19 @@ export function createRenderer(canvas, { compact = false } = {}) {
     drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, light,
       Math.round(36 * width * height / (32 * 24)), scene.figures, glow);
     farewell(ctx, world, tile);
+    if (watchingGuest) visitor?.reveal(ctx);
+    if (featuredFly) drawFirefly(ctx, featuredFly, world, tile, true);
     ctx.restore();
     drawFriends(ctx, world, figures, time);
     if (pair) drawSharedFlower(ctx, pair, scene.figures, validBounds ? visibleBounds : null, time);
     if (witness) drawFamilyHearts(ctx, witness, figures, validBounds ? visibleBounds : null, time);
-    const dream = characterPoint && action === 'sleep' && currentDream(world);
+    const dream = !highlight?.point && characterPoint && action === 'sleep' && currentDream(world);
     let dreamBounds;
     if (dream) {
       dreamBounds = scene.dreamNeighborId && drawPairedDream(ctx, world, scene, time, visibleBounds);
       if (!dreamBounds) dreamBounds = drawDream(ctx, dream, characterPoint.x + offsetX,
         characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
-        world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits);
+        world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits, world.character.actionTicks);
     }
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds, dreamBounds };

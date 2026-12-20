@@ -105,8 +105,30 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       bottom = y;
       return `${x - left}px ${y - top}px`;
     }
+    // 下端でカメラが止まるときは、操作中に道具が本人を追い続けないよう、上の空きにまとめて置く。
+    function liftControls() {
+      if (camera.watch || camera.center || camera.overview || camera.selection || camera.bottom || camera.right
+        || !characterBounds || !tools.offsetWidth) return '';
+      const boxes = [characterBounds, dreamBounds].filter(Boolean);
+      const overlaps = node => {
+        const top = node.offsetTop;
+        const left = node.getBoundingClientRect().left;
+        return boxes.some(box => placement.top + (box.top + box.height) * scale > top
+          && placement.top + box.top * scale < top + node.offsetHeight
+          && placement.left + box.left * scale < left + node.offsetWidth
+          && placement.left + (box.left + box.width) * scale > left);
+      };
+      if (!overlaps(caption) && !overlaps(tools)) return '';
+      const top = Math.min(caption.offsetTop, tools.offsetTop);
+      const end = Math.max(caption.offsetTop + caption.offsetHeight, tools.offsetTop + tools.offsetHeight);
+      const start = Math.max(...[clock, status, cameras, lesson].map(node => node.offsetTop + node.offsetHeight)) + 10;
+      const limit = placement.top + Math.min(...boxes.map(box => box.top)) * scale;
+      return start + end - top + 6 <= limit ? `0px ${start - top}px` : '';
+    }
     const guideShift = shift(lesson), clockShift = shift(clock);
-    const captionShift = camera.watch ? shift(caption) : '';
+    const lift = liftControls();
+    const captionShift = camera.watch ? shift(caption) : lift;
+    if (tools.style.translate !== lift) tools.style.translate = lift;
     if (caption.style.translate !== captionShift) caption.style.translate = captionShift;
     if (lesson.style.translate !== guideShift) lesson.style.translate = guideShift;
     if (clock.style.translate !== clockShift) clock.style.translate = clockShift;

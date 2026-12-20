@@ -33,7 +33,7 @@ export function flowerMemory(world, actor, visit, focus) {
   return card;
 }
 
-function picture(config, actor, visit, last, left) {
+export function flowerPortrait(config, actor, visit, last, left) {
   const then = { config, tick: last ? visit.lastTick : visit.firstTick };
   const { phase, day } = dayInfo(then);
   const season = seasonInfo(then);
@@ -91,8 +91,8 @@ export function showFlowerAlbum(world, card, actor, { open, focus }) {
     latest = end && !dates.hidden;
     first.setAttribute('aria-pressed', String(!latest));
     last.setAttribute('aria-pressed', String(latest));
-    pair.replaceChildren(picture(world.config, actor, flower, latest, true),
-      picture(world.config, other.actor, other.visit, latest, false));
+    pair.replaceChildren(flowerPortrait(world.config, actor, flower, latest, true),
+      flowerPortrait(world.config, other.actor, other.visit, latest, false));
     const kin = relation(actor, other.actor);
     link.textContent = other.actor.id + '号の家系図' + (kin ? '（' + kin + '）' : '');
     range.textContent = '仲間 ' + (index + 1) + ' / ' + visitors.length;

@@ -1,0 +1,21 @@
+.story-album article,
+.year-photos {
+  background: #fff3d8;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 15px;
+  text-align: center;
+}
+.story-album article[data-story=inherit],
+.story-album article[data-story=watch] { background: #e9f4e6; }
+.story-album article[data-story=flower] { background: #fcebe5; }
+.story-height { width: 100%; border-radius: 9px; }
+.story-album .height-names { margin-top: 0; }
+#sheet-content .story-album small,
+#sheet-content .year-photos small { color: #645337; }
+#sheet-content .story-album button,
+#sheet-content .year-photos button { padding: 5px; font-size: 12px; }
+#sheet-content .year-photos button[aria-pressed=true] { color: var(--paper); background: var(--green); }
+.year-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.year-pair strong { font-size: 12px; }
+.year-pair canvas { width: 100%; border-radius: 8px; margin: 4px auto; }

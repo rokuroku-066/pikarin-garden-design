@@ -284,10 +284,11 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
   const date = el('p', since + age(current));
   let shown = current.ageTicks;
   card.append(heading, date);
+  const story = button('この子の物語', () => open('memories', { story: current.id }));
   if (current.cause) {
     card.append(el('p', when(current.deathTick) + 'に光に還った（' + causes[current.cause] + '）'),
-      button('最後の場所を見る', () => focus(current, actorName(current.id) + 'の思い出')));
-  } else card.append(button('この子を見る', () => selectActor(current.id)));
+      row(button('最後の場所を見る', () => focus(current, actorName(current.id) + 'の思い出')), story));
+  } else card.append(row(button('この子を見る', () => selectActor(current.id)), story));
   const refreshHeight = showFamilyHeight(world, card, current, parents);
   const refreshRelay = showHabitRelay(world, card, current.id, open);
   const refreshAlbum = showFlowerAlbum(world, card, current, { open, focus });
