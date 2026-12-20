@@ -106,14 +106,14 @@ export async function treeFruitCase(page, output) {
         const data = new Map(), memory = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
         const saved = saveWorld(overlap, memory), loaded = loadWorld(memory);
         require(saved.ok && Boolean(loaded.world) && equal(green.pixels, render(loaded.world).pixels), `${size}: 未熟実と遮蔽の保存再開差`);
-        const sheet = document.createElement('canvas'); sheet.width = 5 * 144; sheet.height = 2 * 158;
+        const sheet = document.createElement('canvas'); sheet.width = 5 * 144; sheet.height = 2 * 214;
         const s = sheet.getContext('2d'); s.imageSmoothingEnabled = false; s.fillStyle = '#edf0e2'; s.fillRect(0, 0, sheet.width, sheet.height);
         const source = document.createElement('canvas'); source.width = canvas.width; source.height = canvas.height;
         for (const [i, frame] of frames.entries()) {
           source.getContext('2d').putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-          const x = i % 5 * 144, y = Math.floor(i / 5) * 158;
+          const x = i % 5 * 144, y = Math.floor(i / 5) * 214;
           s.fillStyle = '#34452c'; s.font = '11px sans-serif'; s.fillText(frame.label, x + 4, y + 12);
-          s.drawImage(source, 24 + Math.round(12.5 * tile) - 36, 44 + Math.round(12.8 * tile) - 60, 72, 68, x, y + 18, 144, 136);
+          s.drawImage(source, 24 + Math.round(12.5 * tile) - 36, 44 + Math.round(12.8 * tile) - 88, 72, 96, x, y + 18, 144, 192);
         }
         scenes.push({ name: `tree-fruit-${size}`, data: sheet.toDataURL() });
         checks.push({ size, details, occlusionChangedPixels: changes.length, bodyOverlap, saveResume: true });

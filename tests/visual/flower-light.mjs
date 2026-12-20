@@ -38,7 +38,8 @@ export async function flowerLightCase(page, output) {
         carrying: null, carryingFrom: null, materialKind: null, gatherSource: null, cutTarget: null,
         light: 85, energy: 90, hunger: 15, wetness: 0 });
       if (covered) {
-        w.trees = [12, 14].map((tx, id) => ({ id, x: tx, y: 12, growth: 1, vitality: 1,
+        // 成木の樹冠が光の粒を覆うよう、花の3マス手前に置く。
+        w.trees = [12, 14].map((tx, id) => ({ id, x: tx, y: 13, growth: 1, vitality: 1,
           exhaustion: .1, fruit: 0, shape: 5 + id }));
         w.nextTreeId = 2;
         for (const tree of w.trees) initializeTreeStructure(tree, { overwrite: true });
@@ -117,7 +118,9 @@ export async function flowerLightCase(page, output) {
       const covered = fixture('right', true), coveredPixels = stable(covered), coveredInspect = render(inspection(covered));
       check(equal(coveredPixels, coveredInspect), `${size}: 前景に隠れた粒が本体/寝床/他株の透過を変えない`);
       const open = structuredClone(covered); open.trees = [];
-      check(differences(coveredPixels, render(open)).length > 100, `${size}: 実前景による遮蔽確認が空振りしない`);
+      const openPixels = render(open);
+      check(differences(openPixels, render(inspection(open))).length === 5, `${size}: 木を除けば粒の5画素が見える`);
+      check(differences(coveredPixels, openPixels).length > 100, `${size}: 実前景による遮蔽確認が空振りしない`);
       frames.push({ label: 'foreground occlusion', pixels: coveredPixels, x: 10 });
       // 実際の最後の一歩を補間中は粒も観察姿勢も出ない。
       const arriving = fixture();

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { WIDTH, HEIGHT, PREVIOUS_WIDTH, PREVIOUS_HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { updateGarden } from '../../src/simulation/ecology.js';
 import { tileAt } from '../../src/simulation/spatial.js';
@@ -16,12 +17,14 @@ function ground({ season = 'spring', weather = 'rain', tick = 600, wear = 0, pud
 }
 
 test('未通行の地面は昼の雨・晴天・冬の夜で既知水量を保つ（CHECK-28）', () => {
-  // 初期領域の両端と拡張域の端を含む。
-  const points = [[0, 0], [31, 23], [39, 29]];
+  // 各領域の南東端は、庭を広げた後もその土地の水はけを保つ。
+  const points = [[0, 0], [INITIAL_WIDTH - 1, INITIAL_HEIGHT - 1],
+    [PREVIOUS_WIDTH - 1, PREVIOUS_HEIGHT - 1], [WIDTH - 1, HEIGHT - 1]];
   const cases = [
-    [{ weather: 'rain' }, [0.4040444182524651, 0.4103093533174002, 0.4085638987719457]],
-    [{ weather: 'sunny' }, [0.39371119866822996, 0.394690094772126, 0.39441736749939876]],
-    [{ season: 'winter', weather: 'rain', tick: 1800 }, [0.40502045454545454, 0.41128538961038963, 0.4095399350649351]],
+    [{ weather: 'rain' }, [0.4040444182524651, 0.4103093533174002, 0.4085638987719457, 0.4078989637070106]],
+    [{ weather: 'sunny' }, [0.39371119866822996, 0.394690094772126, 0.39441736749939876, 0.39431347139550266]],
+    [{ season: 'winter', weather: 'rain', tick: 1800 },
+      [0.40502045454545454, 0.41128538961038963, 0.4095399350649351, 0.40887500000000004]],
   ];
   for (const [options, expected] of cases) {
     const world = ground(options);

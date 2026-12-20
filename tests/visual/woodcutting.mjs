@@ -205,22 +205,37 @@ export async function woodcuttingCase(page, output) {
         for (const sample of samples) {
           const pixels = render(sample.world);
           check(equal(pixels, render(sample.world)), `${size}/${sample.facing}/${sample.label}: 全画面再描画一致`);
-          // 対象木だけを残した診断描画で、実距離・進捗・斧・実束を独立した画素と照合する。
+          // 作業時は対象木を残し、実距離・進捗・斧・実束を独立した画素と照合する。
           const plain = structuredClone(sample.world); plain.trees = plain.trees.filter(t => t.id === plain.character.cutTarget?.id);
           plain.bushes = []; plain.flowers = []; plain.seeds = []; plain.nest = null;
           const single = actor({ ...sample.world.character, cutReach: sample.world.character.action === 'chop' ? 3 * tile : undefined,
             emotion: sample.label === 'completed' ? 'proud' : null,
             visualTime: 0, moving: sample.world.character.path.length > 0 });
-          const isolated = render(plain), footX = worldBounds.left + Math.round((plain.character.x + .5) * tile);
+          // 歩き始めは対象木より1行奥にいる。木を外した本体の原色と、樹冠越しの色を別々に確かめる。
+          const walking = sample.label === 'walking';
+          const isolated = render(walking ? { ...plain, trees: [] } : plain);
+          const together = walking && render(plain);
+          const tree = walking && render({ ...plain, character: null });
+          const ground = walking && render({ ...plain, character: null, trees: [] });
+          const footX = worldBounds.left + Math.round((plain.character.x + .5) * tile);
           const footY = worldBounds.top + Math.round((plain.character.y + .8) * tile);
-          let wrong = 0;
+          let wrong = 0, covered = 0, wrongBlend = 0;
           for (let p = 3; p < single.pixels.length; p += 4) if (single.pixels[p] === 255) {
             const x = (p - 3) / 4 % aw + footX - ax, y = Math.floor((p - 3) / 4 / aw) + footY - ay;
             const target = (y * canvas.width + x) * 4;
             if ([0, 1, 2].some(k => single.pixels[p - 3 + k] !== isolated[target + k])) wrong++;
+            if (walking) {
+              if ([0, 1, 2].some(k => tree[target + k] !== ground[target + k])) {
+                covered++;
+                if ([0, 1, 2].some(k => Math.abs(together[target + k] -
+                  (isolated[target + k] * .68 + tree[target + k] * .32)) > 3)) wrongBlend++;
+              } else if ([0, 1, 2].some(k => together[target + k] !== isolated[target + k])) wrongBlend++;
+            }
             opaqueChecks++;
           }
           check(wrong === 0, `${size}/${sample.facing}/${sample.label}: 世界内の本体/道具/実束のRGB (${wrong})`);
+          if (walking) check((!compact || covered > 0) && wrongBlend === 0,
+            `${size}/${sample.facing}: 歩行中の本体と樹冠の重なり・透過率 (${covered}/${wrongBlend})`);
           if (sample.label === 'chop-24') {
             const loaded = restored(sample.world); if (loaded) check(equal(pixels, render(loaded)), `${size}: 実保存後画像一致`);
             const movingPose = { x: sample.world.character.x - .25, y: sample.world.character.y, moving: true };

@@ -131,10 +131,11 @@ test('実際に見た色を夢と家系図へ残し、入れ替わった株と�
   const garden = stepWorld(createWorld(), TICKS_PER_DAY);
   assert.equal(garden.characters.length, 2);
   const [a, b] = garden.characters;
+  const remembered = structuredClone(a.personality.flowerVisits);
   const bloom = garden.flowers.find(f => f.phase === 'bloom');
   rememberFlower(actorView(garden, b), bloom);
   assert.equal(favoriteFlower(b).id, bloom.id);
-  assert.equal(a.personality.flowerVisits, undefined);
+  assert.deepEqual(a.personality.flowerVisits, remembered);
 });
 
 test('交差した足あとの残量に応じて花色が混ざり、雨と踏み固めで薄れる。石には残さない', () => {

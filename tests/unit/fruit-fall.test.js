@@ -57,7 +57,7 @@ test('水・地図外へは1回だけ落ち、適地への再配送や種補充�
   for (const sink of ['water', 'edge']) {
     const w = garden(); w.rngState = falling.initial;
     if (sink === 'water') tile(w, 21, 16).terrain = 'water';
-    else Object.assign(w.trees[0], { x: 39, y: 29 });
+    else Object.assign(w.trees[0], { x: w.width - 1, y: w.height - 1 });
     const expected = expectedFall(w, false); updateEnvironment(w); assert.deepEqual(w, expected);
     assert.equal(w.seeds.length, 0); assert.equal(w.trees[0].fruit, 3);
   }

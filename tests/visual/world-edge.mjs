@@ -103,12 +103,14 @@ export async function worldEdgeCase(page, output) {
         return result;
       };
       const capture = (label, pixels, point) => frames.push({ label, pixels, point });
-      const corners = [[0, 0], [39, 0], [0, 29], [39, 29]], probes = [];
+      const right = base.width - 1, bottom = base.height - 1;
+      const corners = [[0, 0], [right, 0], [0, bottom], [right, bottom]], probes = [];
       for (const [i, [x, y]] of corners.entries()) for (const action of ['gather', 'build', 'sleep']) {
         probes.push({ label: `${action}-${x}-${y}`, x, y, action, facing: ['front', 'right', 'back', 'left'][i], capture: action === 'sleep' });
       }
       for (let y = 0; y <= 6; y++) probes.push({ label: `top-row-${y}`, x: 12, y, action: y % 2 ? 'gather' : 'build', facing: 'right', capture: y === 0 || y === 3 });
-      for (const x of [1, 2, 37, 38]) probes.push({ label: `side-${x}`, x, y: 12, action: 'gather', facing: x < 20 ? 'left' : 'right' });
+      for (const x of [1, 2, right - 2, right - 1]) probes.push({ label: `side-${x}`, x, y: 12, action: 'gather',
+        facing: x < base.width / 2 ? 'left' : 'right' });
       for (const axis of ['x', 'y']) for (const fraction of [0, .25, .5, .75, 1]) {
         probes.push({ label: `pose-${axis}-${fraction}`, x: axis === 'x' ? 1 : 12, y: axis === 'y' ? 1 : 12,
           action: 'build', facing: axis === 'x' ? 'right' : 'front', capture: fraction === .5,

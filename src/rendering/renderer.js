@@ -1145,8 +1145,10 @@ function treeGeometry(tree, tile, foliage = 1) {
   const vitality = clamp(finite(tree.vitality, 1), 0, 1);
   const unit = tile / 12;
   const shape = finite(tree.shape, hash(tree.x, tree.y)) >>> 0;
-  const height = Math.round((12 + growth * (27 + shape % 7)) * unit * (1 + (inherited(tree, 'height') - 0.5) * 0.30));
-  const width = Math.round((7 + growth * (13 + (shape >>> 4) % 5)) * unit * (1 + (inherited(tree, 'branchSpread') - 0.5) * 0.24));
+  // 苗はマスに合わせ、成木はぴかりんと同じく画面幅によらない高さに育てる。
+  const matureHeight = 58 + shape % 7;
+  const height = Math.round((tile + (matureHeight - tile) * growth) * (1 + (inherited(tree, 'height') - 0.5) * 0.30));
+  const width = Math.round((7 * unit + growth * (19 + (shape >>> 4) % 5)) * (1 + (inherited(tree, 'branchSpread') - 0.5) * 0.24));
   return {
     x: Math.round((tree.x + 0.5) * tile),
     y: Math.round((tree.y + 0.7) * tile),

@@ -1,4 +1,5 @@
 import { mixColor } from '../core/color.js';
+import { clamp } from '../core/config.js';
 import { traitValue } from '../simulation/heritage.js';
 import { branchSegments, structureBlend, treeCrownLobes } from '../simulation/tree-structure.js';
 import { leafCluster } from './foliage.js';
@@ -74,6 +75,10 @@ export function fruitTreeGeometry(tree, base, scene, shape, sway, foliage) {
     sides[segment.parent].x += Math.round(dx * .35);
     sides[segment.parent].y += Math.round(dy * .35);
   }
+  // 子枝が外へ伸びても、最も広い葉の半径と風の揺れ、余白1pxを確保する。
+  // 季節や衰弱で葉が減っても、房を支える枝や実の位置は動かさない。
+  const clearance = Math.ceil(width * .5) + 2;
+  for (const side of sides) side.x = clamp(side.x, clearance - offsetX, pixelWidth - 1 - offsetX - clearance);
   for (const [i, { bend, tip, shoulder }] of limbs.entries()) {
     lines.push({ from: tip, to: sides[i] }, { from: leader, to: shoulder });
     cluster(shoulder, .45, .18, 0, i === 1);
@@ -118,7 +123,7 @@ const bark = '#624534', wood = '#996541', light = '#c88e51';
 
 function drawWood(ctx, tree, palette) {
   const { x, y, growth, tile, fork, upperFork, leader, top, limbs, lines } = tree;
-  const radius = Math.max(1, Math.round((.6 + growth * 2.4) * tile / 12));
+  const radius = Math.max(1, Math.round(tile / 12 + growth * 2.7));
   const twig = (px, py) => ctx.fillRect(px, py, 1, 1);
   ctx.fillStyle = bark;
   for (const line of lines) treeLine(twig, line.from, line.to);

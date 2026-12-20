@@ -3,6 +3,7 @@ import {
   MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
 import { validateProgression } from '../progression/garden.js';
+import { expandWorld, previousMap } from '../simulation/expansion.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { actorView, bindPrimary } from '../simulation/actors.js';
 import { validPopulation } from '../simulation/population.js';
@@ -139,9 +140,8 @@ export function validateWorld(world) {
     requireThat(supportsSimulation(world.simulationVersion), 'シミュレーションの版（対応外）');
     inspectJson(world, new Set(), 0);
     text(world.id, '世界ID', 256);
-    const width = WIDTH;
-    const height = HEIGHT;
-    requireThat(world.width === width && world.height === height, '地図サイズ');
+    const { width, height } = world;
+    requireThat((width === WIDTH && height === HEIGHT) || previousMap(world), '地図サイズ');
     integer(world.tick, 'tick');
     integer(world.rngState, '乱数状態', 0xffffffff);
     integer(world.nextTreeId, '次の木ID');
@@ -509,6 +509,16 @@ export function unsupportedVersion(saved) {
 export function restoreWorld(world) {
   const result = validateWorld(world);
   if (!result.ok) return { world: null, error: result.error };
+  if (previousMap(world)) {
+    // 元の寸法で検証した保存を予備に残せるよう、拡張した地図だけを再開に使う。
+    try {
+      world = expandWorld({ ...world });
+    } catch (error) {
+      return { world: null, error: error.message };
+    }
+    const expanded = validateWorld(world);
+    if (!expanded.ok) return { world: null, error: expanded.error };
+  }
   restoreAppearances(world);
   return { world: bindPrimary(world), error: null };
 }

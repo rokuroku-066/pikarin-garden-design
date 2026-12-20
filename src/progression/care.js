@@ -1,4 +1,4 @@
-import { clamp, FLOWER_LIGHT_CAPACITY, MAX_FLOWERS, MAX_SEEDS } from '../core/config.js';
+import { clamp, FLOWER_LIGHT_CAPACITY, MAX_FLOWERS, MAX_SEEDS, PREVIOUS_WIDTH, PREVIOUS_HEIGHT } from '../core/config.js';
 import { distance, tileAt, neighbors } from '../simulation/spatial.js';
 import { MAX_FLOWER_SEEDS } from '../simulation/dispersal.js';
 import { mixMaterial } from '../simulation/heritage.js';
@@ -217,7 +217,10 @@ export function care(world, op, apply, automatic = false) {
     const target = type === 'light' && op.id != null ? world.flowers.find(item => item.id === op.id) : op;
     if (!land(world, target)) return failure('庭の陸地を選んでください');
     const points = [xy(target)];
-    if (op.area) points.push(...neighbors(world, target.x, target.y));
+    if (op.area) for (const point of neighbors(world, target.x, target.y)) {
+      if (op.limitToPreviousMap && (point.x >= PREVIOUS_WIDTH || point.y >= PREVIOUS_HEIGHT)) continue;
+      points.push(point);
+    }
     // 共鳴で次の対象が満杯になる場合は、残高の判定と予告からも外す。
     // 花の複製上でのみ蓄えを更新し、種・記録・乱数には触れない。
     const resonance = type === 'light' && p.powers.resonance;

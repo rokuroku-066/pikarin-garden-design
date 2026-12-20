@@ -14,7 +14,6 @@ export async function visibleGroundCase(page, output) {
     const failures = [], checks = [], summaries = [];
     const require = (ok, label) => { if (!ok && failures.length < 30) failures.push(label); };
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const patch = { x: 34, y: 26, width: 5, height: 3 };
     const difference = (a, b, width, bounds) => {
       let pixels = 0, maxChannelDelta = 0;
       const firstX = Math.floor(bounds.left), lastX = Math.ceil(bounds.right);
@@ -34,6 +33,10 @@ export async function visibleGroundCase(page, output) {
     for (const compact of [false, true]) {
       const size = compact ? 'compact' : 'normal', viewport = compact ? [375, 700] : [1440, 900];
       const world = createWorld({ seed: 'visible-ground-contract', terrain: 'waterside', richness: 'lush' });
+      const right = world.width - 1, bottom = world.height - 1;
+      const middleX = Math.floor(world.width / 2), middleY = Math.floor(world.height / 2);
+      const patch = { x: right - 5, y: bottom - 3, width: 5, height: 3 };
+      const nearPatch = { x: patch.x + 1, y: patch.y - 2 };
       world.tick = 600; world.weather = 'sunny';
       // 地形と自然に生成された木・花・茂み・寝床は保持し、地表の表示条件だけを整える。
       for (const cell of world.tiles) if (cell.terrain === 'land') {
@@ -71,18 +74,18 @@ export async function visibleGroundCase(page, output) {
       const oracle = make(), limited = make();
       let renders = 0, readbacks = 0, partialPixelStates = 0, patchBefore, hiddenBounds;
       const states = [
-        { name: 'dense-center', x: 20, y: 15 },
+        { name: 'dense-center', x: middleX, y: middleY },
         { name: 'water-shore-path', ...bank, weather: 'rain', time: 1600 },
-        ...[{ x: 0, y: 0 }, { x: 39, y: 0 }, { x: 0, y: 29 }, { x: 39, y: 29 }]
+        ...[{ x: 0, y: 0 }, { x: right, y: 0 }, { x: 0, y: bottom }, { x: right, y: bottom }]
           .map((point, i) => ({ name: `corner-${i}`, ...point })),
-        ...[{ x: 0, y: 15 }, { x: 39, y: 15 }, { x: 20, y: 0 }, { x: 20, y: 29 }]
+        ...[{ x: 0, y: middleY }, { x: right, y: middleY }, { x: middleX, y: 0 }, { x: middleX, y: bottom }]
           .map((point, i) => ({ name: `edge-${i}`, ...point })),
         { name: 'same-frame-interpolation', x: 19.375, y: 14.625, moving: true, facing: 'right' },
-        { name: 'patch-visible-before', x: 35, y: 24 },
+        { name: 'patch-visible-before', ...nearPatch },
         { name: 'patch-hidden', x: 0, y: 0 },
         { name: 'patch-changed-outside-view', x: 0, y: 0, mutatePatch: true },
-        { name: 'patch-reentered', x: 35, y: 24 },
-        { name: 'default-full-restoration', x: 35, y: 24, full: true },
+        { name: 'patch-reentered', ...nearPatch },
+        { name: 'default-full-restoration', ...nearPatch, full: true },
         { name: 'limited-before-invalid', x: 0, y: 0 },
         { name: 'invalid-bounds-full-restoration', x: 0, y: 0, invalid: true },
       ];

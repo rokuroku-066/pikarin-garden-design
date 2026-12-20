@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { actorView, bindPrimary } from '../../src/simulation/actors.js';
 import assert from 'node:assert/strict';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { heldTreasure, updateTreasures, validTreasures } from '../../src/character/treasures.js';
 import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents } from '../../src/rendering/treasures.js';
@@ -30,8 +31,8 @@ test('探索中に見つけた宝物は、運搬途中に再開しても同じ�
   assert.equal(world.treasures.items.length, 0);
   assert.deepEqual(validateWorld(world), { ok: true });
   const resumed = bindPrimary(JSON.parse(JSON.stringify(world)));
-  stepWorld(world, 350);
-  stepWorld(resumed, 350);
+  while (world.tick < TICKS_PER_DAY && !world.treasures.items.length) stepWorld(world);
+  stepWorld(resumed, world.tick - resumed.tick);
   assert.deepEqual(resumed, world);
   assert.deepEqual(world.treasures.items[0], item);
   assert.equal(world.diary.filter(e => e.type === 'treasure-home').length, 1);

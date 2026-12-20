@@ -11,7 +11,7 @@ function reunion() {
   world.tick = 1750;
   const [edge, other] = world.flowers;
   Object.assign(edge, { x: world.width - 1, y: 20, phase: 'bloom', progress: 0 });
-  Object.assign(other, { x: 21, y: 20, phase: 'bloom', progress: 0 });
+  Object.assign(other, { x: edge.x - 18, y: edge.y, phase: 'bloom', progress: 0 });
   const c = world.character;
   Object.assign(c, { x: edge.x - 3, y: edge.y, previousX: edge.x - 3, previousY: edge.y, energy: 100 });
   for (const flower of [edge, other, edge]) {

@@ -1,4 +1,4 @@
-import { TICK_MS } from './core/config.js';
+import { TICK_MS, clamp } from './core/config.js';
 import { FixedClock } from './core/clock.js';
 import { createWorld, stepWorld } from './simulation/world.js';
 import { createRenderer } from './rendering/renderer.js';
@@ -55,6 +55,15 @@ function sizeCanvas() {
   container.style.height = renderer.viewHeight * scale + 'px';
   canvas.style.width = canvas.width * scale + 'px';
   canvas.style.height = canvas.height * scale + 'px';
+  // 中央揃えのプレビューを、枠からはみ出している分だけ主役の方へ寄せる。
+  const bounds = gardenSceneLayout(world, { compact }).characterBounds;
+  const shift = (length, frame, center) => {
+    const room = Math.max(0, Math.floor((length * scale - frame) / 2));
+    return clamp((length / 2 - center) * scale, -room, room);
+  };
+  const dx = shift(canvas.width, viewportWidth, bounds.left + bounds.width / 2);
+  const dy = shift(canvas.height, container.clientHeight, bounds.top + bounds.height / 2);
+  canvas.style.translate = `${dx}px ${dy}px`;
 }
 
 function paintScene(visualTime, poses) {
@@ -121,6 +130,7 @@ function begin(loaded) {
     resetClock: () => { clock.reset(); motion.reset(); },
   });
   started = true;
+  canvas.style.translate = '';
   ui.start(world);
   if (loaded.saveError) ui.saved({ ok: false, error: loaded.saveError }, new Date());
   overlay.hidden = false;

@@ -10,6 +10,7 @@ import { findPath, reachableIndices, tileAt, tileIndex } from '../../src/simulat
 import { WIDTH, HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT, SIMULATION_VERSION, ENVIRONMENT_INTERVAL } from '../../src/core/config.js';
 
 const isAdded = (x, y) => x >= INITIAL_WIDTH || y >= INITIAL_HEIGHT;
+const addedCells = WIDTH * HEIGHT - INITIAL_WIDTH * INITIAL_HEIGHT;
 const initialTiles = world => Array.from({ length: INITIAL_WIDTH * INITIAL_HEIGHT }, (_, index) =>
   tileAt(world, index % INITIAL_WIDTH, Math.floor(index / INITIAL_WIDTH)));
 const otherFields = ({ width, height, tiles, ...rest }) => rest;
@@ -24,14 +25,14 @@ function initialRegion(config) {
   return world;
 }
 
-test('初期領域のセル・植物・乱数・履歴を保って40×30へ広がる（CHECK-18）', () => {
+test(`初期領域のセル・植物・乱数・履歴を保って${WIDTH}×${HEIGHT}へ広がる（CHECK-18）`, () => {
   for (const climate of ['mild', 'dry', 'wet']) {
     const config = { seed: `拡張-${climate}`, climate, terrain: 'waterside', richness: 'sparse' };
     const world = initialRegion(config), current = createWorld(config);
     assert.equal(world.width, 32); assert.equal(world.height, 24);
     assert.equal(current.width, WIDTH); assert.equal(current.height, HEIGHT);
     assert.equal(current.simulationVersion, SIMULATION_VERSION);
-    assert.equal(current.tiles.length - world.tiles.length, 432);
+    assert.equal(current.tiles.length - world.tiles.length, addedCells);
     assert.ok(current.tiles.every(tile => tile.litter === 0));
     assert.ok(current.trees.every(tree => tree.heritage && tree.heritage.generation === 0));
     const references = { ...world };
@@ -54,7 +55,7 @@ test('初期領域のセル・植物・乱数・履歴を保って40×30へ広�
 test('追加草地は固定シードで決まり、植物や過去の通行・雨・材料を補充しない', () => {
   const world = createWorld({ seed: '追加地面', richness: 'lush', climate: 'wet' });
   const additions = world.tiles.filter((_, index) => isAdded(index % world.width, Math.floor(index / world.width)));
-  assert.equal(additions.length, 432);
+  assert.equal(additions.length, addedCells);
   for (const tile of additions) {
     assert.equal(tile.terrain, 'land');
     for (const key of ['grass', 'moisture', 'fertility']) assert.ok(tile[key] > 0 && tile[key] <= 1);
@@ -66,7 +67,7 @@ test('追加草地は固定シードで決まり、植物や過去の通行・�
     assert.ok(objects.every(point => !isAdded(point.x, point.y)));
   }
   const differentSeed = createWorld({ seed: '別の追加地面', richness: 'lush', climate: 'wet' });
-  assert.notDeepEqual(tileAt(differentSeed, 35, 25), tileAt(world, 35, 25));
+  assert.notDeepEqual(tileAt(differentSeed, WIDTH - 1, HEIGHT - 1), tileAt(world, WIDTH - 1, HEIGHT - 1));
 });
 
 test('追加した全陸地へ寝床から歩け、初期領域の水辺に接する新セルだけが岸になる', () => {
@@ -132,9 +133,9 @@ test('初期領域の境界を渡って運んだ実を食べ、追加草地へ�
   const world = createWorld({ seed: '草地への種運び', richness: 'lush' });
   world.tick = 600;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = [];
-  const start = { x: 31, y: 23 }, target = { x: 35, y: 27 };
+  const start = { x: INITIAL_WIDTH - 1, y: INITIAL_HEIGHT - 1 }, target = { x: WIDTH - 1, y: HEIGHT - 1 };
   const path = findPath(world, start, target);
-  assert.equal(path.length, 8);
+  assert.equal(path.length, WIDTH - INITIAL_WIDTH + HEIGHT - INITIAL_HEIGHT);
   Object.assign(world.character, { ...start, previousX: start.x, previousY: start.y,
     action: 'carry', intent: 'carry', carrying: 'fruit', carryingFrom: { x: 11, y: 13 },
     target, path, actionTicks: 0, moveCooldown: 0, hunger: 60, energy: 90, light: 80 });

@@ -1,5 +1,7 @@
-export const WIDTH = 40;
-export const HEIGHT = 30;
+export const WIDTH = 48;
+export const HEIGHT = 36;
+export const PREVIOUS_WIDTH = 40;
+export const PREVIOUS_HEIGHT = 30;
 export const INITIAL_WIDTH = 32;
 export const INITIAL_HEIGHT = 24;
 export const TICK_MS = 250;

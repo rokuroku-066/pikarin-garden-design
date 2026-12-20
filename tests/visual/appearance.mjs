@@ -33,7 +33,7 @@ export async function sizeInheritanceCase(isolatedPage, output) {
 
 export async function appearanceCase(isolatedPage, output) {
   // 最初の子が両親にない桃色の頬で生まれる庭。親の一人が光に還った後で再開する。
-  const world = stepWorld(createWorld({ seed: 'こもれび0' }), 2 * TICKS_PER_DAY);
+  const world = stepWorld(createWorld({ seed: 'こもれび0' }), 4 * TICKS_PER_DAY);
   const [first, visitor, child] = world.characters;
   visitor.ageTicks = visitor.lifespan - 1;
   stepWorld(world);

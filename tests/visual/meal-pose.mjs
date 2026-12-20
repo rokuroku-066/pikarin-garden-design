@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 export async function mealPoseCase(page, output) {
   const facts = await page.evaluate(async () => {
     const { createWorld, stepWorld } = await import('/src/simulation/world.js');
+    const { WIDTH } = await import('/src/core/config.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const { createCharacterMotion } = await import('/src/rendering/motion.js');
@@ -65,7 +66,7 @@ export async function mealPoseCase(page, output) {
       };
       for (const [x, facing, covered, expected] of [
         [15, 'back', false, 'right'], [25, 'back', false, 'left'],
-        [0, 'back', false, 'right'], [39, 'back', false, 'left'],
+        [0, 'back', false, 'right'], [WIDTH - 1, 'back', false, 'left'],
         [15, 'back', true, 'right'], [25, 'back', true, 'left'],
         [15, 'front', true, 'front'], [15, 'left', true, 'left'], [15, 'right', true, 'right'],
       ]) {
