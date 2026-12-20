@@ -393,11 +393,13 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
   if (camera.overview) {
     const space = Math.max(1, height - 200);
     const bounds = camera.mapBounds;
+    // 群れは上端の子の頭にも印が付く。花の地図だけ樹冠用余白を案内に使える。
+    const margin = camera.layer === 'groups' ? 0 : layout.offsetY;
     let fit = Math.min((width - 12) / layout.pixelWidth, space / layout.pixelHeight);
     let top = 0;
     if (bounds) {
-      // 左右の案内の間とその下のうち、庭を広く置ける方を使う。樹冠用余白は重ねてもよい。
-      const fitHeight = y => (bounds.bottom - y) / (layout.pixelHeight - layout.offsetY);
+      // 左右の案内の間とその下のうち、庭を広く置ける方を使う。
+      const fitHeight = y => (bounds.bottom - y) / (layout.pixelHeight - margin);
       const between = Math.min(bounds.gap / layout.pixelWidth, fitHeight(bounds.top));
       const below = fitHeight(bounds.below);
       top = between >= below ? bounds.top : bounds.below;
@@ -409,7 +411,7 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
     placement.left = Math.round((width - placement.width) / 2);
     const centered = (height - placement.height) / 2;
     placement.top = Math.round(bounds
-      ? clamp(centered, top - layout.offsetY * scale, bounds.bottom - placement.height) : centered);
+      ? clamp(centered, top - margin * scale, bounds.bottom - placement.height) : centered);
   }
   const scale = placement.width / layout.pixelWidth;
   const visibleBounds = {

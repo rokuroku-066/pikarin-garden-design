@@ -6,11 +6,12 @@ import { materialProfile } from './heritage.js';
 import { abandonNest, changeHome, neutralArchitecture, returnNestMaterials, updateNestComfort } from './homes.js';
 import { surfaceWater } from './hydrology.js';
 import { emptyFurnishings, removeNestMaterial } from './nest-furnishing.js';
-import { distance, findPath, isWalkable, ornamentAt, tileAt } from './spatial.js';
+import { distance, findPath, isWalkable, neighbors, ornamentAt, tileAt } from './spatial.js';
+import { breedingWindow, floorWater } from './habitat.js';
 import { daylight } from './time.js';
 
 const MEMORY_LIMIT = 24;
-const CROWDED_SIZE = 5;
+const LEGACY_CROWDED_SIZE = 5;
 const CROWDED_TICKS = TICKS_PER_DAY / 8;
 const MATERIALS = ['leaf', 'twig'];
 const xy = ({ x, y }) => ({ x, y });
@@ -68,7 +69,17 @@ function newSite(world, group, nest) {
     const food = Math.min(...group.foodMemory.map(f => distance(point, f)));
     if (food > 7) continue;
     const crowd = world.characters.filter(a => distance(a.character, point) <= 4).length;
-    const score = food + crowd * 2 + surfaceWater(tile) * 6 + distance(nest, point) * 0.15 - tile.grass;
+    let score = food + crowd * 2 + surfaceWater(tile) * 6 + distance(nest, point) * 0.15 - tile.grass;
+    if (world.simulationVersion >= 56) {
+      // 元の寝床と同じ木に集中せず、今より近くなる実りを選ぶ。
+      let gain = 0;
+      for (const f of group.foodMemory) {
+        const steps = distance(point, f);
+        gain += Math.max(0, distanceToHome(world, f) - steps) * f.fruit / (1 + steps);
+      }
+      if (!gain) continue;
+      score -= gain;
+    }
     choices.push({ x, y, score });
   }
   choices.sort((a, b) => a.score - b.score || a.y - b.y || a.x - b.x);
@@ -76,16 +87,36 @@ function newSite(world, group, nest) {
   return site ? xy(site) : null;
 }
 
+// 独立心の順で組を調べ、両家のうち次の子育ての機会が短い方をできるだけ長くする。
+function splitPair(world, adults, members) {
+  let best = null, longest = 0;
+  for (const [i, a] of adults.entries()) {
+    for (const b of adults.slice(i + 1)) {
+      const staying = members.filter(m => m !== a && m !== b);
+      const overlap = Math.min(breedingWindow(world, [a, b]), breedingWindow(world, staying));
+      if (overlap > longest) {
+        best = [a, b];
+        longest = overlap;
+      }
+    }
+  }
+  return best;
+}
+
 function planSplit(world, group, members, nest) {
-  if (nest.leaves < LEAF_BUNDLE * 2 || nest.twigs < LEAF_BUNDLE * 2 || nest.dampExposure >= 0.55
+  const local = world.simulationVersion >= 56;
+  if (nest.leaves < LEAF_BUNDLE * 2 || nest.twigs < LEAF_BUNDLE * 2
+    || (local ? floorWater(world, nest) : nest.dampExposure) >= 0.55
     || world.weather === 'rain' || !daylight(world)
     || members.some(a => a.character.intent === 'relocate' || a.social.task?.kind === 'pack')) return;
   const adults = members.filter(a => stageOf(a) === 'adult' && a.health >= 60)
     .sort((a, b) => b.traits.independence - a.traits.independence || a.id - b.id);
   if (adults.length < 2) return;
+  const pair = local ? splitPair(world, adults, members) : adults.slice(0, 2);
+  if (!pair) return;
   const site = newSite(world, group, nest);
   if (!site) return;
-  const builders = adults.slice(0, 2).map(a => a.id);
+  const builders = pair.map(a => a.id);
   group.split = { ...site, started: world.tick, builders, leaf: null, twig: null };
   recordEvent(world, 'nest-site', builders.map(actorName).join('と') + 'が、新しい寝床の場所を見つけた。', site);
 }
@@ -155,15 +186,41 @@ function mergeSingle(world, group, actor) {
   const options = world.groups.filter(g => g !== group && !g.split).map(g => ({
     group: g, nest: world.nests.find(n => n.id === g.nestId),
     count: world.characters.filter(a => a.groupId === g.id).length,
-  })).filter(item => item.count > 0 && item.count < CROWDED_SIZE - 1);
+  })).filter(item => item.count > 0 && item.count < (world.simulationVersion >= 56
+    ? neighbors(world, item.nest.x, item.nest.y).length : LEGACY_CROWDED_SIZE - 1));
   options.sort((a, b) => distance(actor.character, a.nest) - distance(actor.character, b.nest) || a.group.id - b.group.id);
   const to = options.find(item => findPath(world, actor.character, item.nest));
   if (!to) return false;
-  changeHome(actor);
-  actor.groupId = to.group.id;
-  recordEvent(world, 'group-merge', actorName(actor.id) + 'が仲間の群れに加わった。',
-    { ...xy(to.nest), actorId: actor.id, groupId: actor.groupId, important: true });
+  joinGroup(world, actor, to.group, to.nest);
   return true;
+}
+
+function joinGroup(world, actor, group, nest) {
+  changeHome(actor);
+  actor.groupId = group.id;
+  recordEvent(world, 'group-merge', actorName(actor.id) + 'が仲間の群れに加わった。',
+    { ...xy(nest), actorId: actor.id, groupId: group.id, important: true });
+  if (world.simulationVersion >= 56) world.progress.saveTick = world.tick;
+}
+
+// まだ育つ子も数える。隣家の次の親が一組残るときにだけ、手の空いた成体が移る。
+function welcomeNeighbor(world, group, members, nest) {
+  if (!members.length || breedingWindow(world, members) >= TICKS_PER_DAY || floorWater(world, nest) >= 0.55
+    || members.length >= neighbors(world, nest.x, nest.y).length || !group.foodMemory.length) return;
+  const donors = world.groups.filter(other => other !== group && !other.split)
+    .flatMap(other => {
+      const family = world.characters.filter(a => a.groupId === other.id);
+      return family.filter(a => breedingWindow(world, family.filter(b => a !== b)) >= TICKS_PER_DAY
+        && breedingWindow(world, [...members, a]) >= TICKS_PER_DAY);
+    })
+    .filter(a => stageOf(a) === 'adult' && !a.character.carrying && !a.social.task
+      && a.health >= 60 && a.character.intent !== 'relocate')
+    .sort((a, b) => distance(a.character, nest) - distance(b.character, nest)
+      || b.traits.independence - a.traits.independence || a.id - b.id);
+  const actor = donors.find(a => findPath(world, a.character, nest));
+  if (!actor) return;
+  joinGroup(world, actor, group, nest);
+  members.push(actor);
 }
 
 function retireGroup(world, group, nest) {
@@ -190,6 +247,9 @@ export function updateGroups(world) {
       else if (site.leaf && site.twig) finishSplit(world, group, builders);
       if (members.length) continue;
     }
+    if (world.simulationVersion >= 56 && world.groups.length > 1 && !(world.tick % 200)) {
+      welcomeNeighbor(world, group, members, nest);
+    }
     if (!members.length || (members.length === 1 && world.groups.length > 1
       && !(world.tick % 200) && mergeSingle(world, group, members[0]))) {
       retireGroup(world, group, nest);
@@ -197,7 +257,9 @@ export function updateGroups(world) {
     }
     if (world.tick % ENVIRONMENT_INTERVAL) continue;
     reportFood(world, group, members);
-    group.crowdedTicks = members.length >= CROWDED_SIZE ? group.crowdedTicks + ENVIRONMENT_INTERVAL : 0;
+    const crowded = world.simulationVersion >= 56 ? members.length > neighbors(world, nest.x, nest.y).length
+      : members.length >= LEGACY_CROWDED_SIZE;
+    group.crowdedTicks = crowded ? group.crowdedTicks + ENVIRONMENT_INTERVAL : 0;
     if (group.crowdedTicks >= CROWDED_TICKS && !(world.tick % 100)) planSplit(world, group, members, nest);
   }
 }

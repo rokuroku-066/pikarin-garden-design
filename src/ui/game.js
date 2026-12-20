@@ -9,7 +9,7 @@ import { ledger, memories } from './records.js';
 import { exportGarden } from './backup.js';
 import { paintFlower, paintIcons } from './icons.js';
 import { actorName, actorView } from '../simulation/actors.js';
-import { companions, friend } from './companions.js';
+import { companions, friend, createGroupKey } from './companions.js';
 
 const titles = {
   care: '手入れ', seeds: '種箱', powers: '光の力', memories: '思い出帳', ledger: '光の収支',
@@ -54,6 +54,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   const camera = scene.camera;
   const surface = canvas.closest('.garden-panel');
   const flowers = createFlowerMap(camera, getWorld, fit, plant => open('inspect', xy(plant)));
+  const groupKey = createGroupKey(byId('group-key'));
   const actions = { session, open, queue, focus, aim, confirm, selectActor, get paused() { return paused; } };
   paintIcons();
 
@@ -147,13 +148,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     byId('overview').lastChild.textContent = camera.overview ? '戻る' : '全景';
     byId('map-layers').hidden = !camera.overview;
     flowers.update();
-    const key = byId('group-key');
-    key.hidden = camera.layer !== 'groups';
-    if (!key.hidden) {
-      const meals = world.population.samples.at(-1).stock;
-      key.textContent = world.groups.length + '群れ · ' + world.characters.length + '匹 · 食料 ' + meals +
-        '個　家は寝床、丸は仲間。赤は混雑による疲れ';
-    }
+    groupKey(world, camera.layer === 'groups');
     for (const layer of document.querySelectorAll('[data-layer]')) {
       layer.setAttribute('aria-pressed', String(layer.dataset.layer === camera.layer));
       layer.disabled = (layer.dataset.layer === 'visits' && !p.unlocked.puddle)
@@ -198,11 +193,29 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   }
   new ResizeObserver(fit).observe(sheet);
 
+  // 群れが増えたり花の案内が折り返したりしても、地図の印が隠れない位置を使う。
+  const mapLayout = new ResizeObserver(() => {
+    const flowers = camera.layer === 'flowers';
+    const key = byId(flowers ? 'flower-key' : 'group-key');
+    if (!key.getClientRects().length) return;
+    const left = key.getBoundingClientRect(), right = byId('companions').getBoundingClientRect();
+    camera.mapBounds = {
+      top: byId('map-layers').getBoundingClientRect().bottom + 6,
+      gap: Math.max(0, innerWidth - 2 * Math.max(left.right, innerWidth - right.left) - 12),
+      below: Math.max(left.bottom, right.bottom) + 6,
+      bottom: byId(flowers ? 'flower-map' : 'tools').getBoundingClientRect().top - 8,
+    };
+    if (flowers) message.style.setProperty('--above-flowers', innerHeight - camera.mapBounds.bottom + 'px');
+    fit();
+  });
+  for (const id of ['group-key', 'flower-key', 'flower-map', 'canvas-wrap']) mapLayout.observe(byId(id));
+
   function changeLayer(layer) {
     if (camera.layer === layer) return;
     if (camera.layer === 'light' && message.textContent === propagationHint) announce('');
     camera.selection = null;
     camera.flowerId = null;
+    camera.mapBounds = null;
     camera.layer = layer;
   }
   function clear() {

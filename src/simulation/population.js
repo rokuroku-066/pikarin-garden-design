@@ -8,9 +8,10 @@ import { initializeTreasures } from '../character/treasures.js';
 import { favoriteFlower, validVisit } from '../character/flower-memory.js';
 import { learnedFamilyHabits, validFamilyHabits } from '../character/family-habits.js';
 import { learnedMoments } from '../character/habit-moments.js';
-import { actorName, actorView, bindPrimary, stageOf, NEARBY_RADIUS } from './actors.js';
+import { actorName, actorView, bindPrimary, stageOf, ADULT_AGE, NEARBY_RADIUS } from './actors.js';
 import { inheritAppearance, validAppearance } from './appearance.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
+import { MEALS_PER_DAY, floorWater, foodSources, foragingGrounds, nursery, reserve } from './habitat.js';
 import { recordEvent } from './events.js';
 import { distance, isWalkable, neighbors, reachableIndices, tileAt, tileIndex } from './spatial.js';
 import { surfaceWater } from './hydrology.js';
@@ -22,7 +23,6 @@ import { dropTravellingSeed } from './dispersal.js';
 export const MAX_RESIDENTS = 16;
 export const TRAITS = ['metabolism', 'activity', 'sociality', 'independence', 'fertility', 'resilience', 'hue'];
 const FOOD_SAMPLE = DAY / 6;
-const MEALS_PER_DAY = 2;
 const causes = { age: '寿命を迎え', hunger: '飢えで', crowding: '混み合う暮らしが続いて' };
 const position = ({ x, y }) => ({ x, y });
 
@@ -61,7 +61,7 @@ function makeActor(world, groupId, origin, parents = []) {
     id, groupId, origin, bornTick: world.tick,
     generation: parents.length ? Math.max(...parents.map(a => a.generation)) + 1 : 0,
     parents: parents.map(a => a.id), traits,
-    ageTicks: parents.length ? 0 : 2 * DAY, lifespan: 11 * DAY + Math.floor(nextRandom(p) * (2 * DAY + 1)),
+    ageTicks: parents.length ? 0 : ADULT_AGE, lifespan: 11 * DAY + Math.floor(nextRandom(p) * (2 * DAY + 1)),
     health: 100, stress: 0, hungerTicks: 0, restUntil: 0, rainTrip: false, wetFruit: false,
   };
 }
@@ -115,8 +115,7 @@ function join(world, group, parents, point) {
 }
 
 // 木から離れた実はすでに在庫から引かれている。採取予定の一実は先に除く。
-function sampleFood(world) {
-  const p = world.population;
+function legacyStock(world) {
   const land = reachableIndices(world, world.character ?? world.nest);
   const reachable = point => land.has(tileIndex(world, point.x, point.y));
   let stock = 0;
@@ -127,21 +126,24 @@ function sampleFood(world) {
   for (const { character: c } of world.characters) {
     if (['forage', 'retrieveFruit', 'stockForage'].includes(c.intent) && c.target && !c.carrying) stock--;
   }
-  stock = Math.max(0, stock);
-  const dry = world.characters.length ? surfaceWater(tileAt(world, world.nest.x, world.nest.y)) < 0.45
-    : !!settlement(world);
+  return Math.max(0, stock);
+}
+
+function sampleFood(world) {
+  const p = world.population;
+  const sources = world.simulationVersion >= 56 ? foodSources(world) : null;
+  const stock = sources ? sources.reduce((sum, source) => sum + source.stock, 0) : legacyStock(world);
+  const dry = !world.characters.length ? !!settlement(world)
+    : (sources ? floorWater(world, world.nest) : surfaceWater(tileAt(world, world.nest.x, world.nest.y))) < 0.45;
   p.samples.push({ tick: world.tick, stock, dry });
   if (p.samples.length > DAY / FOOD_SAMPLE + 1) p.samples.shift();
   p.foodPerHead = stock / Math.max(1, world.characters.length);
+  return sources;
 }
 
 // 新たな1匹も含めた1日分を残す。収穫・消費後も実が減り続けると余裕が小さくなる。
 export function foodMargin(world) {
-  const samples = world.population.samples;
-  const current = samples.at(-1).stock;
-  const average = samples.reduce((sum, item) => sum + item.stock, 0) / samples.length;
-  const decline = Math.max(0, samples[0].stock - current);
-  const perHead = (Math.min(average, current) - decline * 0.5) / (world.characters.length + 1);
+  const perHead = reserve(world) / (world.characters.length + 1);
   return clamp((perHead - MEALS_PER_DAY) / MEALS_PER_DAY);
 }
 
@@ -193,41 +195,71 @@ function eligible(world, actor) {
   const c = actor.character;
   return stageOf(actor) === 'adult' && world.tick >= actor.restUntil && c.energy >= 60 && c.light >= 20
     && c.hunger < 64 && actor.health >= 75 && actor.stress < 0.65 && !c.carrying
-    && !actor.social.task && c.intent !== 'relocate';
+    && (!actor.social.task || (world.simulationVersion >= 56 && actor.social.task.kind === 'stroll'))
+    && c.intent !== 'relocate';
 }
 
 export function birthChance(world, a, b) {
+  return pairChance(world, a, b);
+}
+
+function pairChance(world, a, b, home) {
   if (a.id === b.id || !eligible(world, a) || !eligible(world, b) || distance(a.character, b.character) > 4) return 0;
   const nest = actorView(world, a).nest;
-  if (distance(a.character, nest) > 4 || surfaceWater(tileAt(world, nest.x, nest.y)) >= 0.55) return 0;
+  if (distance(a.character, nest) > 4) return 0;
+  const fitness = Math.min(a.health, b.health) / 100 * (1 - Math.max(a.stress, b.stress));
+  const fertility = 0.8 + (a.traits.fertility + b.traits.fertility) * 0.2;
+  if (world.simulationVersion >= 56) {
+    if (home === undefined) home = nursery(world, nest,
+      world.characters.filter(other => other.groupId === a.groupId), foragingGrounds(world, foodSources(world)));
+    return home ? clamp(foodMargin(world) * home.support * fitness * fertility) : 0;
+  }
+  if (surfaceWater(tileAt(world, nest.x, nest.y)) >= 0.55) return 0;
   const members = world.characters.filter(other => other.groupId === a.groupId).length;
   const nearby = world.characters.filter(other => distance(other.character, a.character) <= 4).length;
   const room = clamp(0.6 + nest.comfort) * clamp(1 - Math.max(0, members - 3) * 0.18);
   const density = clamp(1 - Math.max(0, nearby - 3) * 0.12);
-  const fitness = Math.min(a.health, b.health) / 100 * (1 - Math.max(a.stress, b.stress));
-  const fertility = 0.8 + (a.traits.fertility + b.traits.fertility) * 0.2;
   return clamp(0.94 * foodMargin(world) * room * density * fitness * fertility);
 }
 
-function growPopulation(world) {
+function compareParents(x, y) {
+  if (x.home && y.home) {
+    const priority = y.home.room * y.chance - x.home.room * x.chance
+      || y.chance - x.chance || Number(y.a.groupId === y.b.groupId) - Number(x.a.groupId === x.b.groupId);
+    if (priority) return priority;
+  }
+  return x.steps - y.steps || x.a.restUntil - y.a.restUntil || y.chance - x.chance;
+}
+
+function growPopulation(world, sources) {
   const p = world.population, list = world.characters;
   if (world.tick - p.lastAddition < DAY || list.length >= MAX_RESIDENTS || !foodMargin(world)) return;
   if (list.length <= 1) {
     if (p.samples.at(-1).dry) arrive(world);
     return;
   }
-  // 候補が多くても抽選は庭全体で朝に一度。距離が同じなら休養を終えた順。
+  // 寝床ごとに一度だけ見積もる。子を迎えられない寝床は抽選前に除く。
+  const homes = new Map();
+  if (sources) {
+    const grounds = foragingGrounds(world, sources);
+    for (const group of world.groups) {
+      const members = list.filter(a => a.groupId === group.id);
+      homes.set(group.id, nursery(world, actorView(world, members[0]).nest, members, grounds));
+    }
+  }
   const candidates = [];
   for (const a of list) for (const b of list) {
-    const chance = birthChance(world, a, b);
-    if (chance) candidates.push({ a, b, chance, steps: distance(a.character, b.character) });
+    const home = homes.get(a.groupId);
+    const chance = pairChance(world, a, b, home);
+    if (chance) candidates.push({ a, b, home, chance, steps: distance(a.character, b.character) });
   }
-  candidates.sort((x, y) => x.steps - y.steps || x.a.restUntil - y.a.restUntil || y.chance - x.chance);
+  candidates.sort(compareParents);
   const pair = candidates[0];
   if (!pair || nextRandom(p) >= pair.chance) return;
   const { a, b } = pair;
   const { group, nest } = actorView(world, a);
-  const spot = neighbors(world, nest.x, nest.y).find(point => surfaceWater(tileAt(world, point.x, point.y)) < 0.45);
+  const spot = pair.home?.spot ?? neighbors(world, nest.x, nest.y)
+    .find(point => surfaceWater(tileAt(world, point.x, point.y)) < 0.45);
   if (spot) join(world, group, [a, b], spot);
 }
 
@@ -291,8 +323,10 @@ export function updatePopulation(world) {
   }
   updateGroups(world);
   bindPrimary(world);
-  if (!(world.tick % FOOD_SAMPLE) || !world.population.samples.length) sampleFood(world);
-  if (!(world.tick % DAY)) growPopulation(world);
+  if (!(world.tick % FOOD_SAMPLE) || !world.population.samples.length) {
+    const sources = sampleFood(world);
+    if (!(world.tick % DAY)) growPopulation(world, sources);
+  }
 }
 
 const count = n => Number.isSafeInteger(n) && n >= 0;

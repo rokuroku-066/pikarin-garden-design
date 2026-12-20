@@ -2,69 +2,24 @@ import { gardenPoint } from '../rendering/scene-layout.js';
 import { daylight } from '../simulation/time.js';
 import { propagation } from '../progression/garden.js';
 import { drawSeasonLight } from '../rendering/season-light.js';
-import { groupColor } from './companions.js';
+import { drawGroupMap } from '../rendering/group-map.js';
 import { drawFlowerMap } from '../rendering/flower-map.js';
 
 const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
 const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f', light: '#ffeeb0' };
 
-function groupMap(ctx, world, layout) {
-  const { tile, figures = [] } = layout;
-  const edge = '#203a2a';
-  for (const group of world.groups) {
-    const nest = world.nests.find(item => item.id === group.nestId);
-    const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
-    const color = groupColor(group.id);
-    const members = figures.filter(f => world.characters.find(actor => actor.id === f.id)?.groupId === group.id);
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.75;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    for (const member of members) {
-      ctx.moveTo(x, y);
-      ctx.lineTo(member.point.x, member.point.y - 18 * member.scale);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = edge;
-    ctx.fillRect(x - 7, y - 5, 15, 11);
-    for (let i = 0; i < 7; i++) ctx.fillRect(x - 8 + i, y - 6 - i, 17 - 2 * i, 1);
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 5, y - 5, 11, 9);
-    for (let i = 0; i < 5; i++) ctx.fillRect(x - 5 + i, y - 6 - i, 11 - 2 * i, 1);
-    ctx.fillStyle = edge;
-    ctx.fillRect(x - 1, y, 3, 5);
-    for (const member of members) {
-      const actor = world.characters.find(a => a.id === member.id);
-      const px = member.point.x, py = Math.round(member.point.y - 20 * member.scale);
-      ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = edge;
-      ctx.stroke();
-      if (actor.stress > 0.55) {
-        ctx.fillStyle = '#c13b28';
-        ctx.fillRect(px - 3, py - 3, 6, 6);
-      }
-    }
-  }
-}
-
 function mapLayer(ctx, world, layer, layout, focus, flowerId) {
   const { tile } = layout;
   ctx.fillStyle = '#192d29';
-  if (layer === 'flowers') {
-    ctx.globalAlpha = 0.46;
+  if (layer === 'flowers' || layer === 'groups') {
+    ctx.globalAlpha = layer === 'groups' ? 0.35 : 0.46;
     ctx.fillRect(-layout.offsetX, -layout.offsetY, layout.pixelWidth, layout.pixelHeight);
     ctx.globalAlpha = 1;
+    if (layer === 'groups') return drawGroupMap(ctx, world, layout);
     return drawFlowerMap(ctx, world, tile, flowerId);
   }
   ctx.globalAlpha = 0.35;
   ctx.fillRect(0, 0, world.width * tile, world.height * tile);
-  if (layer === 'groups') return groupMap(ctx, world, layout);
   const sun = daylight(world);
   const flowers = layer === 'light' ? world.flowers.filter(flower => flower.phase === 'bloom') : [];
   const source = flowers.find(flower => flower.x === focus?.x && flower.y === focus?.y) ?? flowers[0];

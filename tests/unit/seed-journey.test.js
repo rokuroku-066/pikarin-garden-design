@@ -139,8 +139,9 @@ test('毛についている種も総数に含め、種房から余分に放た�
 
 test('同じ庭で実際に毛が種を運んで咲かせるまで、刻みを変えてもすべての状態が一致する', () => {
   const a = createWorld(), b = createWorld();
-  // 計算版55の標準の庭では、1号が運んだ最初の花が9日目に咲く。
-  while (a.tick < 9 * TICKS_PER_DAY && !a.characters[0].seedBloom) stepWorld(a);
-  assert.ok(a.characters[0].seedBloom);
+  // 最初に花を咲かせるのは、庭で生まれた子のこともある。
+  const bloomed = () => a.characters.some(actor => actor.seedBloom);
+  while (a.tick < 9 * TICKS_PER_DAY && !bloomed()) stepWorld(a);
+  assert.ok(bloomed());
   assert.deepEqual(stepWorld(b, a.tick), a);
 });
