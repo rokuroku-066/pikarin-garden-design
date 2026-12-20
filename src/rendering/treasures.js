@@ -102,6 +102,13 @@ export function drawTreasureShelf(ctx, world, tile) {
   }
 }
 
+const viewingLift = world => Math.min(3, world.treasures.viewing.until - world.tick);
+
+export function treasureHands(world) {
+  if (!world.treasures?.viewing || world.social?.response || world.personality?.gesture || !heldTreasure(world)) return null;
+  return { kind: 'treasure', lift: viewingLift(world) };
+}
+
 export function drawHeldTreasure(ctx, world, x, y, facing, wave) {
   const item = heldTreasure(world);
   if (!item) return;
@@ -109,7 +116,7 @@ export function drawHeldTreasure(ctx, world, x, y, facing, wave) {
   const side = wave ? (wave.right ? -1 : 1)
     : facing === 'left' ? -1 : facing === 'right' || facing === 'back' ? 1 : 0;
   const px = Math.round(x) + 15 * side;
-  const lift = viewing ? Math.min(3, viewing.until - world.tick) : 0;
+  const lift = viewing ? viewingLift(world) : 0;
   const py = Math.round(y) - 11 - lift;
   drawTreasure(ctx, item, px, py);
   if (viewing && Math.floor(world.tick / 3) % 2 === 0) {

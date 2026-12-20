@@ -3,6 +3,7 @@ import { hashString } from '../core/random.js';
 import { daylight, seasonInfo } from './time.js';
 import { neighbors, tileAt } from './spatial.js';
 import { recordFact } from './events.js';
+import { petalOpening } from './petals.js';
 
 export const MAX_BUTTERFLIES = 3;
 export const POLLINATION_TICKS = 40;
@@ -101,8 +102,10 @@ function visibility(world, flower) {
 
 export function chooseFlower(world, butterfly, flowers) {
   let best = null, minimum = Infinity;
+  const light = world.simulationVersion >= 55 ? daylight(world) : null;
   for (const flower of flowers) {
-    const score = Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y) / visibility(world, flower)
+    const opening = light === null ? 1 : petalOpening(world, flower, light);
+    const score = Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y) * (2 - opening) / visibility(world, flower)
       + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0) + (flower.pollination ?? 0) * 4;
     if (score < minimum || (score === minimum && flower.id < best.id)) {
       best = flower;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { heldTreasure, updateTreasures, validTreasures } from '../../src/character/treasures.js';
-import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents } from '../../src/rendering/treasures.js';
+import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents, treasureHands } from '../../src/rendering/treasures.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 
 function garden() {
@@ -189,6 +189,30 @@ test('宝物は最近触れた三つを手前へ。同時なら番号で決め�
   const before = structuredClone(w);
   for (const actor of w.characters) assert.deepEqual(shelfContents(actorView(w, actor)), [[b, d, c]]);
   assert.deepEqual(w, before);
+});
+
+test('眺めている品と両手は一緒に下がり、応答やほかのしぐさには手を空ける', () => {
+  const w = createWorld();
+  w.treasures.items.push({ kind: 'stone', x: 11, y: 13, tick: 0 });
+  assert.equal(treasureHands(w), null);
+  updateTreasures(w);
+  const top = () => {
+    let y = Infinity;
+    // 左でまたたく光を避け、品の真ん中の列だけを比べる。
+    drawHeldTreasure({ fillRect(x, py) { if (x === 22) y = Math.min(y, py); } }, w, 22, 42, 'front');
+    return y;
+  };
+  w.tick = w.treasures.viewing.until - 4;
+  const y = top();
+  const { lift } = treasureHands(w);
+  w.tick += 3;
+  assert.equal(lift - treasureHands(w).lift, 2);
+  assert.equal(top() - y, 2);
+  w.social.response = { kind: 'pet' };
+  assert.equal(treasureHands(w), null);
+  w.social.response = null;
+  w.personality.gesture = { kind: 'hop' };
+  assert.equal(treasureHands(w), null);
 });
 
 test('通常・小画面とも地図の四隅で台と手元が切れず、観賞中は台に同じ品を描かない', () => {

@@ -16,6 +16,8 @@ import { personalityCase } from './personality.mjs';
 import { appearanceCase, sizeInheritanceCase } from './appearance.mjs';
 import { pettingCase } from './petting.mjs';
 import { treasureShelfCase } from './treasure-shelf.mjs';
+import { treasureAlbumCase } from './treasure-album.mjs';
+import { parentApproachCase } from './parent-approach.mjs';
 import { lessonVisibilityCase } from './lesson-visibility.mjs';
 import { habitRelayCase } from './habit-relay.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
@@ -25,6 +27,9 @@ import { dreamPairCase } from './dream-pair.mjs';
 import { shelterFlowerCase } from './shelter-flower.mjs';
 import { pathCloverCase } from './path-clover.mjs';
 import { pondAndPollenCase } from './pond-and-pollen.mjs';
+import { reflectionCase } from './reflection.mjs';
+import { roofFlowersCase } from './roof-flowers.mjs';
+import { trailAndPetalsCase } from './trail-and-petals.mjs';
 import { treeFamilyCase } from './tree-family.mjs';
 import { pollenCase } from './pollen.mjs';
 import { greetingCase } from './greeting.mjs';
@@ -1864,6 +1869,8 @@ try {
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
     await check('みんなの宝物台と見守る子の切替 ' + width, () => treasureShelfCase(isolatedPage, output, width));
+    await check('宝物を拾った日と眺めた日 ' + width, () => treasureAlbumCase(isolatedPage, screenshot, width));
+    await check('親のそばで、ばんざい ' + width, () => parentApproachCase(isolatedPage, screenshot, width));
     await check('最初の案内と夢の雲 ' + width, () => lessonVisibilityCase(isolatedPage, screenshot, width));
     await check('家系図・しぐさが伝わった日 ' + width, () => habitRelayCase(isolatedPage, screenshot, width));
     await check('仲間と手を振り合う ' + width, () => greetingCase(isolatedPage, screenshot, width));
@@ -1877,6 +1884,8 @@ try {
     await check('雨宿り・ふたりの花と追従の切替 ' + width, () => shelterFlowerCase(isolatedPage, screenshot, width));
     await check('シロツメクサ・道と草地の移り変わり ' + width, () => pathCloverCase(isolatedPage, screenshot, width));
     await check('池の浮き葉と蝶が運ぶ花色 ' + width, () => pondAndPollenCase(isolatedPage, output, width));
+    await check('池に映るぴかりん ' + width, () => reflectionCase(isolatedPage, screenshot, width));
+    await check('屋根の花色・光に還った子の家系図 ' + width, () => roofFlowersCase(isolatedPage, screenshot, width));
     await check('果樹の親子・訪問と消失 ' + width, () => treeFamilyCase(isolatedPage, screenshot, width));
     await check('花粉の届け先・花粉親の訪問と消失 ' + width, () => pollenCase(isolatedPage, screenshot, width));
     await check('親を見て覚える癖・仲間の続柄と家系図 ' + width, () => familyHabitsCase(isolatedPage, screenshot, width));
@@ -1884,6 +1893,7 @@ try {
     await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
     await check('飛び石・散歩・庭の飾り・小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
   }
+  await check('宝物を拾った日と眺めた日 320', () => treasureAlbumCase(isolatedPage, screenshot, 320));
   await check('花の地図・親株と子株の往復・形質なし・横向き', () => flowerRelativesCase(isolatedPage));
   await check('手入れの予約・初花・写真・全景・観察と復帰', () => playerGardenCase(browser, origin, output));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
@@ -1910,6 +1920,7 @@ try {
   await check('マップ拡張の新旧倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   for (const [name, inspect] of [['雨粒の波紋', rainRipplesCase], ['通り道を渡る綿毛', seedDriftCase],
+    ['日差しで開く花と夜の蛍の色', trailAndPetalsCase],
     ['木ごとに色づく果樹', orchardCase], ['草原を渡る風', meadowWindCase]]) {
     await check(name, async () => {
       const { context, page } = await isolatedPage({ width: 1280, height: 800 });

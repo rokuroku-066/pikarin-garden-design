@@ -213,7 +213,7 @@ body.observing { overflow: hidden; }
   pointer-events: none;
 }
 #message, #readonly { top: calc(var(--top) + 114px); bottom: auto; max-width: calc(100% - 2 * (var(--edge) + 65px)); }
-#controls #message { z-index: 6; }
+#controls #message { z-index: 6; text-wrap: balance; }
 #seed-bloom {
   display: flex;
   align-items: center;
@@ -386,6 +386,8 @@ body.observing { overflow: hidden; }
 #sheet summary { font-size: 13px; font-weight: 600; padding: 8px 0; }
 #sheet .flower-sample { display: inline-block; width: 28px; height: 28px; vertical-align: middle; margin-right: 5px; }
 #sheet .row > .flower-sample { flex: none; margin-right: 0; }
+#sheet .roof-flowers > canvas { display: block; width: min(224px, 100%); margin: 0 auto 8px; image-rendering: pixelated; }
+#sheet .roof-flowers .row { margin-top: 8px; }
 #sheet-content button, #manage-panel button {
   min-height: 40px;
   padding: 8px 11px;
@@ -428,7 +430,10 @@ body.observing { overflow: hidden; }
   margin: 0;
   border-radius: 11px;
 }
-#sheet .treasure-shelf canvas { width: 48px; height: 48px; }
+#sheet .treasure-shelf canvas { width: 100%; border-radius: 8px; margin-bottom: 3px; }
+#sheet .treasure-shelf button { padding: 4px; background: #f5f4df; border: 1px solid var(--line); }
+#sheet .treasure-shelf small { color: #475f3e; text-wrap: balance; }
+#sheet .treasure-dates button[aria-pressed=true] { color: var(--paper); background: var(--green); }
 #sheet .treasure-space { border: 1px dashed #becba6; color: #718562; }
 #sheet .treasure-space span { font-size: 22px; }
 #sheet-content button.flower-memory {

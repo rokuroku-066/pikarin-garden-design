@@ -47,7 +47,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
   let listKey;
   const scene = createScene(canvas, {
     tap, redraw, isQuiet: () => controls.hidden, restore: () => setDisplay('normal'), dragStart: () => {
-      if (page) close();
+      if (page || (!tool && camera.selection)) close();
       byId('follow').hidden = false;
     },
   });
@@ -179,7 +179,7 @@ export function createGameUI(canvas, { session, getWorld, getTime, persist, rese
     surface.classList.remove('inspect-edge');
     surface.style.removeProperty('--inspect-lift');
     surface.style.removeProperty('--inspect-width');
-    if (visible && page === 'inspect') {
+    if ((visible && page === 'inspect') || (!page && !tool && !camera.overview && camera.selection)) {
       const target = scene.selectionBounds();
       if (!target) return;
       let lift = 0;

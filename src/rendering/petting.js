@@ -43,8 +43,16 @@ export function drawPettingBody(ctx, sheet, x, top, wave) {
   ctx.drawImage(sheet, x, below, 44, 44 - below, 0, below, 44, 44 - below);
 }
 
+function pairPosition(kind, lift, sunbath) {
+  if (kind === 'cheer') return { inward: 0, y: 26 - Math.round(12 * lift) };
+  if (kind === 'treasure') return { inward: 8, y: 28 - lift };
+  if (sunbath) return { inward: Math.round(7 * lift), y: 27 - Math.round(2 * lift) };
+  const inward = Math.round(4 * lift);
+  return { inward, y: 25 - inward };
+}
+
 // 頬の赤みが手先にはみ出さないよう、顔より後に重ねる。
-export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right }, sunbath = false) {
+export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right, kind }, sunbath = false) {
   if (lift || sunbath) {
     const width = hand.length * ctx.getTransform().d;
     const part = hands.find(h => h.pixels.length <= width) ?? hands.at(-1);
@@ -54,11 +62,21 @@ export function drawPettingHands(ctx, sheet, x, top, { lift, rise, right }, sunb
       ctx.drawImage(sheet, left + (right ? size : 0), top + side.length,
         size, size, right ? 36 - reach : reach, 25 - Math.round(lift * 6), 8, 8);
     } else {
-      const inward = Math.round((sunbath ? 7 : 4) * lift);
-      const y = sunbath ? 27 - Math.round(lift * 2) : 25 - inward;
+      const { inward, y } = pairPosition(kind, lift, sunbath);
       ctx.drawImage(sheet, left, top + side.length, size, size, 2 + inward, y, 8, 8);
       ctx.drawImage(sheet, left + size, top + side.length, size, size, 34 - inward, y, 8, 8);
       if (sunbath) drawSunbeam(ctx, y + 5, lift);
+      if (kind === 'cheer' && y < 19) {
+        // 上げ切った手の上に、小さな子でも残る短い二本の線。
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = '#f6a335';
+          ctx.fillRect(21 + side * 16, y - 9, 2, 6);
+          ctx.fillRect(21 + side * 20, y - 6, 2, 4);
+          ctx.fillStyle = '#fff7b9';
+          ctx.fillRect(21 + side * 16, y - 9, 2, 4);
+          ctx.fillRect(21 + side * 20, y - 6, 2, 2);
+        }
+      }
     }
   }
   if (rise != null) drawHeart(ctx, 40 - Math.round(rise / 2), 9 - rise);

@@ -1,4 +1,6 @@
 import { clamp } from '../core/config.js';
+import { mixColor } from '../core/color.js';
+import { tileAt } from '../simulation/spatial.js';
 import { daylight } from '../simulation/time.js';
 import { FIREFLY_FADE_TICKS, FIREFLY_RADIUS } from '../simulation/fireflies.js';
 
@@ -36,6 +38,24 @@ export function fireflyPulse(firefly, world) {
   return { pulse: pulse + remaining * rhythm(world.tick, firefly.id), company };
 }
 
+// 一つの足あとの真上ではその色に、境目では周りの色に滑らかに移る。
+export function reflectedPetals(world, firefly) {
+  if (!world.tiles) return;
+  let strength = 0, color;
+  for (let y = Math.ceil(firefly.y - FIREFLY_RADIUS); y <= firefly.y + FIREFLY_RADIUS; y++) {
+    for (let x = Math.ceil(firefly.x - FIREFLY_RADIUS); x <= firefly.x + FIREFLY_RADIUS; x++) {
+      const glow = tileAt(world, x, y)?.flowerGlow;
+      if (!glow) continue;
+      const range = Math.hypot(firefly.x - x, firefly.y - y) / FIREFLY_RADIUS;
+      if (range >= 1) continue;
+      const weight = glow.strength * (1 - range) ** 2;
+      strength += weight;
+      color = color ? mixColor(color, glow.color, weight / strength) : glow.color;
+    }
+  }
+  return color && { color, strength: clamp(strength) };
+}
+
 export function drawFirefly(ctx, firefly, world, tile) {
   const appearance = visibility(firefly);
   if (appearance === 0) return;
@@ -50,18 +70,35 @@ export function drawFirefly(ctx, firefly, world, tile) {
   };
   // 夜の暗転後も光を読めるよう、整数ドットの芯と段階的な光を広げる。
   const radius = compact ? 3 : 4;
+  const light = (size, color, alpha) => {
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = color;
+    for (let row = -size; row <= size; row++) {
+      const span = Math.round(Math.sqrt(size * size - row * row));
+      ctx.fillRect(x - span, y + row, span * 2 + 1, 1);
+    }
+    ctx.restore();
+  };
+  const reflection = reflectedPetals(world, firefly);
+  if (reflection) {
+    const shine = glow * Math.sqrt(reflection.strength);
+    light(radius + Math.round(radius * pulse), reflection.color, shine * .42);
+    ctx.save();
+    ctx.fillStyle = reflection.color;
+    ctx.globalAlpha *= Math.sqrt(shine * appearance);
+    for (const side of [-1, 1]) {
+      ctx.fillRect(x + side * 3 - 1, y - 1, 3, 2);
+      ctx.fillRect(x + side * 4 - 1, y - 2, 3, 1);
+      ctx.fillRect(x + side * 5, y - 3, 1, 1);
+    }
+    ctx.restore();
+  }
   if (company > 0) {
     const halo = company * glow * pulse;
     // 外側は明滅の山でだけふくらませ、芯の近くほど明るくする。
-    const light = (size, alpha) => {
-      ctx.fillStyle = `rgba(255,212,78,${alpha.toFixed(3)})`;
-      for (let row = -size; row <= size; row++) {
-        const span = Math.round(Math.sqrt(size * size - row * row));
-        ctx.fillRect(x - span, y + row, span * 2 + 1, 1);
-      }
-    };
-    light(radius * 2, halo * pulse * 0.12);
-    light(Math.round(radius * 1.4), halo * 0.24);
+    light(radius * 2, '#ffd44e', halo * pulse * 0.12);
+    light(Math.round(radius * 1.4), '#ffd44e', halo * 0.24);
     mark('255,243,152', halo * 0.62, -radius, 0, radius * 2 + 1);
     mark('255,243,152', halo * 0.62, 0, -radius, 1, radius * 2 + 1);
   }

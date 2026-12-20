@@ -48,7 +48,7 @@ test('近くの蛍の光の輪は芯を中心に通常・狭幅で広がり、�
     const before = structuredClone(world);
     const draw = w => {
       const marks = [];
-      drawFirefly({ fillRect(x, y, width, height) {
+      drawFirefly({ globalAlpha: 1, save() {}, restore() {}, fillRect(x, y, width, height) {
         assert([x, y, width, height].every(Number.isInteger));
         marks.push({ x, y, width, height, color: this.fillStyle });
       } }, first, w, tile);

@@ -98,13 +98,14 @@ function prepareSheets(source) {
   faces = face.canvas;
 }
 
-function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, wave, familySunbath }, sleep) {
+function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, wave, familySunbath, hands }, sleep) {
   const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
   const color = coatTone(hue).index;
   const size = PIKARIN_SIZE;
+  const arms = petting ?? wave ?? familySunbath ?? hands;
   if (sleep) {
     drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep, appearance?.cheek);
-  } else if (petting?.lift || wave || familySunbath) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y, wave);
+  } else if (arms?.lift || wave || familySunbath) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y, wave);
   else ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
   if (!sleep && appearance) drawCheeks(ctx, faces, CHEEKS_Y, row, appearance.cheek);
   if (sleep || facing === 'back' || expression === 'normal') return;
@@ -127,9 +128,7 @@ function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, w
   }
   const { x, y, width, height } = FACE;
   ctx.drawImage(faces, column * width, row * height, width, height, x, y, width, height);
-  if (petting || wave || familySunbath) {
-    drawPettingHands(ctx, bodies, color * size, PETTING_BASE_Y, petting ?? wave ?? familySunbath, !!familySunbath);
-  }
+  if (arms) drawPettingHands(ctx, bodies, color * size, PETTING_BASE_Y, arms, !!familySunbath);
 }
 
 /** 原稿を一度だけ読み、描画専用の小さなキャッシュを作る。保存データには入れない。 */
@@ -284,7 +283,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const gesture = progressing || (moving && options.habit !== 'hop') ? null : habitPose(options, facing);
   const emotion = sleeping || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
   const familyFace = options.familySunbath && (options.familySunbath.lift > 0.5 ? 'grin' : 'gaze');
-  const expression = sleeping ? 'sleep' : petting?.smile || options.wave ? 'grin' : familyFace ?? gesture?.face ?? emotion ?? (
+  const expression = sleeping ? 'sleep' : petting?.smile || options.wave || options.hands?.kind === 'cheer'
+    ? 'grin' : familyFace ?? gesture?.face ?? emotion ?? (
     stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
       : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
   // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
@@ -298,7 +298,8 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const inspecting = action === 'inspect';
   const hop = !sleeping && !moving && !progressing && emotion !== 'shy'
     && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
-  const bob = petting ? 0 : gesture ? gesture.bob : moving ? (Math.floor(time / 220) % 2 === 0 ? -1 : 0)
+  const stride = options.bounce ?? (Math.floor(time / 220) % 2 === 0 ? 1 : 0);
+  const bob = petting ? 0 : gesture ? gesture.bob : moving ? -stride
     : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks ?? 0) / 4))
     : progressing ? workBob
     : emotion ? emotionBob(emotion, time)
@@ -433,4 +434,6 @@ export function drawPikarin(ctx, x, y, options = {}) {
       ctx.fillRect(sx, sy, 1, 2);
     }
   }
+  // 宝物を両手で包む間は、体の弾みと傾きを含む基準点を手元の描画にも使う。
+  if (options.hands?.kind === 'treasure') return { x: ox + PIKARIN_ANCHOR.x, y: oy + PIKARIN_ANCHOR.y };
 }

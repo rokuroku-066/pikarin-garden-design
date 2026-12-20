@@ -3,15 +3,17 @@ import { pettingPose } from '../character/petting.js';
 import { actorView } from '../simulation/actors.js';
 import { currentDream, emotion } from '../character/personality.js';
 import { currentVisit } from '../character/flower-memory.js';
+import { roofFlowers, roofLeaves } from '../records/roof-flowers.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
 import { mixColor, petalColor } from '../core/color.js';
 import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
 import { drawFamilyHearts } from './family-hearts.js';
 import { cloverExclusions, drawPathClover, pathClover, PATH_WEAR } from './path-clover.js';
 import { drawDream, drawPairedDream } from './dreams.js';
-import { drawHeldTreasure, drawTreasureShelf } from './treasures.js';
+import { drawHeldTreasure, drawTreasureShelf, treasureHands } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { daylight, seasonInfo } from '../simulation/time.js';
+import { petalOpening } from '../simulation/petals.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { mealPose } from '../character/meal-pose.js';
@@ -27,7 +29,7 @@ import { drawFruitTree, fruitTreeGeometry, individualLeaves, orchardPalette, tre
 import { drawOrnament } from './ornaments.js';
 import { flowerAtStop } from '../character/walks.js';
 import { drawWindSeed, flyingSeedPosition, drawButterfly, drawFoodCache } from './emergence.js';
-import { drawPond, drawShallow } from './pond.js';
+import { drawPond, drawPondReflections, drawShallow } from './pond.js';
 import { meadowWind } from './meadow-wind.js';
 import { lilyPad } from './lily-pads.js';
 import { hash, paintPixels } from './pixels.js';
@@ -157,7 +159,7 @@ function flowerStemHeight(flower, tile) {
   return (tile > 8 ? 5 : 4) + Math.round((inherited(flower, 'height') - 0.5) * 4);
 }
 
-function drawFlower(ctx, flower, tile, visualTime, rainy) {
+function drawFlower(ctx, flower, tile, visualTime, rainy, opening) {
   if (!flower || !Number.isFinite(flower.x) || !Number.isFinite(flower.y)) return;
   const h = hash(flower.x, flower.y, finite(flower.id));
   const rootX = Math.round((flower.x + 0.5) * tile) + (h % 3) - 1;
@@ -262,6 +264,21 @@ function drawFlower(ctx, flower, tile, visualTime, rainy) {
     rect(ctx, petal, headX - 1, headY + 1, 3, 1);
     rect(ctx, shade, headX - 2, headY + 1);
     rect(ctx, shade, headX + 2, headY + 1);
+  } else if (opening < 0.75) {
+    // 花弁の根元を残して左右から立ち上げる。つぼみと違い、寄せても芯は見える。
+    const span = 1 + Math.round(opening * 2);
+    rect(ctx, shade, headX - 1, headY + 1, 3);
+    rect(ctx, tint, headX - 1, headY - 2, 3, 3);
+    rect(ctx, rim, headX, headY - 3);
+    for (const side of [-1, 1]) {
+      const edge = headX + side * span;
+      rect(ctx, shade, edge, headY);
+      rect(ctx, tint, edge, headY - 2, 1, 2);
+      rect(ctx, rim, edge + side, headY - 2);
+      rect(ctx, tint, edge + side, headY - 1);
+      rect(ctx, rim, edge, headY - 1);
+    }
+    rect(ctx, '#fff4a3', headX, headY - 1);
   } else {
     const cluster = inherited(flower, 'flowerCluster');
     // 花房の短い脇花は主花の奥に置き、茎が手前の花弁を横切らないようにする。
@@ -543,7 +560,7 @@ function drawSteppingStone(ctx, x, y, tile, wet) {
 
 const SHORE_DIRECTIONS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
-function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange, foliage, wind) {
+function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange, foliage, wind, reflected) {
   const light = daylight(world);
   const night = !light;
   const reserved = cloverExclusions(world);
@@ -562,7 +579,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const h = hash(x, y, seed);
       if (cell.terrain === 'water') {
         const pad = lilyPad(world, x, y, h, foliage, light);
-        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern, pad);
+        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern, pad, reflected);
         continue;
       }
 
@@ -757,7 +774,7 @@ function drawAbandonedNest(ctx, nest, tile, groundColor) {
   const faded = {};
   for (const part in NEST_COLORS) faded[part] = mixColor(groundColor, NEST_COLORS[part], 0.52);
   geometry.thickness = 0;
-  drawNestRoof(ctx, nest, geometry, faded, true);
+  drawNestRoof(ctx, nest, geometry, faded);
   drawNestFurnishings(ctx, nest, geometry, faded, true);
 }
 
@@ -807,13 +824,17 @@ function nestColors(puddle) {
   return colors;
 }
 
+function roofProfile(frame, abandoned = false) {
+  const support = Math.min(1, frame / 0.24);
+  return { support, rise: Math.round(support * (abandoned ? 8 : 29)) };
+}
+
 /** 葉を重ねた開いた屋根。枝が失われた分だけ低く垂れ、残った葉を無償の支柱で持ち上げない。 */
-function drawNestRoof(ctx, nest, geometry, colors, abandoned = false) {
+function drawNestRoof(ctx, nest, geometry, colors, world = null) {
   const { x, y, thickness, furnishings: f } = geometry;
   if (!(f.roof > 0)) return;
-  const amount = f.roof / FURNISHING_CAPACITY.roof;
-  const support = Math.min(1, f.frame / 0.24);
-  const rise = Math.round(support * (abandoned ? 8 : 29));
+  const abandoned = !world;
+  const { support, rise } = roofProfile(f.frame, abandoned);
   const eave = y - thickness - 3 - rise;
   if (support > 0) {
     for (let side = -1; side <= 1; side += 2) {
@@ -841,7 +862,7 @@ function drawNestRoof(ctx, nest, geometry, colors, abandoned = false) {
     }, { x: x + side * 23, y: eave + 3 }, { x, y: eave - Math.round(2 + support * 4) });
   }
   // 棟から左右へ葺く。外側の葉から描き、隣の葉の下に縁を差し込む。
-  for (let i = Math.ceil(amount * 12) - 1; i >= 0; i--) {
+  for (let i = roofLeaves(f.roof) - 1; i >= 0; i--) {
     const side = i % 2 ? 1 : -1, dx = Math.floor(i / 2) * 4 + 2;
     const ridge = Math.round((1 - dx / 26) * (2 + support * 4));
     const h = hash(i, nest.x + 37, nest.y), width = materialLeafWidth(nest, 4, h);
@@ -866,6 +887,35 @@ function drawNestRoof(ctx, nest, geometry, colors, abandoned = false) {
     rect(ctx, colors.leafLight, px, py + 1, 2);
     rect(ctx, colors.leafLight, tip, py + 2);
   }
+  if (abandoned) return;
+  const memories = roofFlowers(world, nest, f.roof);
+  for (const [i, { flower }] of memories.entries()) {
+    const dx = (2 * i + 1 - memories.length) * 4;
+    const px = x + dx;
+    const py = eave - Math.round((1 - Math.abs(dx) / 26) * (2 + support * 4)) + 2;
+    rect(ctx, colors.leafShade, px - 2, py + 1, 5);
+    rect(ctx, colors.leafShade, px - 1, py + 2, 3);
+    rect(ctx, flower.color, px - 1, py - 1, 3, 3);
+    rect(ctx, flower.color, px - 2, py, 5);
+    rect(ctx, flower.color, px, py - 2);
+    rect(ctx, flower.color, px, py + 2);
+    rect(ctx, colors.weave, px, py);
+    rect(ctx, '#fffced', px - 1, py - 1);
+  }
+}
+
+// 「寝床」では実際の葉の並びを、樹冠や住人で隠れない位置に切り出す。
+export function paintRoof(canvas, world) {
+  const { nest } = world;
+  const geometry = nestGeometry(nest, 12);
+  const cell = world.tiles[nest.y * world.width + nest.x];
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  const { rise } = roofProfile(geometry.furnishings.frame);
+  ctx.translate(canvas.width / 2 - geometry.x, 12 + geometry.thickness + rise - geometry.y);
+  drawNestRoof(ctx, nest, geometry, nestColors(surfaceWater(cell)), world);
+  ctx.restore();
 }
 
 const FRAME_POSITIONS = [-20, 20, -15, 15, -10, 10, -5, 5, 0];
@@ -1536,9 +1586,11 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   // 左の枕に手が届く向きで寝入り、しぐさが終わっても寝返りを打たない。
   const onPillow = action === 'sleep' && world.nest?.furnishings?.pillow > 0
     && character.x === world.nest.x && character.y === world.nest.y;
+  const cheer = figure.approach?.lift;
+  const front = greeting || onPillow || figure.wave || figure.familySunbath || cheer;
   const characterOptions = {
     hue: figure.traits?.hue, appearance: figure.traits?.appearance,
-    facing: greeting || onPillow || figure.wave || figure.familySunbath ? 'front' : pose?.moving ? pose.facing ?? character.facing :
+    facing: front ? 'front' : pose?.moving ? pose.facing ?? character.facing :
       watching ? figure.parentFacing : figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
     moving: pose?.moving, carrying: social?.fruit ? 'fruit' : character.carrying, actionTicks: character.actionTicks,
@@ -1546,6 +1598,9 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     petting: greeting && shelter?.kind !== 'shake' ? pettingPose(world, time === 0) : null,
     wave: figure.wave && !time ? { ...figure.wave, lift: 1 } : figure.wave,
     familySunbath: figure.familySunbath && !time ? { lift: 1 } : figure.familySunbath,
+    hands: cheer ? { kind: 'cheer', lift: time ? cheer : 1 }
+      : greeting && shelter?.kind !== 'shake' ? treasureHands(world) : null,
+    bounce: figure.approach?.bounce,
     emotion: watching ? 'gaze' : figure.partnerFacing ? 'joy' : emotion(world), habit: gesture?.kind, doubleHabit: gesture?.double,
     flowerColor: world.personality?.flowerVisits?.at(-1)?.color,
     flowerGlow: !figure.partnerFacing && world.personality?.flowerGlow, reunion: currentVisit(world)?.visits > 1,
@@ -1570,8 +1625,8 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
       context.scale(scale, scale);
       context.translate(-x, -y);
     }
-    drawPikarin(context, x, y, characterOptions);
-    if (world.treasures) drawHeldTreasure(context, world, x, y, characterOptions.facing, figure.wave);
+    const held = drawPikarin(context, x, y, characterOptions);
+    if (world.treasures) drawHeldTreasure(context, world, held?.x ?? x, held?.y ?? y, characterOptions.facing, figure.wave);
     context.restore();
   };
   return { drawCharacter, action, sharing, sunlight, actionTicks: character.actionTicks };
@@ -1628,6 +1683,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const time = Math.max(0, finite(visualTime));
     const season = seasonInfo({ tick: Math.max(0, finite(world.tick)), config: world.config ?? {} });
     const light = skyLight(world, season);
+    const sun = daylight(world);
     const palette = seasonalPalette(season);
     // 日が沈むにつれて草地だけ先に陰らせ、ぴかりんの近くでも蛍の芯を読み取れるようにする。
     if (light.darkness > 0) {
@@ -1662,15 +1718,31 @@ export function createRenderer(canvas, { compact = false } = {}) {
       firstY: Math.floor((visibleBounds.top - offsetY) / tile) - 1,
       lastY: Math.ceil((visibleBounds.bottom - offsetY) / tile) + 1,
     } : null;
+    const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
+    const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
+    const figures = scene.figures ?? [];
+    const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
+    const witness = !pair && watchingFamilyHabit(world, world.actor);
+    const parent = witness && figures.find(f => f.id === witness.parent.id);
+    const drawing = figure => {
+      const actor = source.characters?.find(item => item.id === figure.id);
+      const view = figure.focused ? world : actorView(source, actor);
+      const partnerFacing = figure === pair?.left ? 'right' : figure === pair?.right ? 'left' : null;
+      const parentFacing = parent && actor === witness.child && parent.point.x !== figure.point.x
+        ? (parent.point.x > figure.point.x ? 'right' : 'left') : null;
+      return actorDrawing(view, { ...figure, traits: actor?.traits, partnerFacing, parentFacing }, scene, trees, bushes, time);
+    };
+    const drawings = figures.map(drawing);
     // 全地物は世界座標のまま共通offsetで描き、独立した本体の押し戻しはしない。
     ctx.save();
     ctx.translate(offsetX, offsetY);
     const wind = meadowWind(world, time);
     drawOuterGround(ctx, world, tile, width, height, seed, time, palette, visibleRange, wind);
-    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind);
-
-    const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
-    const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
+    const reflected = drawPondReflections(ctx, world, scene, drawings, wind, time, (w, h) => {
+      characterLayer = prepareLayer(characterLayer, w, h);
+      return characterLayer.ctx;
+    });
+    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind, reflected);
     const paintTreeShape = treeShapesForFrame(scene, foliage, time, world.weather === 'rain');
     // 粗い遮蔽範囲は従来の時刻0/雨なしを保つ。揺れる葉の形と混ぜない。
     const overlapTreeShape = time === 0 && world.weather !== 'rain' ? paintTreeShape
@@ -1711,19 +1783,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const position = focus?.position ?? pose ?? character;
     const characterDepth = focus?.depth ?? position?.y + 0.8;
     const characterPoint = scene.characterPoint;
-    const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
-    const witness = !pair && watchingFamilyHabit(world, world.actor);
-    const parent = witness && scene.figures.find(f => f.id === witness.parent.id);
-    const drawing = figure => {
-      const actor = source.characters?.find(item => item.id === figure.id);
-      const view = figure.focused ? world : actorView(source, actor);
-      const partnerFacing = figure === pair?.left ? 'right' : figure === pair?.right ? 'left' : null;
-      const parentFacing = parent && actor === witness.child && parent.point.x !== figure.point.x
-        ? (parent.point.x > figure.point.x ? 'right' : 'left') : null;
-      return actorDrawing(view, { ...figure, traits: actor?.traits, partnerFacing, parentFacing }, scene, trees, bushes, time);
-    };
-    const { drawCharacter, action, sunlight, sharing } = characterPoint
-      ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
+    const { drawCharacter, action, sunlight, sharing } = focus ? drawings[figures.indexOf(focus)]
+      : characterPoint ? drawing({ pose, point: characterPoint, scale: 1, focused: true }) : {};
 
     const nest = world.nests?.length !== 0 && world.nest && Number.isFinite(world.nest.x) && Number.isFinite(world.nest.y) ? world.nest : null;
     // 本描画と遮蔽マスクで同じ色・形を使い、1描画中に配色を作り直さない。
@@ -1745,7 +1806,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
     const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
     // 描画用の項目に遮蔽の有無を持たせる。対象ごとに植物の集合を複製しない。
-    const meeting = focus?.wave ?? focus?.familySunbath;
+    const meeting = focus?.wave ?? focus?.familySunbath ?? focus?.approach;
     const friend = meeting && scene.figures.find(f => f.id === meeting.partnerId);
     let characterCovers = 0, friendCovers = 0, nestCovers = 0, flowerCovers = 0;
     let lastCover = -Infinity;
@@ -1780,11 +1841,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
     for (const item of flowers) if (item) objects.push({ kind: 'flower', item, y: item.y + 0.7, index: -4 });
     for (const item of seedlings) if (item) objects.push({ kind: 'seedling', item, y: item.y + 0.7, index: -4 });
     for (const item of world.foodCaches ?? []) objects.push({ kind: 'cache', item, y: item.y + 0.5, index: -4 });
-    const figures = scene.figures ?? [];
-    for (const figure of figures) {
+    for (const [i, figure] of figures.entries()) {
       shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
       if (figure.focused) continue;
-      const companion = drawing(figure);
+      const companion = drawings[i];
       objects.push({ kind: 'companion', y: figure.depth, index: -1, draw: companion.drawCharacter,
         partner: figure === friend });
       if (companion.sharing) {
@@ -1809,7 +1869,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       } });
       if (furnishingsOf(other).roof > 0) {
         objects.push({ kind: 'otherNest', y: other.y - 1.3, index: -2,
-          draw: context => drawNestRoof(context, other, nestGeometry(other, tile), colors) });
+          draw: context => drawNestRoof(context, other, nestGeometry(other, tile), colors, source) });
       }
     }
     for (const item of world.ornaments ?? []) {
@@ -1818,7 +1878,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2, draw: drawBedding });
     // 北1セルで働く本体より奥へ置き、正面を開けた屋根の下で顔と手仕事を読めるようにする。
     if (hasRoof) objects.push({ kind: 'roof', y: nest.y - 1.3, index: -2,
-      draw: context => drawNestRoof(context, nest, nestGeometry(nest, tile), beddingColors) });
+      draw: context => drawNestRoof(context, nest, nestGeometry(nest, tile), beddingColors, source) });
     for (const butterfly of world.butterflies ?? []) {
       objects.push({ kind: 'butterfly', y: butterfly.y + 0.6, index: butterfly.id, item: butterfly });
     }
@@ -1842,7 +1902,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
     function drawObject(context, { kind, item, draw }, dx, dy) {
       if (draw) return draw(context, dx, dy);
       switch (kind) {
-        case 'flower': return drawFlower(context, item, tile, time, world.weather === 'rain');
+        case 'flower': return drawFlower(context, item, tile, time, world.weather === 'rain', petalOpening(world, item, sun));
         case 'seedling': return drawSeedling(context, item, tile);
         case 'cache': return drawFoodCache(context, item, tile);
         case 'ornament': return drawOrnament(context, item, tile, time);

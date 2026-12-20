@@ -1,6 +1,8 @@
 import { drawLilyPad } from './lily-pads.js';
 import { drawPondRipples } from './rain-ripples.js';
 
+const WATER = '#61bdcf';
+
 function line(ctx, color, x, y, length) {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, length, 1);
@@ -54,10 +56,65 @@ function bankColor(dx, dy, diagonal, tile, grain, h, along, back, palette) {
   return null;
 }
 
-export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad) {
+// 足元から手前へ映す。すれ違いの補正やしぐさが本体とずれないよう、同じ描画関数を使う。
+// 水面の下地だけを先に置き、重なる子の姿を残したまま、あとから岸・浮き葉・雨粒で覆う。
+export function drawPondReflections(ctx, world, scene, drawings, wind, time, scratch) {
+  const { tile, width, height, figures = [] } = scene;
+  let reflected;
+  for (const [i, { point, bounds }] of figures.entries()) {
+    const radius = Math.ceil(bounds.width / 2) + 4;
+    const size = Math.ceil(bounds.height);
+    const rows = Math.ceil(size * .75);
+    const left = Math.max(0, Math.floor((point.x - radius) / tile));
+    const right = Math.min(width, Math.ceil((point.x + radius) / tile));
+    const bottom = Math.min(height, Math.ceil((point.y + rows) / tile));
+    let onWater = false;
+    for (let y = Math.max(0, Math.floor(point.y / tile)); y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const index = y * width + x;
+        if (world.tiles[index]?.terrain !== 'water') continue;
+        if (!onWater) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.fillStyle = WATER;
+          reflected ??= new Set();
+          onWater = true;
+        }
+        ctx.rect(x * tile, y * tile, tile, tile);
+        if (!reflected.has(index)) {
+          ctx.fillRect(x * tile, y * tile, tile, tile);
+          reflected.add(index);
+        }
+      }
+    }
+    if (!onWater) continue;
+    ctx.clip();
+    const ink = scratch(radius * 2, size);
+    ink.clearRect(0, 0, radius * 2, size);
+    drawings[i].drawCharacter(ink, radius - point.x, size - point.y);
+    const rainy = world.weather === 'rain';
+    const gust = wind?.gust(point.x / tile, point.y / tile) ?? 0;
+    for (let row = 0; row < rows; row++) {
+      const distance = row / rows;
+      const phase = (point.y + row) / 3 + time / (rainy ? 360 : 600);
+      const wave = wind ? Math.sin(phase) + Math.cos(phase * 2.5) / 2 : 0;
+      const shift = Math.round(wave * distance * (1 + gust + Number(rainy)));
+      // 波の山だけ地の水色を透かし、遠くの輪郭からほどけるようにする。
+      ctx.globalAlpha = (rainy ? .34 : .55) * (1 - distance ** 3) / (1 + Math.max(0, wave) ** 2 * distance);
+      ctx.drawImage(ink.canvas, 0, size - 1 - Math.floor(distance * size), radius * 2, 1,
+        point.x - radius + shift, point.y + row, radius * 2, 1);
+    }
+    ctx.restore();
+  }
+  return reflected;
+}
+
+export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad, reflected) {
   const px = x * tile, py = y * tile;
-  ctx.fillStyle = '#61bdcf';
-  ctx.fillRect(px, py, tile, tile);
+  if (!reflected?.has(y * world.width + x)) {
+    ctx.fillStyle = WATER;
+    ctx.fillRect(px, py, tile, tile);
+  }
   surface(ctx, px, py, tile, h, time, world.weather);
   if (!pattern) return; // 地図の余白には草岸を複製しない。
   if (world.weather === 'rain') drawPondRipples(ctx, world, x, y, tile, time, pattern.seed);
