@@ -269,7 +269,7 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     const character = actor.character;
     const { x, y } = actors.length === 1 ? c : character;
     const position = frame ?? { x, y };
-    const scale = pikarinScale(actor.ageTicks);
+    const scale = pikarinScale(actor.ageTicks, actor.traits?.appearance?.size);
     const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
     const intent = character.path?.length ? character.intent : character.action;
     const range = horizontalRange(point.x, intent, worldWidth);
@@ -294,7 +294,11 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
     point.x = x;
     walkShift(figure, last?.get(figure.id), tile);
     figure.shift = clamp(figure.shift, -x, worldWidth - x);
-    if (figure.shiftY) figure.shiftY = clamp(figure.shiftY, -y, worldHeight - y);
+    if (figure.shiftY) {
+      // 上端を歩く大柄な子が、すれ違いで頭を余白の外に出さないようにする。
+      const top = Math.max(0, Math.ceil((PIKARIN_ANCHOR.y + 1) * scale - offsetY));
+      figure.shiftY = clamp(figure.shiftY, top - y, worldHeight - y);
+    }
     figure.depth = position.y + 0.8 + figure.shiftY / tile;
     point.x = Math.round(x + figure.shift);
     point.y = Math.round(y + figure.shiftY);

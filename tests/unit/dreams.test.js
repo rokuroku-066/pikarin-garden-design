@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { drawDream } from '../../src/rendering/dreams.js';
 import { gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 
-function paint(layout, kind, time, bounds) {
+function paint(layout, kind, time, bounds, appearance) {
   const marks = [], stack = [];
   const ctx = {
     canvas: { width: layout.pixelWidth, height: layout.pixelHeight }, fillStyle: 'black',
@@ -12,13 +12,28 @@ function paint(layout, kind, time, bounds) {
     fillRect(x, y, w, h) { marks.push({ color: this.fillStyle, x, y, w, h }); },
   };
   const { x, y } = layout.characterPoint;
-  drawDream(ctx, kind, x + layout.offsetX, y + layout.offsetY, time, bounds);
+  drawDream(ctx, kind, x + layout.offsetX, y + layout.offsetY, time, bounds, null, appearance);
   assert.equal(stack.length, 0);
   assert.equal(ctx.fillStyle, 'black');
   return marks;
 }
 
 const scene = (x, y, compact = false) => gardenSceneLayout({ width: 40, height: 30, character: { x, y } }, { compact });
+
+test('夢の小さな顔でも初代の姿を保ち、頬色と頭の模様を描き分ける', () => {
+  const layout = scene(20, 14);
+  const dream = appearance => paint(layout, 'butterfly', 0, null, appearance);
+  const original = dream();
+  assert.deepEqual(dream({ cheek: 'apricot', mark: 'plain' }), original);
+  const peach = dream({ cheek: 'peach', mark: 'plain' });
+  const changed = peach.filter((p, i) => p.color !== original[i].color);
+  assert.equal(changed.length, 4);
+  const withLeaves = dream({ cheek: 'peach', mark: 'leaves' });
+  assert.deepEqual(withLeaves.slice(0, peach.length), peach);
+  const leaves = withLeaves.slice(peach.length);
+  assert.equal(leaves.length, 3);
+  assert.ok(leaves.every(p => p.y < changed[0].y));
+});
 
 test('夢の題材ごとに違う絵が動き、同じ時刻に描き直すと同じ絵になる', () => {
   const layout = scene(20, 14);

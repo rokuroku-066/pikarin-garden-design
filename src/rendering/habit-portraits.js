@@ -36,11 +36,15 @@ function backdrop(ctx, kind) {
 
 function portrait(ctx, actor, tick, x, kind, double, frame, moment) {
   // 当時の大きさ。庭で生まれた子だけが小さな体から育つ。
-  const scale = pikarinScale(actor.origin === 'birth' ? tick - actor.bornTick : undefined);
+  const age = actor.origin === 'birth' ? tick - actor.bornTick : undefined;
+  const scale = pikarinScale(age, actor.traits.appearance.size);
   ctx.save();
-  ctx.translate(x, 46);
+  // 高い跳躍の山でも大柄な子の頭をコマに収める。
+  const foot = kind === 'hop' && double ? Math.max(46, Math.ceil(46 * scale)) : 46;
+  ctx.translate(x, foot);
   ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, habit: kind, doubleHabit: double, habitTicks: frame,
+  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance,
+    habit: kind, doubleHabit: double, habitTicks: frame,
     habitLight: moment?.lights.at(-1),
     action: kind === 'pillow' ? 'sleep' : kind === 'fruit' ? 'eat' : 'idle',
     carrying: kind === 'fruit' ? 'fruit' : null });

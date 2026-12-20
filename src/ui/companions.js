@@ -15,6 +15,9 @@ const stages = { baby: '幼体', young: '若体', adult: '成体', elder: '老�
 const causes = { age: '寿命', hunger: '飢え', crowding: '過密' };
 const traits = { metabolism: '代謝', activity: '活動性', sociality: '社交性', independence: '独立心',
   fertility: '繁殖力', resilience: 'ストレス耐性' };
+const cheeks = { apricot: '薄い橙', peach: '桃色', coral: 'さんご色', honey: 'はちみつ色' };
+const marks = { plain: '無地', dots: 'ふた粒', leaves: 'ふた葉', star: '星' };
+const sizes = { small: '小柄', medium: '標準', large: '大柄' };
 const age = actor => (Math.floor(actor.ageTicks / TICKS_PER_DAY * 10) / 10) + '日齢';
 const groupName = id => '群れ ' + id;
 
@@ -22,18 +25,29 @@ export const groupColor = id => ['#fff3a6', '#a2f0ec', '#ffb4a9', '#b9beff', '#f
 
 function portrait(actor) {
   const canvas = el('canvas', '', 'member-portrait');
-  canvas.width = canvas.height = 44;
+  const scale = pikarinScale(actor.ageTicks, actor.traits.appearance.size);
+  canvas.width = 44;
+  canvas.height = scale > 1 ? 46 : 44;
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
-  const scale = pikarinScale(actor.ageTicks);
-  ctx.translate(22, 42);
+  ctx.translate(22, canvas.height - 2);
   ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue });
+  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance });
   return canvas;
 }
 
-function nature(actor) {
+function nature(actor, parents = []) {
   const list = el('dl', '', 'traits');
+  const { appearance } = actor.traits;
+  function feature(key, label, names) {
+    const value = appearance[key];
+    const matches = parents.filter(parent => parent.traits.appearance[key] === value);
+    const source = matches.length === 2 ? '両親と同じ' : matches.length ? matches[0].id + '号ゆずり' : '突然変異';
+    list.append(el('dt', label), el('dd', names[value] + (parents.length ? '（' + source + '）' : '')));
+  }
+  feature('cheek', '頬の色', cheeks);
+  feature('mark', '頭の模様', marks);
+  feature('size', '体格', sizes);
   for (const [key, title] of Object.entries(traits)) {
     list.append(el('dt', title), el('dd', percent(actor.traits[key])));
   }
@@ -185,7 +199,7 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
   if (flower) card.append(el('h3', 'お気に入りの一輪'), flowerMemory(world, current, flower, focus));
   const refreshJourney = showSeedJourney(world, card, current, focus);
   const refreshHabits = showFamilyHabits(world, card, current, { open, focus });
-  card.append(nature(current));
+  card.append(nature(current, parents));
   tree.append(card);
   const children = all.filter(actor => actor.parents.includes(current.id)).sort((a, b) => a.id - b.id);
   if (children.length) tree.append(el('span', '│'), el('h3', '子ども'), relatives(children));

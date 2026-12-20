@@ -7,7 +7,7 @@ import { watchBird } from '../../src/simulation/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/simulation/population.js';
 import { enqueueOperation, applyOperations } from '../../src/progression/operations.js';
-import { validateWorld, saveWorld, loadWorld } from '../../src/persistence/storage.js';
+import { validateWorld, saveWorld, loadWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 
 function resume(world) {
@@ -56,10 +56,62 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   }
   assert.notDeepEqual(child.traits, a.traits);
   assert.notDeepEqual(child.traits, b.traits);
+  assert.deepEqual(a.traits.appearance, { cheek: 'apricot', mark: 'plain', size: 'medium' });
+  assert.equal(b.traits.appearance.size, 'large');
+  assert.deepEqual(child.traits.appearance,
+    { cheek: b.traits.appearance.cheek, mark: a.traits.appearance.mark, size: a.traits.appearance.size });
+  // 外見を加える前の標準の庭と一致する。
+  assert.equal(world.population.rngState, 4246276591);
+  assert.equal(world.rngState, 1385026327);
+  assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);
   assert.equal(child.personality.dream, null);
   assert.deepEqual(validateWorld(world), { ok: true });
+});
+
+test('頬・模様・体格の記録がない庭も、先に光に還った親から孫まで同じ姿で再開する', () => {
+  const world = stepWorld(pair(), 3 * DAY);
+  assert.equal(world.characters[3].generation, 2);
+  for (const actor of world.characters.slice(0, 2).reverse()) {
+    actor.ageTicks = actor.lifespan - 1;
+    stepWorld(world);
+    assert.deepEqual(world.population.history.at(-1).traits.appearance, actor.traits.appearance);
+  }
+  for (const version of [51, 52]) {
+    world.simulationVersion = version;
+    const old = structuredClone(world);
+    for (const actor of [...old.characters, ...old.population.history]) delete actor.traits.appearance;
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(old) });
+    const restored = loadWorld(storage);
+    assert.equal(restored.source, 'primary');
+    assert.deepEqual(restored.world, world);
+    assert.deepEqual(stepWorld(resume(restored.world), 100), stepWorld(structuredClone(world), 100));
+  }
+});
+
+test('外見の一部欠落・未知の特徴・初代の変更は拒み、予備に記録された姿を保つ', () => {
+  const world = pair();
+  const visitor = world.characters[1];
+  visitor.traits.appearance = { cheek: 'peach', mark: 'leaves', size: 'small' };
+  visitor.ageTicks = visitor.lifespan - 1;
+  stepWorld(world);
+  const backup = JSON.stringify(world);
+  for (const corrupt of [
+    (a, b) => { delete b.appearance; }, a => { delete a.appearance; },
+    (a, b) => { delete b.appearance.cheek; }, (a, b) => { delete b.appearance.mark; },
+    (a, b) => { delete b.appearance.size; }, (a, b) => { b.appearance.size = 'giant'; },
+    (a, b) => { b.appearance.cheek = 'blue'; }, (a, b) => { b.appearance.mark = 'moon'; },
+    (a, b) => { b.appearance = null; }, a => { a.appearance.mark = 'dots'; },
+    a => { a.appearance.cheek = 'honey'; }, a => { a.appearance.size = 'large'; }, a => { a.hue = 0; },
+  ]) {
+    const broken = structuredClone(world);
+    corrupt(broken.characters[0].traits, broken.population.history[0].traits);
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(broken), [BACKUP_KEY]: backup });
+    const restored = loadWorld(storage);
+    assert.equal(restored.source, 'backup', String(corrupt));
+    assert.deepEqual(restored.world, world);
+  }
 });
 
 test('休養・飢え・混雑・食料の減少で繁殖を抑え、血縁そのものでは制限しない', () => {

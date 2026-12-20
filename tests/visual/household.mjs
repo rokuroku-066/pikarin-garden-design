@@ -214,6 +214,15 @@ export async function householdCase(isolatedPage, screenshot) {
         const renderer = createRenderer(canvas, { compact });
         const layout = gardenSceneLayout(w, { compact, actorId: id });
         renderer.render(w, 1000, null, { layout });
+        const actual = canvas.toDataURL();
+        for (const resident of w.characters.slice(1)) {
+          const copy = structuredClone(w);
+          delete copy.characters.find(a => a.id === resident.id).traits.appearance;
+          renderer.render(copy, 1000, null, { layout });
+          if (canvas.toDataURL() === actual) throw new Error(resident.id + '号の頬や模様が庭に表れない');
+        }
+        renderer.render(w, 1000, null, { layout });
+        if (canvas.toDataURL() !== actual) throw new Error('親子の姿が再描画で変わる');
         const actor = layout.figures.find(item => item.focused);
         const point = gardenPoint(layout, { left: 0, top: 0, width: canvas.width, height: canvas.height },
           actor.point.x + layout.offsetX, actor.point.y + layout.offsetY - 10);
@@ -237,6 +246,10 @@ export async function householdCase(isolatedPage, screenshot) {
       if (width === 375) assert(notice && notice.height < 40 && notice.y + notice.height <= 110,
         '停止の通知は1行に収め、家系図の上にいる子を隠さない');
       await screenshot(page, 'family-tree-' + width);
+      const tree = page.locator('.kin-tree');
+      await tree.getByText('生まれ持った特徴').click();
+      assert.deepEqual((await tree.locator('.traits dd').allTextContents()).slice(0, 3),
+        ['さんご色（2号ゆずり）', '無地（1号ゆずり）', '標準（1号ゆずり）']);
       await click('#close-sheet');
       await click('#overview');
       await click('[data-layer="groups"]');

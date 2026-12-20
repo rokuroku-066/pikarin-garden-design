@@ -310,13 +310,13 @@ function observedFlower(world, pose) {
 
 // 光粒は作業の向きを示すだけで、粒ごとの移転量や成長を作らない。
 // 本体Canvas/透過マスクへ含めず、地面の深度へ置いて手前の植物に隠す。
-function drawSharedLight(ctx, sharing, characterPoint, tile, actionTicks, visualTime) {
+function drawSharedLight(ctx, sharing, characterPoint, tile, actionTicks, visualTime, scale = 1) {
   const flower = sharing.flower;
   const direction = sharing.facing === 'left' ? -1 : 1;
   const bob = Math.floor(visualTime / 900) % 2 ? 2 : 1;
   const lean = Math.round(Math.sin(visualTime / 1200));
-  const fromX = characterPoint.x + lean + direction * 18;
-  const fromY = characterPoint.y - 11 + bob;
+  const fromX = characterPoint.x + (lean + direction * 18) * scale;
+  const fromY = characterPoint.y + (bob - 11) * scale;
   const h = hash(flower.x, flower.y, finite(flower.id));
   const toX = Math.round((flower.x + 0.5) * tile) + h % 3 - 1;
   const toY = Math.round((flower.y + 0.7) * tile) - 2;
@@ -1489,7 +1489,7 @@ function farewell(ctx, world, tile) {
   }
 }
 
-// どの子にも同じ作業姿勢・表情・手元を使い、足元を固定して体を縮小する。
+// 足元を固定して体と手元を一緒に拡縮する。斧の届く距離は木の位置に合わせる。
 function actorDrawing(world, figure, scene, trees, bushes, time) {
   const { tile, offsetX, offsetY } = scene;
   const { pose, scale, point: characterPoint } = figure;
@@ -1526,7 +1526,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   const onPillow = action === 'sleep' && world.nest?.furnishings?.pillow > 0
     && character.x === world.nest.x && character.y === world.nest.y;
   const characterOptions = {
-    hue: figure.hue,
+    hue: figure.traits?.hue, appearance: figure.traits?.appearance,
     facing: greeting || onPillow ? 'front' : pose?.moving ? pose.facing ?? character.facing :
       watching ? figure.parentFacing : figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
@@ -1545,7 +1545,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     gatheringPlant: Boolean(gatheringPlant),
     materialKind: action === 'relocate' ? null : character.materialKind, inspectKind: sharing ? 'flower' : shelter?.subject ?? character.inspectKind,
     wetness: character.wetness, visualTime: time, sunbath: sunlight,
-    cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile : undefined,
+    cutReach: cutting ? Math.abs(cutTarget.x - character.x) * tile / scale : undefined,
   };
   // 本画面と局所合成用の座標を分け、手元や水滴も描画先の端に合わせる。
   const drawCharacter = (context, dx = offsetX, dy = offsetY) => {
@@ -1706,7 +1706,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       const partnerFacing = figure === pair?.left ? 'right' : figure === pair?.right ? 'left' : null;
       const parentFacing = parent && actor === witness.child && parent.point.x !== figure.point.x
         ? (parent.point.x > figure.point.x ? 'right' : 'left') : null;
-      return actorDrawing(view, { ...figure, hue: actor?.traits.hue, partnerFacing, parentFacing }, scene, trees, bushes, time);
+      return actorDrawing(view, { ...figure, traits: actor?.traits, partnerFacing, parentFacing }, scene, trees, bushes, time);
     };
     const { drawCharacter, action, sunlight, sharing } = characterPoint
       ? drawing(focus ?? { pose, point: characterPoint, scale: 1, focused: true }) : {};
@@ -1768,7 +1768,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       if (companion.sharing) {
         const { sharing } = companion;
         objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
-          draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time) });
+          draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time, figure.scale) });
       }
     }
     if (characterPoint) {
@@ -1807,7 +1807,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       objects.push({ kind: 'windSeed', y: seed.y + 0.6, index: seed.id, item: seed });
     }
     if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
-      draw: context => drawSharedLight(context, sharing, characterPoint, tile, character.actionTicks, time) });
+      draw: context => drawSharedLight(context, sharing, characterPoint, tile, character.actionTicks, time, focus?.scale) });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
     const characterErase = Math.pow(0.68, 1 / Math.max(1, characterCovers));
@@ -1905,7 +1905,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       dreamBounds = scene.dreamNeighborId && drawPairedDream(ctx, world, scene, time, visibleBounds);
       if (!dreamBounds) dreamBounds = drawDream(ctx, dream, characterPoint.x + offsetX,
         characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
-        world.personality.flowerDreamColor);
+        world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits.appearance);
     }
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds, dreamBounds };

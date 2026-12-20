@@ -40,11 +40,13 @@ function illustration(actor, item, start, bloom) {
       ctx.fillRect(x + dx, y - 1, 1, 3);
     }
   }
-  const scale = pikarinScale(actor.origin === 'birth' ? item.tick - actor.bornTick : undefined);
+  const age = actor.origin === 'birth' ? item.tick - actor.bornTick : undefined;
+  const scale = pikarinScale(age, actor.traits.appearance.size);
   ctx.save();
   ctx.translate(32, 44);
   ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, facing: 'right', action: 'walk', travellingSeed: true });
+  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance,
+    facing: 'right', action: 'walk', travellingSeed: true });
   ctx.restore();
   const flower = el('canvas');
   paintFlower(flower, item.color);

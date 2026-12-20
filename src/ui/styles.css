@@ -470,7 +470,7 @@ body.observing { overflow: hidden; }
 .kin-flower { position: absolute; bottom: 2px; left: 100%; }
 .kin-tree article { padding: 10px; border: 1px solid #e2c774; border-radius: 16px; background: #fff5cf; }
 .kin-tree canvas { margin: auto; }
-.kin-tree .traits { text-align: left; }
+.kin-tree .traits { text-align: left; grid-template-columns: 2fr 3fr; }
 .kin-tree + details button { margin-block: 4px; }
 .habit-relay { padding: 8px; border: 1px solid #bbd7ca; border-radius: 14px; background: #f5faf0; }
 .habit-relay > * + * { margin-top: 6px; }
