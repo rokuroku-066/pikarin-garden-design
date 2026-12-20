@@ -4,6 +4,7 @@ import { propagation } from '../progression/garden.js';
 import { drawSeasonLight } from '../rendering/season-light.js';
 import { drawGroupMap } from '../rendering/group-map.js';
 import { drawFlowerMap } from '../rendering/flower-map.js';
+import { createStoryPicture } from './story-picture.js';
 
 const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
 const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f', light: '#ffeeb0' };
@@ -64,6 +65,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   const tools = document.getElementById('tools');
   const ctx = overlay.getContext('2d');
   const camera = { center: null, overview: false, layer: '', selection: null, flowerId: null, targets: [] };
+  const picture = createStoryPicture(wrap, camera);
   let layout;
   let pointer;
   let trails = [];
@@ -137,6 +139,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   function draw(world, current, time, reduced) {
     layout = current;
     positionLabels();
+    picture(world, layout, time, reduced);
     if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
       overlay.width = canvas.width;
       overlay.height = canvas.height;

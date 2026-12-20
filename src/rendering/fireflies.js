@@ -56,14 +56,19 @@ export function reflectedPetals(world, firefly) {
   return color && { color, strength: clamp(strength) };
 }
 
+export function fireflyPoint(firefly, tile) {
+  return { x: Math.round((firefly.x + .5) * tile),
+    y: Math.round((firefly.y + .5) * tile) - (tile <= 8 ? 5 : 7) };
+}
+
 export function drawFirefly(ctx, firefly, world, tile, focused = false) {
   const appearance = visibility(firefly);
   if (appearance === 0) return;
+  focused = focused && firefly.phase === 'glow';
   const { pulse, company } = fireflyPulse(firefly, world);
   const glow = (focused ? 0.64 + 0.36 * pulse : 0.16 + 0.84 * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
   const compact = tile <= 8;
-  const x = Math.round((firefly.x + 0.5) * tile);
-  const y = Math.round((firefly.y + 0.5) * tile) - (tile <= 8 ? 5 : 7);
+  const { x, y } = fireflyPoint(firefly, tile);
   const mark = (color, alpha, dx, dy, width = 1, height = 1) => {
     ctx.fillStyle = `rgba(${color},${alpha.toFixed(3)})`;
     ctx.fillRect(x + dx, y + dy, width, height);
@@ -82,12 +87,18 @@ export function drawFirefly(ctx, firefly, world, tile, focused = false) {
   };
   const reflection = reflectedPetals(world, firefly);
   if (focused) {
-    light(radius * 3, '#fcf881', glow * .10);
-    light(radius * 2, '#fbff8e', glow * .14);
-    light(radius + Math.round(radius * pulse), '#fff98a', glow * .23);
+    // 離れた瞬きと区別できるよう、羽を縁取り、同じ明滅に合わせて光の輪を広げる。
+    light(radius * 4 + Math.round(radius * pulse), '#e7f787', glow * .10);
+    light(radius * 3, '#fcf881', glow * .16);
+    light(radius * 2, '#fbff8e', glow * .20);
+    light(radius + Math.round(radius * pulse), '#fff98a', glow * .24);
     for (const side of [-1, 1]) {
-      mark('255,251,201', glow * .9, side * 3 - 1, -2, 3, 1);
-      mark('255,251,201', glow * .7, side * 4, -3, 1, 1);
+      mark('58,78,63', .85, side * 4 - 2, -4, 5, 4);
+      mark('255,251,201', glow, side * 4 - 1, -3, 3, 2);
+      mark('255,251,201', glow, side * 3 - 1, -2, 3, 2);
+      const dx = side * radius * 3, dy = side * radius;
+      mark('255,251,181', glow, dx, dy - 2, 1, 5);
+      mark('255,251,181', glow, dx - 1, dy, 3, 1);
     }
   }
   if (reflection) {

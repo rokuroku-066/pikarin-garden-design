@@ -3,7 +3,7 @@ import { paintPixels } from './pixels.js';
 import { drawFoodCache } from './emergence.js';
 import { CHEEK_COLORS } from './coat.js';
 import { tileAt } from '../simulation/spatial.js';
-import { renovationMaker } from '../simulation/settlements.js';
+import { nextAddition, renovationMaker } from '../simulation/settlements.js';
 
 const ink = '#583e33', wood = '#a96741', grain = '#dd9757', light = '#ffda85';
 const rose = '#e67483', gold = '#f9b14b';
@@ -234,20 +234,38 @@ function drawBuilding(ctx, site, x, y, flag, time, [porch, shade, crest]) {
       paintPixels(ctx, crests[crest.pattern], crest.colors, x + side * 17 + sway - 3, y - 11);
     }
   }
-  if (site.renovator) {
-    const lift = time ? Math.round(2 * Math.sin(time / 80)) : 0;
-    for (const side of [-1, 1]) {
-      box('#fff6a0', side * 20 - 2, -24 + lift, 5, 1);
-      box('#fff6a0', side * 20, -26 + lift, 1, 5);
-    }
+}
+
+// まだない部材は描かず、その取り付け位置に一対の光を置く。
+function workLight(ctx, site, x, y, time, slot) {
+  const roof = site.kind === 'arch' ? -31 : -36;
+  const frame = site.kind === 'lookout' ? -30 : -23;
+  const [dx, dy] = slot == null
+    ? [[10, -4], [15, -7], [14, frame], [11, roof]][Math.min(site.parts.length, 3)]
+    : [[21, -3], [15, -21], [18, -9]][slot];
+  for (const side of [-1, 1]) {
+    const pulse = time ? Math.sin(time / 240 + side) : 0;
+    const px = x + side * dx, py = y + dy - Math.round(2 * pulse);
+    const r = pulse < -.5 ? 2 : 3;
+    ctx.fillStyle = '#ffad32';
+    ctx.fillRect(px - 1, py - r, 3, 2 * r + 1);
+    ctx.fillRect(px - r, py - 1, 2 * r + 1, 3);
+    ctx.fillStyle = '#fffbd3';
+    ctx.fillRect(px - r, py, 2 * r + 1, 1);
+    ctx.fillRect(px, py - r, 1, 2 * r + 1);
+    ctx.fillRect(px + 4 * side, py - 4, 1, 1);
   }
 }
 
-export function paintSettlement(canvas, world, site) {
-  canvas.width = 56;
-  canvas.height = 52;
+export function paintSettlement(canvas, world, site, detail) {
+  if (canvas.width !== 56 || canvas.height !== 52) {
+    canvas.width = 56;
+    canvas.height = 52;
+  } else canvas.getContext('2d').clearRect(0, 0, 56, 52);
+  const ctx = canvas.getContext('2d');
   const flag = groupMarks(world.groups).get(site.groupId)?.color ?? '#fff3a6';
-  drawBuilding(canvas.getContext('2d'), site, 28, 45, flag, 0, decorations(world, site));
+  drawBuilding(ctx, site, 28, 45, flag, detail?.time ?? 0, decorations(world, site));
+  if (detail) workLight(ctx, site, 28, 45, detail.time, detail.slot);
 }
 
 // 水位によって桟橋が向きを変えないよう岸の地形を使う。陸地の端まで板を渡す。
@@ -335,7 +353,13 @@ export function addSettlements(objects, world, tile, time, figures) {
     }
     const width = trim.length || site.renovator ? 24 : 19;
     objects.push({ kind: 'settlement', item: site, y: depthAt(x, y, site.y + 0.7, width, 44), index: -3,
-      draw: context => drawBuilding(context, site, x, y, flag, time, trim) });
+      bounds: { left: x - 25, right: x + 26, top: y - 43, bottom: y + 5 },
+      draw(context) {
+        drawBuilding(context, site, x, y, flag, time, trim);
+        if (site.builder || site.renovator) {
+          workLight(context, site, x, y, time, site.renovator ? nextAddition(site) : null);
+        }
+      } });
     if (site.parts.length === 4) {
       const hx = Math.max(7, Math.min(world.width * tile - 7, Math.round((site.home.x + 0.5) * tile)));
       const hy = Math.round((site.home.y + 0.7) * tile);

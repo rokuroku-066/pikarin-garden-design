@@ -92,12 +92,21 @@ function paintStrip(canvas, kind, double, paint) {
   canvas.style.setProperty('--still', -still * 100 / FRAMES + '%');
 }
 
+function drawPair(ctx, frame, parent, child, kind, entry) {
+  backdrop(ctx, kind);
+  portrait(ctx, parent, entry.seenTick, 28, kind, entry.double, frame);
+  portrait(ctx, child, entry.learnedTick, 84, kind, entry.double, frame);
+}
+
 export function paintHabitPair(canvas, parent, child, kind, entry) {
-  paintStrip(canvas, kind, entry.double, (ctx, frame) => {
-    backdrop(ctx, kind);
-    portrait(ctx, parent, entry.seenTick, 28, kind, entry.double, frame);
-    portrait(ctx, child, entry.learnedTick, 84, kind, entry.double, frame);
-  });
+  paintStrip(canvas, kind, entry.double, (ctx, frame) => drawPair(ctx, frame, parent, child, kind, entry));
+}
+
+export function paintHabitFrame(canvas, { parent, learner, habit, entry }, elapsed, reduced) {
+  if (canvas.width !== WIDTH) canvas.width = WIDTH;
+  if (canvas.height !== HEIGHT) canvas.height = HEIGHT;
+  const still = entry.double || habit === 'hop' ? 1 : 3;
+  drawPair(canvas.getContext('2d'), reduced ? still : elapsed % FRAMES, parent, learner, habit, entry);
 }
 
 export function paintHabitMoment(canvas, actor, kind, item, style, config) {

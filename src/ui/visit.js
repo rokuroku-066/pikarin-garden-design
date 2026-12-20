@@ -1,5 +1,6 @@
 import { guests } from '../simulation/outings.js';
 import { distance } from '../simulation/spatial.js';
+import { nightCenter } from './night-watch.js';
 
 // 登場→気づいた子→別れを一度の滞在として扱う。ほかの場面に移っても紹介済みの印を保つ。
 export function followVisit(world, tour) {
@@ -50,7 +51,8 @@ export function rememberVisit(tour, shot) {
 }
 
 // 近づいている間も、すれ違いで調整した実際の足元と来訪者を一緒に収める。
-export function highlightCenter(world, layout, shot) {
+export function highlightCenter(world, layout, shot, width, height) {
+  if (shot?.key === 'firefly') return nightCenter(world, layout, shot, width, height);
   if (shot?.point) return shot.point;
   const guest = world.outings?.guest;
   if (!guest || shot?.guestSince !== guest.since || !layout.characterPoint) return;

@@ -198,7 +198,8 @@ export function home(world, content, { queue, aim, focus, confirm, open }) {
     }
     const entries = roofFlowers(world, nest);
     if (entries.length) paintRoof(roof, world);
-    const key = entries.map(e => e.id + '/' + e.flower.id).join(',');
+    const former = entries.some(e => !world.characters.some(a => a.id === e.id));
+    const key = former + '/' + entries.map(e => e.id + '/' + e.flower.id).join(',');
     if (last === key) return;
     last = key;
     colors.hidden = !entries.length;
@@ -212,7 +213,8 @@ export function home(world, content, { queue, aim, focus, confirm, open }) {
       links.append(link);
     }
     colors.append(el('h3', '屋根の花色'), roof,
-      el('small', 'この群れの子たちのお気に入り。色を押すと家系図を開きます。'), links);
+      el('small', 'この群れの子たちのお気に入り。' + (former ? '金の房は光に還った子の花色です。' : '')
+        + '色を押すと家系図を開きます。'), links);
   }
   refresh();
   if (!world.progress.unlocked.nest) {

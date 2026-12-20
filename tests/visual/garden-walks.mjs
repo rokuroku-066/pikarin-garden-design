@@ -62,10 +62,17 @@ export async function gardenWalksCase(browser, origin, output, width) {
     await page.screenshot({ path: resolve(output, 'garden-walks-' + width + '.png') });
     for (let i = 0; i < 21; i++) await page.clock.fastForward(1000);
     await page.screenshot({ path: resolve(output, 'bird-' + width + '.png') });
-    for (let i = 0; i < 26; i++) await page.clock.fastForward(1000);
-    assert.match(await page.locator('#current-action').textContent(), /お散歩|巡って|回り道/);
+    // 小鳥のあとに採集や枝を外すしぐさが入る。散歩を始めた時点の字幕と保存を照合する。
+    const stroll = /お散歩|巡って|回り道/;
+    let caption = '';
+    for (let i = 0; i < 100 && !stroll.test(caption); i++) {
+      await page.clock.fastForward(2000);
+      caption = await page.locator('#current-action').textContent();
+    }
+    assert.match(caption, stroll);
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     const saved = await savedWorld(page, { away: true });
+    assert.equal(saved.characters[0].social.task?.kind, 'stroll');
     assert.equal(tileAt(saved, 16, 15).stone, true);
     assert.deepEqual(saved.ornaments.map(item => item.kind), ['pinwheel', 'mobile']);
     stepWorld(queued, 300 - queued.tick);

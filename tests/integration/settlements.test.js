@@ -3,28 +3,17 @@ import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
-import { construction, constructionCaption, tryConstruction, updateSettlements } from '../../src/simulation/settlements.js';
+import { constructionCaption, tryConstruction, updateSettlements } from '../../src/simulation/settlements.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { canStoreFruitAt } from '../../src/character/food-cache.js';
 import { openPlantingSite } from '../../src/progression/lineage.js';
 import { makeOrnament } from '../../src/simulation/ornaments.js';
 import { addSettlements, paintSettlement } from '../../src/rendering/settlements.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
+import { finishBuilding, startBuilding } from '../support/building.js';
 import { memoryStorage } from '../support/memory-storage.js';
-
-function startBuilding(terrain = 'meadow', version) {
-  const w = createWorld({ terrain });
-  if (version) w.simulationVersion = version;
-  w.nest.leaves = w.nest.twigs = 1.4;
-  stepWorld(w);
-  const site = construction(w, 1);
-  assert.ok(site);
-  assert.equal(site.parts.length, 0);
-  assert.equal(w.character.carrying, 'twig');
-  assert.equal(w.nest.twigs, 1.4 - 0.16);
-  assert.match(constructionCaption(w, 1), /小枝を運ぶ/);
-  return w;
-}
+import { chooseHighlight, startHighlights } from '../../src/ui/highlights.js';
+import { storyPicture } from '../../src/ui/story-picture.js';
 
 function resume(w) {
   const storage = memoryStorage();
@@ -57,25 +46,32 @@ test('集落の敷地はほかの用途と重複せず、運搬途中と組み�
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 
-function finishBuilding(version) {
-  const w = startBuilding('meadow', version), [site] = w.settlements;
-  for (let i = 0; i < 4; i++) {
-    if (i) {
-      // この朝の着工に必要な在庫を維持し、時間帯と作業間隔を前の朝とそろえる。
-      w.tick = TICKS_PER_DAY * i;
-      const { x, y } = w.nest;
-      Object.assign(w.character, { x, y, previousX: x, previousY: y, target: null, path: [],
-        action: 'explore', intent: 'explore', lastBuildTick: w.tick, lastLeisureTick: w.tick,
-        lastCacheTick: w.tick, lastNestWorkTick: w.tick });
-      stepWorld(w);
-      assert.equal(w.character.carrying, i === 2 ? 'twig' : 'leaf');
+test('完成記録と現物の時刻・作り手・群れ・場所を照合し、短い間だけ全体像を映す', () => {
+  for (const version of [57, 58]) {
+    const w = resume(finishBuilding(version));
+    const before = structuredClone(w);
+    const camera = { actorId: 1 };
+    startHighlights(camera);
+    chooseHighlight(camera, w);
+    assert.equal(camera.tour.shot.story, 'completion');
+    assert.equal(camera.tour.shot.caption, w.records.memories.findLast(e => e.type === 'settlement').text);
+    assert.equal(storyPicture(w, camera).site, w.settlements[0]);
+    assert.deepEqual(w, before);
+    for (const key of ['actorId', 'x', 'y', 'tick', 'groupId']) {
+      const copy = structuredClone(w);
+      copy.records.memories.findLast(e => e.type === 'settlement')[key]++;
+      assert.equal(storyPicture(copy, camera), undefined);
     }
-    for (let j = 0; j < 60 && site.builder; j++) stepWorld(w);
-    assert.equal(site.parts.length, i + 1);
+    for (const key of ['center', 'overview', 'selection', 'right', 'bottom']) {
+      assert.equal(storyPicture(w, { ...camera, [key]: 1 }), undefined);
+    }
+    assert.equal(storyPicture(w, { actorId: 1, tour: { shot: { key: 1, story: 'birth' } } }), undefined);
+    w.tick += 31;
+    assert.equal(storyPicture(w, camera).label, '完成！');
+    w.tick++;
+    assert.equal(storyPicture(w, camera), undefined);
   }
-  assert.equal(w.records.memories.filter(entry => entry.type === 'settlement').length, 1);
-  return w;
-}
+});
 
 test('一日一束ずつ四工程で完成し、移転で敷地の実材料だけが地面へ一度戻る', () => {
   const w = finishBuilding(), [site] = w.settlements;
@@ -103,6 +99,7 @@ test('増築途中の復元と雨での中断。版57の探索と経路・乱数
   const w = pauseNearSite(), old = pauseNearSite(57), [site] = w.settlements;
   stepWorld(w, 4);
   assert.match(constructionCaption(w, 1), /縁台を組んで/);
+  assert.equal(storyPicture(w, { actorId: 1 }).slot, 0);
   const restored = resume(w);
   const broken = structuredClone(w);
   broken.settlements[0].renovator.since--;
@@ -114,12 +111,14 @@ test('増築途中の復元と雨での中断。版57の探索と経路・乱数
   rain.weather = 'rain';
   stepWorld(rain);
   assert.equal(rain.settlements[0].renovator, null);
+  assert.equal(storyPicture(rain, { actorId: 1 }), undefined);
   assert.equal(rain.settlements[0].renovations.length, 0);
   assert.deepEqual(validateWorld(rain), { ok: true });
   stepWorld(restored, 4);
   stepWorld(w, 4);
   assert.deepEqual(w, restored);
   assert.match(constructionCaption(w, 1), /縁台ができた/);
+  assert.equal(storyPicture(w, { actorId: 1 }).label, '縁台が完成！');
   assert.equal(w.diary.filter(e => e.type === 'renovation').length, 1);
   assert.deepEqual(site.renovations, [{ slot: 0, id: 1, tick: w.tick, remade: false }]);
   stepWorld(old, 8);
