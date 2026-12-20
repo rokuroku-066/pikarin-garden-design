@@ -61,7 +61,8 @@ function springPetals(ctx, world, { tile, figures }, flower, time) {
     const side = i % 2 ? 1 : -1;
     const lift = breeze ? breeze * (.5 + .5 * Math.sin(time / 360 + h % 7)) : 0;
     const px = Math.round(x + side * (tile / 2 + h % tile + 8 * lift));
-    const py = Math.round(y + (i < 2 ? 1 : -1) * ((h >>> 8) % tile) - 16 * lift);
+    // 地面の花びらは同じ列に並ぶ隣の花や茎よりも下に散らす。
+    const py = Math.round(y + 3 + (h >>> 8) % tile - 16 * lift);
     if (!petalGround(world, tile, px, py)) continue;
     box(ctx, color, px, py + 1, 3);
     box(ctx, '#fff7ea', px + (h & 1), py, 2);

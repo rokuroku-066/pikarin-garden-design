@@ -154,6 +154,7 @@ test('春の花びらは開花中の株の色で、そばを歩く時だけ舞�
     flower.phase = 'bloom';
     const snapshot = structuredClone(w), resting = petals(0);
     assert.equal(resting.filter(([color]) => color === flower.heritage.color).length, 4);
+    assert.ok(resting.every(([, , , y]) => y > (flower.y + .7) * scene.tile));
     assert.notDeepEqual(petals(710), resting);
     assert.deepEqual(petals(0), resting);
     assert.deepEqual(w, snapshot);
