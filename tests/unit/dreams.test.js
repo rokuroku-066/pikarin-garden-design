@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { drawDream } from '../../src/rendering/dreams.js';
 import { gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 
-function paint(layout, kind, time, bounds, appearance) {
+function paint(layout, kind, time, bounds, traits) {
   const marks = [], stack = [];
   const ctx = {
     canvas: { width: layout.pixelWidth, height: layout.pixelHeight }, fillStyle: 'black',
@@ -12,7 +12,7 @@ function paint(layout, kind, time, bounds, appearance) {
     fillRect(x, y, w, h) { marks.push({ color: this.fillStyle, x, y, w, h }); },
   };
   const { x, y } = layout.characterPoint;
-  drawDream(ctx, kind, x + layout.offsetX, y + layout.offsetY, time, bounds, null, appearance);
+  drawDream(ctx, kind, x + layout.offsetX, y + layout.offsetY, time, bounds, null, traits);
   assert.equal(stack.length, 0);
   assert.equal(ctx.fillStyle, 'black');
   return marks;
@@ -20,19 +20,18 @@ function paint(layout, kind, time, bounds, appearance) {
 
 const scene = (x, y, compact = false) => gardenSceneLayout({ width: 40, height: 30, character: { x, y } }, { compact });
 
-test('夢の小さな顔でも初代の姿を保ち、頬色と頭の模様を描き分ける', () => {
+test('夢の中でも初代の姿を保ち、頭は無地で黄色の濃淡と頬色を描き分ける', () => {
   const layout = scene(20, 14);
-  const dream = appearance => paint(layout, 'butterfly', 0, null, appearance);
+  const dream = (appearance, hue = 0.5) => paint(layout, 'butterfly', 0, null, { appearance, hue });
   const original = dream();
-  assert.deepEqual(dream({ cheek: 'apricot', mark: 'plain' }), original);
-  const peach = dream({ cheek: 'peach', mark: 'plain' });
+  assert.deepEqual(dream({ cheek: 'apricot' }), original);
+  const peach = dream({ cheek: 'peach' });
   const changed = peach.filter((p, i) => p.color !== original[i].color);
   assert.equal(changed.length, 4);
-  const withLeaves = dream({ cheek: 'peach', mark: 'leaves' });
-  assert.deepEqual(withLeaves.slice(0, peach.length), peach);
-  const leaves = withLeaves.slice(peach.length);
-  assert.equal(leaves.length, 3);
-  assert.ok(leaves.every(p => p.y < changed[0].y));
+  assert.deepEqual(dream({ cheek: 'peach', mark: 'leaves' }), peach);
+  const deep = dream({ cheek: 'peach' }, 0.25);
+  assert.ok(deep.some(p => p.color === '#ffcd41'));
+  assert.deepEqual(deep, peach.map(p => p.color === '#fff191' ? { ...p, color: '#ffcd41' } : p));
 });
 
 test('夢の題材ごとに違う絵が動き、同じ時刻に描き直すと同じ絵になる', () => {

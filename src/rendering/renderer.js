@@ -1905,7 +1905,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       dreamBounds = scene.dreamNeighborId && drawPairedDream(ctx, world, scene, time, visibleBounds);
       if (!dreamBounds) dreamBounds = drawDream(ctx, dream, characterPoint.x + offsetX,
         characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
-        world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits.appearance);
+        world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits);
     }
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds, dreamBounds };

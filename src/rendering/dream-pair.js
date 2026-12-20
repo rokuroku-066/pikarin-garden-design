@@ -1,4 +1,4 @@
-import { mixColor } from '../core/color.js';
+import { dreamColor } from './coat.js';
 
 export const DREAM_WIDTH = 57, DREAM_HEIGHT = 30;
 const gap = 10;
@@ -62,6 +62,5 @@ export function dreamBeat(actor, tick, time) {
   const start = tick - character.actionTicks;
   const phase = time ? time / 1000 * (1 + traits.activity) + start * (1 + traits.metabolism) : Math.PI / 2;
   const rise = (1 + Math.sin(phase)) / 2;
-  const shade = Math.round(traits.hue * 8) / 8;
-  return { kind, color, ageTicks, phase, rise, appearance: traits.appearance, fur: mixColor('#ffdb79', '#f3ffab', shade) };
+  return { kind, color, ageTicks, phase, rise, appearance: traits.appearance, fur: dreamColor(traits.hue, '#f9ed92') };
 }

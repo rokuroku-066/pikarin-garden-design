@@ -56,11 +56,12 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   }
   assert.notDeepEqual(child.traits, a.traits);
   assert.notDeepEqual(child.traits, b.traits);
-  assert.deepEqual(a.traits.appearance, { cheek: 'apricot', mark: 'plain', size: 'medium' });
-  assert.equal(b.traits.appearance.size, 'large');
+  assert.deepEqual(a.traits.appearance, { cheek: 'apricot', size: 'medium' });
+  assert.deepEqual(b.traits.appearance, { cheek: 'coral', size: 'large' });
   assert.deepEqual(child.traits.appearance,
-    { cheek: b.traits.appearance.cheek, mark: a.traits.appearance.mark, size: a.traits.appearance.size });
+    { cheek: b.traits.appearance.cheek, size: a.traits.appearance.size });
   // 外見を加える前の標準の庭と一致する。
+  assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
   assert.equal(world.rngState, 1385026327);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
@@ -70,7 +71,20 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   assert.deepEqual(validateWorld(world), { ok: true });
 });
 
-test('頬・模様・体格の記録がない庭も、先に光に還った親から孫まで同じ姿で再開する', () => {
+test('同じ黄色の親からも大きめの変異で違う濃さの子が生まれ、再開後も色を保つ', () => {
+  const world = stepWorld(pair(), DAY - 1);
+  world.characters[1].traits.hue = world.characters[0].traits.hue;
+  world.population.rngState = 2; // 初産が成立し、色合いの変異幅が大きい場合。
+  const restored = resume(world);
+  stepWorld(world);
+  stepWorld(restored);
+  const [a, b, child] = world.characters;
+  assert.equal(a.traits.hue, b.traits.hue);
+  assert.ok(Math.abs(child.traits.hue - a.traits.hue) > 0.1);
+  assert.deepEqual(resume(restored), world);
+});
+
+test('頬と体格の記録がない庭も、先に光に還った親から孫まで同じ姿で再開する', () => {
   const world = stepWorld(pair(), 3 * DAY);
   assert.equal(world.characters[3].generation, 2);
   for (const actor of world.characters.slice(0, 2).reverse()) {
@@ -93,16 +107,20 @@ test('頬・模様・体格の記録がない庭も、先に光に還った親�
 test('外見の一部欠落・未知の特徴・初代の変更は拒み、予備に記録された姿を保つ', () => {
   const world = pair();
   const visitor = world.characters[1];
-  visitor.traits.appearance = { cheek: 'peach', mark: 'leaves', size: 'small' };
+  visitor.traits.appearance = { cheek: 'peach', size: 'small' };
   visitor.ageTicks = visitor.lifespan - 1;
   stepWorld(world);
-  const backup = JSON.stringify(world);
+  // 以前の記録から頭の模様だけを取り除き、存命の子と履歴のどちらも再抽選しない。
+  const old = structuredClone(world);
+  old.characters[0].traits.appearance.mark = 'plain';
+  old.population.history[0].traits.appearance.mark = 'leaves';
+  const backup = JSON.stringify(old);
+  assert.deepEqual(loadWorld(memoryStorage({ [SAVE_KEY]: backup })).world, world);
   for (const corrupt of [
     (a, b) => { delete b.appearance; }, a => { delete a.appearance; },
-    (a, b) => { delete b.appearance.cheek; }, (a, b) => { delete b.appearance.mark; },
+    (a, b) => { delete b.appearance.cheek; }, (a, b) => { b.appearance = null; },
     (a, b) => { delete b.appearance.size; }, (a, b) => { b.appearance.size = 'giant'; },
-    (a, b) => { b.appearance.cheek = 'blue'; }, (a, b) => { b.appearance.mark = 'moon'; },
-    (a, b) => { b.appearance = null; }, a => { a.appearance.mark = 'dots'; },
+    (a, b) => { b.appearance.cheek = 'blue'; }, (a, b) => { b.hue = -1; },
     a => { a.appearance.cheek = 'honey'; }, a => { a.appearance.size = 'large'; }, a => { a.hue = 0; },
   ]) {
     const broken = structuredClone(world);

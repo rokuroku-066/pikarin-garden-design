@@ -211,7 +211,7 @@ export function paintSleepCheeks(ctx, top) {
   }
 }
 
-export function drawSleepPose(ctx, sheet, x, y, row, { anchorY, time, exhale, lift = 0, flipped, stroked }, cheek) {
+export function drawSleepPose(ctx, sheet, x, y, row, { anchorY, time, lift = 0, flipped, stroked }, cheek) {
   const scale = ctx.getTransform().d;
   const size = scale < 0.8 ? small : large;
   const cheekY = y + cheeksY + (size === small ? lowerHeight(large) : 0);
@@ -223,6 +223,7 @@ export function drawSleepPose(ctx, sheet, x, y, row, { anchorY, time, exhale, li
     ctx.drawImage(sheet, x, parts, handWidth, hand.length, 0, anchorY - 10 - lift, 10, 9);
   }
   // 肩の一段で息を吐き、まぶたから下は動かさない。
+  const exhale = time % 3600 > 2200 ? 1 : 0;
   const sourceY = y + row * height;
   const top = anchorY - front.length;
   ctx.drawImage(sheet, x, sourceY, width, shoulder, 0, top + exhale, 44, large.shoulder - exhale);

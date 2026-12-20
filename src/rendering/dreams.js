@@ -1,5 +1,5 @@
 import { PIKARIN_ANCHOR, PIKARIN_SIZE, pikarinScale } from './pikarin.js';
-import { CHEEK_COLORS } from './coat.js';
+import { CHEEK_COLORS, dreamColor } from './coat.js';
 import { mixColor } from '../core/color.js';
 import { DREAM_WIDTH, DREAM_HEIGHT, dreamPlacement, dreamBeat } from './dream-pair.js';
 
@@ -166,16 +166,12 @@ function sparkle(ctx, x, y, bright) {
   ctx.fillRect(x - 1, y, 3, 1);
 }
 
-// 夢の小さな顔では、目の上の2行に模様を収める。
-const littleMarks = { dots: ['s s'], leaves: ['s s', ' s '], star: [' s ', 'sss'] };
-function dreamer(ctx, body, x, y, appearance, dir = 1, fur = palette.y) {
+function dreamer(ctx, body, x, y, { appearance, fur }, dir = 1) {
   const cheek = CHEEK_COLORS[appearance?.cheek] ?? palette.p;
   stamp(ctx, body, x, y, dir, { ...palette, y: fur, u: cheek });
-  const mark = littleMarks[appearance?.mark];
-  if (mark) stamp(ctx, mark, x + dir * (body[0].length - 3) / 2, y + 1, dir);
 }
 
-function scene(ctx, kind, x, y, time, color, appearance) {
+function scene(ctx, kind, x, y, time, color, look) {
   const bob = Math.round(Math.sin(time / 440));
   if (kind === 'butterfly') {
     const flap = Math.floor(time / 240) % 2;
@@ -184,7 +180,7 @@ function scene(ctx, kind, x, y, time, color, appearance) {
     }
     ctx.fillStyle = palette.v;
     ctx.fillRect(x + 18, y + 13 + bob, 3, 9);
-    dreamer(ctx, pikarin, x + 12, y + 4 + bob, appearance);
+    dreamer(ctx, pikarin, x + 12, y + 4 + bob, look);
     return;
   }
   if (kind === 'flower') {
@@ -200,11 +196,11 @@ function scene(ctx, kind, x, y, time, color, appearance) {
     ctx.fillStyle = '#f6a92f';
     for (const dx of [-1, 1]) ctx.fillRect(x + 26 + dx * 6, py, 1, 1);
   }
-  dreamer(ctx, pikarin, x + 6, y + 10 + bob, appearance);
+  dreamer(ctx, pikarin, x + 6, y + 10 + bob, look);
 }
 
 /** 空想の中は保存された題材と表示時刻だけで描く。座標はCanvas上の足元。 */
-export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null, flowerColor = null, appearance) {
+export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null, flowerColor = null, traits) {
   if (!['butterfly', 'play', 'flower', 'fruit'].includes(kind)) return;
   const bubble = placement(Math.round(x), Math.round(y), visibleBounds
     ?? { left: 0, top: 0, right: ctx.canvas.width, bottom: ctx.canvas.height });
@@ -215,7 +211,8 @@ export function drawDream(ctx, kind, x, y, visualTime = 0, visibleBounds = null,
   cloud(ctx, bubble.x, bubble.y);
   sparkle(ctx, bubble.x + 8, bubble.y + 8, twinkle);
   sparkle(ctx, bubble.x + 34, bubble.y + 15, !twinkle);
-  scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor, appearance);
+  scene(ctx, kind, bubble.x, bubble.y, visualTime, flowerColor,
+    { appearance: traits?.appearance, fur: dreamColor(traits?.hue, palette.y) });
   ctx.restore();
   return { left: bubble.x, top: bubble.y, width: WIDTH, height: HEIGHT };
 }
@@ -236,7 +233,7 @@ const heart = [' rr rr ', 'rwhfhhr', 'rhffffr', ' rfffr ', '  rfr  ', '   r   ']
 
 // 二人の題材は左右それぞれの側に置き、姿や花色を入れ替えない。
 function dreamSide(ctx, beat, x, y, dir) {
-  const { kind, phase, rise, color, ageTicks, fur } = beat;
+  const { kind, phase, rise, color, ageTicks } = beat;
   const lift = Math.round(rise * 3);
   const side = offset => x + dir * offset;
   const center = side((kind === 'butterfly' ? 15 : 17) + Math.round(rise * 2));
@@ -261,7 +258,7 @@ function dreamSide(ctx, beat, x, y, dir) {
     sparkle(ctx, px, py, false);
   }
   const feet = kind === 'butterfly' ? base - 6 : base;
-  dreamer(ctx, body, center - dir * Math.floor(body[0].length / 2), feet - body.length, beat.appearance, dir, fur);
+  dreamer(ctx, body, center - dir * Math.floor(body[0].length / 2), feet - body.length, beat, dir);
   sparkle(ctx, side(5), y + 13 + lift, flutter);
 }
 

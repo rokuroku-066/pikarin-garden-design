@@ -219,7 +219,7 @@ export async function householdCase(isolatedPage, screenshot) {
           const copy = structuredClone(w);
           delete copy.characters.find(a => a.id === resident.id).traits.appearance;
           renderer.render(copy, 1000, null, { layout });
-          if (canvas.toDataURL() === actual) throw new Error(resident.id + '号の頬や模様が庭に表れない');
+          if (canvas.toDataURL() === actual) throw new Error(resident.id + '号の頬色が庭に表れない');
         }
         renderer.render(w, 1000, null, { layout });
         if (canvas.toDataURL() !== actual) throw new Error('親子の姿が再描画で変わる');
@@ -249,7 +249,9 @@ export async function householdCase(isolatedPage, screenshot) {
       const tree = page.locator('.kin-tree');
       await tree.getByText('生まれ持った特徴').click();
       assert.deepEqual((await tree.locator('.traits dd').allTextContents()).slice(0, 3),
-        ['さんご色（2号ゆずり）', '無地（1号ゆずり）', '標準（1号ゆずり）']);
+        ['たんぽぽ色', 'さんご色（2号ゆずり）', '標準（1号ゆずり）']);
+      assert.equal(await tree.locator('.coat-color').evaluate(el => getComputedStyle(el).backgroundColor),
+        'rgb(255, 222, 105)');
       await click('#close-sheet');
       await click('#overview');
       await click('[data-layer="groups"]');

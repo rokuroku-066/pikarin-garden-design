@@ -4,6 +4,7 @@ import { actorName, actorView, stageOf } from '../simulation/actors.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { favoriteFlower } from '../character/flower-memory.js';
 import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
+import { coatTone } from '../rendering/coat.js';
 import { describeAction } from './narrative.js';
 import { button, el, here, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
@@ -16,7 +17,6 @@ const causes = { age: '寿命', hunger: '飢え', crowding: '過密' };
 const traits = { metabolism: '代謝', activity: '活動性', sociality: '社交性', independence: '独立心',
   fertility: '繁殖力', resilience: 'ストレス耐性' };
 const cheeks = { apricot: '薄い橙', peach: '桃色', coral: 'さんご色', honey: 'はちみつ色' };
-const marks = { plain: '無地', dots: 'ふた粒', leaves: 'ふた葉', star: '星' };
 const sizes = { small: '小柄', medium: '標準', large: '大柄' };
 const age = actor => (Math.floor(actor.ageTicks / TICKS_PER_DAY * 10) / 10) + '日齢';
 const groupName = id => '群れ ' + id;
@@ -45,8 +45,13 @@ function nature(actor, parents = []) {
     const source = matches.length === 2 ? '両親と同じ' : matches.length ? matches[0].id + '号ゆずり' : '突然変異';
     list.append(el('dt', label), el('dd', names[value] + (parents.length ? '（' + source + '）' : '')));
   }
+  const tone = coatTone(actor.traits.hue);
+  const sample = el('span', '', 'coat-color');
+  sample.style.backgroundColor = tone.color;
+  const color = el('dd', tone.name);
+  color.prepend(sample);
+  list.append(el('dt', '体の色'), color);
   feature('cheek', '頬の色', cheeks);
-  feature('mark', '頭の模様', marks);
   feature('size', '体格', sizes);
   for (const [key, title] of Object.entries(traits)) {
     list.append(el('dt', title), el('dd', percent(actor.traits[key])));
