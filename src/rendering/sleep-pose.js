@@ -1,4 +1,5 @@
 import { paintPixels } from './pixels.js';
+import { CHEEK_COLORS, cheekNames } from './coat.js';
 
 const colors = { '#': '#562200', '.': '#fdef9e', s: '#f5d579', c: '#ffcf85', z: '#fffbe3', d: '#475765' };
 
@@ -180,7 +181,9 @@ const small = {
   mark: ['zzz ', ' zdd', 'zzz ', ' ddd'],
 };
 const largeHeight = front.length * 3 + hand.length;
-export const SLEEP_SHEET_HEIGHT = largeHeight + smallFront.length * 3 + smallHand.length;
+const cheeksY = largeHeight + smallFront.length * 3 + smallHand.length;
+const lowerHeight = size => size.poses[0].length - size.shoulder;
+export const SLEEP_SHEET_HEIGHT = cheeksY + lowerHeight(large) + lowerHeight(small);
 
 export function paintSleepPoses(ctx, top) {
   for (const size of [large, small]) {
@@ -194,9 +197,24 @@ export function paintSleepPoses(ctx, top) {
   }
 }
 
-export function drawSleepPose(ctx, sheet, x, y, row, { anchorY, time, lift = 0, flipped, stroked }) {
+// 体色を展開した後の空きに、大小それぞれの寝顔から頬だけを抜き出して並べる。
+export function paintSleepCheeks(ctx, top) {
+  top += cheeksY;
+  for (const size of [large, small]) {
+    for (let row = 0; row < 2; row++) {
+      const cheeks = size.poses[row].slice(size.shoulder).map(line => line.replace(/[^c]/g, ' '));
+      cheekNames.forEach((name, i) => {
+        paintPixels(ctx, cheeks, { c: CHEEK_COLORS[name] }, (2 * i + row) * size.width, top);
+      });
+    }
+    top += lowerHeight(size);
+  }
+}
+
+export function drawSleepPose(ctx, sheet, x, y, row, { anchorY, time, lift = 0, flipped, stroked }, cheek) {
   const scale = ctx.getTransform().d;
   const size = scale < 0.8 ? small : large;
+  const cheekY = y + cheeksY + (size === small ? lowerHeight(large) : 0);
   if (size === small) y += largeHeight;
   const { width, hand, handWidth, shoulder } = size;
   const height = size.poses[row].length;
@@ -209,8 +227,11 @@ export function drawSleepPose(ctx, sheet, x, y, row, { anchorY, time, lift = 0, 
   const sourceY = y + row * height;
   const top = anchorY - front.length;
   ctx.drawImage(sheet, x, sourceY, width, shoulder, 0, top + exhale, 44, large.shoulder - exhale);
-  ctx.drawImage(sheet, x, sourceY + shoulder, width, height - shoulder,
-    0, top + large.shoulder, 44, front.length - large.shoulder);
+  const lower = (sx, sy) => ctx.drawImage(sheet, sx, sy, width, height - shoulder,
+    0, top + large.shoulder, 44, lowerHeight(large));
+  lower(x, sourceY + shoulder);
+  const color = cheekNames.indexOf(cheek);
+  if (row !== 2 && color >= 0) lower((2 * color + row) * width, cheekY);
 
   // 寝息の印は縮小で斜線が消えないよう、左右どちらを向いても右上に等倍で描く。
   const phase = Math.floor(time / (stroked ? 450 : 900)) % 4;

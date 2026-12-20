@@ -11,6 +11,7 @@ import { seedGarden, savedWorld } from './saved-garden.mjs';
 import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
 import { gardenWalksCase } from './garden-walks.mjs';
 import { personalityCase } from './personality.mjs';
+import { appearanceCase, sizeInheritanceCase } from './appearance.mjs';
 import { pettingCase } from './petting.mjs';
 import { treasureShelfCase } from './treasure-shelf.mjs';
 import { lessonVisibilityCase } from './lesson-visibility.mjs';
@@ -2020,6 +2021,8 @@ try {
     try { return await visibleGroundCase(page, output); }
     finally { await context.close(); }
   });
+  await check('親子の黄色・頬・体格・初代の姿・幼体と寝姿', () => appearanceCase(isolatedPage, output));
+  await check('体格の突然変異と孫への継承', () => sizeInheritanceCase(isolatedPage, output));
   await check('仲間の重なり・地図端と親子の描画とタップ', () => overlapCase(isolatedPage, output));
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));

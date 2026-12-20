@@ -6,6 +6,7 @@ import { validateProgression } from '../progression/garden.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { actorView, bindPrimary } from '../simulation/actors.js';
 import { validPopulation } from '../simulation/population.js';
+import { restoreAppearances } from '../simulation/appearance.js';
 import { validateSocial } from '../character/social.js';
 import { validPersonality } from '../character/personality.js';
 import { validTreasures } from '../character/treasures.js';
@@ -507,7 +508,9 @@ export function unsupportedVersion(saved) {
 
 export function restoreWorld(world) {
   const result = validateWorld(world);
-  return result.ok ? { world: bindPrimary(world), error: null } : { world: null, error: result.error };
+  if (!result.ok) return { world: null, error: result.error };
+  restoreAppearances(world);
+  return { world: bindPrimary(world), error: null };
 }
 
 function decode(raw) {

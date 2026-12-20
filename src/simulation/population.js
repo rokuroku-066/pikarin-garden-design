@@ -9,6 +9,7 @@ import { favoriteFlower, validVisit } from '../character/flower-memory.js';
 import { learnedFamilyHabits, validFamilyHabits } from '../character/family-habits.js';
 import { learnedMoments } from '../character/habit-moments.js';
 import { actorName, actorView, bindPrimary, stageOf, NEARBY_RADIUS } from './actors.js';
+import { inheritAppearance, validAppearance } from './appearance.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
 import { recordEvent } from './events.js';
 import { distance, isWalkable, neighbors, reachableIndices, tileAt, tileIndex } from './spatial.js';
@@ -53,10 +54,13 @@ function inheritTraits(state, parents, origin) {
 
 function makeActor(world, groupId, origin, parents = []) {
   const p = world.population;
+  const id = p.nextId++;
+  const traits = inheritTraits(p, parents, origin);
+  traits.appearance = inheritAppearance(world.config.seed, id, parents);
   return {
-    id: p.nextId++, groupId, origin, bornTick: world.tick,
+    id, groupId, origin, bornTick: world.tick,
     generation: parents.length ? Math.max(...parents.map(a => a.generation)) + 1 : 0,
-    parents: parents.map(a => a.id), traits: inheritTraits(p, parents, origin),
+    parents: parents.map(a => a.id), traits,
     ageTicks: parents.length ? 0 : 2 * DAY, lifespan: 11 * DAY + Math.floor(nextRandom(p) * (2 * DAY + 1)),
     health: 100, stress: 0, hungerTicks: 0, restUntil: 0, rainTrip: false, wetFruit: false,
   };
@@ -311,10 +315,12 @@ export function validPopulation(world) {
   if (characters.some(a => a.cause !== undefined || a.deathTick !== undefined)) return false;
   const all = new Map([...characters, ...p.history].map(a => [a.id, a]));
   if (all.size !== characters.length + p.history.length) return false;
+  const legacyAppearance = all.get(1)?.traits?.appearance === undefined;
   for (const a of all.values()) {
     if (!count(a.id) || !a.id || a.id >= p.nextId || !count(a.ageTicks) || !count(a.bornTick)
       || a.bornTick > world.tick || !count(a.groupId) || !a.groupId || a.groupId >= p.nextGroupId
       || !TRAITS.every(key => fraction(a.traits?.[key])) || !count(a.generation)
+      || !validAppearance(a, legacyAppearance)
       || !['founder', 'visitor', 'birth'].includes(a.origin) || (a.id === 1) !== (a.origin === 'founder')
       || !Array.isArray(a.parents) || a.parents.length !== (a.origin === 'birth' ? 2 : 0)
       || new Set(a.parents).size !== a.parents.length || a.parents.some(id => !all.has(id)

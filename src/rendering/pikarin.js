@@ -1,11 +1,15 @@
 import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
+import { COAT_TONES, coatTone, drawCheeks, paintCheeks } from './coat.js';
 import { drawFlowerLight } from './flower-glow.js';
-import { drawSleepPose, paintSleepPoses, SLEEP_SHEET_HEIGHT } from './sleep-pose.js';
+import { drawSleepPose, paintSleepPoses, paintSleepCheeks, SLEEP_SHEET_HEIGHT } from './sleep-pose.js';
 import { drawPettingBody, drawPettingHands, paintPettingParts, PETTING_SHEET_HEIGHT } from './petting.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 
-export function pikarinScale(ageTicks = 2 * TICKS_PER_DAY) {
-  return Math.min(1, 0.55 + ageTicks / (2 * TICKS_PER_DAY) * 0.45);
+const BODY_HEIGHT = 40;
+export function pikarinScale(ageTicks = 2 * TICKS_PER_DAY, size = 'medium') {
+  const height = size === 'small' ? 37 : size === 'large' ? 43 : BODY_HEIGHT;
+  const growth = Math.min(1, 0.55 + ageTicks / (2 * TICKS_PER_DAY) * 0.45);
+  return growth * (height / BODY_HEIGHT);
 }
 
 // 指定された基本三面原稿の実測範囲。画像幅の等分ではなく、不透明な輪郭から測定。
@@ -18,7 +22,6 @@ export const PIKARIN_VIEWS = Object.freeze({
   back: Object.freeze({ x: 1521, y: 85, width: 569, height: 563 }),
 });
 
-const BODY_HEIGHT = 40;
 const WORK_LEAN = Object.freeze([0, 1, 2, 2, 1, 0]);
 const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
 const NEST_SWEEP = Object.freeze([0, -1, -2, 2, 1, 0]);
@@ -27,6 +30,7 @@ const VIEW_ROW = { front: 0, right: 1, back: 2 };
 const SLEEP_BASE_Y = PIKARIN_SIZE * 3;
 const PETTING_BASE_Y = SLEEP_BASE_Y + SLEEP_SHEET_HEIGHT;
 const FACE = { x: 5, y: 12, width: 34, height: 14 };
+const CHEEKS_Y = FACE.height * 2;
 let bodies, faces, loading;
 
 function sheet(width, height) {
@@ -57,21 +61,24 @@ function prepareColors(ctx) {
   const pixels = image.data;
   for (let p = 3; p < pixels.length; p += 4) pixels[p] = pixels[p] < 128 ? 0 : 255;
   const base = pixels.slice();
-  for (let step = -4; step <= 4; step++) {
+  const original = coatTone();
+  for (const tone of COAT_TONES) {
     for (let p = 0; p < base.length; p += 4) {
-      if (base[p] < 210 || base[p + 1] < 202 || base[p + 2] > 220) continue;
-      pixels[p] = base[p] - Math.max(0, step * 3);
-      pixels[p + 1] = base[p + 1] + step * 5;
-      pixels[p + 2] = base[p + 2] + step * 6;
+      // 頬の橙や目の白を除き、原稿の陰影を残して黄色だけをずらす。
+      if (base[p] < 210 || base[p + 1] < 211 || base[p + 2] > 220) continue;
+      pixels[p] = base[p] + tone.r - original.r;
+      pixels[p + 1] = base[p + 1] + tone.g - original.g;
+      pixels[p + 2] = base[p + 2] + tone.b - original.b;
     }
-    ctx.putImageData(image, (step + 4) * PIKARIN_SIZE, 0);
+    ctx.putImageData(image, tone.index * PIKARIN_SIZE, 0);
   }
 }
 
 // 体色と表情の全組み合わせを持たず、どの子にも同じ2枚を使う。
 function prepareSheets(source) {
-  const body = sheet(PIKARIN_SIZE * 9, PETTING_BASE_Y + PETTING_SHEET_HEIGHT);
-  const face = sheet(FACE.width * EXPRESSIONS.length, FACE.height * 2);
+  const body = sheet(PIKARIN_SIZE * COAT_TONES.length, PETTING_BASE_Y + PETTING_SHEET_HEIGHT);
+  const face = sheet(FACE.width * EXPRESSIONS.length, CHEEKS_Y + 7);
+  paintCheeks(face, CHEEKS_Y);
   const crop = sheet(PIKARIN_VIEWS.front.width, PIKARIN_VIEWS.front.height);
   for (const [facing, row] of Object.entries(VIEW_ROW)) {
     prepareBody(body, source, crop, facing, row);
@@ -85,21 +92,21 @@ function prepareSheets(source) {
   paintSleepPoses(body, SLEEP_BASE_Y);
   paintPettingParts(body, PETTING_BASE_Y);
   prepareColors(body);
+  paintSleepCheeks(body, SLEEP_BASE_Y);
   bodies = body.canvas;
   faces = face.canvas;
 }
 
-function drawSprite(ctx, facing, expression, hue = 0.5, sleep, petting) {
+function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting }, sleep) {
   const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
-  const color = Math.max(0, Math.min(8, Math.round(hue * 8)));
+  const color = coatTone(hue).index;
   const size = PIKARIN_SIZE;
   if (sleep) {
-    drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep);
-    return;
-  }
-  if (petting?.lift) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y);
+    drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep, appearance?.cheek);
+  } else if (petting?.lift) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y);
   else ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
-  if (facing === 'back' || expression === 'normal') return;
+  if (!sleep && appearance) drawCheeks(ctx, faces, CHEEKS_Y, row, appearance.cheek);
+  if (sleep || facing === 'back' || expression === 'normal') return;
   const column = EXPRESSIONS.indexOf(expression);
   if (column < 0) return;
   // 差し替える部分だけを同じ体色で覆う。まばたきの口、咀嚼の目、得意顔の片目は原稿のまま。
@@ -303,9 +310,10 @@ export function drawPikarin(ctx, x, y, options = {}) {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
   if (facing === 'left') ctx.scale(-1, 1);
-  drawSprite(ctx, facing, expression, options.hue, sleeping ? {
-    anchorY: PIKARIN_ANCHOR.y, time, lift: gesture?.handLift, flipped: facing === 'left', stroked,
-  } : null, petting);
+  drawSprite(ctx, facing, expression, options, sleeping ? {
+    anchorY: PIKARIN_ANCHOR.y, time,
+    lift: gesture?.handLift, flipped: facing === 'left', stroked,
+  } : null);
   if (gesture) habitSpark(ctx, gesture, options);
   if (options.travellingSeed) drawTravellingSeed(ctx, time);
   if (emotion && !petting) drawExpressionLight(ctx, emotion, time);

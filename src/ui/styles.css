@@ -440,7 +440,7 @@ body.observing { overflow: hidden; }
 .traits { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 12px; }
 .traits dd { padding-left: 4px; margin-left: 0; }
 .highlight { font-weight: 700; }
-.flower-color { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; margin-right: 8px; border-radius: 50%; border: 1px solid #4323; }
+.flower-color, .coat-color { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; margin-right: 8px; border-radius: 50%; border: 1px solid #4323; }
 .panel-open .camera-controls { display: none; }
 #sheet-content .group-title { border-left: 6px solid; padding-left: 8px; font-size: 13px; }
 #sheet-content .companion {
@@ -470,7 +470,7 @@ body.observing { overflow: hidden; }
 .kin-flower { position: absolute; bottom: 2px; left: 100%; }
 .kin-tree article { padding: 10px; border: 1px solid #e2c774; border-radius: 16px; background: #fff5cf; }
 .kin-tree canvas { margin: auto; }
-.kin-tree .traits { text-align: left; }
+.kin-tree .traits { text-align: left; grid-template-columns: 2fr 3fr; }
 .kin-tree + details button { margin-block: 4px; }
 .habit-relay { padding: 8px; border: 1px solid #bbd7ca; border-radius: 14px; background: #f5faf0; }
 .habit-relay > * + * { margin-top: 6px; }
