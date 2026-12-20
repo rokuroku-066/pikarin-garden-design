@@ -11,6 +11,8 @@ import { showPollen } from './pollen.js';
 import { showTreeFamily } from './tree-family.js';
 import { paintFlower } from './icons.js';
 import { flowerColorName } from '../core/color.js';
+import { roofFlowers } from '../records/roof-flowers.js';
+import { paintRoof } from '../rendering/renderer.js';
 
 const effects = {
   dry: '水たまりを先に乾かします。',
@@ -67,8 +69,7 @@ export function care(world, content, { open, aim, queue, focus }) {
   }
 }
 
-function colorSample(plant) {
-  const color = plant.heritage.color;
+function colorSample({ color }) {
   const icon = el('canvas', '', 'flower-sample');
   icon.setAttribute('role', 'img');
   icon.setAttribute('aria-label', flowerColorName(color) ?? color);
@@ -92,7 +93,7 @@ export function seedBox(world, content, { aim, confirm, focus }, point) {
     const kind = seed.representative ? '代表種' : seed.commemorative ? '記念の種' : '種';
     const show = el('details');
     const summary = el('summary', name + 'の' + kind + '　第' + seed.heritage.generation + '世代');
-    if (seed.kind === 'flower') summary.prepend(colorSample(seed));
+    if (seed.kind === 'flower') summary.prepend(colorSample(seed.heritage));
     show.append(summary, traits(seed.heritage));
     if (seed.parents.length) show.append(el('small', '親株 ' + seed.parents.join('・')));
     const op = { type: 'sow', id: seed.id };
@@ -114,24 +115,61 @@ export function seedBox(world, content, { aim, confirm, focus }, point) {
     // 一覧を開いている間に、通りかかった子が別の場所まで運ぶことがある。
     const source = { x: item.x, y: item.y, family: item.heritage.family };
     const place = button(label + pos(source), () => focus(source, label));
-    if (kind === 'flower' && item.heritage.color) place.prepend(colorSample(item));
+    if (kind === 'flower' && item.heritage.color) place.prepend(colorSample(item.heritage));
     content.append(row(place,
       button('採取', () => confirm({ type: 'collect', kind, id, x: source.x, y: source.y, source }))));
   }
 }
 
-export function home(world, content, { queue, aim, focus, confirm }) {
+export function home(world, content, { queue, aim, focus, confirm, open }) {
   const { nest, social } = world;
-  content.append(button('寝床を見る' + pos(nest), () => focus(nest, 'ぴかりんの寝床')),
-    el('p', '居心地 ' + percent(nest.comfort)));
+  const comfort = el('p');
+  content.append(button('寝床を見る' + pos(nest), () => focus(nest, 'ぴかりんの寝床')), comfort);
+  const meters = [];
   for (const [key, label] of [['leaves', '葉っぱ'], ['twigs', '小枝']]) {
-    const meter = Object.assign(el('meter'), { value: nest[key], max: NEST_MATERIAL_CAPACITY });
-    content.append(row(el('span', label), meter, el('span', percent(nest[key] / NEST_MATERIAL_CAPACITY))));
+    const meter = Object.assign(el('meter'), { max: NEST_MATERIAL_CAPACITY });
+    const value = el('span');
+    content.append(row(el('span', label), meter, value));
+    meters.push({ key, meter, value });
   }
   if (social.decoration) {
     const flower = world.progress.families[social.decoration.family];
     content.append(el('p', 'お気に入りの飾り　' + (flower?.name ?? 'もらった花')));
   }
+  const colors = el('article', '', 'roof-flowers');
+  const roof = Object.assign(el('canvas'), { width: 56, height: 17 });
+  roof.setAttribute('aria-hidden', 'true');
+  content.append(colors);
+  let last, tick;
+  function refresh() {
+    // 引っ越し・独立・合流後は、訪問先や旧居の一覧も新しい寝床に合わせる。
+    if (nest !== world.nest) return open('home');
+    if (tick === world.tick) return;
+    tick = world.tick;
+    comfort.textContent = '居心地 ' + percent(nest.comfort);
+    for (const { key, meter, value } of meters) {
+      meter.value = nest[key];
+      value.textContent = percent(nest[key] / NEST_MATERIAL_CAPACITY);
+    }
+    const entries = roofFlowers(world, nest);
+    if (entries.length) paintRoof(roof, world);
+    const key = entries.map(e => e.id + '/' + e.flower.id).join(',');
+    if (last === key) return;
+    last = key;
+    colors.hidden = !entries.length;
+    colors.replaceChildren();
+    if (!entries.length) return;
+    const links = row();
+    for (const { id, flower } of entries) {
+      const link = button(id + '号', () => open('memories', { kin: id }));
+      link.prepend(colorSample(flower));
+      link.setAttribute('aria-label', id + '号の家系図を開く　' + (flowerColorName(flower.color) ?? flower.color));
+      links.append(link);
+    }
+    colors.append(el('h3', '屋根の花色'), roof,
+      el('small', 'この群れの子たちのお気に入り。色を押すと家系図を開きます。'), links);
+  }
+  refresh();
   if (!world.progress.unlocked.nest) {
     content.append(button('寝床を調べる', () => queue({ type: 'inspect', x: nest.x, y: nest.y }), 'primary'));
   } else {
@@ -147,6 +185,7 @@ export function home(world, content, { queue, aim, focus, confirm }) {
     if (!rest) place.append(button('休憩所にする', () => confirm({ type: 'rest', ...point })));
     content.append(place);
   }
+  return refresh;
 }
 
 function seedCarrier(content, { open }, { actorId }, sprouted) {
@@ -281,7 +320,7 @@ export function confirmation(world, content, actions, op) {
       const pair = row();
       for (const parent of parents) {
         if (pair.childElementCount) pair.append(' × ');
-        if (parent.heritage?.color) pair.append(colorSample(parent));
+        if (parent.heritage?.color) pair.append(colorSample(parent.heritage));
         pair.append(el('span', familyName(world, parent)));
       }
       content.append(pair);

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { roofFlowers } from '../../src/records/roof-flowers.js';
+import { actorView } from '../../src/simulation/actors.js';
+import { createWorld } from '../../src/simulation/world.js';
+
+test('屋根は群れ別に今と生前のお気に入りを拾い、二枚一組で新しい順に見せる', () => {
+  const w = createWorld();
+  const nest = w.nest, [actor] = w.characters;
+  const visit = (id, lastTick, visits = 1) => ({ id, lastTick, visits, color: '#ff9588' });
+  Object.assign(nest, { leaves: 1 });
+  nest.furnishings.roof = .48;
+  const read = (world = w) => roofFlowers(world, nest).map(({ id, flower }) => [id, flower.id]);
+  assert.deepEqual(read(), []);
+  actor.personality.flowerVisits = [visit(5, 40, 3), visit(6, 48)];
+  const friend = { ...structuredClone(actor), id: 3 };
+  friend.personality.flowerVisits = [visit(7, 40)];
+  w.characters.push(friend);
+  w.population.history.push({ id: 2, groupId: 1, cause: 'age', deathTick: 50, favoriteFlower: visit(8, 42) });
+  const before = structuredClone(w);
+  assert.deepEqual(read(), [[2, 8], [1, 5], [3, 7]]);
+  assert.deepEqual(read(actorView(w, friend)), read());
+  assert.deepEqual(read(JSON.parse(JSON.stringify(w))), read());
+  assert.deepEqual(w, before);
+  nest.furnishings.roof = .16;
+  assert.deepEqual(read(), [[2, 8], [1, 5]]);
+  actor.personality.flowerVisits[1].visits = 3;
+  assert.deepEqual(read(), [[1, 6], [2, 8]]);
+  actor.groupId = 2;
+  assert.deepEqual(read(), [[2, 8], [3, 7]]);
+  nest.leaves = 0;
+  assert.deepEqual(read(), []);
+});

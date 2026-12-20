@@ -3,6 +3,7 @@ import { gardenViewport } from './viewport.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
 import { greetings } from '../character/greeting.js';
 import { familySunbaths } from '../character/family-sunbath.js';
+import { parentApproach } from '../character/parent-approach.js';
 import { dreamNeighbor } from '../character/dreams.js';
 import { actorView } from '../simulation/actors.js';
 import { distance } from '../simulation/spatial.js';
@@ -314,10 +315,15 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
   }
   const waves = figures.length > 1 && greetings(world);
   const sunbaths = figures.length > 1 && familySunbaths(world);
-  if (waves?.size || sunbaths?.size) for (const figure of figures) {
+  if (figures.length > 1) for (const [i, figure] of figures.entries()) {
     const wave = waves.get(figure.id);
     const meeting = wave ?? sunbaths.get(figure.id);
-    if (!meeting || figure.pose?.moving) continue;
+    if (!meeting) {
+      const approach = parentApproach(world, actors[i], figure.pose);
+      if (approach) figure.approach = approach;
+      continue;
+    }
+    if (figure.pose?.moving) continue;
     const other = figures.find(f => f.id === meeting.partnerId);
     if (other.pose?.moving) continue;
     if (wave) figure.wave = { ...wave, right: other.point.x > figure.point.x };
@@ -327,7 +333,8 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
   const flower = memories?.get(selected.id);
   const neighbor = figures.length > 1 && selected.character.action === 'sleep'
     ? dreamNeighbor(actorView(world, selected)) : null;
-  const partnerId = neighbor?.id ?? flower?.partnerId ?? focus.wave?.partnerId ?? focus.familySunbath?.partnerId;
+  const meeting = focus.wave ?? focus.familySunbath ?? focus.approach;
+  const partnerId = neighbor?.id ?? flower?.partnerId ?? meeting?.partnerId;
   const partner = partnerId != null && figures.find(f => f.id === partnerId);
   let pairCenter;
   if (partner && !partner.pose?.moving && !focus.pose?.moving) {
@@ -336,17 +343,17 @@ export function gardenSceneLayout(world, { compact = false, pose = null, poses, 
       scene.pairWidth = Math.max(DREAM_WIDTH + PIKARIN_SIZE / 2, Math.abs(partner.point.x - focus.point.x)
         + Math.max(partner.bounds.width, focus.bounds.width)) + 2;
     }
-    if (focus.familySunbath) {
-      // 両端を二人の実寸で囲む。幼い子の側に大人一人分の余白を取らずに済む。
-      const a = focus.bounds, b = partner.bounds;
-      const left = Math.min(a.left, b.left), right = Math.max(a.left + a.width, b.left + b.width);
-      scene.pairWidth = right - left + 2;
-      pairCenter = (left + right) / 2 - offsetX;
-    }
     if (flower) scene.sharedFlower = flower;
   }
+  if (partner && (focus.familySunbath || focus.approach)) {
+    // 両端を二人の実寸で囲む。近づく間は見切れる分だけ寄せ、到着してから倍率を合わせる。
+    const a = focus.bounds, b = partner.bounds;
+    const left = Math.min(a.left, b.left), right = Math.max(a.left + a.width, b.left + b.width);
+    if (focus.familySunbath || focus.approach.lift) scene.pairWidth = right - left + 2;
+    pairCenter = (left + right) / 2 - offsetX;
+  }
   // すれ違いの歩幅とは独立に、二人の中間に寄り、休憩後は元の追従に戻る。
-  const together = scene.sharedFlower || scene.dreamNeighborId || focus.wave || focus.familySunbath;
+  const together = scene.sharedFlower || scene.dreamNeighborId || meeting;
   if (together || previous?.partnerShift || previous?.dreamLift) {
     const slide = dt * CAMERA_SPEED;
     const goal = together ? (pairCenter ?? (partner.point.x + focus.point.x) / 2) - focus.point.x : 0;

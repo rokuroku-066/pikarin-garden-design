@@ -14,6 +14,7 @@ function sample() {
   const [near, far, source] = world.flowers;
   for (const [plant, x] of [[near, 5], [far, 12], [source, 2]]) {
     Object.assign(plant, { x, y: 8, phase: 'bloom', progress: .3 });
+    plant.heritage.bloomTime = 'any'; // 花弁の開き方を揃えて、足あとの効果だけを比べる。
   }
   world.butterflies = [{ id: 0, x: 8, y: 8, targetFlowerId: null, lastFlowerId: source.id,
     phase: 'wander', visitTicks: 0, remainingTicks: 500, roamTicks: 1, destination: { x: 8, y: 8 } }];

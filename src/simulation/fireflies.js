@@ -35,14 +35,29 @@ export function firefliesActive(world) {
 
 function habitat(world, id) {
   const candidates = [];
+  const trails = [];
+  let total = 0;
   for (let index = 0; index < world.tiles.length; index++) {
     const tile = world.tiles[index];
     if (tile.terrain === 'land' && (tile.shore || (tile.grass > 0.18 && tile.moisture > 0.25))) {
       candidates.push(index);
+      if (world.simulationVersion >= 55 && tile.flowerGlow) {
+        const x = index % world.width, y = Math.floor(index / world.width);
+        // 飛び回る途中の一瞬の位置ではなく、各蛍の生息地点から届く範囲で数える。
+        let visitors = 0;
+        for (const { anchor, phase } of world.fireflies) {
+          if (phase === 'glow' && Math.hypot(x - anchor.x, y - anchor.y) <= FIREFLY_RADIUS) visitors++;
+        }
+        total += tile.flowerGlow.strength / (1 + visitors);
+        trails.push({ index, total });
+      }
     }
   }
   if (!candidates.length) return null;
-  const index = candidates[fireflyHash(world, id, 'habitat') % candidates.length];
+  // 光がないときは旧版と同じ場所。光の近くに先客が増すと、普通の草地にも散る。
+  const pick = fireflyHash(world, id, 'trail') / 4294967296 * (total + 2 * FIREFLY_RADIUS);
+  const index = trails.find(trail => pick < trail.total)?.index
+    ?? candidates[fireflyHash(world, id, 'habitat') % candidates.length];
   return { x: index % world.width, y: Math.floor(index / world.width) };
 }
 

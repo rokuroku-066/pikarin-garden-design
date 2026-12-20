@@ -8,9 +8,9 @@ import { absenceLight, createGardenSession } from '../../src/persistence/session
 test('対応外の保存とバックアップをv3の庭として開かない', async () => {
   const current = createWorld();
   assert.equal(current.version, 3);
-  assert.equal(current.simulationVersion, 54);
+  assert.equal(current.simulationVersion, 55);
   for (const [version, simulationVersion] of [
-    [1, 43], [2, 52], [4, 52], [3, 47], [3, 48], [3, 49], [3, 50], [3, 55],
+    [1, 43], [2, 52], [4, 52], [3, 47], [3, 48], [3, 49], [3, 50], [3, 56],
   ]) {
     const world = { ...current, version, simulationVersion };
     assert.equal(validateWorld(world).ok, false);
@@ -90,7 +90,7 @@ test('現行バックアップは先頭個体の参照を復元し、破損は�
 });
 
 for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
-  for (const version of [51, 52, 53, 54]) test('IndexedDBの' + name + 'から計算版' + version + 'のまま庭を再開する', async t => {
+  for (const version of [51, 52, 53, 54, 55]) test('IndexedDBの' + name + 'から計算版' + version + 'のまま庭を再開する', async t => {
     const current = createWorld();
     current.simulationVersion = version;
     const original = snapshot(current);
@@ -107,7 +107,7 @@ for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
   });
 }
 
-for (const simulationVersion of [47, 48, 49, 50, 55]) {
+for (const simulationVersion of [47, 48, 49, 50, 56]) {
   test('IndexedDBの主保存が計算版' + simulationVersion + 'なら予備を閲覧専用で開き、どちらも上書きしない', async t => {
     const current = createWorld(), backup = snapshot(current);
     const primary = { ...backup, generation: 2, world: { ...current, simulationVersion } };

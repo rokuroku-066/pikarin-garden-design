@@ -13,6 +13,7 @@ import { dreamNeighbor } from '../character/dreams.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
 import { greetings } from '../character/greeting.js';
 import { familySunbaths } from '../character/family-sunbath.js';
+import { parentApproach } from '../character/parent-approach.js';
 import { relation } from '../records/kin.js';
 import { TREASURE_NAMES } from '../character/treasures.js';
 
@@ -107,6 +108,11 @@ export function describeAction(world, pose) {
       const kin = relation(actor, friend);
       return (kin ? kin + 'の' : '') + friend.id + '号と、手を振ってごあいさつ';
     }
+  }
+  const approach = parentApproach(world, actor, pose);
+  if (approach) {
+    const parent = '親の' + approach.partnerId + '号のそば';
+    return parent + (approach.lift ? 'で、ばんざい！' : 'へ、ぴょこぴょこ');
   }
   const site = world.group?.split;
   if (site?.builders.includes(world.actor.id) && c.target && !distance(site, c.target)) {
