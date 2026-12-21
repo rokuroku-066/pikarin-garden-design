@@ -54,6 +54,41 @@ test('計算版59の庭は休息中から再開しても初産まで元の行動
   assert.equal(world.rngState, 1935352109);
 });
 
+test('計算版60の庭は4匹になった朝から再開しても5匹目を待つ間は独立せず元の乱数列を保つ', () => {
+  const garden = createWorld();
+  garden.simulationVersion = 60;
+  const world = resume(stepWorld(garden, 4 * DAY));
+  assert.equal(world.characters.length, 4);
+  stepWorld(world, 2 * DAY);
+  assert.equal(world.simulationVersion, 60);
+  assert.deepEqual(world.characters.map(a => a.groupId), [1, 1, 1, 1]);
+  assert.equal(world.population.nextGroupId, 2);
+  assert.equal(world.groups[0].split, null);
+  assert.equal(world.rngState, 2249500483);
+  assert.equal(world.population.rngState, 3422617330);
+});
+
+test('標準の庭では4匹のうちに独立し、運搬途中から再開しても同じ場所に二人が住む', () => {
+  const w = stepWorld(createWorld(), 4 * DAY);
+  const group = w.groups[0];
+  while (!group.split && w.tick < 6 * DAY) stepWorld(w);
+  assert.ok(group.split);
+  const { builders, x, y } = group.split;
+  const carrying = () => w.characters.some(a => builders.includes(a.id)
+    && a.character.intent === 'build' && a.character.target?.x === x && a.character.target.y === y);
+  const deadline = group.split.started + DAY + 1;
+  while (group.split && !carrying() && w.tick < deadline) stepWorld(w);
+  assert.ok(carrying());
+  const restored = resume(w);
+  while (group.split && w.tick < deadline) stepWorld(w);
+  stepWorld(restored, w.tick - restored.tick);
+  assert.deepEqual(restored, w);
+  assert.equal(w.characters.length, 4);
+  assert.equal(w.groups.length, 2);
+  assert.deepEqual([w.nests[1].x, w.nests[1].y], [x, y]);
+  assert.deepEqual(w.characters.filter(a => a.groupId === w.groups[1].id).map(a => a.id), builders.toSorted());
+});
+
 let firstMorning;
 function pair() {
   firstMorning ??= stepWorld(createWorld(), DAY);

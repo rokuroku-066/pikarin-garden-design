@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { distance } from '../../src/simulation/spatial.js';
 import { MAX_RESIDENTS } from '../../src/simulation/population.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 
@@ -22,7 +23,7 @@ for (const [climate, seed] of scenarios) {
   test(`世代を重ねる群れの構成 ${climate} / ${seed ?? '標準'}`, context => {
     const w = createWorld({ climate, seed });
     const early = summary(), late = summary();
-    let peak = 0, firstSplit = null;
+    let peak = 0, firstSplit = null, firstGap = null;
     const lineages = new Map();
     for (let day = 1; day <= 4 * year; day++) {
       const { births, arrivals } = w.population;
@@ -34,7 +35,10 @@ for (const [climate, seed] of scenarios) {
       if (day === 1) assert.equal(p.births, 0);
       if (!(day % DAYS_PER_SEASON)) assert.deepEqual(validateWorld(w), { ok: true });
       peak = Math.max(peak, n);
-      if (w.groups.length > 1) firstSplit ??= day;
+      if (w.groups.length > 1 && firstSplit === null) {
+        firstSplit = day;
+        firstGap = distance(w.nests[0], w.nests[1]);
+      }
       const counts = w.groups.map(g => w.characters.filter(a => a.groupId === g.id).length);
       const sizes = counts.filter(count => count >= 3 && count <= 4).length;
       const multiple = counts.length >= 2 && counts.length <= 3;
@@ -59,7 +63,7 @@ for (const [climate, seed] of scenarios) {
       }
     }
     const generations = [...lineages.values()].map(s => s.size);
-    context.diagnostic(JSON.stringify({ climate, seed: w.config.seed, early, late, firstSplit, peak, generations }));
+    context.diagnostic(JSON.stringify({ climate, seed: w.config.seed, early, late, firstSplit, firstGap, peak, generations }));
     assert.ok(peak < MAX_RESIDENTS);
     assert.ok(late.meals && late.matureTrees && late.fruit);
     assert.ok(late.births > late.arrivals && late.highestGeneration > early.highestGeneration);

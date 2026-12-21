@@ -6,6 +6,7 @@ import { materialProfile, mixMaterial } from './heritage.js';
 import { emptyFurnishings, furnishingsOf, weatherNest } from './nest-furnishing.js';
 import { surfaceWater } from './hydrology.js';
 import { distanceToHome } from './actors.js';
+import { competingHomes, foragingGain } from './foraging.js';
 
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
@@ -74,9 +75,17 @@ export function updateHomeExperience(world) {
   }
 }
 
+// 濡れた自宅の周りは避ける。他家や建設予定地とは敷地そのものだけ重ねない。
+export function hasRelocationSpace(world, point) {
+  if (world.simulationVersion < 61) return distanceToHome(world, point) >= 4;
+  return distance(world.nest, point) >= 4 && distanceToHome(world, point) > 0
+    && !world.groups.some(g => g.split && !distance(point, g.split));
+}
+
 export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
-    || distanceToHome(world, point) < 4 || world.groups?.some(g => g.split && distance(point, g.split) < 4)) return false;
+    || !hasRelocationSpace(world, point)) return false;
+  if (world.simulationVersion < 61 && world.groups?.some(g => g.split && distance(point, g.split) < 4)) return false;
   if (fixtureAt(world, point) || restingPlace(world, point)
     || world.foodCaches?.some(cache => !distance(cache, point))) return false;
   const tile = tileAt(world, point.x, point.y);
@@ -85,12 +94,26 @@ export function canRelocateTo(world, point) {
   return ![...world.trees, ...world.flowers, ...world.bushes].some(plant => distance(plant, point) === 0);
 }
 
+function relocationFoodScore(world) {
+  const food = world.character.memory.filter(memory => memory.fruit >= 1);
+  if (world.simulationVersion >= 61 && food.length) {
+    const competitors = competingHomes(world, world.nest);
+    if (competitors.length) {
+      // 記憶の量で乾きや提案の重みが変わらないよう、取り分の増加を比率で比べる。
+      const gain = foragingGain(competitors, food);
+      const total = food.reduce((sum, memory) => sum + memory.fruit, 0);
+      return point => gain(point) / total;
+    }
+  }
+  return point => -Math.min(12, ...food.map(memory => distance(point, memory))) * 0.012;
+}
+
 export function relocationCandidates(world) {
   if (!(world.nest.dampExposure >= 0.55) || world.character.carrying !== null) return [];
   if (world.group?.split || world.characters?.some(other => other.groupId === world.actor?.groupId
     && other !== world.actor && (other.character.intent === 'relocate' || other.social.task?.kind === 'pack'))) return [];
   const c = world.character, radius = homeObservationRadius(world), candidates = [];
-  const food = c.memory.filter(memory => memory.fruit >= 1);
+  const foodScore = relocationFoodScore(world);
   const suggestion = world.social?.suggestion;
   const consider = point => {
     if (!canRelocateTo(world, point)) return;
@@ -98,12 +121,11 @@ export function relocationCandidates(world) {
     // 到着時の自分の一歩だけで候補が不適格になる行き来を避ける。
     if (distance(c, point) > 0 && (tile.grass - FOOTSTEP_GRASS_LOSS <= 0.15
       || tile.wear + FOOTSTEP_WEAR >= 0.55)) return;
-    const foodDistance = Math.min(12, ...food.map(memory => distance(point, memory)));
     const familiar = world.social?.lastVisit;
     const preference = (suggestion && distance(suggestion, point) === 0 ? 0.35 : 0)
       + (familiar && distance(familiar, point) <= 3 ? 0.12 : 0);
     candidates.push({ ...point, score: -surfaceWater(tile) * 3 + tile.grass * 0.15
-      - distance(c, point) * 0.045 - foodDistance * 0.012 + preference });
+      - distance(c, point) * 0.045 + foodScore(point) + preference });
   };
   if (suggestion && distance(c, suggestion) > radius) consider(suggestion);
   for (let dy = -radius; dy <= radius; dy += 1) for (let dx = -radius; dx <= radius; dx += 1) {

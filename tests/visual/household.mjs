@@ -3,7 +3,6 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorName } from '../../src/simulation/actors.js';
-import { updateGroups } from '../../src/simulation/groups.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { savedWorld } from './saved-garden.mjs';
@@ -134,21 +133,10 @@ export async function overlapCase(isolatedPage, output) {
 
 async function splitCase(isolatedPage, screenshot) {
   const world = createWorld();
-  world.tick = 400;
-  world.nest.leaves = world.nest.twigs = 1.2;
-  // 同じ寝床の成体5匹から、実際に材料を運んで独立するまで進める。
-  while (world.characters.length < 5) {
-    const actor = structuredClone(world.characters[0]);
-    actor.id = world.population.nextId++;
-    actor.origin = 'visitor';
-    actor.traits.independence = actor.id / 5;
-    world.population.arrivals++;
-    world.characters.push(actor);
-  }
-  world.groups[0].crowdedTicks = 280;
-  updateGroups(world);
-  for (let i = 0; i < 160 && world.groups.length < 2; i++) stepWorld(world);
+  // 標準の庭で二人が材料を運び終え、最初に独立した瞬間を表示する。
+  while (world.groups.length < 2 && world.tick < 6 * TICKS_PER_DAY) stepWorld(world);
   assert.equal(world.nests.length, 2);
+  assert.equal(world.characters.length, 4);
   assert.deepEqual(validateWorld(world), { ok: true });
   const { page, context } = await isolatedPage({ width: 375, height: 800 }, { world, reducedMotion: 'reduce' });
   try {
@@ -157,7 +145,7 @@ async function splitCase(isolatedPage, screenshot) {
     await page.locator('#close-sheet').click();
     await page.locator('#overview').click();
     await page.locator('[data-layer="groups"]').click();
-    assert.match(await page.locator('#group-key').textContent(), /2群れ · 5匹/);
+    assert.match(await page.locator('#group-key').textContent(), /2群れ · 4匹/);
     await screenshot(page, 'split-map-375');
     const target = world.characters.find(a => a.groupId === world.groups[1].id);
     const point = await page.evaluate(async ({ world, id }) => {

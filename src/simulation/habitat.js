@@ -37,12 +37,12 @@ export function reserve(world) {
 }
 
 // 見渡せる距離を単位に往復の負担を見積もり、同じ実を複数の家で重複して数えない。
-export function nearbyStock(world, nest, sources) {
+export function nearbyStock(world, nest, sources, homes = world.nests) {
   const radius = homeObservationRadius(world);
   const access = (home, point) => radius / Math.max(radius, distance(home, point));
   let food = 0;
   for (const { point, stock } of sources) {
-    const total = world.nests.reduce((sum, home) => sum + access(home, point), 0);
+    const total = homes.reduce((sum, home) => sum + access(home, point), 0);
     food += stock * access(nest, point) / Math.max(1, total);
   }
   return food;

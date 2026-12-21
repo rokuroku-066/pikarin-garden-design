@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
+import { socialAction } from '../../src/character/social.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { MAX_ABANDONED_NESTS } from '../../src/core/config.js';
@@ -128,6 +129,51 @@ test('候補は現在地の視界と旧寝床からの距離を両方満たす',
   world.character.x = 25;
   assert.equal(listed(DESTINATION), false);
   assert.equal(canRelocateTo(world, { x: -1, y: 0 }), false);
+});
+
+test('他家や建設予定地の隣は引っ越し先に提案できるが、同じ敷地は提案も定着もできない', () => {
+  for (const planned of [false, true]) {
+    const world = garden();
+    const site = { x: 15, y: 10 };
+    tileAt(world, site.x, site.y).grass = 0.5;
+    const neighbor = { ...world.nest, id: 2, x: 25 };
+    world.nests.push(neighbor);
+    world.groups.push({ id: 2, split: planned ? site : null });
+    if (!planned) Object.assign(neighbor, site);
+    const suggest = point => socialAction(world, { type: 'suggest', ...point }).ok;
+    assert.equal(suggest(DESTINATION), true);
+    assert.equal(canRelocateTo(world, DESTINATION), true);
+    assert.equal(suggest(site), false);
+    assert.equal(canRelocateTo(world, site), false);
+    arrived(world);
+    Object.assign(planned ? site : neighbor, DESTINATION);
+    assert.equal(completeRelocation(world), false);
+    assert.equal(world.stats.nestMoves, 0);
+
+    world.simulationVersion = 60;
+    Object.assign(planned ? site : neighbor, { x: 15 });
+    assert.equal(canRelocateTo(world, DESTINATION), false);
+    assert.equal(suggest(DESTINATION), planned, '旧版の提案は既存の寝床までの距離だけを調べる');
+  }
+});
+
+test('同じ実りと足場なら他家や建設予定地から採りづらい側に移る', () => {
+  const world = garden();
+  tileAt(world, 6, 10).grass = 0.5;
+  world.character.memory = [5, 15].map(x => ({ x, y: 10, fruit: 3, lastSeen: world.tick }));
+  const preferred = () => relocationCandidates(world)[0].x;
+  assert.equal(preferred(), 6, '競合がなければ同点で西側');
+  const neighbor = { ...world.nest, id: 2, x: 4 };
+  world.nests.push(neighbor);
+  const group = { id: 2, split: null };
+  world.groups.push(group);
+  assert.equal(preferred(), 14, '西の実は隣家が近い');
+  Object.assign(neighbor, { x: 10, y: 4 });
+  assert.equal(preferred(), 6, 'どちらの実にも同じだけ通える隣家');
+  group.split = { x: 4, y: 10 };
+  const before = structuredClone(world);
+  assert.equal(preferred(), 14, '建設予定の西側を避ける');
+  assert.deepEqual(world, before);
 });
 
 test('候補は濡れ経験・乾きの差・草・踏圧の境界を守る', () => {
