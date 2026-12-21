@@ -9,24 +9,28 @@ import { startHighlights, chooseHighlight } from '../../src/ui/highlights.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { scenery } from '../../src/character/walks.js';
 import { newTreasureBead } from '../../src/character/treasures.js';
+import { garden59 } from '../support/previous-garden.js';
 
 const year = TICKS_PER_DAY * DAYS_PER_SEASON * SEASONS.length;
-const scenarios = {
-  mild: {},
-  dry: { seed: 'dry-2', climate: 'dry', terrain: 'grove' },
-  wet: { seed: 'wet-rain', climate: 'wet', terrain: 'waterside' },
-};
+const waterside = { seed: 'wet-rain', climate: 'wet', terrain: 'waterside' };
+const scenarios = [
+  { name: 'mild', create: () => createWorld(), expectRenovation: true },
+  { name: 'dry', create: () => createWorld({ seed: 'dry-2', climate: 'dry', terrain: 'grove' }), expectRenovation: true },
+  // 同じ水辺で増築まで進む旧版と、建物が未完成のまま群れが移る新版を見比べる。
+  { name: 'wet', create: () => createWorld(waterside), expectRenovation: false },
+  { name: 'wet 計算版59', create: () => garden59(waterside), expectRenovation: true },
+];
 
-for (const [name, config] of Object.entries(scenarios)) {
+for (const { name, create, expectRenovation } of scenarios) {
   test(name + ' 自動観察の5年間、再紹介・同一場面・代替わりと見どころ', t => {
-    const world = createWorld(config);
+    const world = create();
     const camera = { actorId: 1 };
     startHighlights(camera);
     chooseHighlight(camera, world);
     assert.ok(enqueueOperation(world, { type: 'skip' }).ok);
     const visits = new Set(), introductions = new Set(), late = new Set(), seen = new Set(), fresh = new Set();
     const moonNights = new Set(), beads = new Set(), sceneryPairs = new Set(), garlands = new Set();
-    let walks = 0, varied = 0;
+    let walks = 0, varied = 0, renovation = false;
     let longest = 0, duration = 0, previous, guestTicks = 0, reactions = 0, fireflies = 0, light = 0;
     for (let tick = 1; tick <= 5 * year; tick++) {
       stepWorld(world);
@@ -55,7 +59,10 @@ for (const [name, config] of Object.entries(scenarios)) {
         assert.ok(!moonNights.has(night));
         moonNights.add(night);
       }
-      if (tick >= 4 * year && shot.story) late.add(shot.story);
+      if (tick >= 4 * year) {
+        if (shot.story) late.add(shot.story);
+        renovation ||= world.settlements.some(site => site.renovator || site.renovations.at(-1)?.tick === tick);
+      }
       const actor = world.characters.find(a => a.id === camera.actorId);
       if (shot.story === 'beads') {
         const bead = newTreasureBead(actor);
@@ -96,7 +103,9 @@ for (const [name, config] of Object.entries(scenarios)) {
     assert.ok(longest < 300, '同じ対象と字幕のまま75秒以上経過');
     assert.ok(varied > 0 && sceneryPairs.size > 1);
     assert.ok(moonNights.size > 1);
-    for (const kind of ['birth', 'inherit', 'flower', 'renovation', 'beads', 'stroll', 'garland']) {
+    assert.equal(renovation, expectRenovation, '5年目に増築を行う庭と未完成の庭を両方観察する');
+    assert.equal(late.has('renovation'), renovation, '実際に増築した庭でだけ増築を映す');
+    for (const kind of ['birth', 'inherit', 'flower', 'beads', 'stroll', 'garland']) {
       assert.ok(late.has(kind), kind);
     }
   });

@@ -683,6 +683,19 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       if (cell.stone) drawSteppingStone(ctx, centerX, centerY + 1, tile, surfaceWater(cell) > 0.05);
     }
   }
+  // 木陰の小さな水面も、見に行く間は空の色と縁の光で草地と見分けられるようにする。
+  for (const { character: c } of world.characters ?? []) {
+    if (c?.inspectKind !== 'puddle' || !c.target) continue;
+    const x = c.target.x, y = c.target.y + 1;
+    const cell = landAt(x, y);
+    if (cell?.terrain !== 'land' || cell.stone || cell.puddle < .25) continue;
+    const cx = x * tile + tile / 2, cy = y * tile + tile / 2;
+    const span = Math.round((tile / 2 - 1) * (.65 + cell.puddle * .35));
+    ellipse(ctx, '#528e94', cx, cy + 1, span, 2);
+    ellipse(ctx, '#76c4cf', cx, cy, span, 2);
+    rect(ctx, '#e1f9ed', cx - span + 1, cy - 1, span - 1);
+    rect(ctx, '#bce9e6', cx + 1, cy + 1, 2);
+  }
   // 舞い上がった葉と雪は、隣のマスの地面を描き終えてから重ねる。
   for (const paint of airborne) paint();
 }

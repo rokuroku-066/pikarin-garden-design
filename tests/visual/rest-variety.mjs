@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { TICK_MS } from '../../src/core/config.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { updateShade } from '../../src/simulation/environment.js';
+import { tileAt } from '../../src/simulation/spatial.js';
+import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { savedWorld } from './saved-garden.mjs';
+
+// 標準の庭をそのまま進め、夢の途中から起きて実の木へ向かうところを確認する。
+export async function nightMealCase(isolatedPage, screenshot, width) {
+  const world = stepWorld(createWorld(), 1721);
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
+  try {
+    const caption = page.locator('#current-action');
+    assert.match(await caption.textContent(), /夢/);
+    await screenshot(page, 'rest-night-sleep-' + width);
+    await page.clock.fastForward(4 * TICK_MS);
+    await page.clock.fastForward(5 * TICK_MS + 80);
+    assert.match(await caption.textContent(), /実の木へ/);
+    await screenshot(page, 'rest-night-walk-' + width);
+    for (let i = 0; i < 3; i++) await page.clock.fastForward(5 * TICK_MS);
+    assert.match(await caption.textContent(), /木の実を採っています/);
+    assert.equal(await page.locator('#speed').textContent(), '1倍');
+    await screenshot(page, 'rest-night-forage-' + width);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const saved = await savedWorld(page, { away: true });
+    assert.deepEqual(saved, stepWorld(world, 24), '等速の24tickで世界・字幕に使った記録・乱数が一致');
+    return { tick: saved.tick, action: saved.character.action, speed: saved.config.speed };
+  } finally { await context.close(); }
+}
+
+export async function restVarietyCase(isolatedPage, screenshot, width) {
+  const compact = width < 384;
+  const world = createWorld();
+  const start = { x: 2, y: 12 };
+  world.progress.tutorial = 'done';
+  world.tick = 601;
+  world.weather = 'rain';
+  Object.assign(world.character, start, { previousX: start.x, previousY: start.y, action: 'shelter', intent: 'shelter',
+    target: start, actionTicks: 79, lastDecisionTick: world.tick - 79, energy: 100 });
+  Object.assign(world.trees[0], start);
+  updateShade(world);
+  world.flowers = world.flowers.filter(f => f.x > 7);
+  tileAt(world, 0, 13).puddle = 0.9;
+  assert.deepEqual(validateWorld(world), { ok: true });
+  const { page, context } = await isolatedPage({ width, height: 800 }, {
+    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
+  });
+  try {
+    const caption = page.locator('#current-action');
+    const capture = async (stage, pattern) => {
+      assert.match(await caption.textContent(), pattern);
+      assert.match(await page.locator('#garden').getAttribute('aria-label'), pattern);
+      await screenshot(page, 'rest-puddle-' + stage + '-' + width);
+    };
+    await capture('start', /雨宿り/);
+    await page.clock.fastForward(2 * TICK_MS);
+    await page.clock.fastForward(TICK_MS + 80);
+    await capture('walk', /水たまりのそばへ寄り道/);
+    await page.clock.fastForward(2 * TICK_MS);
+    await page.clock.fastForward(4 * TICK_MS);
+    await capture('inspect', /水たまりを眺めています/);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const saved = await savedWorld(page, { away: true });
+    assert.deepEqual(saved, stepWorld(world, 9), '同じ9tickの通し実行と世界・乱数が一致');
+    const c = saved.character;
+    assert.equal(c.action, 'inspect');
+    assert.equal(c.inspectKind, 'puddle');
+    assert.equal(saved.stats.steps, 2);
+    assert.equal(c.x, 0);
+    assert.equal(c.y, 12);
+    const { characterBounds, tile, offsetX, offsetY } = gardenSceneLayout(saved, { compact });
+    const target = { left: offsetX, top: offsetY + 13 * tile, width: tile, height: tile };
+    const visible = await page.locator('#garden').evaluate((canvas, boxes) => {
+      const rect = canvas.getBoundingClientRect(), scale = rect.width / canvas.width;
+      const labels = [...document.querySelectorAll('#observation-panel, #tools, .garden-caption')];
+      return boxes.every(b => {
+        const left = rect.left + b.left * scale, right = left + b.width * scale;
+        const top = rect.top + b.top * scale, bottom = top + b.height * scale;
+        return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && labels.every(node => {
+          const box = node.getBoundingClientRect();
+          return right <= box.left || left >= box.right || bottom <= box.top || top >= box.bottom;
+        });
+      });
+    }, [characterBounds, target]);
+    assert.ok(visible, '本人と観察先が画面内に収まり、字幕や道具と重ならない');
+    return { tick: saved.tick, x: c.x, y: c.y, visible };
+  } finally { await context.close(); }
+}
+
+export async function restingTourCase(isolatedPage, screenshot, width) {
+  const world = createWorld({ terrain: 'waterside' });
+  world.tick = 1701;
+  world.weather = 'rain';
+  const c = world.character;
+  Object.assign(c, { action: 'sleep', intent: 'sleep', target: { x: c.x, y: c.y },
+    actionTicks: 0, lastDecisionTick: world.tick });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
+  try {
+    const caption = page.locator('#current-action');
+    await page.locator('#settings').click();
+    await page.getByRole('button', { name: '自動観察', exact: true }).click();
+    await page.clock.runFor(48);
+    const sleeping = await caption.textContent();
+    assert.match(sleeping, /眠っています/);
+    const frame = () => page.locator('#garden').evaluate(canvas => {
+      const { x, y } = canvas.getBoundingClientRect();
+      return { x, y };
+    });
+    const bed = await frame();
+    for (let i = 0; i < 26; i++) await page.clock.fastForward(6 * TICK_MS);
+    // 視点が動く前後は実際にフレームを描き、字幕と画面の両方が切り替わることを確かめる。
+    await page.clock.runFor(12 * TICK_MS);
+    assert.match(await caption.textContent(), /雨粒.*池/);
+    const pond = await frame();
+    const distance = p => Math.hypot(p.x - bed.x, p.y - bed.y);
+    assert.ok(distance(pond) > 40, '池に向かって画面が移動する');
+    await screenshot(page, 'rest-tour-pond-' + width);
+    for (let i = 0; i < 3; i++) await page.clock.fastForward(6 * TICK_MS);
+    await page.clock.runFor(12 * TICK_MS);
+    assert.equal(await caption.textContent(), sleeping);
+    assert.ok(distance(await frame()) < 10, '寝床に視点が戻る');
+    await screenshot(page, 'rest-tour-back-' + width);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const saved = await savedWorld(page, { away: true });
+    assert.deepEqual(saved, stepWorld(world, 198), '視点が変わっても世界と乱数は同じ');
+    return { tick: saved.tick, action: saved.character.action };
+  } finally { await context.close(); }
+}

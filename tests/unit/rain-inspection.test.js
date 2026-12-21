@@ -3,9 +3,11 @@ import { memoryStorage } from '../support/memory-storage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
+import { actorView } from '../../src/simulation/actors.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
+import { describeAction } from '../../src/ui/narrative.js';
 
 function sheltered() {
   const world = createWorld({ seed: '雨宿りの近くの花', season: 'spring' });
@@ -151,5 +153,82 @@ test('休息の境界・雨中の移動・到着後の観察を保存再開し�
   for (const steps of [0, 1, 4, 14]) {
     const w = sheltered(); advance(w, steps); const copy = restored(w);
     advance(w, 150); advance(copy, 150); assert.deepEqual(copy, w, `開始から${steps}tick`);
+  }
+});
+
+function withPuddle() {
+  const w = sheltered();
+  w.flowers = [];
+  tileAt(w, 12, 11).puddle = 0.8;
+  return w;
+}
+
+test('木陰から手前の水たまりを眺め、完了後は同じ寄り道をすぐに繰り返さない', () => {
+  const w = withPuddle(), actor = actorView(w, w.characters[0]);
+  const rng = w.rngState;
+  advance(actor);
+  assert.deepEqual(w.character.path, [{ x: 11, y: 10 }, { x: 12, y: 10 }]);
+  assert.equal(w.character.inspectKind, 'puddle');
+  assert.equal(describeAction(w), '水たまりのそばへ寄り道');
+  assert.equal(w.rngState, rng);
+  const copy = restored(w);
+  assert.equal(validateWorld({ ...w, simulationVersion: 59 }).ok, false);
+  advance(actor, 4);
+  assert.equal(w.stats.steps, 2);
+  assert.equal(w.character.action, 'inspect');
+  assert.equal(describeAction(w), '水たまりを眺めています');
+  advance(actor, 19);
+  assert.equal(w.character.facing, 'front');
+  assert.equal(w.stats.inspections, 0);
+  assert.deepEqual(w.friends.recent, []);
+  const last = restored(w);
+  advance(actor);
+  assert.equal(w.stats.inspections, 1);
+  assert.deepEqual(w.friends.recent[0].history, [{ kind: 'puddle', tick: w.tick }]);
+  assert.equal(w.character.intent, 'shelter');
+  assert.equal(validateWorld({ ...w, simulationVersion: 59 }).ok, false);
+  advance(actorView(copy, copy.characters[0]), 24);
+  advance(actorView(last, last.characters[0]));
+  assert.deepEqual(copy, w);
+  assert.deepEqual(last, w);
+  advance(actor, 180);
+  assert.equal(w.stats.inspections, 1);
+  assert.equal(w.character.action, 'shelter');
+  assert.deepEqual(validateWorld(w), { ok: true });
+});
+
+test('旧版や雪の日、石の下や浅いくぼみ、木陰から見えない水たまりへは出発しない', () => {
+  for (const change of [
+    w => w.simulationVersion = 59, w => w.config.season = 'winter',
+    w => tileAt(w, 12, 11).stone = true, w => tileAt(w, 12, 11).puddle = 0.23,
+    w => tileAt(w, 12, 10).shade = 0,
+    w => { tileAt(w, 12, 10).puddle = 0.6; tileAt(w, 12, 9).shade = 0; },
+  ]) {
+    const w = withPuddle();
+    change(w);
+    const rng = w.rngState;
+    advance(w);
+    assert.equal(w.character.action, 'shelter');
+    assert.equal(w.rngState, rng);
+  }
+});
+
+test('水たまりが消えたり経路が水浸しになったら、近くの別の水たまりにすり替えず中断する', () => {
+  for (const [steps, change] of [
+    [1, w => tileAt(w, 11, 10).puddle = 0.9],
+    [2, w => tileAt(w, 12, 10).shade = 0],
+    [3, w => w.character.wetness = 0.9],
+    [5, w => w.character.hunger = 48],
+    [24, w => tileAt(w, 12, 11).puddle = 0],
+  ]) {
+    const w = withPuddle(), actor = actorView(w, w.characters[0]);
+    advance(actor, steps);
+    assert.equal(w.character.inspectKind, 'puddle');
+    tileAt(w, 13, 10).puddle = 0.9;
+    change(w);
+    advance(actor);
+    assert.notEqual(w.character.intent, 'inspect');
+    assert.equal(w.stats.inspections, 0);
+    assert.deepEqual(w.friends.recent, []);
   }
 });

@@ -143,6 +143,7 @@ test('自動観察は眠っている子から遊ぶ子へ。倍率、途中の�
   const w = stepWorld(createWorld(), 2400);
   const [a, b] = w.characters;
   a.character.action = 'sleep';
+  a.treasures.viewing = null;
   b.character.action = 'explore';
   b.character.x = 46;
   b.social.task = { kind: 'play' };
