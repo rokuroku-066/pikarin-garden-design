@@ -223,7 +223,7 @@ export function describeAction(world, pose) {
       if (flower?.phase === 'bud' && (distance(c, flower) <= 1
         || (c.y === flower.y && Math.abs(c.x - flower.x) === 3))) return 'つぼみを眺めています';
     }
-    const subject = { flower: '花', bush: '花の茂み', water: '水面', nest: '寝床' }[c.inspectKind];
+    const subject = { flower: '花', bush: '花の茂み', water: '水面', puddle: '水たまり', nest: '寝床' }[c.inspectKind];
     if (subject) return walking ? `${subject}のそばへ寄り道` : `${subject}を眺めています`;
   }
   if (walking && c.intent === 'explore' && world.personality?.flowerGlow) return '歩くたびに、足もとに花あかり';

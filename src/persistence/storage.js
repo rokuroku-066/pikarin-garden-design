@@ -372,8 +372,7 @@ function inspectCharacter(world, checks) {
   integer(character.moveCooldown, '移動待ち');
   integer(character.lastDecisionTick, '判断時刻', world.tick);
   choice(character.materialKind, [null, 'leaf', 'twig'], '採集する材料');
-  choice(character.inspectKind, [null, 'flower', 'water', 'nest',
-    'bush'], '観察する対象');
+  choice(character.inspectKind, [null, 'flower', 'water', 'nest', 'bush', 'puddle'], '観察する対象');
   integer(character.lastLeisureTick, '寄り道時刻', world.tick);
   integer(character.lastBuildTick, '寝床作業時刻', world.tick);
   number(character.wetness, 0, 1, '体の濡れ');
@@ -386,6 +385,10 @@ function inspectCharacter(world, checks) {
   if (character.target !== null) point(character.target, '目標');
   if (character.carryingFrom !== null) point(character.carryingFrom, '採集元');
   array(character.path, width * height, '経路');
+  if (character.inspectKind === 'puddle') {
+    requireThat(world.simulationVersion >= 60 && character.intent === 'inspect'
+      && character.target && character.target.y < height - 1 && character.path.length <= 4, '水たまりの観察位置');
+  }
   if (character.shortcut !== undefined) {
     const shortcut = character.shortcut;
     point(shortcut, '近道の飛び石');

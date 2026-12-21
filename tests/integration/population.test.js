@@ -9,7 +9,7 @@ import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/sim
 import { enqueueOperation, applyOperations } from '../../src/progression/operations.js';
 import { validateWorld, saveWorld, loadWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
-import { garden53, garden55 } from '../support/previous-garden.js';
+import { garden53, garden55, garden59 } from '../support/previous-garden.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -43,6 +43,15 @@ test('計算版55の庭は保存から再開しても出生・独立・合流の
   assert.deepEqual(reunited.nests.map(n => n.id), [1]);
   assert.equal(reunited.rngState, 1318978218);
   assert.equal(reunited.population.rngState, 135556586);
+});
+
+test('計算版59の庭は休息中から再開しても初産まで元の行動と乱数列を保つ', () => {
+  const world = resume(stepWorld(garden59(), 1800));
+  assert.equal(world.character.action, 'sleep');
+  stepWorld(world, 2 * DAY - world.tick);
+  assert.deepEqual(world.characters.map(a => a.origin), ['founder', 'visitor', 'birth']);
+  assert.equal(world.population.rngState, 4246276591);
+  assert.equal(world.rngState, 1935352109);
 });
 
 let firstMorning;
@@ -90,7 +99,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 1935352109);
+  assert.equal(world.rngState, 1980809909);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);

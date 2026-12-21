@@ -4,7 +4,9 @@ import { nextRandom, randomInt } from '../core/random.js';
 import { recordEvent, recordEventAt } from '../simulation/events.js';
 import { isClaimed, stageOf } from '../simulation/actors.js';
 import { beginSplitWork, deliverSplitMaterial, sharedFood } from '../simulation/groups.js';
+import { MEALS_PER_DAY, reserve } from '../simulation/habitat.js';
 import { daylight, dayInfo } from '../simulation/time.js';
+import { isSnowing } from '../simulation/seasons.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates, restingPlace,
@@ -147,11 +149,59 @@ function rainInspectionReady(world) {
     && c.hunger < 40 && c.energy >= 75 && c.light >= 50 && c.wetness <= 0.65;
 }
 
+// 子が育つまでの2日分を見込めないときは、通常の空腹対策と休養を優先する。
+function foodForExtraActivity(world) {
+  return reserve(world) >= (world.characters.length + 1) * 2 * MEALS_PER_DAY;
+}
+
+// 休みを切り上げるためだけに実を探し回らない。近くに実物と短い経路があるときだけ出発する。
+function nearbyMeal(world) {
+  const c = world.character;
+  if (c.hunger < 40 || c.carrying || !foodForExtraActivity(world)) return false;
+  const cache = foodRetrievalPlan(world);
+  if (cache && cache.path.length <= 8) return start(world, 'retrieveFruit', cache.target, cache.path);
+  const trees = world.trees.filter(t => !t.dormant && t.fruit >= 1 && distance(c, t) <= 6
+    && !isClaimed(world, 'forage', t) && !isClaimed(world, 'stockForage', t));
+  for (const tree of trees.sort((a, b) => distance(c, a) - distance(c, b))) {
+    const path = findPath(world, c, tree);
+    if (path && path.length <= 8) return start(world, 'forage', tree, path);
+  }
+  return false;
+}
+
+function leaveShelter(world) {
+  const c = world.character;
+  if (world.simulationVersion >= 60 && dayInfo(world).phase !== '夜' && c.energy >= 75) {
+    if (c.light >= 28 && nearbyMeal(world)) return true;
+    if (c.light < 48 && daylight(world) > 0 && findSun(world, true)) return true;
+  }
+  return rainInspectionReady(world) && leisure(world, true);
+}
+
+function restedAtNight(world) {
+  const { actor, character: c } = world;
+  if (world.simulationVersion < 60 || c.energy < 99 || c.carrying || world.social.response
+    || (actor && (stageOf(actor) === 'baby' || actor.health < 85 || actor.stress >= .55))) return false;
+  // 入眠時刻と活動性で目覚めをずらす。明け方は次の朝まで眠る。
+  const sleepTicks = 320 - Math.round((actor?.traits.activity ?? .5) * 100);
+  const hour = dayInfo(world).hour;
+  return c.actionTicks >= sleepTicks && c.actionTicks % 20 === 0
+    && (hour >= 20 || hour < 3) && foodForExtraActivity(world);
+}
+
 function canContinueRainInspection(world) {
   const c = world.character;
   return world.weather === 'rain' && c.intent === 'inspect' && c.inspectKind !== 'nest'
     && !needsCare(world, false) && dayInfo(world).phase !== '夜' && c.wetness <= 0.85
+    && (c.inspectKind !== 'puddle' || safePuddlePath(world, c.path))
     && c.path.length <= 4 && shelteredRoute(world, c.path);
+}
+
+function safePuddlePath(world, path) {
+  return path.every(({ x, y }) => {
+    const tile = tileAt(world, x, y);
+    return tile?.terrain === 'land' && (tile.stone || tile.puddle <= 0.35);
+  });
 }
 
 function rainInspectionPaths(world) {
@@ -320,6 +370,13 @@ function inspectionSubject(world, point, kind, observer = point) {
   if (kind === 'nest') {
     return isNestViewingPoint(world.nest, point) && isWalkable(world, point.x, point.y) ? world.nest : null;
   }
+  if (kind === 'puddle' && world.simulationVersion >= 60) {
+    // 観察位置の一つ手前に限定して、歩行中や再開時も同じくぼみを確かめる。
+    const foot = tileAt(world, point.x, point.y);
+    const water = tileAt(world, point.x, point.y + 1);
+    return water?.terrain === 'land' && !water.stone && water.puddle >= 0.25
+      && water.puddle >= foot.puddle + 0.04 ? { x: point.x, y: point.y + 1 } : null;
+  }
   if (kind === 'water') {
     return [{ x: point.x, y: point.y - 1 }, { x: point.x + 1, y: point.y },
       { x: point.x, y: point.y + 1 }, { x: point.x - 1, y: point.y }]
@@ -381,6 +438,18 @@ function leisure(world, rain = false) {
     const interest = nextRandom(world) * 2;
     for (const point of points) candidates.push({ ...point, kind: 'bush',
       score: interest - distance(c, point) * 0.25 - (point.y < bush.y ? 0.05 : 0) });
+  }
+  // 踏み固められていない木陰を優先。直前に一度眺めた場合、約400tickは水たまりを候補から外す。
+  if (rain && world.simulationVersion >= 60 && !isSnowing(world) && repetitionCost(world, 'puddle') < 2 / 3) {
+    for (const path of rainPaths.values()) {
+      const point = path.at(-1);
+      if (!point || !safePuddlePath(world, path)) continue;
+      const water = inspectionSubject(world, point, 'puddle');
+      if (!water) continue;
+      const foot = tileAt(world, point.x, point.y);
+      candidates.push({ ...point, kind: 'puddle',
+        score: tileAt(world, water.x, water.y).puddle - foot.wear - path.length * 0.1 });
+    }
   }
   if (world.simulationVersion >= 57) {
     for (const point of candidates) point.score -= repetitionCost(world, point.task?.kind ?? point.kind);
@@ -528,7 +597,8 @@ function decide(world) {
     if (plan && start(world, 'build', plan.target, plan.path)) return;
     returnMaterial(world);
   }
-  const night = dayInfo(world).phase === '夜';
+  const { phase, hour } = dayInfo(world);
+  const night = phase === '夜';
   if (character.energy < (stage === 'elder' ? 40 : 25) || (night && character.energy < 88 && character.hunger < 88)) {
     sleep(world);
     return;
@@ -551,6 +621,10 @@ function decide(world) {
     return;
   }
   if (character.light < 48 && daylight(world) > 0 && findSun(world)) return;
+  if (night && world.simulationVersion >= 60 && (world.weather === 'rain' || hour === 4 || hour === 5)) {
+    sleep(world);
+    return;
+  }
   if (world.weather === 'rain') {
     if (nestRoofProtection(world) >= 0.3 && distance(character, world.nest) <= 6
       && start(world, 'shelter', world.nest)) return;
@@ -906,11 +980,21 @@ export function stepCharacter(world) {
     } else if (character.intent === 'sleep') {
       if (character.actionTicks === 1) recordEventAt(world, 'sleep', distance(character, world.nest) === 0
         ? '寝床で眠りはじめた。' : 'その場で眠りはじめた。', character);
-      if (character.energy < 96 || (dayInfo(world).phase === '夜' && character.hunger < 90)) return;
+      if (character.energy < 96) return;
+      if (dayInfo(world).phase === '夜' && character.hunger < 90) {
+        if (!restedAtNight(world)) return;
+        if (nearbyMeal(world)) {
+          recordEventAt(world, 'wake', '眠りから目を覚ました。', character);
+          return;
+        }
+        if (world.weather === 'rain' || character.light < 35 || character.hunger >= 40) return;
+      }
       recordEventAt(world, 'wake', '眠りから目を覚ました。', character);
       finish(character);
     } else if (character.intent === 'sunbathe') {
-      if (daylight(world) > 0 && character.light < 88 && character.hunger < 83) {
+      const recharged = world.simulationVersion >= 60 && character.actionTicks >= 100
+        && character.sunbathRecorded && character.light >= (world.weather === 'rain' ? 60 : 74);
+      if (!recharged && daylight(world) > 0 && character.light < 88 && character.hunger < 83) {
         // 受光できなくなった時だけ、実際に回復できる足場へ歩き直す。
         // 行き先がなければ経過を保ち、同じ場所への再出発を繰り返さない。
         if (character.actionTicks % 20 === 0 && sunbathGain(world) <= 0) {
@@ -922,7 +1006,7 @@ export function stepCharacter(world) {
     } else if (character.intent === 'shelter') {
       // 休んで余裕がある時だけ、実在する近場の対象へ歩く。候補がなければ雨宿りを続ける。
       if (world.weather === 'rain' && [80, 160].includes(character.actionTicks)
-        && rainInspectionReady(world) && leisure(world, true)) return;
+        && leaveShelter(world)) return;
       if (world.weather === 'rain' && character.hunger < 55 && character.light > 26
         && character.actionTicks < 180) return;
       finish(character);

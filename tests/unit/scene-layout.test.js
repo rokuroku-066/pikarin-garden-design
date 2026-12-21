@@ -1,10 +1,10 @@
-import { garden53 } from '../support/previous-garden.js';
+import { garden53, garden59 } from '../support/previous-garden.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 import { sharedFlowerLayout } from '../../src/rendering/flower-glow.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
-import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS } from '../../src/core/config.js';
 
 const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
@@ -202,7 +202,7 @@ test('正面と直角のすれ違いで歩みを止めず、進路を外れて�
 
 test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
   // 初期の庭で2号が左→手前→左と曲がり、1号が実の木に着く。合流前から補間する。
-  const w = stepWorld(createWorld(), 2398);
+  const w = stepWorld(garden59(), 2398);
   const control = structuredClone(w);
   const motion = createGardenMotion();
   const layouts = new Map();

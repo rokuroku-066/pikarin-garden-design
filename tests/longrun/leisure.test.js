@@ -8,15 +8,25 @@ import { validateWorld } from '../../src/persistence/storage.js';
 
 function observeGarden(original, distance) {
   const world = structuredClone(original);
-  // 親の寿命で観察対象が交代しないよう、比較する両庭で同じ幼体を12日見守る。
+  // 同じ幼体を12日見守る。初代は成体で庭に来るので、年齢だけを戻すと
+  // 増築した日の年齢と出生記録が食い違う。親を履歴に残し、3号を観察する。
   const subject = world.characters[0];
-  subject.ageTicks = 0;
-  subject.lifespan = 13 * TICKS_PER_DAY;
+  world.tick = 1;
+  const parent = { bornTick: 0, deathTick: 1, ageTicks: subject.ageTicks + 1, cause: 'hunger',
+    generation: 0, parents: [], traits: subject.traits, groupId: subject.groupId,
+    x: subject.character.x, y: subject.character.y };
+  Object.assign(world.population, { nextId: 4, arrivals: 1, births: 1, history: [
+    { ...structuredClone(parent), id: 1, origin: 'founder' },
+    { ...structuredClone(parent), id: 2, origin: 'visitor' },
+  ] });
+  Object.assign(subject, { id: 3, origin: 'birth', parents: [1, 2], generation: 1,
+    ageTicks: 1, lifespan: 13 * TICKS_PER_DAY });
   // 同じ成木だけを寝床の西へ移す。視認情報と日陰はその配置から引き直す。
   Object.assign(world.trees[0], { x: world.nest.x - distance, y: world.nest.y });
   world.character.memory = [];
   world.character.hunger = 50;
   updateShade(world);
+  assert.deepEqual(validateWorld(world), { ok: true });
   stepWorld(world);
   assert.equal(world.character.intent, 'forage');
   const firstTrip = world.character.path.length;

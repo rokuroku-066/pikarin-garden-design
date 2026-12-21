@@ -15,12 +15,12 @@ export function moonHighlight(world, tour) {
   } else if (hour !== 0 || tour.moonDay === day || world.tick % 10) return;
   const moon = moonlight(world);
   if (!moon || moon.x === null || moon.fraction < .2 || !inTheOpen(world, moon, true)) return;
-  return { key: 'moon', point: { x: moon.x, y: moon.y }, score: 1,
+  return { key: 'moon', point: { x: moon.x, y: moon.y }, score: 4,
     caption: '池に映る' + moon.name + 'が、ゆらゆら' };
 }
 
 // 池の紹介中だけ水面に重なる枝葉を透かせる。住人と建物の真後ろは常に避ける。
-function inTheOpen(world, point, throughLeaves = false) {
+export function inTheOpen(world, point, throughLeaves = false) {
   const covers = (p, width, height) => p.y >= point.y - .1 && p.y - point.y <= height
     && Math.abs(p.x - point.x) <= width;
   if (!throughLeaves && (world.trees.some(t => covers(t, 3 * t.growth, 7 * t.growth))
@@ -33,7 +33,7 @@ function scene(world, fly) {
   const other = world.fireflies.some(f => f !== fly && f.phase === 'glow' && f.age >= FIREFLY_FADE_TICKS
     && Math.hypot(f.x - fly.x, f.y - fly.y) < FIREFLY_RADIUS * 2);
   const reflected = reflectedPetals(world, fly);
-  return { key: 'firefly', fireflyId: fly.id, point: { x: fly.x, y: fly.y }, score: 2,
+  return { key: 'firefly', fireflyId: fly.id, point: { x: fly.x, y: fly.y }, score: 4,
     caption: reflected ? '蛍の羽に、足もとの花あかりが映っています'
       : other ? '近くの蛍と、光で呼び交わしています' : '夜の庭を、蛍の光がゆらゆら' };
 }

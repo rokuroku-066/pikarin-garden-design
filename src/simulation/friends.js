@@ -5,6 +5,7 @@ import { dayInfo } from './time.js';
 import { distance, findPath, isWalkable, neighbors } from './spatial.js';
 
 const activities = ['water', 'flower', 'bush', 'nest', 'butterfly', 'firefly', 'visit', 'ornament', 'stroll'];
+const leisureKind = (world, kind) => activities.includes(kind) || (world.simulationVersion >= 60 && kind === 'puddle');
 const HISTORY = 6;
 const point = ({ x, y }) => ({ x, y });
 const enabled = world => world.simulationVersion >= 57 && world.friends;
@@ -18,7 +19,7 @@ export function initializeFriends(world) {
 
 // 途中の散歩や中断した追いかけっこは数えない。履歴がなければ従来の重み。
 export function rememberLeisure(world, kind) {
-  if (!enabled(world) || !world.actor || !activities.includes(kind)) return;
+  if (!enabled(world) || !world.actor || !leisureKind(world, kind)) return;
   const { recent } = world.friends;
   let row = recent.find(entry => entry.id === world.actor.id);
   if (!row) {
@@ -339,7 +340,7 @@ export function validateFriends(world) {
   }
   if (pairs.size !== f.links.length || !f.recent.every(r => Array.isArray(r.history)
     && r.history.length > 0 && r.history.length <= HISTORY && r.history.every((item, i) =>
-      activities.includes(item?.kind) && past(item.tick) && (!i || item.tick < r.history[i - 1].tick)))) return false;
+      leisureKind(world, item?.kind) && past(item.tick) && (!i || item.tick < r.history[i - 1].tick)))) return false;
   if (!f.wave.every((p, i) => past(p.tick) && (!i || p.tick >= f.wave[i - 1].tick)
     && world.tick - p.tick < WAVE_STEP * 16 + WAVE_LENGTH)) return false;
   const g = f.game;
