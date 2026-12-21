@@ -11,7 +11,9 @@ export async function gardenColorsCase(isolatedPage, screenshot, width) {
   const blooms = world.flowers.filter(f => f.phase === 'bloom');
   blooms[0].heritage.color = '#ff879f';
   blooms[1].heritage.color = blooms[2].heritage.color;
-  const palette = blooms.sort((a, b) => flowerHue(petalColor(a)) - flowerHue(petalColor(b)) || a.id - b.id);
+  blooms[1].heritage.branchSpread = .1;
+  blooms[2].heritage.branchSpread = .9;
+  const palette = [...blooms].sort((a, b) => flowerHue(petalColor(a)) - flowerHue(petalColor(b)) || a.id - b.id);
   Object.assign(world.character, { x: 0, y: world.height - 1 });
   const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
   try {
@@ -38,14 +40,20 @@ export async function gardenColorsCase(isolatedPage, screenshot, width) {
     const panel = page.locator('#flower-map');
     const track = await slider.boundingBox();
     assert(track.width > 0 && track.x >= 0 && track.x + track.width <= width);
+    const samplesById = new Map();
     for (const [index, plant] of palette.entries()) {
       const x = track.x + (index + 0.5) * track.width / palette.length;
       const y = track.y + track.height / 2;
       if (compact) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y);
       assert.equal(await panel.getAttribute('data-flower'), String(plant.id));
-      assert.equal(await page.locator('#flower-visit canvas').getAttribute('data-color'), petalColor(plant));
+      const sample = page.locator('#flower-visit canvas');
+      assert.equal(await sample.getAttribute('data-color'), petalColor(plant));
+      if (plant === blooms[1]) assert.match(await panel.textContent(), /四弁/);
+      if (plant === blooms[2]) assert.match(await panel.textContent(), /星形/);
+      samplesById.set(plant.id, await sample.evaluate(icon => icon.toDataURL()));
     }
+    assert.notEqual(samplesById.get(blooms[1].id), samplesById.get(blooms[2].id), '同色の株でも花の形を描き直す');
     await slider.press('Home');
     assert.equal(await panel.getAttribute('data-flower'), String(palette[0].id));
     await slider.press('ArrowRight');

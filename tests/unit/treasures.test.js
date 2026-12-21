@@ -3,9 +3,11 @@ import { actorView, bindPrimary } from '../../src/simulation/actors.js';
 import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { heldTreasure, updateTreasures, validTreasures } from '../../src/character/treasures.js';
+import { rememberFlower } from '../../src/character/flower-memory.js';
+import { heldTreasure, newTreasureBead, treasureCaption, updateTreasures, validTreasures } from '../../src/character/treasures.js';
 import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents, treasureHands } from '../../src/rendering/treasures.js';
 import { validateWorld } from '../../src/persistence/storage.js';
+import { storyGarden } from '../support/story-garden.js';
 
 function garden() {
   const world = createWorld();
@@ -22,6 +24,139 @@ function visit(world, x, y) {
   world.tick++;
   updateTreasures(world);
 }
+
+function collected() {
+  const w = createWorld();
+  w.treasures.items.push({ kind: 'stone', x: 12, y: 14, tick: 10 });
+  return w;
+}
+
+function admire(w, flower, tick) {
+  w.tick = tick;
+  if (flower) rememberFlower(w, flower);
+  w.tick++;
+  updateTreasures(w);
+  return newTreasureBead(w.characters[0]);
+}
+
+test('宝物を眺めるたびに花色を結び、最初の一粒と新しい二粒を残す（REQ-121）', () => {
+  const w = collected();
+  const blooms = w.flowers.filter(f => f.phase === 'bloom');
+  const item = w.treasures.items[0];
+  const old = structuredClone(w.character), rng = w.rngState;
+  const colors = [];
+  for (const [index, flower] of [blooms[0], blooms[1], blooms[2], blooms[0]].entries()) {
+    const bead = admire(w, flower, 100 + index * 600);
+    assert.equal(bead.id, flower.id);
+    assert.equal(bead.color, flower.heritage.color);
+    assert.equal(bead.seenTick, w.tick - 1);
+    assert.equal(bead.tiedTick, w.tick);
+    colors.push(bead);
+    assert.match(treasureCaption(w), /小石に.+の玉を結んだよ/);
+    assert.match(w.diary.at(-1).text, /の玉を、小石に結んだよ/);
+    assert.deepEqual(validateWorld(w), { ok: true });
+    w.tick += 12;
+    updateTreasures(w);
+    assert.equal(newTreasureBead(w), null);
+  }
+  assert.deepEqual(item.beads, [colors[0], colors[2], colors[3]]);
+  assert.equal(admire(w, null, 2500), null, '同じ訪問から二度結ばない');
+  assert.equal(treasureCaption(w), '宝物の小石を眺めています');
+  assert.equal(item.tick, 10);
+  assert.deepEqual(item.beads, [colors[0], colors[2], colors[3]]);
+  assert.deepEqual(w.character, old);
+  assert.equal(w.rngState, rng);
+});
+
+test('拾う前の記憶と計算版58の庭では玉を結ばない。結んでから中断しても再開できる', () => {
+  const w = collected();
+  const flower = w.flowers.find(f => f.phase === 'bloom');
+  w.tick = 5;
+  rememberFlower(w, flower);
+  assert.equal(admire(w, null, 100), null);
+  w.tick += 12;
+  updateTreasures(w);
+  const legacy = bindPrimary(structuredClone(w));
+  legacy.simulationVersion = 58;
+  assert.equal(admire(legacy, flower, 700), null);
+  assert.equal(legacy.treasures.items[0].beads, undefined);
+  const bead = admire(w, flower, 700);
+  assert.ok(bead);
+  assert.deepEqual(validateWorld(w), { ok: true });
+  const restored = bindPrimary(JSON.parse(JSON.stringify(w)));
+  for (const copy of [w, restored]) {
+    copy.character.hunger = 60;
+    updateTreasures(copy);
+    assert.equal(newTreasureBead(copy), null);
+    assert.deepEqual(copy.treasures.items[0].beads, [bead]);
+    stepWorld(copy, 60);
+  }
+  assert.deepEqual(restored, w);
+});
+
+test('不明な株、場所、色、時刻、個数の矛盾する玉を保存時に拒否する', () => {
+  const w = collected();
+  const bead = admire(w, w.flowers.find(f => f.phase === 'bloom'), 100);
+  const item = w.treasures.items[0];
+  for (const invalid of [null, [], [null], [bead, bead], Array(4).fill(bead),
+    ...[{ id: w.nextFlowerId }, { x: -1 }, { y: bead.y + 1 }, { color: '#ffee00' }, { color: 'pink' },
+      { seenTick: item.tick }, { seenTick: item.viewedAt }, { tiedTick: item.viewedAt + 1 }]
+      .map(change => [{ ...bead, ...change }])]) {
+    item.beads = invalid;
+    assert.equal(validateWorld(w).ok, false);
+  }
+  item.beads = [bead];
+  w.simulationVersion = 58;
+  assert.equal(validTreasures(w), false);
+  w.simulationVersion = 59;
+  w.flowers = w.flowers.filter(f => f.id !== bead.id);
+  assert.ok(validTreasures(w), '過去に訪ねた株がなくなっても色を保つ');
+  w.treasures.carrying = w.treasures.items.pop();
+  w.treasures.viewing = null;
+  delete item.viewedAt;
+  assert.equal(validTreasures(w), false);
+});
+
+test('玉を結んだ子本人の誕生から、違う品も含めて観賞の間隔を確かめる', () => {
+  const { world, child } = storyGarden();
+  const { bornTick } = child;
+  const { id, x, y, heritage } = world.flowers.find(f => f.phase === 'bloom');
+  const bead = { id, x, y, color: heritage.color, seenTick: bornTick + 100, tiedTick: bornTick + 120 };
+  const stone = { kind: 'stone', x, y, tick: bornTick + 10, viewedAt: bead.tiedTick + 1200, beads: [bead] };
+  const leaf = { kind: 'leaf', x, y, tick: bornTick + 20, viewedAt: bead.tiedTick + 600 };
+  const t = child.treasures;
+  t.items = [stone, leaf];
+  assert.deepEqual(validateWorld(world), { ok: true });
+  stone.tick = bornTick - 1;
+  assert.equal(validateWorld(world).ok, false);
+  stone.tick = bornTick + 10;
+  t.carrying = { kind: 'petal', x, y, tick: bornTick - 1, color: heritage.color };
+  assert.equal(validateWorld(world).ok, false);
+  t.carrying = null;
+  for (const gap of [0, 599, 601]) {
+    leaf.viewedAt = bead.tiedTick + gap;
+    assert.equal(validateWorld(world).ok, false, '別の品の観賞まで ' + gap + ' tick');
+  }
+  t.items.pop();
+  stone.viewedAt = bead.tiedTick + 1;
+  assert.equal(validateWorld(world).ok, false, '同じ品を1 tick後に再び眺める');
+  stone.viewedAt = bead.tiedTick;
+  assert.deepEqual(validateWorld(world), { ok: true }, '玉を結んだ時が最後の観賞');
+});
+
+test('一粒から三粒まですべての玉を手元と台の9×9 px内で描き分ける', () => {
+  const beads = [];
+  for (const color of ['#ffd28a', '#bbff99', '#aaffcc']) {
+    beads.push({ color });
+    const drawn = new Map();
+    const ctx = { fillRect(x, y) {
+      assert.ok(x >= 0 && x < 9 && y >= 0 && y < 9);
+      drawn.set(x + 9 * y, this.fillStyle);
+    } };
+    drawTreasure(ctx, { kind: 'stone', beads }, 4, 4);
+    for (const bead of beads) assert.ok([...drawn.values()].includes(bead.color));
+  }
+});
 
 test('探索中に見つけた宝物は、運搬途中に再開しても同じ時刻に寝床へ届く（REQ-52）', () => {
   const world = createWorld();

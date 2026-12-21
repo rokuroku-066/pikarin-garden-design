@@ -7,7 +7,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 
 export async function sizeInheritanceCase(isolatedPage, output) {
   // 代替わりの時刻は庭の暮らしで変わる。4号が生まれた朝の三世代を比べる。
-  const world = createWorld({ seed: 'こもれび19' });
+  const world = createWorld({ seed: 'こもれび20' });
   for (let day = 0; day < 12 && world.population.nextId <= 4; day++) stepWorld(world, TICKS_PER_DAY);
   const newborn = world.characters.find(actor => actor.id === 4);
   assert.ok(newborn?.parents.includes(3) && newborn.ageTicks === 0, '3号の子が生まれた朝');

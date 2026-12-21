@@ -1,4 +1,6 @@
 import { drawLilyPad } from './lily-pads.js';
+import { drawMoonWater } from './moonlight.js';
+import { hash } from './pixels.js';
 import { drawPondRipples } from './rain-ripples.js';
 import { isSnowing } from '../simulation/seasons.js';
 
@@ -58,8 +60,8 @@ function bankColor(dx, dy, diagonal, tile, grain, h, along, back, palette) {
 }
 
 // 足元から手前へ映す。すれ違いの補正やしぐさが本体とずれないよう、同じ描画関数を使う。
-// 水面の下地だけを先に置き、重なる子の姿を残したまま、あとから岸・浮き葉・雨粒で覆う。
-export function drawPondReflections(ctx, world, scene, drawings, wind, time, scratch) {
+// 水面の下地と月を先に置き、重なる子の姿を残したまま、あとから岸・浮き葉・雨粒で覆う。
+export function drawPondReflections(ctx, world, scene, drawings, wind, time, scratch, moon, seed) {
   const { tile, width, height, figures = [] } = scene;
   let reflected;
   for (const [i, { point, bounds }] of figures.entries()) {
@@ -77,13 +79,14 @@ export function drawPondReflections(ctx, world, scene, drawings, wind, time, scr
         if (!onWater) {
           ctx.save();
           ctx.beginPath();
-          ctx.fillStyle = WATER;
           reflected ??= new Set();
           onWater = true;
         }
         ctx.rect(x * tile, y * tile, tile, tile);
         if (!reflected.has(index)) {
+          ctx.fillStyle = WATER;
           ctx.fillRect(x * tile, y * tile, tile, tile);
+          if (moon) drawMoonWater(ctx, moon, x * tile, y * tile, tile, hash(x, y, seed), time);
           reflected.add(index);
         }
       }
@@ -110,7 +113,7 @@ export function drawPondReflections(ctx, world, scene, drawings, wind, time, scr
   return reflected;
 }
 
-export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad, reflected) {
+export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad, reflected, moon) {
   const px = x * tile, py = y * tile;
   if (!reflected?.has(y * world.width + x)) {
     ctx.fillStyle = WATER;
@@ -118,6 +121,7 @@ export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad,
   }
   surface(ctx, px, py, tile, h, time, world.weather);
   if (!pattern) return; // 地図の余白には草岸を複製しない。
+  if (moon && !reflected?.has(y * world.width + x)) drawMoonWater(ctx, moon, px, py, tile, h, time);
   if (world.weather === 'rain' && !isSnowing(world)) drawPondRipples(ctx, world, x, y, tile, time, pattern.seed);
   if (pad) drawLilyPad(ctx, pad, px, py, tile, h);
 

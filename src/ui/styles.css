@@ -179,6 +179,10 @@ body.observing { overflow: hidden; }
   gap: 14px;
 }
 .weather { color: #486344; }
+.observing .canvas-wrap #moon { position: static; width: 18px; height: 18px; }
+@media (max-width: 420px) {
+  .observing:not(.quiet) .canvas-wrap #moon { display: none; }
+}
 .status-controls { top: var(--top); right: var(--edge); display: flex; padding: 1px; }
 .status-controls button, #map-layers button { min-height: 40px; min-width: 42px; padding: 0 10px; border-radius: 15px; }
 #balance { display: flex; align-items: center; gap: 4px; color: #68451d; background: #ffefb0; font-variant-numeric: tabular-nums; }
@@ -466,6 +470,16 @@ body.observing { overflow: hidden; }
 #sheet .treasure-dates button[aria-pressed=true] { color: var(--paper); background: var(--green); }
 #sheet .treasure-space { border: 1px dashed #becba6; color: #718562; }
 #sheet .treasure-space span { font-size: 22px; }
+#sheet .treasure-beads { padding: 9px; background: #fff6dc; border-radius: 12px; }
+#sheet .treasure-thread {
+  display: grid;
+  grid-template-columns: 52px repeat(3, minmax(0, 1fr));
+  align-items: center;
+  margin-top: 5px;
+  font-size: 13px;
+}
+#sheet .treasure-thread button { background: #fffbed; margin: 0; padding: 4px 0; }
+#sheet .treasure-thread canvas { width: 100%; }
 #sheet-content button.flower-memory {
   display: grid;
   grid-template-columns: 48px 1fr max-content;
@@ -716,3 +730,21 @@ body.observing { overflow: hidden; }
 .quiet #world-time { max-width: none; }
 .ui-hidden .garden-caption, .ui-hidden #observation-panel { display: none; }
 .ui-hidden .canvas-wrap, .quiet .canvas-wrap { cursor: pointer; }
+
+.friendship {
+  display: grid;
+  grid-template-columns: 47% 1fr;
+  gap: 7px 10px;
+  align-items: center;
+  padding: 9px;
+  background: #fcedd9;
+  border-radius: 14px;
+}
+.friendship canvas { width: 100%; border-radius: 9px; }
+.friendship canvas + small { margin-top: 2px; text-align: center; }
+.friendship strong { font-size: 13px; color: #934453; }
+#sheet-content .friendship small { color: #644c3d; }
+.friendship .row { grid-column: 1 / -1; text-align: center; }
+#sheet-content .friendship button { background: #fffcf2; padding: 5px; }
+#sheet-content .friendship .friend-visit { background: #f6d2ae; color: #5c3922; }
+#sheet-content .companion .friend-label { color: #884354; background: #ffebe4; }

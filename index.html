@@ -29,7 +29,11 @@
         <section class="garden-panel" aria-labelledby="garden-title">
           <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2></div>
           <div class="canvas-wrap" id="canvas-wrap"><canvas id="garden" width="384" height="288" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas><canvas id="garden-overlay" hidden aria-hidden="true"></canvas></div>
-          <div class="garden-caption"><span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span><span class="weather" id="weather">晴れ</span></div>
+          <div class="garden-caption">
+            <span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span>
+            <canvas id="moon" width="15" height="15" role="img" hidden></canvas>
+            <span class="weather" id="weather">晴れ</span>
+          </div>
           <section id="observation-panel" aria-label="ぴかりんの現在の行動" hidden><p id="current-action">あたりを探索中</p></section>
           <div id="controls" hidden>
             <div class="status-controls">

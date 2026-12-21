@@ -1,13 +1,24 @@
 import { ADDITIONS, completedBuilding, construction, nextAddition, renovationSite } from '../simulation/settlements.js';
 import { paintSettlement } from '../rendering/settlements.js';
 import { paintHabitFrame } from '../rendering/habit-portraits.js';
+import { paintStrollMap } from '../rendering/stroll-map.js';
 import { familyStory } from './family-story.js';
+import { garlandPicture } from './garland.js';
 
 export function storyPicture(world, camera) {
   const { actorId, tour } = camera;
   if (!actorId || camera.center || camera.overview || camera.bottom || camera.right || camera.selection) return;
   const shot = tour?.shot;
   if (tour && shot?.key !== actorId) return;
+  if (shot?.story === 'garland') {
+    return garlandPicture(world, world.characters.find(a => a.id === actorId), tour.garland);
+  }
+  if (shot?.story === 'stroll') {
+    const actor = world.characters.find(a => a.id === actorId);
+    const task = actor?.social.task;
+    if (task?.kind === 'stroll') return { actor, label: 'お散歩　' + (task.index + 1) + '/2' };
+    return;
+  }
   if (shot?.story === 'inherit') {
     const child = world.characters.find(a => a.id === actorId);
     const story = child && familyStory(world, child);
@@ -78,7 +89,9 @@ export function createStoryPicture(wrap, camera) {
       return;
     }
     const { site, slot, story } = picture;
-    if (site) paintSettlement(canvas, world, site, { time: reduced ? 0 : time, slot });
+    if (picture.paint) picture.paint(canvas);
+    else if (picture.actor) paintStrollMap(canvas, world, picture.actor);
+    else if (site) paintSettlement(canvas, world, site, { time: reduced ? 0 : time, slot });
     else paintHabitFrame(canvas, story, world.tick - story.tick, reduced);
     if (label.textContent !== picture.label) label.textContent = picture.label;
     card.hidden = false;

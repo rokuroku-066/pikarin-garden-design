@@ -1,16 +1,31 @@
 import { dayInfo } from '../simulation/time.js';
+import { TICKS_PER_DAY } from '../core/config.js';
+import { moonlight } from '../rendering/moonlight.js';
 import { FIREFLY_FADE_TICKS, FIREFLY_RADIUS } from '../simulation/fireflies.js';
 import { fireflyPoint, fireflyPulse, reflectedPetals } from '../rendering/fireflies.js';
 
 const duration = 36, interval = 200;
 
-// 木々の奥や寝ている子の真後ろは避け、開けた場所にいる一匹を探す。
-function inTheOpen(world, fly) {
-  const covers = (p, width, height) => p.y >= fly.y - .1 && p.y - fly.y <= height
-    && Math.abs(p.x - fly.x) <= width;
-  return !world.trees.some(t => covers(t, 3 * t.growth, 7 * t.growth))
-    && !world.bushes.some(b => covers(b, 2, 3))
-    && !world.characters.some(a => covers(a.character, 3, 5))
+export function moonHighlight(world, tour) {
+  const hour = dayInfo(world).hour;
+  const active = tour.shot?.key === 'moon';
+  const day = Math.floor(world.tick / TICKS_PER_DAY);
+  if (active) {
+    if (world.tick - tour.since >= 44 || tour.moonDay !== day) return;
+  } else if (hour !== 0 || tour.moonDay === day || world.tick % 10) return;
+  const moon = moonlight(world);
+  if (!moon || moon.x === null || moon.fraction < .2 || !inTheOpen(world, moon, true)) return;
+  return { key: 'moon', point: { x: moon.x, y: moon.y }, score: 1,
+    caption: '池に映る' + moon.name + 'が、ゆらゆら' };
+}
+
+// 池の紹介中だけ水面に重なる枝葉を透かせる。住人と建物の真後ろは常に避ける。
+function inTheOpen(world, point, throughLeaves = false) {
+  const covers = (p, width, height) => p.y >= point.y - .1 && p.y - point.y <= height
+    && Math.abs(p.x - point.x) <= width;
+  if (!throughLeaves && (world.trees.some(t => covers(t, 3 * t.growth, 7 * t.growth))
+    || world.bushes.some(b => covers(b, 2, 3)))) return false;
+  return !world.characters.some(a => covers(a.character, 3, 5))
     && !world.settlements?.some(s => covers(s, 2, 5));
 }
 

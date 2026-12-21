@@ -14,6 +14,7 @@ import { paintFlower } from './icons.js';
 import { showFamilyHabits } from './family-habits.js';
 import { showFamilyHeight } from './family-height.js';
 import { showFlowerAlbum } from './flower-album.js';
+import { showFriendships } from './friendships.js';
 import { showHabitRelay } from './habit-relay.js';
 import { showSeedJourney } from './seed-journey.js';
 
@@ -200,6 +201,8 @@ export function companions(world, content, { selectActor, open }, ids) {
   const marks = groupMarks(world.groups);
   const comparison = el('div', '', 'group-comparison');
   if (!ids && list.length) {
+    const refresh = showFriendships(world, content, selectActor);
+    if (refresh) updates.push(refresh);
     comparison.append(el('small', '生まれ持った特徴の平均と、お気に入りの花'));
     content.append(comparison);
   }
@@ -226,6 +229,19 @@ export function companions(world, content, { selectActor, open }, ids) {
       text.append(el('strong', actorName(actor.id) + (selected ? '　観察中' : '')));
       const kin = relation(world.actor, actor);
       if (kin) text.append(el('span', world.actor.id + '号の' + kin, 'relation'));
+      if (!ids && world.simulationVersion >= 57) {
+        const bond = el('span', '', 'relation friend-label');
+        bond.hidden = true;
+        text.append(bond);
+        let shown;
+        updates.push(() => {
+          const id = bestFriend(world, actor.id);
+          if (id === shown) return;
+          shown = id;
+          bond.hidden = !id;
+          bond.textContent = id ? '仲良し ' + id + '号' : '';
+        });
+      }
       text.append(condition, action);
       card.append(growingPortrait(actor, updates), text);
       const view = actorView(world, actor);
