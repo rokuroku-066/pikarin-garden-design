@@ -52,7 +52,7 @@ export function sharedFood(world) {
 
 function available(world, point) {
   const tile = tileAt(world, point.x, point.y);
-  if (tile?.terrain !== 'land' || tile.stone || surfaceWater(tile) > 0.22
+  if (tile?.terrain !== 'land' || surfaceWater(tile) > 0.22
     || fixtureAt(world, point)) return false;
   if (world.simulationVersion >= 61) {
     if (!distanceToHome(world, point) || world.groups.some(g => g.split && g.split !== point

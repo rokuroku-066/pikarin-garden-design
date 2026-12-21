@@ -62,7 +62,7 @@ function makeActor(world, groupId, origin, parents = []) {
     generation: parents.length ? Math.max(...parents.map(a => a.generation)) + 1 : 0,
     parents: parents.map(a => a.id), traits,
     ageTicks: parents.length ? 0 : ADULT_AGE, lifespan: 11 * DAY + Math.floor(nextRandom(p) * (2 * DAY + 1)),
-    health: 100, stress: 0, hungerTicks: 0, restUntil: 0, rainTrip: false, wetFruit: false,
+    health: 100, stress: 0, hungerTicks: 0, restUntil: 0,
   };
 }
 
@@ -120,7 +120,7 @@ function legacyStock(world) {
   const reachable = point => land.has(tileIndex(world, point.x, point.y));
   let stock = 0;
   for (const tree of world.trees) {
-    if (!tree.dormant && tree.growth >= 0.8 && reachable(tree)) stock += Math.floor(tree.fruit);
+    if (tree.growth >= 0.8 && reachable(tree)) stock += Math.floor(tree.fruit);
   }
   for (const cache of world.foodCaches) if (reachable(cache)) stock += cache.fruits.length;
   for (const { character: c } of world.characters) {
@@ -148,11 +148,11 @@ export function foodMargin(world) {
 }
 
 function settlement(world) {
-  const blocked = [...world.trees, ...world.flowers, ...world.bushes, ...world.ornaments,
+  const blocked = [...world.trees, ...world.flowers, ...world.bushes,
     ...world.foodCaches, ...(world.settlements ?? [])];
   const available = p => {
     const t = tileAt(world, p.x, p.y);
-    return t?.terrain === 'land' && surfaceWater(t) < 0.25 && !t.stone
+    return t?.terrain === 'land' && surfaceWater(t) < 0.25
       && !blocked.some(other => !distance(other, p));
   };
   if (available(world.nest)) return position(world.nest);
@@ -369,7 +369,6 @@ export function validPopulation(world) {
   if (characters.some((a, i) => (i && a.id <= characters[i - 1].id) || !groupIds.has(a.groupId)
     || !count(a.lifespan) || a.lifespan < 11 * DAY || a.lifespan > 13 * DAY || a.ageTicks >= a.lifespan
     || !count(a.restUntil) || a.restUntil > world.tick + 2 * DAY || !count(a.hungerTicks)
-    || !Number.isFinite(a.health) || a.health <= 0 || a.health > 100 || !fraction(a.stress)
-    || typeof a.rainTrip !== 'boolean' || typeof a.wetFruit !== 'boolean')) return false;
+    || !Number.isFinite(a.health) || a.health <= 0 || a.health > 100 || !fraction(a.stress))) return false;
   return validGroups(world);
 }

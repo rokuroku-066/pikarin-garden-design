@@ -104,10 +104,6 @@ export async function overlapCase(isolatedPage, output) {
         }
         checkDepth('主役と仲間の間の木', 10, 12, { trees: [{ x: 11, y: 11, shape: 5417, growth: 1 }] }, true);
         checkDepth('主役をよけて木の手前へ', 10, 10, { trees: [{ x: 10, y: 11, shape: 5417, growth: 1 }] }, true, true);
-        const wheel = { x: 10, y: 12, kind: 'pinwheel', branchSpread: .5, leafWidth: .5, extraLeaf: null };
-        watcher.social.task = { kind: 'ornament', site: wheel };
-        checkDepth('観察中の風車の手前', 10, 13, { ornaments: [wheel] }, true);
-        watcher.social.task = null;
         const bloom = { flowers: [{ id: 1, x: 12, y: 12, phase: 'bloom', progress: .5 }] };
         checkDepth('小花の奥', 12, 11.8, bloom, false);
         checkDepth('小花の手前', 12, 12.2, bloom, true);
@@ -282,9 +278,7 @@ export async function householdCase(isolatedPage, screenshot) {
   try {
     assert(await page.locator('#map-layers').isVisible());
     await page.locator('#overview').click();
-    await page.locator('#care').click();
-    assert.equal(await page.getByRole('button', { name: 'ぴかりんと遊ぶ' }).count(), 0);
-    await page.locator('#close-sheet').click();
+    assert(await page.locator('#home').isDisabled(), '住人がいない間は寝床を選べない');
     await page.locator('#memories').click();
     await page.getByRole('button', { name: '家系図', exact: true }).click();
     assert.match(await page.locator('.kin-tree').textContent(), /光に還った/);

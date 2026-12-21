@@ -4,7 +4,7 @@ import { recordEventAt } from './events.js';
 import { dayInfo } from './time.js';
 import { distance, findPath, isWalkable, neighbors } from './spatial.js';
 
-const activities = ['water', 'flower', 'bush', 'nest', 'butterfly', 'firefly', 'visit', 'ornament', 'stroll'];
+const activities = ['water', 'flower', 'bush', 'nest', 'butterfly', 'firefly', 'visit', 'stroll'];
 const leisureKind = (world, kind) => activities.includes(kind) || (world.simulationVersion >= 60 && kind === 'puddle');
 const HISTORY = 6;
 const point = ({ x, y }) => ({ x, y });
@@ -78,7 +78,7 @@ export function bestFriend(world, id) {
 // 参加者は探索の途中にいる手ぶらの子から選ぶ。誘い、生活維持、他の仕事を優先。
 function free(world, actor, festival) {
   const { character: c, social: s } = actor;
-  return c.intent === 'explore' && !c.carrying && (!c.shortcut || world.friends.game) && c.hunger < 48 && c.energy >= 40
+  return c.intent === 'explore' && !c.carrying && c.hunger < 48 && c.energy >= 40
     && c.light >= (festival ? 40 : 48) && actor.stress < 0.4 && !s.task
     && !s.response && !s.seed && !s.packed && !s.fruit && s.invitationUntil <= world.tick
     && !groupOf(world, actor)?.split?.builders.includes(actor.id)
@@ -195,7 +195,6 @@ function release(world, game) {
     c.target = null;
     c.action = 'rest';
     c.actionTicks = 0;
-    delete c.shortcut;
   }
   world.friends.nextPlay = world.tick + 220;
   world.friends.game = null;

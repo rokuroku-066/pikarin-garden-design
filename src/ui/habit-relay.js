@@ -5,7 +5,7 @@ import { paintHabitMoment } from '../rendering/habit-portraits.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, row } from './elements.js';
 
-const labels = { hop: 'ひと跳び', fruit: '木の実', pillow: '枕', bow: 'おじぎ' };
+const labels = { fruit: '木の実', pillow: '枕', bow: 'おじぎ' };
 const visible = 3;
 
 function snapshot(world, actor, kind, id, open) {

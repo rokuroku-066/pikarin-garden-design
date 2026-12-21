@@ -62,7 +62,7 @@ function restScenery(world, tour, shot) {
     return view('flower', flower, (color ? color + 'の花' : '小さな花') + 'が咲いています');
   }
   if (pool && visible('pond', pool)) return view('pond', pool, snow ? '池の上にも雪がひらひら' : '池の水面がゆらゆら');
-  const tree = world.trees.find(t => !t.dormant && t.growth >= .8 && t.fruit >= 1 && visible('tree', t));
+  const tree = world.trees.find(t => t.growth >= .8 && t.fruit >= 1 && visible('tree', t));
   if (tree) return view('tree', tree, '枝の先に、木の実がなっています');
   quiet.since = world.tick;
 }

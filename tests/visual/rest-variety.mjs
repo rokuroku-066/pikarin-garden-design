@@ -5,7 +5,7 @@ import { updateShade } from '../../src/simulation/environment.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { savedWorld } from './saved-garden.mjs';
+import { saveOnLeave } from './saved-garden.mjs';
 
 // 計算版61の標準の庭で、夢の途中から起きて実の木へ向かう場面を再現する。
 export async function nightMealCase(isolatedPage, screenshot, width) {
@@ -25,8 +25,7 @@ export async function nightMealCase(isolatedPage, screenshot, width) {
     assert.match(await caption.textContent(), /木の実を採っています/);
     assert.equal(await page.locator('#speed').textContent(), '1倍');
     await screenshot(page, 'rest-night-forage-' + width);
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await savedWorld(page, { away: true });
+    const saved = await saveOnLeave(page);
     assert.deepEqual(saved, stepWorld(world, 24), '等速の24tickで世界・字幕に使った記録・乱数が一致');
     return { tick: saved.tick, action: saved.character.action, speed: saved.config.speed };
   } finally { await context.close(); }
@@ -36,7 +35,6 @@ export async function restVarietyCase(isolatedPage, screenshot, width) {
   const compact = width < 384;
   const world = createWorld();
   const start = { x: 2, y: 12 };
-  world.progress.tutorial = 'done';
   world.tick = 601;
   world.weather = 'rain';
   Object.assign(world.character, start, { previousX: start.x, previousY: start.y, action: 'shelter', intent: 'shelter',
@@ -64,8 +62,7 @@ export async function restVarietyCase(isolatedPage, screenshot, width) {
     await page.clock.fastForward(4 * TICK_MS);
     await capture('inspect', /水たまりを眺めています/);
 
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await savedWorld(page, { away: true });
+    const saved = await saveOnLeave(page);
     assert.deepEqual(saved, stepWorld(world, 9), '同じ9tickの通し実行と世界・乱数が一致');
     const c = saved.character;
     assert.equal(c.action, 'inspect');
@@ -125,8 +122,7 @@ export async function restingTourCase(isolatedPage, screenshot, width) {
     assert.equal(await caption.textContent(), sleeping);
     assert.ok(distance(await frame()) < 10, '寝床に視点が戻る');
     await screenshot(page, 'rest-tour-back-' + width);
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await savedWorld(page, { away: true });
+    const saved = await saveOnLeave(page);
     assert.deepEqual(saved, stepWorld(world, 198), '視点が変わっても世界と乱数は同じ');
     return { tick: saved.tick, action: saved.character.action };
   } finally { await context.close(); }

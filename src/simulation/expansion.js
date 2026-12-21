@@ -64,15 +64,7 @@ export function expandWorld(world) {
     tiles[y * WIDTH + x].shore = [[0, -1], [1, 0], [0, 1], [-1, 0]]
       .some(([dx, dy]) => tileAt(expanded, x + dx, y + dy)?.terrain === 'water');
   }
-  if (saved) {
-    extendExits(world, expanded);
-    // 実行前に再保存しても、予約時に庭の外だった隣のマスには課金しない。
-    if (world.progress.queue.some(({ op }) => op.area)) {
-      const queue = world.progress.queue.map(item => item.op.area
-        ? { ...item, op: { ...item.op, limitToPreviousMap: true } } : item);
-      expanded.progress = { ...world.progress, queue };
-    }
-  }
+  if (saved) extendExits(world, expanded);
   // 接続確認と生成を終えてから差し替え、失敗時に元の状態を残す。
   Object.assign(world, expanded);
   return world;

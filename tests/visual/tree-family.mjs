@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { savedWorld } from './saved-garden.mjs';
+import { saveOnLeave } from './saved-garden.mjs';
 
 export async function treeFamilyCase(isolatedPage, screenshot, width) {
   const world = createWorld();
@@ -58,8 +58,7 @@ export async function treeFamilyCase(isolatedPage, screenshot, width) {
       return { fallback, detached, hidden: holder.firstChild.hidden };
     }, world);
     assert.deepEqual(result, { fallback: true, detached: true, hidden: true });
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    assert.deepEqual(await savedWorld(page, { away: true }), world);
+    assert.deepEqual(await saveOnLeave(page), world);
     return result;
   } finally { await context.close(); }
 }

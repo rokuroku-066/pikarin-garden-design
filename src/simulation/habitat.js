@@ -2,7 +2,7 @@ import { clamp, TICKS_PER_DAY } from '../core/config.js';
 import { ADULT_AGE, ELDER_AGE } from './actors.js';
 import { distance, neighbors, reachableIndices, tileAt, tileIndex } from './spatial.js';
 import { homeObservationRadius } from './homes.js';
-import { footingWater } from './hydrology.js';
+import { surfaceWater } from './hydrology.js';
 
 export const MEALS_PER_DAY = 2;
 
@@ -16,7 +16,7 @@ export function foodSources(world) {
     sources.set(key, { point, stock: (sources.get(key)?.stock ?? 0) + amount });
   }
   for (const tree of world.trees) {
-    if (!tree.dormant && tree.growth >= 0.8) add(tree, Math.floor(tree.fruit));
+    if (tree.growth >= 0.8) add(tree, Math.floor(tree.fruit));
   }
   for (const cache of world.foodCaches) add(cache, cache.fruits.length);
   for (const { character: c } of world.characters) {
@@ -116,7 +116,7 @@ export function foragingGrounds(world, sources) {
 export function nursery(world, nest, members, grounds) {
   const edge = neighbors(world, nest.x, nest.y);
   const water = floorWater(world, nest);
-  const spot = edge.find(p => footingWater(tileAt(world, p.x, p.y)) < 0.45)
+  const spot = edge.find(p => surfaceWater(tileAt(world, p.x, p.y)) < 0.45)
     ?? (water < 0.45 ? nest : null);
   if (!spot || water >= 0.55) return null;
 

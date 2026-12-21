@@ -5,7 +5,6 @@ import { currentVisit, favoriteFlower, rememberFlower } from '../../src/characte
 import { currentDream, emotion, updatePersonality } from '../../src/character/personality.js';
 import { flowerAtStop, strollPlan } from '../../src/character/walks.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { care } from '../../src/progression/care.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { fadeFlowerGlow, leaveFlowerGlow } from '../../src/simulation/flower-glow.js';
 import { tileAt } from '../../src/simulation/spatial.js';
@@ -138,7 +137,7 @@ test('実際に見た色を夢と家系図へ残し、入れ替わった株と�
   assert.deepEqual(a.personality.flowerVisits, remembered);
 });
 
-test('交差した足あとの残量に応じて花色が混ざり、雨と踏み固めで薄れる。石には残さない', () => {
+test('交差した足あとの残量に応じて花色が混ざり、雨と踏み固めで薄れる', () => {
   const w = stepWorld(looking(), 3);
   const tile = tileAt(w, 10, 10), p = w.personality, rng = w.rngState;
   const resources = structuredClone([w.character.light, w.progress, w.flowers]);
@@ -158,13 +157,6 @@ test('交差した足あとの残量に応じて花色が混ざり、雨と踏�
   assert(worn.flowerGlow.strength < grass.flowerGlow.strength);
   for (let i = 0; i < 300; i++) if (grass.flowerGlow) fadeFlowerGlow(grass, false);
   assert.equal(grass.flowerGlow, undefined);
-  tile.puddle = 0.5;
-  const op = { type: 'stone', x: 10, y: 10 };
-  assert(care(w, op, false).ok && tile.flowerGlow);
-  assert(care(w, op, true).ok);
-  assert.equal(tile.flowerGlow, undefined);
-  leaveFlowerGlow(w);
-  assert.equal(tile.flowerGlow, undefined);
 });
 
 test('記憶には件数の上限があり、同じ株は新しい順へ移る。壊れた色・時刻・強さを拒否する', () => {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
-  <meta name="description" content="小さな光の妖精ぴかりんと種をまき、季節を重ねるドット絵の箱庭。">
+  <meta name="description" content="季節がめぐる庭で、光の妖精ぴかりんと仲間の暮らしを見守るドット絵の箱庭。">
   <title>ぴかりんの箱庭</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='3' width='20' height='26' rx='10' fill='%23fff4a4' stroke='%23592503' stroke-width='2'/%3E%3Cpath d='M11 12v3m10-3v3m-7 4q2 4 4 0' stroke='%23592503' stroke-width='2' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/src/ui/styles.css">
@@ -37,7 +37,6 @@
           <section id="observation-panel" aria-label="ぴかりんの現在の行動" hidden><p id="current-action">あたりを探索中</p></section>
           <div id="controls" hidden>
             <div class="status-controls">
-              <button id="balance" data-open="ledger" aria-label="光の収支"><canvas data-icon="light" aria-hidden="true"></canvas><span id="light-count">20</span></button>
               <button id="speed" aria-label="速さを変える">1倍</button>
               <button id="pause" aria-label="一時停止">Ⅱ</button>
               <button id="settings" data-open="options" aria-label="庭の設定">•••</button>
@@ -48,7 +47,7 @@
               <button id="companions" data-open="companions" aria-label="仲間たち"><span class="portrait" aria-hidden="true"></span><span id="headcount">1匹</span></button>
             </div>
             <div id="map-layers" hidden aria-label="全景の表示">
-              <button data-layer="">風景</button><button data-layer="groups">群れ</button><button data-layer="flowers">花</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button><button data-layer="light">伝播</button>
+              <button data-layer="">風景</button><button data-layer="groups">群れ</button><button data-layer="flowers">花</button><button data-layer="water">水分</button><button data-layer="sun">日照</button><button data-layer="visits">通行量</button>
             </div>
             <div id="group-key" hidden></div>
             <div id="flower-key" hidden>
@@ -67,16 +66,10 @@
                 <span><input type="range" min="0" aria-label="花色から株を選ぶ"></span>
               </label>
             </section>
-            <section id="lesson" hidden aria-label="最初の一粒">
-              <button id="guide"></button><button id="skip" aria-label="案内をスキップ">×</button>
-            </section>
             <button id="report" hidden>ぴかりんの発見を見る</button>
             <button id="seed-bloom" hidden aria-live="polite"><canvas aria-hidden="true"></canvas><span></span> ›</button>
-            <p id="aim" hidden><span></span><button id="cancel-tool">やめる</button></p>
             <nav id="tools" aria-label="庭のメニュー">
-              <button id="care" data-open="care"><canvas data-icon="water" aria-hidden="true"></canvas>手入れ</button>
-              <button id="seed-box" data-open="seeds"><canvas data-icon="seed" aria-hidden="true"></canvas>種箱</button>
-              <button id="power" data-open="powers"><canvas data-icon="light" aria-hidden="true"></canvas>光の力</button>
+              <button id="home" data-open="home"><canvas data-icon="home" aria-hidden="true"></canvas>寝床</button>
               <button id="memories" data-open="memories"><canvas data-icon="book" aria-hidden="true"></canvas>思い出</button>
               <button id="watch"><canvas data-icon="watch" aria-hidden="true"></canvas>観察</button>
               <button id="hide-ui" aria-keyshortcuts="H" title="UIを隠す（H） · 庭を押すと再表示"><canvas data-icon="hide" aria-hidden="true"></canvas>UIを隠す</button>
@@ -113,7 +106,7 @@
 
       <section id="manage-panel" aria-labelledby="manage-title" hidden>
         <h1 id="manage-title">保存データの管理</h1>
-        <p id="manage-info">このブラウザにある庭と思い出を、ひとつのファイルに保存できます。復元できるのは保存形式v3の庭です。3.0より前の庭は引き継げません。</p>
+        <p id="manage-info">このブラウザにある庭と思い出を、ひとつのファイルに保存できます。復元できるのは保存形式v4の庭です。</p>
         <button id="export-button">バックアップを書き出す</button>
         <label class="file-field">バックアップから復元<input type="file" id="import-file" accept=".json,application/json"></label>
         <div id="import-confirm" hidden>

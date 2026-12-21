@@ -2,7 +2,7 @@ import { friendScene } from '../simulation/friends.js';
 import { isSnowing } from '../simulation/seasons.js';
 import { outingScene } from '../simulation/outings.js';
 import { BUILDINGS, completedBuilding, constructionCaption } from '../simulation/settlements.js';
-import { distance, ornamentAt, tileAt } from '../simulation/spatial.js';
+import { distance, tileAt } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
 import { sharedFlower, shelterPose } from '../character/shelter-pose.js';
@@ -11,7 +11,6 @@ import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
 import { detourFlowerAtStop, flowerAtStop, scenery } from '../character/walks.js';
 import { currentVisit } from '../character/flower-memory.js';
-import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
 import { dreamNeighbor, dreamScene } from '../character/dreams.js';
 import { watchingFamilyHabit } from '../character/family-habits.js';
@@ -48,18 +47,16 @@ const socialTasks = {
   butterfly: '蝶を追いかけています', firefly: '蛍を追いかけています',
   visit: '思い出の場所でひと休み', pick: '落ちていた種を拾っています', plant: '種をまいています',
   return: 'お返しの実を採っています', deliver: '木の実のお返しを届けています',
-  report: '咲いた花を知らせています', pack: '大切なお花をお引っ越しの荷物に',
+  pack: '大切な花飾りをお引っ越しの荷物に',
 };
 const socialWalks = {
-  ornament: '風に揺れる飾りのそばへ',
   visit: '思い出の場所へ', pick: '落ちている種のそばへ', plant: '種を運んで、空いているところへ',
-  return: 'お返しの木の実を探しています', report: '見つけた花のそばへ', pack: '大切なお花を取りに寝床へ',
+  return: 'お返しの木の実を探しています', pack: '大切な花飾りを取りに寝床へ',
 };
 const reactions = {
-  call: '呼んでくれたの？', gift: 'お花、ありがとう！', invite: 'いっしょに遊ぼう！',
+  call: '呼んでくれたの？', gift: '花飾り、ありがとう！', invite: 'いっしょに遊ぼう！',
   'return-gift': 'お返しに、木の実をどうぞ！',
-  sprout: 'ここ、ひとつ空いてたから！', stay: '今のおうちはまだ雨をしのげるよ',
-  consider: 'あの草地も見てみるね', 'other-home': '乾いていて、ここも暮らしやすそう！',
+  sprout: 'ここ、ひとつ空いてたから！',
 };
 
 const shortDreams = { butterfly: '蝶に乗る夢', play: '光の玉と遊ぶ夢', fruit: '木の実をひとりじめする夢' };
@@ -116,12 +113,12 @@ export function describeAction(world, pose) {
   const visit = !walking && currentVisit(world);
   const gesture = world.personality?.gesture;
   const seen = gesture && world.personality.familyHabits?.[gesture.kind];
-  const showing = gesture && (!walking || gesture.kind === 'hop');
+  const showing = gesture && !walking;
   if (showing && seen?.learnedTick) return seen.parentId + '号ゆずりの癖　' + habitStyle(world, gesture.kind).label;
   const actor = world.actor ?? world.characters?.[0];
   const pair = watchingFamilyHabit(world, actor);
   if (pair) {
-    const name = { hop: 'ひと跳び', fruit: '実の持ち方', pillow: '枕ぽんぽん', bow: 'おじぎ' }[pair.kind];
+    const name = { fruit: '実の持ち方', pillow: '枕ぽんぽん', bow: 'おじぎ' }[pair.kind];
     return actor === pair.child ? pair.parent.id + '号の' + name + '、じっと見てたよ'
       : pair.child.id + '号が' + name + 'を見てたよ';
   }
@@ -167,13 +164,9 @@ export function describeAction(world, pose) {
       if (!walking) return 'お散歩の途中、' + stop + 'でひと休み';
       return social.task.index ? 'お散歩、次は' + stop + 'へ' : 'お散歩、まずは' + stop + 'へ';
     }
-    if (!walking && kind === 'ornament') {
-      const item = ornamentAt(world, social.task.site);
-      return (ORNAMENTS[item?.kind] ?? '庭の飾り') + 'を眺めています';
-    }
     return (walking && socialWalks[kind]) || socialTasks[kind];
   }
-  if (social?.packed && c.intent === 'relocate') return 'お気に入りのお花といっしょにお引っ越し';
+  if (social?.packed && c.intent === 'relocate') return 'お気に入りの花飾りといっしょにお引っ越し';
   if (!walking && c.action === 'nestWork') return nestTasks[c.nestTask] || 'ひと休みしています';
   if (!walking && c.action === 'shareLight') {
     return lightSharingPose(world) ? '小花へひかりを分けています' : 'ひと休みしています';

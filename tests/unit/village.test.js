@@ -99,13 +99,13 @@ test('完成で広場、増築で柵、近くの開花で花壇が現れ、移�
   assert.equal(paint(w).size, 0);
 });
 
-test('地図端で隣の行に折り返さず、水面や飛び石を覆わない', () => {
+test('地図端で隣の行に折り返さず、池や浅瀬を覆わない', () => {
   const w = garden();
   Object.assign(w.settlements[0], { x: 0, y: 5, home: { x: 10, y: 4 }, renovations: [{}, {}] });
   tileAt(w, 11, 4).wear = 1;
   tileAt(w, 0, 6).terrain = 'water';
   tileAt(w, 1, 6).shallow = .1;
-  tileAt(w, 2, 6).stone = {};
+  tileAt(w, 2, 6).terrain = 'water';
   tileAt(w, 1, 7).puddle = .8;
   // 水たまりのマスは後の描画で水に覆われる部分を決める。
   for (const tile of [8, 12]) assert.deepEqual([...paint(w, tile).keys()], ['0,7', '1,7', '2,7']);

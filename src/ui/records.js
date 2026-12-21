@@ -1,7 +1,6 @@
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { socialSummary } from '../character/social.js';
-import { multiplier, formatLight } from '../progression/economy.js';
-import { button, el, pos, row, types } from './elements.js';
+import { button, el, pos, row } from './elements.js';
 import { download } from './backup.js';
 import { actorName } from '../simulation/actors.js';
 import { familyTree } from './companions.js';
@@ -22,23 +21,6 @@ function table(headings, entries) {
     for (const value of values) line.insertCell().textContent = value;
   }
   return table;
-}
-
-export function ledger(world, content) {
-  const { balance, total, cycles, today, yesterday, unlocked } = world.progress;
-  content.append(el('p', '光のかけら　' + formatLight(balance, true), 'highlight'));
-  if (!unlocked.bloom) {
-    content.append(el('p', '小花が咲くと、今日と昨日の収支を比べられます。'));
-    return;
-  }
-  const labels = new Set([...Object.keys(today), ...Object.keys(yesterday)]);
-  const lines = [...labels].map(label => {
-    const difference = BigInt(today[label] ?? 0) - BigInt(yesterday[label] ?? 0);
-    return [label, formatLight(yesterday[label], true), formatLight(today[label], true), formatLight(difference, true)];
-  });
-  content.append(table(['内訳', '昨日', '今日', '前日差'], lines),
-    el('p', '累計獲得　' + formatLight(total, true)),
-    el('p', '継承 ' + cycles + ' 回　花と受粉の光 ×' + formatLight(multiplier(cycles), true)));
 }
 
 function favorites(world, content, focus) {
@@ -71,25 +53,17 @@ function keepsakes(world, content, actions) {
 }
 
 function genealogy(world, content, { focus, queue }) {
-  if (!world.progress.unlocked.bloom) {
-    content.append(el('p', '小花が咲くと系譜を開けます。'));
-    return;
-  }
   for (const [id, family] of Object.entries(world.progress.families)) {
     const item = el('details');
     const name = Object.assign(el('input'), { type: 'text', value: family.name, maxLength: 32 });
     name.setAttribute('aria-label', '系統の名前');
     item.append(el('summary', family.name + '　開花 ' + family.blooms + ' 株'),
       row(name, button('名付ける', () => queue({ type: 'name', family: Number(id), name: name.value.trim() }))),
-      el('p', '第' + family.generation + '世代　継承 ' + family.cycles + ' 回'));
+      el('p', '第' + family.generation + '世代'));
     if (family.first) item.append(button('最初の場所' + pos(family.first), () => focus(family.first, family.name)));
     if (family.parents.length) item.append(el('p', '親株 ' + family.parents.join('・')));
     if (family.achievements.length) item.append(el('p', family.achievements.join('、')));
-    for (const record of family.history.toReversed()) {
-      item.append(el('p', '第' + record.generation + '世代　株 ' + record.flowerId + ' から' +
-        types[record.trait] + 'を継承　' + record.achievements.join('、')));
-    }
-    const plants = world.flowers.filter(flower => flower.heritage.family === Number(id));
+    const plants = world.flowers.filter(flower => flower.heritage?.family === Number(id));
     for (const plant of plants) {
       const parents = plant.parents?.length ? '　親 ' + plant.parents.join('・') : '';
       item.append(button('株 ' + plant.id + '　第' + plant.heritage.generation + '世代' + parents,

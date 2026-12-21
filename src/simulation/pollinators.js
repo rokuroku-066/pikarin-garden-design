@@ -165,7 +165,7 @@ export function updatePollinators(world) {
       butterfly.visitTicks += 1;
       if (butterfly.visitTicks === POLLINATION_TICKS) {
         const previous = world.flowers.find(flower => flower.id === butterfly.lastFlowerId);
-        if (!target.pollen?.manual && previous?.heritage && previous !== target) {
+        if (previous?.heritage && previous !== target) {
           target.pollen = { id: previous.id, heritage: { ...previous.heritage } };
         }
         recordFact(world, 'pollination', { flowerId: target.id });

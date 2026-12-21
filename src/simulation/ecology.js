@@ -114,7 +114,7 @@ function updateGround(world, light, season) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
       // 根に沿う排水はたまった雨水だけに働く。大きく健全な木の周りに乾いた足場が残る。
-      if (world.simulationVersion >= 56 && tree.growth >= 0.8 && !tree.dormant && tile.shade > 0) {
+      if (world.simulationVersion >= 56 && tree.growth >= 0.8 && tile.shade > 0) {
         tile.puddle -= tile.puddle * rainfall * tree.growth * tree.vitality;
       }
       const center = dx === 0 && dy === 0;
@@ -173,11 +173,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);
     const count = roots[flower.y * world.width + flower.x];
     flower.reserve = clamp(flower.reserve + (quality / count - FLOWER_UPKEEP) * 0.002);
-    if (flower.protected && flower.reserve === 0) {
-      flower.phase = 'dormant';
-      flower.progress = 0;
-    }
-    if (flower.reserve === 0 && !flower.protected && !flower.early) withered.push(flower);
+    if (flower.reserve === 0) withered.push(flower);
     else growing.push({ flower, quality, warmth });
   }
 
@@ -199,11 +195,6 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   const wave = bloomWave(world, growing, light);
   for (const current of growing) {
     const { flower, quality, warmth } = current;
-    if (flower.early) {
-      flower.vitality = Math.max(0.6, flower.vitality);
-      flower.reserve = Math.max(0.4, flower.reserve);
-      flower.progress = Math.min(1, flower.progress + 0.2);
-    }
     if (flower.phase === 'dormant') {
       if (warmth > 0.35 && quality > 0.18 && flower.vitality > 0.14) {
         flower.progress = clamp(flower.progress + 0.018 * quality * season.growthFactor);
@@ -238,7 +229,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     }
     if (wave && flower.phase === 'bud' && applyBloomWave(wave, world.tick, current, light)) continue;
     if (flower.progress < 1) continue;
-    if (flower.phase === 'bud' && !flower.early) {
+    if (flower.phase === 'bud') {
       const period = flower.heritage?.bloomTime;
       if ((period === 'night' && light > 0) || (period === 'day' && !light)) continue;
     }
@@ -246,7 +237,6 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     if (flower.phase === 'sprout') flower.phase = 'bud';
     else if (flower.phase === 'bud') {
       flower.phase = 'bloom';
-      if (flower.early) delete flower.early;
       recordFact(world, 'bloom', { flowerId: flower.id });
       flower.pollination = 0;
       world.stats.flowersBloomed += 1;

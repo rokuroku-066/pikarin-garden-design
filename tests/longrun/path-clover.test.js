@@ -42,7 +42,7 @@ for (const climate of ['mild', 'dry', 'wet']) {
       for (const [i, item] of current.entries()) {
         const tile = world.tiles[i];
         if (item) {
-          assert.ok(tile.terrain === 'land' && !tile.stone && tile.grass > 0
+          assert.ok(tile.terrain === 'land' && tile.grass > 0
             && tile.visits > 1 && tile.wear > 0 && tile.wear <= PATH_WEAR);
           sites.add(i);
           green++;

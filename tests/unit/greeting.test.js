@@ -68,7 +68,7 @@ test('休憩が短い、作業中、なでられた時や別の群れでは手�
     a => { a.character.carrying = 'twig'; },
     a => { a.treasures.viewing = { kind: 'leaf' }; },
     a => { a.social.response = { kind: 'pet' }; },
-    a => { a.personality.gesture = { kind: 'hop' }; },
+    a => { a.personality.gesture = { kind: 'bow' }; },
     a => { a.groupId++; },
     a => { a.character.x = a.character.target.x = 12; },
   ]) {

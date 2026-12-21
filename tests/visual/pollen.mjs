@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { savedWorld } from './saved-garden.mjs';
+import { saveOnLeave } from './saved-garden.mjs';
 
 export async function pollenCase(isolatedPage, screenshot, width) {
   const world = createWorld();
@@ -29,16 +29,15 @@ export async function pollenCase(isolatedPage, screenshot, width) {
       w.flowers = w.flowers.filter(f => f.id !== plant.pollen.id);
       stale.click();
       const unlinked = !pair.querySelector('button') && pair.querySelectorAll('canvas').length === 2;
-      plant.pollen = { ...plant.pollen, manual: true, heritage: {} };
+      plant.pollen = { ...plant.pollen, heritage: {} };
       render();
-      const hand = pair.textContent.includes('手でつけた花粉') && pair.querySelectorAll('canvas').length === 1;
+      const missingColor = pair.textContent.includes('蝶が届けた花粉') && pair.querySelectorAll('canvas').length === 1;
       delete plant.pollen;
       render();
-      return { unlinked, hand, released: pair.firstChild.hidden };
+      return { unlinked, missingColor, released: pair.firstChild.hidden };
     }, world);
-    assert.deepEqual(result, { unlinked: true, hand: true, released: true });
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    assert.deepEqual(await savedWorld(page, { away: true }), world);
+    assert.deepEqual(result, { unlinked: true, missingColor: true, released: true });
+    assert.deepEqual(await saveOnLeave(page), world);
     return result;
   } finally { await context.close(); }
 }

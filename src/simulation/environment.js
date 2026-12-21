@@ -78,7 +78,7 @@ function restoreFoodSource(world) {
   const reachable = reachableIndices(world, hungry?.character ?? world.nest);
   const nearby = item => reachable.has(tileIndex(world, item.x, item.y));
   if (world.foodCaches.some(cache => cache.fruits.length && nearby(cache))
-    || world.trees.some(tree => nearby(tree) && !tree.dormant && (tree.fruit >= 1 || tree.growth < 0.8))
+    || world.trees.some(tree => nearby(tree) && (tree.fruit >= 1 || tree.growth < 0.8))
     || world.seeds.some(seed => seed.wild && nearby(seed))) return;
   for (const index of reachable) {
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
@@ -129,13 +129,6 @@ export function updateEnvironment(world) {
     const competition = canopies.reduce((sum, other) => other.id === tree.id ? sum
       : sum + Math.max(0, 1 - distance(tree, other) / 5) * other.growth * other.vitality, 0);
     const water = heritageWater(tree.heritage, tile.moisture, 0.58, 1.6, 0.1);
-    if (tree.dormant) {
-      if (water < 0.45 || tile.fertility < 0.25 || !light) continue;
-      tree.exhaustion = clamp(tree.exhaustion - 0.01);
-      if (tree.exhaustion > 0.48) continue;
-      tree.vitality = 0.25;
-      tree.dormant = false;
-    }
     const leaf = traitValue(tree.heritage, 'leafWidth') - 0.5;
     const room = 1 / (1 + competition * 0.75);
     const assimilation = light * water * (0.45 + tile.fertility * 0.7) * room * (1 + leaf * 0.12);
@@ -168,10 +161,7 @@ export function updateEnvironment(world) {
       + (tree.growth - before) * 0.015 * (1 + leaf * 0.2));
     growTreeBranches(world, tree,
       { assimilation: assimilation * space.branchRate, season, canopies: branchCanopies });
-    if (tree.vitality < 0.035) {
-      if (tree.protected) tree.dormant = true;
-      else withered.push(tree);
-    }
+    if (tree.vitality < 0.035) withered.push(tree);
   }
 
   if (withered.length) {
@@ -210,7 +200,7 @@ export function updateEnvironment(world) {
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
       && nextRandom(world) < 0.06 * season.growthFactor) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
-        parents: seed.parents ?? [], plantedBy: seed.plantedBy ?? 'wild',
+        parents: seed.parents ?? [], plantedBy: 'wild',
         shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0,
         ...(seed.heritage ? { heritage: { ...seed.heritage } } : {}) });
       initializeTreeStructure(world.trees.at(-1));

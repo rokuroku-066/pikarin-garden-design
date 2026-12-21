@@ -56,9 +56,7 @@ test('受粉による増加も種の上限と根の蓄えを超えず、由来�
   const parent = world.flowers[0];
   parent.pollination = 1;
   assert.equal(releaseFlowerSeeds(world, parent), 3);
-  const stock = world.progress.seeds.filter(item => item.representative && item.heritage.family === parent.heritage.family);
-  assert.equal(stock.length, 1);
-  assert.equal(parent.reserve, 0.6 - 0.008 - 0.024, '系統に残す一粒も蓄えから支払う');
+  assert.equal(parent.reserve, 0.6 - 3 * 0.008, '飛び立った粒の分だけ蓄えから支払う');
   assert.equal(parent.pollination, 0);
   assert.ok(world.flowerSeeds.every(seed => seed.heritage.generation === 1));
   parent.reserve = 0.007;
@@ -112,10 +110,10 @@ test('着地した種は浅瀬の後退を待ち、定着時に種を消費し�
 
 test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風に乗る。以前の庭は同じ風で進む', () => {
   const world = nursery();
-  world.progress.wind = 0;
+  world.tick = 800; // この庭に西から東へ風が吹く時間帯。
   releaseFlowerSeeds(world, world.flowers[0]);
   const seed = world.flowerSeeds[0], tile = tileAt(world, seed.x, seed.y);
-  const original = windAt(world, seed, 0).strength;
+  const original = windAt(world, seed).strength;
   const rng = world.rngState;
   tile.grass = 0;
   for (const simulationVersion of [51, 52, 53]) {

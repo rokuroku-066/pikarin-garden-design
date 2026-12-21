@@ -4,7 +4,6 @@ import { createWorld } from '../../src/simulation/world.js';
 export async function pathCloverCase(isolatedPage, screenshot, width) {
   const world = createWorld();
   world.tick = 600; // 正午。朝夕の光が白い花の色を変えない時刻で比較する。
-  world.progress.tutorial = 'done';
   const area = { x: world.character.x - 4, y: world.character.y + 1, width: 9, height: 4 };
   const sites = [];
   // 寝床の手前を回る道に草が戻った状態を、追従画面の中に作る。

@@ -16,8 +16,7 @@ export async function seedGarden(page, origin, world) {
     const database = await openGardenDatabase();
     const now = Date.now();
     await transact(database, ['worlds'], 'readwrite', store => {
-      store.put({ world, generation: 1, savedAt: now, paidThrough: now, awayAt: null,
-        flowers: world.flowers.filter(flower => flower.phase === 'bloom').length }, 'primary');
+      store.put({ world, generation: 1, savedAt: now }, 'primary');
     });
     database.close();
   }, world);
@@ -33,11 +32,17 @@ export async function readGarden(page, key = 'primary') {
   }, key);
 }
 
-export async function savedWorld(page, { away = false } = {}) {
+export async function savedWorld(page, afterGeneration = 0) {
   let snapshot;
   await waitUntil(async () => {
     snapshot = await readGarden(page);
-    return snapshot?.world && (!away || snapshot.awayAt !== null);
+    return snapshot?.world && snapshot.generation > afterGeneration;
   }, '庭の保存が完了しません。');
   return snapshot.world;
+}
+
+export async function saveOnLeave(page) {
+  const { generation } = await readGarden(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  return savedWorld(page, generation);
 }

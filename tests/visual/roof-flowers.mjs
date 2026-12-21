@@ -27,8 +27,7 @@ export async function roofFlowersCase(isolatedPage, screenshot, width) {
   try {
     const press = target => width < 400 ? target.tap() : target.click();
     const before = await savedWorld(page);
-    await press(page.locator('#care'));
-    await press(page.getByRole('button', { name: '寝床を見る', exact: true }));
+    await press(page.locator('#home'));
     const roof = page.locator('.roof-flowers');
     assert.deepEqual(await roof.locator('button').allTextContents(), ['2号', '1号']);
     await roof.evaluate(node => node.scrollIntoView({ block: 'center' }));
@@ -54,7 +53,7 @@ export async function roofFlowersCase(isolatedPage, screenshot, width) {
     const moved = await page.evaluate(async () => {
       const { createWorld } = await import('/src/simulation/world.js');
       const { actorView } = await import('/src/simulation/actors.js');
-      const { home } = await import('/src/ui/gardening.js');
+      const { home } = await import('/src/ui/inspection.js');
       const root = createWorld();
       const view = actorView(root, root.characters[0]);
       const panel = document.createElement('div');

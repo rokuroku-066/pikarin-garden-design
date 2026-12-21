@@ -3,7 +3,7 @@ import { currentDream } from '../../src/character/personality.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { stepWorld } from '../../src/simulation/world.js';
 import { garden53 } from '../support/previous-garden.js';
-import { savedWorld } from './saved-garden.mjs';
+import { savedWorld, saveOnLeave } from './saved-garden.mjs';
 import { waitUntil } from '../support/wait-until.js';
 
 // 庭の花や宝物の桃色を拾わないよう、実画面の雲の外枠を先に探す。
@@ -88,8 +88,7 @@ export async function dreamPairCase(isolatedPage, screenshot, width) {
     assert.equal(await page.locator('#sheet-title').textContent(), 'ぴかりん2号');
     await press('#close-sheet');
     await check(2, /2号.*実.*1号.*花/);
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await savedWorld(page, { away: true });
+    const saved = await saveOnLeave(page);
     assert(JSON.stringify(saved) === JSON.stringify(world), '観察と切替で世界・日記・乱数が変わらない');
     await page.reload({ waitUntil: 'load' });
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), '二人の夢を再開できません。');

@@ -289,7 +289,7 @@ test('寿命直前と無人の庭を再開でき、環境が整えば古い記�
   assert.equal(w.nests.length, 0);
   assert.equal(w.population.history[0].cause, 'age');
   assert.equal(enqueueOperation(w, { type: 'pet' }).ok, false);
-  assert.ok(enqueueOperation(w, { type: 'inspect', x: 15, y: 14 }).ok);
+  assert.equal(w.progress.queue.length, 0);
   const empty = resume(w);
   stepWorld(empty, 2 * DAY);
   assert.ok(empty.characters.length > 0);

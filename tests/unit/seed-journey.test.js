@@ -5,7 +5,6 @@ import { MAX_FLOWERS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { carriedSeeds } from '../../src/simulation/actors.js';
 import { updateTravellingSeed, releaseFlowerSeeds, MAX_FLOWER_SEEDS } from '../../src/simulation/dispersal.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { enqueueOperation, previewOperation } from '../../src/progression/operations.js';
 import { stepSocialTask } from '../../src/character/social-plans.js';
 
 function garden() {
@@ -15,7 +14,6 @@ function garden() {
   w.trees = [];
   w.bushes = [];
   w.flowers = [];
-  w.progress.unlocked.bloom = true;
   for (const tile of w.tiles) Object.assign(tile, { terrain: 'land', grass: 1, shallow: 0, wear: 0 });
   Object.assign(w.character, { x: 3, y: 0, path: [{ x: 4, y: 0 }], action: 'walk', intent: 'explore' });
   w.flowerSeeds.push({ id: w.nextFlowerSeedId++, x: 3, y: 0, flight: 0, age: 240, kind: 0,
@@ -24,7 +22,6 @@ function garden() {
 }
 
 const update = (w, moved = true) => updateTravellingSeed(w, w.characters[0], moved);
-const collect = seed => ({ type: 'collect', kind: 'flower', id: seed.id, x: seed.x, y: seed.y });
 function stop(w, x = 4, y = 0) {
   w.tick++;
   Object.assign(w.character, { x, y, path: [] });
@@ -42,8 +39,7 @@ test('地図端で踏んだ一粒を待ち時間も保ち、手持ち・乱数�
   assert.equal(a.travellingSeed.id, 0);
   assert.equal(carriedSeeds(w), 1);
   assert.equal(w.flowerSeeds.length, 0);
-  assert.equal(previewOperation(w, collect(original)).ok, false);
-  tileAt(w, 5, 0).stone = true;
+  tileAt(w, 5, 0).terrain = 'water';
   tileAt(w, 3, 0).grass = 0.1;
   stop(w);
   assert.equal(w.rngState, rng);
@@ -51,11 +47,6 @@ test('地図端で踏んだ一粒を待ち時間も保ち、手持ち・乱数�
   assert.equal(carriedSeeds(w), 0);
   assert.deepEqual(w.flowerSeeds, [{ ...original, x: 4, y: 1,
     journey: { actorId: 1, tick: 10, from: { x: 3, y: 0 }, landedTick: 11 } }]);
-  assert.equal(previewOperation(w, collect(original)).ok, false, '移送前の場所では採取できない');
-  assert.equal(enqueueOperation(w, collect(w.flowerSeeds[0])).ok, true);
-  stepWorld(w);
-  assert.equal(w.flowerSeeds.length, 0);
-  assert.equal(w.progress.seeds.at(-1).journey, undefined);
 });
 
 test('同じ場所に複数の種があっても、予約、手植え、飛行中、旅の済んだ種を残す', () => {
@@ -64,18 +55,18 @@ test('同じ場所に複数の種があっても、予約、手植え、飛行�
   other.id = 2;
   other.social.task = { kind: 'pick', seedId: 0, site: { x: 5, y: 0 } };
   w.characters.push(other);
-  for (const fields of [{ plantedBy: 'player' }, { plantedBy: 'pikarin' }, { firstGift: true }, { flight: 20 },
+  for (const fields of [{ plantedBy: 'pikarin' }, { flight: 20 },
     { journey: { actorId: 2, tick: 5, from: { x: 1, y: 0 }, landedTick: 8 } }]) {
     w.flowerSeeds.push({ ...seed, id: w.nextFlowerSeedId++, ...fields });
   }
   update(w);
   assert.equal(a.travellingSeed, undefined);
-  w.flowerSeeds.push({ ...seed, id: 7 }, { ...seed, id: 6 });
-  w.nextFlowerSeedId = 8;
+  w.flowerSeeds.push({ ...seed, id: 5 }, { ...seed, id: 4 });
+  w.nextFlowerSeedId = 6;
   update(w);
   update(w);
-  assert.equal(a.travellingSeed.id, 6);
-  assert.equal(w.flowerSeeds.length, 7);
+  assert.equal(a.travellingSeed.id, 4);
+  assert.equal(w.flowerSeeds.length, 5);
   stop(w);
   assert.deepEqual([w.flowerSeeds.at(-1).x, w.flowerSeeds.at(-1).y], [4, 1], '仲間がまく場所を避ける');
 });
@@ -85,7 +76,7 @@ test('空き地がなければ足元へ。出発点での中断は記録せず�
   update(w);
   const death = structuredClone(w);
   for (const tile of w.tiles) tile.grass = 0;
-  tileAt(w, 4, 0).stone = tileAt(w, 3, 1).stone = tileAt(w, 2, 0).stone = true;
+  tileAt(w, 4, 0).terrain = tileAt(w, 3, 1).terrain = tileAt(w, 2, 0).terrain = 'water';
   stop(w, 3, 0);
   assert.equal(w.flowerSeeds.length, 1);
   assert.equal(w.flowerSeeds[0].journey, undefined);

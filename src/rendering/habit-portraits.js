@@ -23,10 +23,6 @@ function backdrop(ctx, kind) {
   }
   for (const x of [28, 84]) {
     rect(evening ? '#455d58' : '#8fb26c', x - 14, 43, 28, 4);
-    if (kind === 'hop') {
-      rect('#8c9688', x - 11, 43, 22, 5);
-      rect('#f8eac7', x - 10, 43, 20, 3);
-    }
     if (evening) {
       rect('#a57b4a', x - 20, 42, 40, 7);
       rect('#e7bf76', x - 19, 42, 38, 4);
@@ -39,9 +35,7 @@ function portrait(ctx, actor, tick, x, kind, double, frame, moment) {
   const age = actor.origin === 'birth' ? tick - actor.bornTick : undefined;
   const scale = pikarinScale(age, actor.traits.appearance.size);
   ctx.save();
-  // 高い跳躍の山でも大柄な子の頭をコマに収める。
-  const foot = kind === 'hop' && double ? Math.max(46, Math.ceil(46 * scale)) : 46;
-  ctx.translate(x, foot);
+  ctx.translate(x, 46);
   ctx.scale(scale, scale);
   drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance,
     habit: kind, doubleHabit: double, habitTicks: frame,
@@ -73,7 +67,7 @@ function portrait(ctx, actor, tick, x, kind, double, frame, moment) {
 }
 
 // 過去の庭を進めず、実際のしぐさの各コマを横に並べる。
-function paintStrip(canvas, kind, double, paint) {
+function paintStrip(canvas, double, paint) {
   canvas.width = WIDTH * FRAMES;
   canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
@@ -86,7 +80,7 @@ function paintStrip(canvas, kind, double, paint) {
     ctx.restore();
     ctx.translate(WIDTH, 0);
   }
-  const still = double || kind === 'hop' ? 1 : 3;
+  const still = double ? 1 : 3;
   canvas.style.setProperty('--frames', FRAMES);
   canvas.style.setProperty('--duration', FRAMES * TICK_MS + 'ms');
   canvas.style.setProperty('--still', -still * 100 / FRAMES + '%');
@@ -99,18 +93,18 @@ function drawPair(ctx, frame, parent, child, kind, entry) {
 }
 
 export function paintHabitPair(canvas, parent, child, kind, entry) {
-  paintStrip(canvas, kind, entry.double, (ctx, frame) => drawPair(ctx, frame, parent, child, kind, entry));
+  paintStrip(canvas, entry.double, (ctx, frame) => drawPair(ctx, frame, parent, child, kind, entry));
 }
 
 export function paintHabitFrame(canvas, { parent, learner, habit, entry }, elapsed, reduced) {
   if (canvas.width !== WIDTH) canvas.width = WIDTH;
   if (canvas.height !== HEIGHT) canvas.height = HEIGHT;
-  const still = entry.double || habit === 'hop' ? 1 : 3;
+  const still = entry.double ? 1 : 3;
   drawPair(canvas.getContext('2d'), reduced ? still : elapsed % FRAMES, parent, learner, habit, entry);
 }
 
 export function paintHabitMoment(canvas, actor, kind, item, style, config) {
-  paintStrip(canvas, kind, style.double, (ctx, frame) => {
+  paintStrip(canvas, style.double, (ctx, frame) => {
     paintHabitLandscape(ctx, config, item, kind, frame);
     portrait(ctx, actor, item.learnedTick, WIDTH / 2, kind, style.double, frame, item);
   });

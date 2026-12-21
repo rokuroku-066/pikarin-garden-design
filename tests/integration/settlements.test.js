@@ -7,7 +7,6 @@ import { constructionCaption, tryConstruction, updateSettlements } from '../../s
 import { tileAt } from '../../src/simulation/spatial.js';
 import { canStoreFruitAt } from '../../src/character/food-cache.js';
 import { openPlantingSite } from '../../src/progression/lineage.js';
-import { makeOrnament } from '../../src/simulation/ornaments.js';
 import { addSettlements, paintSettlement } from '../../src/rendering/settlements.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
 import { finishBuilding, startBuilding } from '../support/building.js';
@@ -27,7 +26,6 @@ test('集落の敷地はほかの用途と重複せず、運搬途中と組み�
   const w = startBuilding(), [site] = w.settlements;
   assert.equal(openPlantingSite(w, site), false);
   assert.equal(canStoreFruitAt(w, site), false);
-  assert.equal(makeOrnament(w, { type: 'pinwheel', x: site.x, y: site.y }, false).ok, false);
   const moving = resume(w);
   for (let i = 0; i < 50 && w.character.path.length; i++) stepWorld(w);
   assert.equal(w.character.action, 'build');

@@ -65,7 +65,7 @@ test('散歩中の水たまりを迂回し、道中の開花を覚え、翌日�
   assert.deepEqual(world.character.path[0], { x: 11, y: 10 });
   tileAt(world, 11, 10).puddle = 1;
   world.flowers.push({ x: 11, y: 8, id: world.nextFlowerId++, kind: 1, phase: 'bloom', progress: 0,
-    vitality: 0.8, lightReserve: 0, reserve: 0.7, heritage: world.progress.seeds[0].heritage });
+    vitality: 0.8, lightReserve: 0, reserve: 0.7, heritage: createWorld().flowers[0].heritage });
   stepWorld(world);
   assert.ok(world.social.task.detour);
   const detour = resume(world);
@@ -105,25 +105,6 @@ test('二つ目の寄り道で雨・空腹・疲労を優先すると散歩完�
     assert(!interrupted.diary.some(event => event.type === 'stroll'));
     assert.deepEqual(validateWorld(interrupted), { ok: true });
   }
-});
-
-test('散歩中の飛び石の先で遠回りしたら近道の記録を取り消し、立ち寄り先の飾りは眺める', () => {
-  const world = familiarPlaces();
-  Object.assign(tileAt(world, 11, 10), { stone: true, puddle: 1 });
-  world.ornaments.push({ kind: 'pinwheel', x: 12, y: 10, leafWidth: 0.6, branchSpread: 0.7,
-    lastVisit: null, extraLeaf: null });
-  stepWorld(world);
-  assert.equal(world.character.shortcut.savedSteps, 2);
-  tileAt(world, 12, 10).puddle = 1;
-  stepWorld(world, 3);
-  assert.equal(world.character.shortcut, undefined);
-  stepWorld(world, 16);
-  assert.equal(world.character.facing, 'left');
-  stepWorld(world, 40);
-  assert(!world.records.memories.some(event => event.type === 'stone-crossing'));
-  assert.equal(world.diary.filter(event => event.type === 'ornament-visit').length, 1);
-  assert.equal(world.diary.filter(event => event.type === 'stroll').length, 1);
-  assert.deepEqual(validateWorld(world), { ok: true });
 });
 
 test('散歩の経路・立ち寄る順・花の記憶に矛盾があれば保存を拒む', () => {

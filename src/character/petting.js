@@ -11,8 +11,8 @@ export function pettingPose(world, still) {
 
   // 生まれ持った社交性を最初の一回分として、一緒に過ごした日の記録と平均する。
   const sociality = (world.actor ?? world.characters?.[0])?.traits.sociality ?? 0.5;
-  const { play, gift, care } = social.history;
-  const days = play.days + gift.days + care.days;
+  const { play, gift } = social.history;
+  const days = play.days + gift.days;
   const ease = (sociality + days) / (1 + days);
   const progress = (RESPONSE_TICKS - remaining) / (RESPONSE_TICKS - 1);
   return {

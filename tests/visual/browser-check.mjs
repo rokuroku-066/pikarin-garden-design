@@ -9,8 +9,8 @@ import { WIDTH, HEIGHT } from '../../src/core/config.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { seedGarden, savedWorld } from './saved-garden.mjs';
-import { gardenToolsCase, playerGardenCase } from './player-garden.mjs';
+import { seedGarden, savedWorld, saveOnLeave } from './saved-garden.mjs';
+import { playerGardenCase } from './player-garden.mjs';
 import { gardenWalksCase } from './garden-walks.mjs';
 import { personalityCase } from './personality.mjs';
 import { appearanceCase, sizeInheritanceCase } from './appearance.mjs';
@@ -23,7 +23,7 @@ import { familyStoryCase } from './family-story.mjs';
 import { friendshipsCase, garlandCase } from './friendships.mjs';
 import { strollMoonCase } from './stroll-moon.mjs';
 import { storyPictureCase } from './story-picture.mjs';
-import { lessonVisibilityCase } from './lesson-visibility.mjs';
+import { clockVisibilityCase } from './clock-visibility.mjs';
 import { habitRelayCase } from './habit-relay.mjs';
 import { flowerMemoryCase } from './flower-memory.mjs';
 import { seedJourneyCase } from './seed-journey.mjs';
@@ -257,7 +257,7 @@ function assertObservationLayout(facts, { quiet = false, allowNotices = false } 
   assert.equal(facts.smoothing, false);
   assert.equal(facts.enabledInputs, 0, '開始後は初期入力を無効化');
   if (!quiet) {
-    for (const id of ['balance', 'speed', 'pause', 'care', 'seed-box', 'power', 'memories', 'watch', 'overview', 'hide-ui']) {
+    for (const id of ['speed', 'pause', 'home', 'companions', 'memories', 'watch', 'overview', 'hide-ui']) {
       assert(facts.visibleControls.includes(id), '庭の操作が表示される ' + id);
     }
     return;
@@ -371,8 +371,7 @@ async function uiCase(viewport) {
     const saved = await savedWorld(page);
     assert(saved.tick > initial.tick, '実RAFで世界が進み自動保存される');
     // このイベントは製品の保存ハンドラを呼び、次のreloadまで時計は止まったまま。
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const beforeReload = await savedWorld(page, { away: true });
+    const beforeReload = await saveOnLeave(page);
     await page.reload({ waitUntil: 'load' });
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), '保存世界を再開できません。');
     const resumed = await savedWorld(page);
@@ -469,18 +468,18 @@ async function uiToggleCase(width) {
     assertObservationLayout(await layoutFacts(page));
     assert.equal(await page.locator('#sheet').isVisible(), false, '復帰時にぴかりんの操作を開かない');
 
-    await press('#guide');
+    await press('#home');
     const selection = await overlayPixels();
     assert(selection > 0);
     await page.keyboard.press('Shift+h');
-    assert.equal(await page.locator('#confirm-action').isVisible(), true, '修飾キーと同時なら切り替えない');
+    assert.equal(await page.locator('#sheet').isVisible(), true, '修飾キーと同時なら切り替えない');
     await page.keyboard.down('h');
     await page.keyboard.down('h');
     await page.keyboard.up('h');
     assert.equal(await page.locator('#sheet').isVisible(), false, '長押しでも一度だけ切り替える');
     assert.equal(await overlayPixels(), 0, '選択枠を隠す');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#confirm-action').isVisible(), true, '種まきの確認に戻る');
+    assert.equal(await page.locator('#sheet').isVisible(), true, '寝床の表示に戻る');
     assert.equal(await overlayPixels(), selection, '選択枠を戻す');
     await press('#close-sheet');
     const center = await page.locator('#garden').boundingBox();
@@ -515,8 +514,7 @@ async function uiToggleCase(width) {
       assert.equal(await page.locator('#sheet-title').textContent(), `土地と植物（${x + 1}, ${y + 1}）`);
       await press('#close-sheet');
     }
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await savedWorld(page, { away: true });
+    const saved = await saveOnLeave(page);
     assert.equal(JSON.stringify(saved), JSON.stringify(world), '停止中の世界・予約・乱数が一致');
     return { width, hasTouch, actor, tick: saved.tick };
   } finally { await context.close(); }
@@ -568,12 +566,11 @@ async function cameraResizeCase() {
         const layout = await layoutFacts(page);
         assertObservationLayout(layout);
         const actor = await assertActorVisible(page, world);
-        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-        const saved = JSON.stringify(await savedWorld(page, { away: true }));
-        assert.equal(saved, original, 'リサイズ・カメラ移動前後で世界JSON・tick・乱数が完全一致');
         cases.push({ x, y, viewport, canvas: layout.canvas, actor });
         if (x === right && y === bottom) await screenshot(page, `camera-edge-${viewport.width}x${viewport.height}`);
       }
+      const saved = JSON.stringify(await saveOnLeave(page));
+      assert.equal(saved, original, 'リサイズ・カメラ移動前後で世界JSON・tick・乱数が完全一致');
     } finally { await context.close(); }
   }
   return { checks: cases.length, cases };
@@ -1881,14 +1878,14 @@ try {
     await check('仲間の記録とふたりの花飾り ' + width, () => friendshipsCase(isolatedPage, screenshot, width));
     await check('見守る子の花飾りの小窓 ' + width, () => garlandCase(isolatedPage, screenshot, width));
     await check('散歩の地図と月の満ち欠け ' + width, () => strollMoonCase(isolatedPage, screenshot, width));
-    await check('花色の帯・種箱と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
+    await check('花色の帯と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
     await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
     await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
     await check('みんなの宝物台と見守る子の切替 ' + width, () => treasureShelfCase(isolatedPage, output, width));
     await check('群れの見比べと地図の印 ' + width, () => groupMapCase(isolatedPage, screenshot, width));
     await check('宝物を拾った日と眺めた日 ' + width, () => treasureAlbumCase(isolatedPage, screenshot, width));
     await check('親のそばで、ばんざい ' + width, () => parentApproachCase(isolatedPage, screenshot, width));
-    await check('最初の案内と夢の雲 ' + width, () => lessonVisibilityCase(isolatedPage, screenshot, width));
+    await check('時刻欄と夢の雲 ' + width, () => clockVisibilityCase(isolatedPage, screenshot, width));
     await check('家系図・しぐさが伝わった日 ' + width, () => habitRelayCase(isolatedPage, screenshot, width));
     await check('仲間と手を振り合う ' + width, () => greetingCase(isolatedPage, screenshot, width));
     await check('親子のひなたぼっこ ' + width, () => familySunbathCase(isolatedPage, screenshot, width));
@@ -1908,11 +1905,11 @@ try {
     await check('親を見て覚える癖・仲間の続柄と家系図 ' + width, () => familyHabitsCase(isolatedPage, screenshot, width));
     await check('体内光と小さな癖・覚えた日の一場面 ' + width, () => habitMomentsCase(isolatedPage, screenshot, width));
     await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
-    await check('飛び石・散歩・庭の飾り・小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
+    await check('庭の調査と交流 ' + width, () => playerGardenCase(isolatedPage, screenshot, width));
+    await check('散歩と小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
   }
   await check('宝物を拾った日と眺めた日 320', () => treasureAlbumCase(isolatedPage, screenshot, 320));
   await check('花の地図・親株と子株の往復・形質なし・横向き', () => flowerRelativesCase(isolatedPage));
-  await check('手入れの予約・初花・写真・全景・観察と復帰', () => playerGardenCase(browser, origin, output));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
     { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {
     await check(`初期設定→余白なし観察→全画面解除→保存再開 ${viewport.width}×${viewport.height}`, () => uiCase(viewport));
@@ -2114,8 +2111,7 @@ try {
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
   await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));
   await check('リセット・保存領域と削除の失敗時に開始を止める', () => resetFailureCase(browser, origin));
-  await check('IndexedDBの新規開始・2タブ・不在報酬・中断・写真・復元', () => sessionCase(browser, origin));
-  await check('見守りの設定・全景から株の保護・光遊びへの誘い', () => gardenToolsCase(browser, origin, output));
+  await check('IndexedDBの新規開始・2タブ・中断・写真・復元', () => sessionCase(browser, origin));
 } catch (error) {
   results.push({ name: '検証環境', ok: false, error: error.stack || String(error) });
   console.error(error.message);

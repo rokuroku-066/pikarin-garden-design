@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { HABIT_KINDS, baseHabitStyle } from '../../src/character/family-habits.js';
 import { learnedMoments, practicedDouble, validHabitMoment } from '../../src/character/habit-moments.js';
 import { habitStyle, updatePersonality } from '../../src/character/personality.js';
-import { tileAt } from '../../src/simulation/spatial.js';
 import { createWorld } from '../../src/simulation/world.js';
 
 test('前回の光と逆に動いていても、これまでの平均でしぐさが決まる', () => {
@@ -18,17 +17,14 @@ function practice(world, kind, light) {
   world.tick += 10;
   const c = world.character;
   Object.assign(c, { light, actionTicks: 3 });
-  if (kind === 'hop') {
-    Object.assign(c, { action: 'walk', previousX: c.x - 1, previousY: c.y });
-    tileAt(world, c.previousX, c.y).stone = true;
-  } else if (kind === 'bow') {
+  if (kind === 'bow') {
     Object.assign(c, { action: 'inspect', inspectKind: 'flower', inspectFlowerId: world.flowers[0].id });
     world.flowers[0].phase = 'bloom';
   } else if (kind === 'pillow') {
     c.action = 'sleep';
     world.nest.furnishings.pillow = 0.1;
   } else Object.assign(c, { action: 'eat', carrying: 'fruit' });
-  updatePersonality(world, kind === 'hop');
+  updatePersonality(world, false);
 }
 
 for (const kind of HABIT_KINDS) {

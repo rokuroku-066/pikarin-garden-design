@@ -20,12 +20,13 @@ export async function gardenClearingsUiCase(browser, origin, output) {
       await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')), `${size}: 開始`);
       await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
       await waitUntil(async () => (await readGarden(page))?.world.tick > 0, `${size}: 実自動保存`, 20000);
+      const { generation } = await readGarden(page);
       await page.evaluate(() => {
         // 実際に進行/自動保存した後、保存再開の全状態比較のため非表示分岐で停止する。
         Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
         document.dispatchEvent(new Event('visibilitychange'));
       });
-      const saved = await savedWorld(page, { away: true });
+      const saved = await savedWorld(page, generation);
       assert(saved.tick > 0 && saved.simulationVersion === SIMULATION_VERSION && saved.tiles.every(tile => tile.litter === 0));
       assert.equal(await page.locator('#setup-panel').isVisible(), false);
       assert.equal(await page.locator('#observation-panel').isVisible(), true);

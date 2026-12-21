@@ -78,7 +78,7 @@ test('一年の浮き葉、蝶の行き先、蛍が通る花あかり、開花�
         const pollen = world.flowers.find(f => f.id === b.lastFlowerId)?.pollen;
         for (const effect of redirected) {
           effect.completed++;
-          if (pollen && pollen !== before && !pollen.manual && pollen.id === source) effect.crossed++;
+          if (pollen && pollen !== before && pollen.id === source) effect.crossed++;
         }
       }
       if (b?.phase !== 'flower') redirected = [];

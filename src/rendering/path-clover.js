@@ -6,7 +6,7 @@ export const PATH_WEAR = 0.14;
 // ほかの場所を描画する時も、同じマスの観察対象や拾える種を隠さない。
 export function cloverExclusions(world) {
   const cells = new Set();
-  for (const items of [world.flowers, world.seeds, world.flowerSeeds, world.ornaments]) {
+  for (const items of [world.flowers, world.seeds, world.flowerSeeds]) {
     if (!Array.isArray(items)) continue;
     for (const point of items) if (point && !point.flight) cells.add(point.y * world.width + point.x);
   }
@@ -14,7 +14,7 @@ export function cloverExclusions(world) {
 }
 
 export function pathClover(cell, hash) {
-  if (cell.terrain !== 'land' || cell.stone || cell.flowerGlow || !(cell.visits > 1)
+  if (cell.terrain !== 'land' || cell.flowerGlow || !(cell.visits > 1)
     || !(cell.wear > FOOTSTEP_WEAR && cell.wear <= PATH_WEAR)
     || cell.shallow > 0) return null;
   // 地点ごとの生えやすさを固定し、草が戻ると葉、さらに水分があれば白い花を出す。

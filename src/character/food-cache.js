@@ -53,7 +53,7 @@ export function foodStockPlan(world) {
       + tile.wear * 0.6 + distance(world.nest, point) * 0.15 });
   }
   places.sort((a, b) => a.score - b.score || a.y - b.y || a.x - b.x);
-  const trees = world.trees.filter(tree => !tree.dormant && tree.fruit >= 2 && distance(c, tree) <= 6)
+  const trees = world.trees.filter(tree => tree.fruit >= 2 && distance(c, tree) <= 6)
     .sort((a, b) => distance(c, a) - distance(c, b) || a.id - b.id);
   for (const tree of trees) {
     if (isClaimed(world, 'forage', tree) || isClaimed(world, 'stockForage', tree)) continue;

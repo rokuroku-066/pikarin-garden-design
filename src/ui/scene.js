@@ -1,15 +1,13 @@
 import { gardenPoint } from '../rendering/scene-layout.js';
 import { daylight } from '../simulation/time.js';
-import { propagation } from '../progression/garden.js';
-import { drawSeasonLight } from '../rendering/season-light.js';
 import { drawGroupMap } from '../rendering/group-map.js';
 import { drawFlowerMap } from '../rendering/flower-map.js';
 import { createStoryPicture } from './story-picture.js';
 
 const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
-const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f', light: '#ffeeb0' };
+const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f' };
 
-function mapLayer(ctx, world, layer, layout, focus, flowerId) {
+function mapLayer(ctx, world, layer, layout, flowerId) {
   const { tile } = layout;
   ctx.fillStyle = '#192d29';
   if (layer === 'flowers' || layer === 'groups') {
@@ -22,14 +20,10 @@ function mapLayer(ctx, world, layer, layout, focus, flowerId) {
   ctx.globalAlpha = 0.35;
   ctx.fillRect(0, 0, world.width * tile, world.height * tile);
   const sun = daylight(world);
-  const flowers = layer === 'light' ? world.flowers.filter(flower => flower.phase === 'bloom') : [];
-  const source = flowers.find(flower => flower.x === focus?.x && flower.y === focus?.y) ?? flowers[0];
-  const lit = source ? [source, ...propagation(world, source)] : [];
-  const receivers = new Set(lit.map(point => point.x + point.y * world.width));
   for (const [i, cell] of world.tiles.entries()) {
     const strength = {
       water: cell.moisture, sun: sun * (1 - cell.shade),
-      visits: Math.min(1, Math.log2(1 + cell.visits) / 5), light: receivers.has(i) ? 1 : 0,
+      visits: Math.min(1, Math.log2(1 + cell.visits) / 5),
     }[layer];
     const left = i % world.width * tile, top = Math.floor(i / world.width) * tile;
     ctx.fillStyle = colors[layer];
@@ -57,19 +51,17 @@ function mark(ctx, point, tile, color) {
 export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }) {
   const wrap = canvas.parentElement;
   const overlay = document.getElementById('garden-overlay');
-  const lesson = document.getElementById('lesson');
   const clock = document.querySelector('.garden-caption');
   const status = document.querySelector('.status-controls');
   const cameras = document.querySelector('.camera-controls');
   const caption = document.getElementById('observation-panel');
   const tools = document.getElementById('tools');
   const ctx = overlay.getContext('2d');
-  const camera = { center: null, overview: false, layer: '', selection: null, flowerId: null, targets: [] };
+  const camera = { center: null, overview: false, layer: '', selection: null, flowerId: null };
   const picture = createStoryPicture(wrap, camera);
   let layout;
   let pointer;
   let trails = [];
-  let flash = null;
   let lastTrail = -1;
   let lastMap = '';
   let overlayUsed = false;
@@ -77,7 +69,6 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
   function positionLabels() {
     const { placement, characterBounds, dreamBounds } = layout;
     const scale = placement.width / layout.pixelWidth;
-    let bottom;
     function shift(label) {
       if (camera.center || camera.overview || camera.bottom || camera.right || !label.offsetWidth) return '';
       // translate を含まない元の位置で判定し、再描画のたびに上下しないようにする。
@@ -96,18 +87,15 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
           dreamBounds?.top ?? Infinity) * scale) - gap - height;
         return y >= clock.offsetTop + clock.offsetHeight + gap ? `0px ${y - top}px` : '';
       }
-      if (label === clock && x + width + gap <= (status.offsetLeft || wrap.clientWidth) && !blocked(x, top)) {
+      if (x + width + gap <= (status.offsetLeft || wrap.clientWidth) && !blocked(x, top)) {
         return `${x - left}px`;
       }
-      // 案内を先に置き、時刻欄もよける場合はその上の空きを使う。
-      const y = (bottom ?? Math.min(caption.offsetTop, tools.offsetTop || Infinity)) - height - gap;
-      if (label === clock && !bottom && y < lesson.offsetTop + lesson.offsetHeight + gap) return '';
+      const y = Math.min(caption.offsetTop, tools.offsetTop || Infinity) - height - gap;
       if (y < cameras.offsetTop + cameras.offsetHeight) x = Math.min(x, cameras.offsetLeft - width - gap);
       if (y <= top + height || x < 0 || blocked(x, y)) return '';
-      bottom = y;
       return `${x - left}px ${y - top}px`;
     }
-    // 下端でカメラが止まるときは、操作中に道具が本人を追い続けないよう、上の空きにまとめて置く。
+    // 下端でカメラが止まるときは、操作中にメニューが本人を追い続けないよう、上の空きにまとめて置く。
     function liftControls() {
       if (camera.watch || camera.center || camera.overview || camera.selection || camera.bottom || camera.right
         || !characterBounds || !tools.offsetWidth) return '';
@@ -123,16 +111,15 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       if (!overlaps(caption) && !overlaps(tools)) return '';
       const top = Math.min(caption.offsetTop, tools.offsetTop);
       const end = Math.max(caption.offsetTop + caption.offsetHeight, tools.offsetTop + tools.offsetHeight);
-      const start = Math.max(...[clock, status, cameras, lesson].map(node => node.offsetTop + node.offsetHeight)) + 10;
+      const start = Math.max(...[clock, status, cameras].map(node => node.offsetTop + node.offsetHeight)) + 10;
       const limit = placement.top + Math.min(...boxes.map(box => box.top)) * scale;
       return start + end - top + 6 <= limit ? `0px ${start - top}px` : '';
     }
-    const guideShift = shift(lesson), clockShift = shift(clock);
+    const clockShift = shift(clock);
     const lift = liftControls();
     const captionShift = camera.watch ? shift(caption) : lift;
     if (tools.style.translate !== lift) tools.style.translate = lift;
     if (caption.style.translate !== captionShift) caption.style.translate = captionShift;
-    if (lesson.style.translate !== guideShift) lesson.style.translate = guideShift;
     if (clock.style.translate !== clockShift) clock.style.translate = clockShift;
   }
 
@@ -155,44 +142,26 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
           id: firefly.id, tick: world.tick });
       }
     }
-    if (flash && (time - flash.start > 900 || reduced)) flash = null;
-    const { selection, targets } = camera;
+    const { selection } = camera;
     const layer = isQuiet() ? '' : camera.layer;
     const key = layer && layer !== 'groups' && [layer, world.tick, selection?.x, selection?.y, camera.flowerId].join('/');
-    if (key && key === lastMap && !flash) return;
-    lastMap = flash ? '' : key;
-    const used = Boolean(layer || selection || targets.length || flash || trails.length || world.progress?.seasonal.length);
+    if (key && key === lastMap) return;
+    lastMap = key;
+    const used = Boolean(layer || selection || trails.length);
     if (!used && !overlayUsed) return;
     overlayUsed = used;
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     ctx.save();
     ctx.translate(layout.offsetX, layout.offsetY);
     const tile = layout.tile;
-    if (layer) mapLayer(ctx, world, layer, layout, selection, camera.flowerId);
-    if (!layer && daylight(world) === 0) drawSeasonLight(ctx, world.progress.seasonal, tile, time);
+    if (layer) mapLayer(ctx, world, layer, layout, camera.flowerId);
     ctx.fillStyle = '#fff9a9';
     for (const point of trails) {
       ctx.globalAlpha = (8 - (world.tick - point.tick)) / 14;
       ctx.fillRect(Math.round(point.x), Math.round(point.y), 2, 1);
     }
     ctx.globalAlpha = 1;
-    if (!isQuiet()) {
-      for (const target of targets) mark(ctx, target, tile, '#f7ca5b');
-      if (selection) mark(ctx, selection, tile, '#fffdef');
-      if (flash) {
-        const spread = Math.max(0, time - flash.start) / 900;
-        ctx.globalAlpha = 1 - spread;
-        ctx.fillStyle = '#fffac5';
-        for (let i = 0; i < 6; i++) {
-          const angle = i * Math.PI / 3;
-          const radius = (0.45 + spread) * tile;
-          const x = Math.round((flash.x + 0.5) * tile + Math.cos(angle) * radius);
-          const y = Math.round((flash.y + 0.5) * tile + Math.sin(angle) * radius - spread * tile);
-          ctx.fillRect(x, y - 1, 1, 3);
-          ctx.fillRect(x - 1, y, 3, 1);
-        }
-      }
-    }
+    if (!isQuiet() && selection) mark(ctx, selection, tile, '#fffdef');
     ctx.restore();
   }
 
@@ -225,8 +194,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     pointer = null;
     if (isQuiet()) return restore();
     if (dragged) return;
-    const fly = trails.findLast(p => Math.hypot(point.px - p.x, point.py - p.y) <= layout.tile * 0.6);
-    tap(point.tile, point.actorIds, fly?.id);
+    tap(point.tile, point.actorIds);
   });
   return {
     camera, draw,
@@ -240,6 +208,5 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       return new DOMRect(x - scale, y - scale, (tile + 2) * scale, (tile + 2) * scale);
     },
     cancelPointer() { pointer = null; },
-    flash(point, start) { flash = { x: point.x, y: point.y, start }; },
   };
 }

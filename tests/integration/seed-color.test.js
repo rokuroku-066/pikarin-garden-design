@@ -62,7 +62,7 @@ test('計算版51・52は元の親色を選び、53では種ごとに混ぜる�
   assert.deepEqual(stepWorld(resume(current), 480), stepWorld(current, 480));
 });
 
-test('花粉がなくても根元の水分・隣の花あかりが伝わる。色固定と種房の残量が優先', () => {
+test('花粉がなくても根元の水分・隣の花あかりが伝わる。種房が空なら放たない', () => {
   const w = garden(), plant = w.flowers[0];
   delete plant.pollen;
   const spot = tileAt(w, plant.x, plant.y);
@@ -81,8 +81,6 @@ test('花粉がなくても根元の水分・隣の花あかりが伝わる。�
   const lit = child();
   assert.notEqual(lit.heritage.color, wet.heritage.color);
   assert.deepEqual(lit.parents, [plant.id]);
-  Object.assign(w.progress.families[plant.heritage.family], { trait: 'color', fixed: '#abcdef' });
-  assert.equal(child().heritage.color, '#abcdef');
   const before = w.rngState;
   plant.reserve = 0;
   assert.equal(releaseFlowerSeeds(w, plant), 0);

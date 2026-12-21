@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { WIDTH, HEIGHT, PREVIOUS_WIDTH } from '../../src/core/config.js';
-import { saveWorld, loadWorld, restoreWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { enqueueOperation } from '../../src/progression/garden.js';
-import { tileAt } from '../../src/simulation/spatial.js';
+import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 import { previousGarden } from '../support/previous-garden.js';
 
@@ -30,31 +28,6 @@ for (const version of [51, 52]) test(`計算版${version}の移動中の庭を40
   stepWorld(world, 240); stepWorld(resumed, 240);
   assert.deepEqual(resumed, world);
   assert.ok(resumed.stats.steps > old.stats.steps);
-});
-
-test('旧地図の右下で予約した一括給水だけは、再保存後も元の範囲に収まる', () => {
-  const old = previousGarden(createWorld());
-  old.progress.powers.spread = true;
-  const op = { type: 'water', x: 39, y: 29, area: true };
-  const reserved = enqueueOperation(old, op);
-  assert.equal(reserved.cost, 6);
-  const before = structuredClone(old);
-  const { world } = restoreWorld(old);
-  assert.deepEqual(old, before, '移行元の予約を書き換えない');
-  const storage = memoryStorage();
-  assert.deepEqual(saveWorld(world, storage), { ok: true });
-  const resumed = loadWorld(storage).world;
-  const east = tileAt(resumed, 40, 29), south = tileAt(resumed, 39, 30);
-  const moisture = [east.moisture, south.moisture];
-  stepWorld(resumed);
-  assert.deepEqual(resumed.progress.lastResult, reserved);
-  assert.deepEqual([east.moisture, south.moisture], moisture);
-
-  const next = enqueueOperation(resumed, op);
-  assert.equal(next.cost, 10);
-  stepWorld(resumed);
-  assert.deepEqual(resumed.progress.lastResult, next);
-  assert.deepEqual([east.moisture, south.moisture], moisture.map(value => value + .2));
 });
 
 test('旧地図の検証や拡張が失敗したら、正常な予備から広げる', () => {

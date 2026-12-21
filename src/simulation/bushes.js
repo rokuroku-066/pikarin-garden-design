@@ -141,7 +141,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
     bush.growth = clamp(bush.growth + change);
     // 成長量だけでなく、季節や土地条件で薄くなった葉も実減少分だけ返す。
     returnLeaves(world, bush, Math.max(0, leavesBefore - leafMass(bush)));
-    if (bush.reserve === 0 && !bush.protected) withered.push(bush);
+    if (bush.reserve === 0) withered.push(bush);
     else growing.push({ bush, quality, warmth });
   }
 

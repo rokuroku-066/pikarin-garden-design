@@ -21,7 +21,7 @@ function arrive(world) {
   const kind = rain ? 'snail' : season.temperature >= 13 && h % 2 ? 'frog' : 'squirrel';
   const sites = [];
   if (kind === 'squirrel') {
-    for (const t of world.trees) if (t.fruit >= 1 && !t.dormant) sites.push(...neighbors(world, t.x, t.y));
+    for (const t of world.trees) if (t.fruit >= 1) sites.push(...neighbors(world, t.x, t.y));
   } else {
     for (const [i, cell] of world.tiles.entries()) {
       if (cell.terrain === 'land' && (kind === 'frog' ? cell.shore : cell.moisture > .48 && cell.grass > .25)) {
@@ -106,12 +106,12 @@ export function tryEncounter(world, start) {
 function stumble(world, actor) {
   const c = actor.character;
   const next = c.path[0];
-  if (!next || c.moveCooldown || c.shortcut || c.hunger > 85 || c.energy < 15 || actor.social.task
+  if (!next || c.moveCooldown || c.hunger > 85 || c.energy < 15 || actor.social.task
     || !['explore', 'carry', 'build'].includes(c.intent)) return;
   const h = hashString(world.config.seed + ':step:' + actor.id + ':' + world.tick);
   const cell = tileAt(world, c.x, c.y);
   const kind = c.carrying === 'fruit' ? 'roll' : c.carrying === 'twig' ? 'snag'
-    : !c.carrying && !cell.stone && c.intent === 'explore' ? 'slip' : null;
+    : !c.carrying && c.intent === 'explore' ? 'slip' : null;
   if (!kind || h % (kind === 'slip' ? cell.moisture > .65 ? 28 : 75 : 9)) return;
   const m = memory(world, actor.id);
   if (m.lastPause != null && world.tick - m.lastPause < 260) return;
@@ -138,7 +138,6 @@ export function finishOutings(world) {
       c.path = [];
       c.target = null;
       c.action = 'rest';
-      delete c.shortcut;
       return false;
     }
     if (c.path.length || t.arrived != null) return true;

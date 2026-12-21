@@ -7,7 +7,6 @@ import { savedWorld } from './saved-garden.mjs';
 function family() {
   const world = createWorld();
   world.tick = 8 * DAY;
-  world.progress.tutorial = 'done';
   const [first] = world.characters;
   const visitor = { ...structuredClone(first), id: 2, origin: 'visitor', bornTick: DAY };
   const child = { ...structuredClone(first), id: 3, origin: 'birth', parents: [1, 2], generation: 1,

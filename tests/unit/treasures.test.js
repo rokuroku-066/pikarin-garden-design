@@ -203,9 +203,9 @@ test('開花中の花びら、葉っぱ、小石を各1個拾い、採取元や�
   assert.equal(w.rngState, before.rngState);
 });
 
-test('空腹・疲労や手仕事を優先し、休眠中の木とつぼみからは拾わない', () => {
+test('空腹・疲労や手仕事を優先し、若い苗とつぼみからは拾わない', () => {
   const w = garden();
-  w.trees[0].dormant = true;
+  w.trees[0].growth = 0.3;
   w.flowers.push({ x: 10, y: 12, phase: 'bud' });
   for (const state of [{ hunger: 70 }, { energy: 20 }, { light: 20 }, { action: 'sleep' },
     { action: 'gather' }, { carrying: 'twig' }]) {
@@ -346,7 +346,7 @@ test('眺めている品と両手は一緒に下がり、応答やほかのし�
   w.social.response = { kind: 'pet' };
   assert.equal(treasureHands(w), null);
   w.social.response = null;
-  w.personality.gesture = { kind: 'hop' };
+  w.personality.gesture = { kind: 'bow' };
   assert.equal(treasureHands(w), null);
 });
 

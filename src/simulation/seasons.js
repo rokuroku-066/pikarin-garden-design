@@ -55,7 +55,7 @@ export function fadeSeasonGround(tile, tick, autumn, rain) {
 export function stepOnSeasonGround(world, { x, y }) {
   if (!(world.simulationVersion >= 57)) return;
   const tile = world.tiles[y * world.width + x];
-  if (tile?.terrain !== 'land' || tile.stone || tile.shallow > .035) return;
+  if (tile?.terrain !== 'land' || tile.shallow > .035) return;
   if (world.seasons.snow >= .12) tile.snowStep = world.tick;
   else if (tile.leafCover > .06) tile.leafStep = world.tick;
 }
@@ -72,7 +72,7 @@ export function growLandmark(world, tree, tile, assimilation, room) {
 
 function canJoinWave({ flower, quality, warmth }, light) {
   const period = flower.heritage?.bloomTime;
-  if (flower.phase !== 'bud' || flower.early || flower.progress < .65 || flower.vitality < .2
+  if (flower.phase !== 'bud' || flower.progress < .65 || flower.vitality < .2
     || flower.reserve <= 0 || quality < .2 || warmth <= .35) return false;
   return period === 'night' ? !light : light > .2;
 }

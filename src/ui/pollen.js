@@ -39,7 +39,7 @@ export function showPollen(world, container, plant, open) {
     };
     const pair = el('div');
     pair.append(flower(pollen, '花粉親', parent && visit), el('span', '→'), flower(plant, '株'));
-    panel.append(el('strong', pollen.manual ? '手でつけた花粉' : '蝶が届けた花粉'), pair);
+    panel.append(el('strong', '蝶が届けた花粉'), pair);
   }
   panel.hidden = true;
   refresh();

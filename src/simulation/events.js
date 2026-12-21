@@ -20,9 +20,6 @@ export function recordEvent(world, type, text, details = {}) {
       records.photos.push({ ...entry });
     }
     if (entry.important) records.memories.push({ ...entry });
-    if (['growth', 'light-gift', 'meal', 'joint-repair', 'firefly'].includes(type)) {
-      records.pending.push(entry);
-    }
   }
   world.diary.push(entry);
   if (world.diary.length > MAX_DIARY) world.diary.splice(0, world.diary.length - MAX_DIARY);

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
-import { socialAction } from '../../src/character/social.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { MAX_ABANDONED_NESTS } from '../../src/core/config.js';
@@ -131,7 +130,7 @@ test('候補は現在地の視界と旧寝床からの距離を両方満たす',
   assert.equal(canRelocateTo(world, { x: -1, y: 0 }), false);
 });
 
-test('他家や建設予定地の隣は引っ越し先に提案できるが、同じ敷地は提案も定着もできない', () => {
+test('他家や建設予定地の隣には引っ越せるが、同じ敷地には移れない', () => {
   for (const planned of [false, true]) {
     const world = garden();
     const site = { x: 15, y: 10 };
@@ -140,10 +139,7 @@ test('他家や建設予定地の隣は引っ越し先に提案できるが、�
     world.nests.push(neighbor);
     world.groups.push({ id: 2, split: planned ? site : null });
     if (!planned) Object.assign(neighbor, site);
-    const suggest = point => socialAction(world, { type: 'suggest', ...point }).ok;
-    assert.equal(suggest(DESTINATION), true);
     assert.equal(canRelocateTo(world, DESTINATION), true);
-    assert.equal(suggest(site), false);
     assert.equal(canRelocateTo(world, site), false);
     arrived(world);
     Object.assign(planned ? site : neighbor, DESTINATION);
@@ -153,7 +149,6 @@ test('他家や建設予定地の隣は引っ越し先に提案できるが、�
     world.simulationVersion = 60;
     Object.assign(planned ? site : neighbor, { x: 15 });
     assert.equal(canRelocateTo(world, DESTINATION), false);
-    assert.equal(suggest(DESTINATION), planned, '旧版の提案は既存の寝床までの距離だけを調べる');
   }
 });
 

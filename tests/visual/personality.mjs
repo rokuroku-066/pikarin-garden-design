@@ -8,7 +8,6 @@ import { validateWorld } from '../../src/persistence/storage.js';
 export async function personalityCase(isolatedPage, output, width) {
   const world = createWorld();
   world.tick = 1600;
-  world.progress.tutorial = 'done';
   Object.assign(world.character, {
     action: 'sleep', intent: 'sleep', actionTicks: 30, target: { x: world.nest.x, y: world.nest.y },
   });
@@ -32,7 +31,7 @@ export async function personalityCase(isolatedPage, output, width) {
     await press(page.getByRole('button', { name: '癖と宝物' }));
     const content = page.locator('#sheet-content');
     assert.equal(await content.locator('.treasure-shelf canvas').count(), 3);
-    assert.equal(await content.locator('.habit-note').count(), 4);
+    assert.equal(await content.locator('.habit-note').count(), 3);
     assert.ok(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     await page.screenshot({ path: resolve(output, 'treasures-' + width + '.png') });
     await press(content.getByRole('button', { name: /花びらを拾った場所/ }));
@@ -175,7 +174,7 @@ export async function personalityCase(isolatedPage, output, width) {
       }
       if (sources.size !== 2) throw new Error(`本体と表情のシートが ${sources.size} 枚`);
       const gestures = [
-        { habit: 'hop', action: 'walk' }, { habit: 'fruit', action: 'eat', carrying: 'fruit' },
+        { habit: 'fruit', action: 'eat', carrying: 'fruit' },
         { habit: 'pillow', action: 'sleep' }, { habit: 'bow', action: 'inspect' },
       ].map((options, i) => frame({ ...options, doubleHabit: false, habitTicks: 1 }, i, 4)
         !== frame({ ...options, doubleHabit: true, habitTicks: 1 }, i, 5));
@@ -189,7 +188,7 @@ export async function personalityCase(isolatedPage, output, width) {
     }, { world, compact });
     const { sheet, ...checks } = result;
     await writeFile(resolve(output, 'expressions-' + width + '.png'), Buffer.from(sheet.split(',')[1], 'base64'));
-    assert.deepEqual(checks, { same: true, shelf: true, dreams: 5, faces: [7, 7, 7, 7], gestures: [true, true, true, true] });
+    assert.deepEqual(checks, { same: true, shelf: true, dreams: 5, faces: [7, 7, 7, 7], gestures: [true, true, true] });
     return checks;
   } finally {
     await context.close();

@@ -183,8 +183,7 @@ function drawAxe(ctx, ox, oy, facing, stage, targetReach) {
 
 // 保存した開始tickから一度だけ動かす。枕は寝床の左、実は既存の手元が基準。
 function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
-  if (!habit || !Number.isInteger(tick) || tick < 0 || tick >= (habit === 'hop' ? 4 : 8)) return null;
-  if (habit === 'hop') return { bob: (doubleHabit ? [-3, -6, -4, 0] : [-1, -3, -2, 0])[tick] };
+  if (!habit || !Number.isInteger(tick) || tick < 0 || tick >= 8) return null;
   const depth = (doubleHabit ? [0, 3, 2, 0, 0, 3, 2, 0] : [0, 1, 2, 3, 3, 2, 1, 0])[tick];
   if (habit === 'fruit') return { bob: 0, lift: depth, face: 'gaze' };
   if (habit === 'pillow') {
@@ -199,16 +198,15 @@ function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
 }
 
 // 姿勢と同じ山で光る。光の量や道具の位置は変えない。
-function habitSpark(ctx, gesture, { habit, habitLight, doubleHabit }) {
+function habitSpark(ctx, gesture, { habit, habitLight }) {
   if (!(habitLight > 0)) return;
-  const strength = habit === 'hop' ? -gesture.bob / (doubleHabit ? 6 : 3)
-    : (gesture.press ?? gesture.lift ?? gesture.bob) / 3;
+  const strength = (gesture.press ?? gesture.lift ?? gesture.bob) / 3;
   if (!strength) return;
   ctx.save();
   ctx.globalAlpha *= Math.sqrt(habitLight / 100) * strength;
   for (const side of [-1, 1]) {
     const x = 22 + side * 20;
-    const y = (habit === 'hop' ? 40 : habit === 'pillow' ? 33 : 27) - Math.round(strength * 4) + side;
+    const y = (habit === 'pillow' ? 33 : 27) - Math.round(strength * 4) + side;
     ctx.fillStyle = '#e59338';
     ctx.fillRect(x - 2, y - 1, 5, 3);
     ctx.fillRect(x - 1, y - 2, 3, 5);
@@ -280,7 +278,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
   const chopping = action === 'chop' && ['left', 'right'].includes(facing) && Number.isFinite(options.cutReach);
   const progressing = collecting || building || chopping || tending || caching;
-  const gesture = progressing || (moving && options.habit !== 'hop') ? null : habitPose(options, facing);
+  const gesture = progressing || moving ? null : habitPose(options, facing);
   const emotion = sleeping || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
   const familyFace = options.familySunbath && (options.familySunbath.lift > 0.5 ? 'grin' : 'gaze');
   const expression = sleeping ? 'sleep' : petting?.smile || options.wave || options.hands?.kind === 'cheer'

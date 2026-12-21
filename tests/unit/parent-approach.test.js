@@ -71,7 +71,7 @@ test('足踏み、別の行動、親の不在、持ち物や交流ではばん�
     a => { a.social.response = { kind: 'pet' }; },
     a => { a.treasures.carrying = { kind: 'stone' }; },
     a => { a.personality.feeling = { kind: 'joy' }; },
-    a => { a.personality.gesture = { kind: 'hop' }; },
+    a => { a.personality.gesture = { kind: 'bow' }; },
     (_, p) => { p.character.action = 'sleep'; },
     (_, p) => { p.character.path = [{ x: 0, y: 1 }]; },
     (_, p) => { p.character.x = 3; },

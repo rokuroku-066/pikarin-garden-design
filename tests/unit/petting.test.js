@@ -29,7 +29,7 @@ test('なでられた子は照れて両手を寄せ、社交性と一緒に過�
   w.characters[0].traits.sociality = 1;
   assert.ok(shyTicks(frames(w)) < shyTicks(first));
   w.characters[0].traits.sociality = 0.5;
-  for (const kind of ['play', 'gift', 'care']) {
+  for (const kind of ['play', 'gift']) {
     const history = w.social.history[kind];
     history.days = history.lastDay = 1;
     history.total = '1';

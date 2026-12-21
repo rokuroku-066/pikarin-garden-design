@@ -41,7 +41,7 @@ function petalGround(world, tile, x, y) {
   for (let row = Math.floor(y / tile); row <= Math.floor((y + 1) / tile); row++) {
     for (let col = Math.floor(x / tile); col <= Math.floor((x + 2) / tile); col++) {
       const cell = world.tiles[row * world.width + col];
-      if (cell?.terrain !== 'land' || cell.stone || cell.shallow > .035 || cell.puddle > .35) return false;
+      if (cell?.terrain !== 'land' || cell.shallow > .035 || cell.puddle > .35) return false;
     }
   }
   return true;
@@ -155,7 +155,7 @@ function snowCover(ctx, cell, tile, px, py, h, depth, age) {
     box(ctx, '#d4e5f8', x - 1, y + 1, 4);
     box(ctx, '#ffffff', x, y, 3);
   } else if (h % 7 === 0) paintPixels(ctx, crystal, frost, x, y);
-  if (age >= 0 && age < PRINT_TICKS && !cell.stone) {
+  if (age >= 0 && age < PRINT_TICKS) {
     ctx.globalAlpha = clamp(white * 3) * clamp((PRINT_TICKS - age) / 50);
     const width = tile > 8 ? 3 : 2;
     for (const side of [-1, 1]) {
@@ -205,7 +205,7 @@ export function drawSeasonGround(ctx, world, cell, x, y, tile, h, time) {
   if (!snow && !cell.leafCover) return;
   const land = x >= 0 && x < world.width && y >= 0 && y < world.height;
   let airborne;
-  if (land && cell.leafCover && !cell.stone && cell.puddle < .65) {
+  if (land && cell.leafCover && cell.puddle < .65) {
     const age = world.tick - cell.leafStep;
     const lift = time > 0 && age >= 0 && age < LEAF_TICKS ? Math.sin(Math.PI * age / LEAF_TICKS) : 0;
     leafPile(ctx, cell, tile, x * tile, y * tile, h, lift, false);
@@ -214,7 +214,7 @@ export function drawSeasonGround(ctx, world, cell, x, y, tile, h, time) {
   if (snow) {
     const age = land ? world.tick - cell.snowStep : Infinity;
     snowCover(ctx, cell, tile, x * tile, y * tile, h, snow, age);
-    if (time > 0 && !cell.stone && age >= 0 && age < SNOW_PUFF_TICKS) {
+    if (time > 0 && age >= 0 && age < SNOW_PUFF_TICKS) {
       return () => snowPuff(ctx, (x + .5) * tile, (y + .5) * tile, h, snow, age);
     }
   }

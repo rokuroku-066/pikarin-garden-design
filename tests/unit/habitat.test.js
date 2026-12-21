@@ -12,14 +12,14 @@ test('予約は採取先の実だけを差し引き、行き違いや競合で�
   const tree = { x: 11, y: 13, growth: 1, fruit: 2.8 };
   const cache = { x: 15, y: 11, fruits: [{}, {}] };
   const missing = { x: 14, y: 12, fruit: 4 };
-  w.trees = [tree, { ...tree, x: 12, dormant: true }, { ...tree, x: 13, growth: 0.5 },
+  w.trees = [tree, { ...tree, x: 12, fruit: 0.9 }, { ...tree, x: 13, growth: 0.5 },
     { ...tree, x: 0, y: 0 }];
   tileAt(w, 0, 1).terrain = tileAt(w, 1, 0).terrain = 'water';
   w.foodCaches = [cache];
   Object.assign(w.character, { intent: 'forage', target: missing, memory: [missing] });
   const claim = (intent, target, carrying = null) => w.characters.push({ character: { intent, target, carrying } });
   const total = () => foodSources(w).reduce((n, s) => n + s.stock, 0);
-  assert.equal(total(), 4, '古い記憶・休眠中・未成熟・孤島の実は数えない');
+  assert.equal(total(), 4, '古い記憶・苗・未成熟・孤島の実は数えない');
   claim('retrieveFruit', cache);
   claim('forage', tree, 'fruit');
   assert.equal(total(), 3, '運んでいる実はもう引かれている');
@@ -142,20 +142,20 @@ test('縁が水浸しなら材料のある寝床の中央で子を迎え、敷�
   assert.equal(home(), null);
 });
 
-test('成木の根元と隣の木陰で雨水が引き、休眠中・木陰の外・以前の計算版では変わらない', () => {
+test('成木の根元と隣の木陰で雨水が引き、苗・木陰の外・以前の計算版では変わらない', () => {
   const w = createWorld();
   const tree = w.trees[0];
   w.trees = [tree];
   const [under, open] = neighbors(w, tree.x, tree.y);
   const at = (world, point) => tileAt(world, point.x, point.y);
   for (const p of [tree, under, open]) Object.assign(at(w, p), { puddle: 0.6, shade: p === open ? 0 : 0.5 });
-  const old = structuredClone(w), asleep = structuredClone(w);
+  const old = structuredClone(w), sapling = structuredClone(w);
   old.simulationVersion = 55;
-  asleep.trees[0].dormant = true;
-  for (const world of [w, old, asleep]) updateGarden(world);
+  sapling.trees[0].growth = 0.4;
+  for (const world of [w, old, sapling]) updateGarden(world);
   for (const p of [tree, under]) {
     assert.ok(at(w, p).puddle < at(old, p).puddle);
-    assert.equal(at(asleep, p).puddle, at(old, p).puddle);
+    assert.equal(at(sapling, p).puddle, at(old, p).puddle);
   }
   assert.equal(at(w, open).puddle, at(old, open).puddle);
   assert.deepEqual(w.hydrology, old.hydrology);

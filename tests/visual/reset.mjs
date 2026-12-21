@@ -34,7 +34,7 @@ async function readyForSetup(page) {
 
 async function assertEmptySaves(page) {
   const values = await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [OLD_KEY, OTHER_KEY]);
-  assert.deepEqual(values, [OLD_VALUE, OTHER_VALUE], 'v3のリセットで旧版や無関係な保存に触れない');
+  assert.deepEqual(values, [OLD_VALUE, OTHER_VALUE], 'v4のリセットで旧版や無関係な保存に触れない');
   assert.equal(await readGarden(page), undefined);
   assert.equal(await readGarden(page, 'backup'), undefined);
 }
@@ -56,7 +56,7 @@ export async function resetNavigationCase(browser, origin, output) {
     await waitUntil(() => page.evaluate(() => document.body.classList.contains('observing')),
       '既存の庭を再開できません。');
     const initial = await savedWorld(page);
-    assert.equal(initial.version, 3);
+    assert.equal(initial.version, 4);
     assert.equal(initial.rngState, primary.rngState);
     const response = await page.goto(`${origin}/reset?from=address-bar#reset`, { waitUntil: 'load' });
     assert.equal(response.status(), 200, '/resetを直接開ける');

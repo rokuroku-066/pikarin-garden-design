@@ -3,7 +3,7 @@ import { clamp, ENVIRONMENT_INTERVAL, MAX_FLOWERS, TICKS_PER_DAY } from '../core
 import { hashString } from '../core/random.js';
 import { distance, neighbors, tileAt } from './spatial.js';
 import { traitValue } from './heritage.js';
-import { flowerOffspring, openPlantingSite, preserveSeed } from '../progression/lineage.js';
+import { flowerOffspring, openPlantingSite } from '../progression/lineage.js';
 
 export const MAX_FLOWER_SEEDS = 96;
 export const FLOWER_SEED_LIFETIME = TICKS_PER_DAY * 12;
@@ -19,10 +19,10 @@ export function initializeDispersal(world) {
 }
 
 /** 天候区間の風向と風上の木立。草地の描画では同じ一枚の全地点で共有する。 */
-export function gardenWind(world, direction = null) {
+export function gardenWind(world) {
   const weatherSpan = Math.floor(world.tick / 400);
   const h = hashString(`${world.config.seed}:wind:${weatherSpan}`);
-  const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][direction === null ? h % 4 : direction];
+  const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][h % 4];
   const plants = [...world.trees, ...(world.bushes ?? [])];
   const strength = (0.22 + ((h >>> 8) % 100) / 500) * (world.weather === 'rain' ? 1.35 : 1);
   function at(x, y) {
@@ -38,13 +38,13 @@ export function gardenWind(world, direction = null) {
   return { dx, dy, strength, at };
 }
 
-export function windAt(world, point = world.nest, direction = null) {
-  return gardenWind(world, direction).at(point.x, point.y);
+export function windAt(world, point = world.nest) {
+  return gardenWind(world).at(point.x, point.y);
 }
 
 // 草の切れ目を飛ぶ間は風を受けやすい。風陰で落ちるかどうかは移動後に判定する。
 export function seedDrift(world, seed) {
-  const wind = windAt(world, seed, seed.wind);
+  const wind = windAt(world, seed);
   let speed = wind.strength;
   if (world.simulationVersion >= 54) {
     const tile = tileAt(world, Math.round(seed.x), Math.round(seed.y));
@@ -67,20 +67,10 @@ export function releaseFlowerSeeds(world, flower) {
     const id = world.nextFlowerSeedId++;
     const seed = { id, x: flower.x, y: flower.y, kind: flower.kind, age: 0,
       flight: FLOWER_SEED_FLIGHT - (id % 3) * ENVIRONMENT_INTERVAL * 2 };
-    if (flower.heritage) {
-      Object.assign(seed, flowerOffspring(world, flower));
-      if (world.progress.wind !== null) seed.wind = world.progress.wind;
-      // 系統に残す一粒も種房の蓄えから支払う。
-      if (index === 0 && flower.reserve >= (count + 1) * 0.008 && preserveSeed(world, seed)) {
-        flower.reserve -= 0.008;
-      }
-    }
+    if (flower.heritage) Object.assign(seed, flowerOffspring(world, flower));
     world.flowerSeeds.push(seed);
   }
-  if (count > 0) {
-    world.progress.wind = null;
-    delete flower.pollen;
-  }
+  if (count > 0) delete flower.pollen;
   flower.reserve = Math.max(0, flower.reserve - count * 0.008);
   flower.pollination = 0;
   world.stats.windSeedsReleased += count;
@@ -92,7 +82,7 @@ function grassBeside(world, character) {
   let best = character, most = -1;
   for (const point of neighbors(world, character.x, character.y)) {
     const tile = tileAt(world, point.x, point.y);
-    if (tile.stone || tile.grass <= most || !openPlantingSite(world, point)) continue;
+    if (tile.grass <= most || !openPlantingSite(world, point)) continue;
     if (world.characters.some(a => a.social.task?.site && !distance(a.social.task.site, point))) continue;
     best = point;
     most = tile.grass;
@@ -121,7 +111,7 @@ export function updateTravellingSeed(world, actor, moved) {
   if (!moved || actor.travellingSeed) return;
   let found = null;
   for (const seed of world.flowerSeeds) {
-    if (seed.flight || seed.plantedBy || seed.firstGift || seed.playerCare || seed.journey || distance(c, seed)) continue;
+    if (seed.flight || seed.plantedBy || seed.journey || distance(c, seed)) continue;
     if (world.characters.some(a => a.social.task?.seedId === seed.id)) continue;
     if (!found || seed.id < found.id) found = seed;
   }
@@ -155,12 +145,8 @@ export function updateFlowerSeeds(world, siteQuality, season, roots = flowerRoot
   const newborn = [];
   const retained = [];
   const occupied = new Set(world.flowers.map(flower => flower.y * world.width + flower.x));
-  for (const item of world.ornaments ?? []) occupied.add(item.y * world.width + item.x);
   for (const item of world.settlements ?? []) occupied.add(item.y * world.width + item.x);
-  const firstSeed = world.flowerSeeds.find(seed => seed.firstGift);
-  if (firstSeed) occupied.add(firstSeed.y * world.width + firstSeed.x);
   for (const seed of world.flowerSeeds) {
-    if (seed.firstGift) { retained.push(seed); continue; }
     seed.age += ENVIRONMENT_INTERVAL;
     if (seed.age >= FLOWER_SEED_LIFETIME) continue;
     if (seed.flight > 0) {
@@ -184,10 +170,10 @@ export function updateFlowerSeeds(world, siteQuality, season, roots = flowerRoot
       && tile.wear < 0.5 && tile.fertility >= 0.2 && tile.shade <= 0.75 && tile.moisture >= 0.18
       && (tile.shallow ?? 0) < 0.35
       && warm > 0.35 && siteQuality(tile, seed.kind, seed.heritage) / share > FLOWER_UPKEEP;
-    if (seed.age >= 240 && suitable && world.flowers.length + newborn.length < MAX_FLOWERS - (firstSeed ? 1 : 0)) {
+    if (seed.age >= 240 && suitable && world.flowers.length + newborn.length < MAX_FLOWERS) {
       newborn.push({ id: world.nextFlowerId++, x: seed.x, y: seed.y, kind: seed.kind,
-        phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4, lightReserve: seed.lightReserve ?? 0, pollination: 0,
-        originSeedId: seed.id, parents: seed.parents ?? [], plantedBy: seed.plantedBy ?? 'wild', playerCare: !!seed.playerCare,
+        phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4, lightReserve: 0, pollination: 0,
+        originSeedId: seed.id, parents: seed.parents ?? [], plantedBy: seed.plantedBy ?? 'wild',
         ...(seed.journey ? { journey: seed.journey } : {}),
         ...(seed.heritage ? { heritage: { ...seed.heritage } } : {}) });
       occupied.add(key);

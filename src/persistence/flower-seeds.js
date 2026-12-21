@@ -40,13 +40,11 @@ export function validateFlowerSeeds(world, checks, floatingPoint) {
     if (seed.flight === 0) point(seed, '着地した種');
     heritage(seed.heritage, '飛行種の形質');
     if (carrier || seed.journey !== undefined) {
-      requireThat(seed.flight === 0 && !seed.plantedBy && !seed.firstGift && !seed.playerCare, '旅をする野生の種');
+      requireThat(seed.flight === 0 && !seed.plantedBy, '旅をする野生の種');
       journey(seed.journey, seed, carrier);
     }
     if (carrier) {
       requireThat(!world.characters.some(a => a.social.task?.seedId === seed.id), '拾いに行く種と毛についた種の区別');
-      requireThat(Array.isArray(world.progress?.queue) && !world.progress.queue.some(item =>
-        item?.op?.type === 'collect' && item.op.kind !== 'tree' && item.op.id === seed.id), '採取する種と毛についた種の区別');
     }
   }
 
@@ -61,14 +59,11 @@ export function validateFlowerSeeds(world, checks, floatingPoint) {
   }
   requireThat(seedIds.size <= MAX_FLOWER_SEEDS, '運搬中を含めた花の種の数');
   requireThat(world.population.history.every(a => a.travellingSeed === undefined), '死亡時の種の返却');
-  requireThat(Array.isArray(world.progress?.seeds) && world.progress.seeds.every(seed => seed?.journey === undefined),
-    '種箱に入れた種の旅の終了');
-
   // 発芽した種のIDも重複できないが、種の在庫には含めない。
   for (const flower of world.flowers) {
     if (flower.originSeedId !== undefined) claimSeedId(flower.originSeedId);
     if (flower.journey === undefined) continue;
-    requireThat(flower.originSeedId !== undefined && flower.plantedBy === 'wild' && !flower.firstGift, '旅の種から育った株');
+    requireThat(flower.originSeedId !== undefined && flower.plantedBy === 'wild', '旅の種から育った株');
     journey(flower.journey, flower);
   }
 

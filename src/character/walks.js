@@ -1,6 +1,6 @@
 import { recordEvent } from '../simulation/events.js';
 import { watchingBird } from '../simulation/birds.js';
-import { footingWater } from '../simulation/hydrology.js';
+import { surfaceWater } from '../simulation/hydrology.js';
 import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js';
 import { dayInfo, daylight } from '../simulation/time.js';
 import { flowerViewingPoints } from './flower-memory.js';
@@ -47,7 +47,6 @@ export function flowerAtStop(world) {
 
 export function scenery(world, point) {
   const tile = tileAt(world, point.x, point.y);
-  if (tile.stone) return '飛び石';
   if (world.flowers.some(f => f.phase === 'bloom' && distance(point, f) === 1)) return '花のそば';
   if (tile.shore) return '水辺';
   if (tile.shade > .4) return '木陰';
@@ -85,7 +84,7 @@ export function strollPlan(world) {
     for (let x = c.x - RANGE; x <= c.x + RANGE; x++) {
       const point = { x, y }, tile = tileAt(world, x, y);
       const steps = distance(point, c);
-      if (tile?.terrain !== 'land' || steps > RANGE || !steps || footingWater(tile) > 0.2) continue;
+      if (tile?.terrain !== 'land' || steps > RANGE || !steps || surfaceWater(tile) > 0.2) continue;
       const flowerStop = returning && !distance(point, walks.flower);
       if (!flowerStop && tile.visits < 2) continue;
       const familiar = c.experiences.some(item => !distance(item, point));
@@ -112,10 +111,9 @@ export function strollStep(world, task, move) {
     move(world);
     return true;
   }
-  // 足を踏み出す時に水たまりと飛び石を再確認する。分かれ道から合流地点の手前までが迂回。
+  // 足を踏み出す時に水たまりを再確認する。分かれ道から合流地点の手前までが迂回。
   const path = strollPath(world, task);
   if (!path?.length) return false;
-  if (c.path.length !== path.length) delete c.shortcut;
   if (!task.detour || !path.some(point => !distance(point, task.detour))) {
     const usual = findPath(world, c, task.target, { waterPenalty: 0 });
     task.detour = path.find(point => usual.some(step => !distance(point, step)));
