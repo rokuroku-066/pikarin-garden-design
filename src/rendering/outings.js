@@ -117,19 +117,50 @@ export function leafUmbrellas(world, figures) {
       && !actor.treasures?.carrying && !actor.social?.packed && !actor.social?.seed && !actor.social?.fruit;
   }).sort((a, b) => a.id - b.id);
   const top = f => f.point.y - f.scale * 40;
+  const focus = figures.find(f => f.focused);
   while (walkers.length) {
     const a = walkers.shift();
     const i = walkers.findIndex(b => Math.abs(a.point.x - b.point.x) <= 52
       && Math.abs(top(a) - top(b)) < 12 && Math.abs(a.point.y - b.point.y) < 16);
     const b = i < 0 ? a : walkers.splice(i, 1)[0];
     const shift = (b.point.x - a.point.x) / 2;
-    result.set(a.id, { shift: shift / a.scale, rise: Math.min(0, top(b) - top(a)) / a.scale,
-      radius: Math.ceil((Math.abs(shift) + Math.max(a.scale, b.scale) * 27) / a.scale) });
+    const umbrella = { shift: shift / a.scale, rise: Math.min(0, top(b) - top(a)) / a.scale,
+      radius: Math.ceil((Math.abs(shift) + Math.max(a.scale, b.scale) * 27) / a.scale) };
+    // 傘の持ち主の座標系で、奥にいる子の顔を追う。本人や相合い傘の相手は除く。
+    if (focus && a.depth > focus.depth && b !== focus) {
+      const x = (focus.point.x - a.point.x) / a.scale;
+      const y = (focus.point.y - 25 * focus.scale - a.point.y) / a.scale;
+      const radius = 22 * focus.scale / a.scale;
+      if (Math.abs(x - umbrella.shift) <= umbrella.radius + radius && y + radius >= umbrella.rise - 61
+        && y - radius <= -12) umbrella.face = { x, y, radius };
+    }
+    result.set(a.id, umbrella);
   }
   return result;
 }
 
-export function drawUmbrella(ctx, x, y, { shift, rise, radius }, time) {
+export function drawUmbrella(ctx, x, y, umbrella, time) {
+  const { face } = umbrella;
+  if (!face) return paintUmbrella(ctx, x, y, umbrella, time, dot);
+  const alpha = ctx.globalAlpha;
+  // 葉と柄のうち顔に重なるドットだけを薄くし、通り過ぎるにつれて元の濃さに戻す。
+  paintUmbrella(ctx, x, y, umbrella, time, (ink, color, left, top, width = 1, height = 1) => {
+    const dx = Math.round(left) - x - face.x;
+    const dy = Math.round(top) - y - face.y;
+    if (Math.abs(dx) >= face.radius || dy >= face.radius || dy + height <= -face.radius) {
+      ink.globalAlpha = alpha;
+      return dot(ink, color, left, top, width, height);
+    }
+    for (let j = 0; j < height; j++) {
+      const distance = Math.sqrt(dx * dx + (dy + j) ** 2) / face.radius;
+      ink.globalAlpha = alpha * Math.max(.035, Math.min(1, (distance - .7) / .3));
+      dot(ink, color, left, top + j, width);
+    }
+  });
+  ctx.globalAlpha = alpha;
+}
+
+function paintUmbrella(ctx, x, y, { shift, rise, radius }, time, dot) {
   const cx = x + shift, cy = y - 47 + rise + Math.round(Math.sin(time / 340));
   const hand = x + (shift < 0 ? -18 : 18);
   for (let j = 0; j < y - 12 - cy; j++) {
