@@ -13,8 +13,12 @@ function family() {
   const child = { ...structuredClone(first), id: 3, origin: 'birth', parents: [1, 2], generation: 1,
     bornTick: 5 * DAY, ageTicks: 3 * DAY };
   child.traits.appearance = { size: 'large', cheek: 'peach' };
+  const beads = world.flowers.filter(f => f.phase === 'bloom').slice(0, 3).map((f, i) => ({
+    id: f.id, x: f.x, y: f.y, color: f.heritage.color,
+    seenTick: child.bornTick + 400 + 700 * i, tiedTick: child.bornTick + 500 + 700 * i,
+  }));
   child.treasures.items = [
-    { kind: 'stone', x: 12, y: 14, tick: 5 * DAY + 380, viewedAt: 5 * DAY + 500 },
+    { kind: 'stone', x: 12, y: 14, tick: 5 * DAY + 380, viewedAt: beads.at(-1).tiedTick, beads },
     { kind: 'leaf', x: 11, y: 13, tick: 6 * DAY + 400, viewedAt: 7 * DAY + 600 },
     { kind: 'petal', x: world.width - 1, y: world.height - 1, tick: 5 * DAY + 4,
       viewedAt: 7 * DAY + 1500, color: '#ff9588' },
@@ -112,6 +116,22 @@ export async function treasureAlbumCase(isolatedPage, screenshot, width) {
     }, world);
     assert.deepEqual(updates.texts, ['？まだひみつ', '花びら持ち帰り中', '花びらまだ眺めていません', '花びら夏 8日目の夜']);
     assert(updates.unchanged && updates.image === last.image);
-    return { width, growth: first.top - last.top, petalPixels: last.petals, visible };
+    await press(page.locator('#companions'));
+    await press(sheet.locator('[data-actor="3"]'));
+    await choose('癖と宝物');
+    const thread = sheet.locator('.treasure-thread');
+    await thread.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const colors = await thread.locator('canvas').evaluateAll(icons => icons.map(icon => {
+      const rgba = icon.getContext('2d').getImageData(17, 5, 1, 1).data;
+      return '#' + [...rgba.slice(0, 3)].map(n => n.toString(16).padStart(2, '0')).join('');
+    }));
+    const beads = world.characters[2].treasures.items[0].beads;
+    assert.deepEqual(colors, beads.map(bead => bead.color));
+    await screenshot(page, 'treasure-beads-' + width);
+    await press(thread.getByRole('button', { name: /小石に結んだ玉/ }).first());
+    const message = await page.locator('#message').textContent();
+    assert(message.includes('3号が') && message.includes('（' + (beads[0].x + 1) + ', ' + (beads[0].y + 1) + '）'));
+    assert.deepEqual(await savedWorld(page), before);
+    return { width, growth: first.top - last.top, petalPixels: last.petals, visible, colors };
   } finally { await context.close(); }
 }

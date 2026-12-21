@@ -7,6 +7,8 @@ import { validateWorld } from '../../src/persistence/storage.js';
 import { enqueueOperation } from '../../src/progression/operations.js';
 import { startHighlights, chooseHighlight } from '../../src/ui/highlights.js';
 import { describeAction } from '../../src/ui/narrative.js';
+import { scenery } from '../../src/character/walks.js';
+import { newTreasureBead } from '../../src/character/treasures.js';
 
 const year = TICKS_PER_DAY * DAYS_PER_SEASON * SEASONS.length;
 const scenarios = {
@@ -23,6 +25,8 @@ for (const [name, config] of Object.entries(scenarios)) {
     chooseHighlight(camera, world);
     assert.ok(enqueueOperation(world, { type: 'skip' }).ok);
     const visits = new Set(), introductions = new Set(), late = new Set(), seen = new Set(), fresh = new Set();
+    const moonNights = new Set(), beads = new Set(), sceneryPairs = new Set(), garlands = new Set();
+    let walks = 0, varied = 0;
     let longest = 0, duration = 0, previous, guestTicks = 0, reactions = 0, fireflies = 0, light = 0;
     for (let tick = 1; tick <= 5 * year; tick++) {
       stepWorld(world);
@@ -46,8 +50,33 @@ for (const [name, config] of Object.entries(scenarios)) {
       }
       if (shot.met) reactions++;
       if (shot.key === 'firefly') fireflies++;
+      if (shot.key === 'moon' && last?.key !== 'moon') {
+        const night = Math.floor(tick / TICKS_PER_DAY);
+        assert.ok(!moonNights.has(night));
+        moonNights.add(night);
+      }
       if (tick >= 4 * year && shot.story) late.add(shot.story);
       const actor = world.characters.find(a => a.id === camera.actorId);
+      if (shot.story === 'beads') {
+        const bead = newTreasureBead(actor);
+        assert.ok(bead);
+        beads.add(actor.id + '/' + bead.tiedTick);
+      }
+      if (shot.story === 'garland') {
+        assert.equal(camera.tour.garland.id, actor.id);
+        assert.ok(tick - camera.tour.garland.seen < 20);
+        garlands.add(camera.tour.garland.seen);
+      }
+      if (shot.story === 'stroll') {
+        const task = actor.social.task;
+        assert.equal(task?.kind, 'stroll');
+        if (actor.character.action === 'social' && actor.character.actionTicks === 7 && task.index === 1) {
+          const [first, second] = task.stops.map(p => scenery(world, p));
+          sceneryPairs.add(first + '/' + second);
+          walks++;
+          if (first !== second) varied++;
+        }
+      }
       const text = shot.caption ?? describeAction(actorView(world, actor));
       if (text.includes('ひかりが戻って')) light++;
       const scene = shot.key + '/' + text;
@@ -59,11 +88,16 @@ for (const [name, config] of Object.entries(scenarios)) {
       else if (!seen.has(phrase)) fresh.add(phrase);
     }
     t.diagnostic(JSON.stringify({ visits: visits.size, introductions: introductions.size, guestTicks,
-      longest, reactions, fireflies, light, late: [...late], fresh: fresh.size,
+      longest, reactions, fireflies, light, late: [...late], fresh: fresh.size, moonNights: moonNights.size,
+      beads: beads.size, garlands: garlands.size, walks, varied, sceneryPairs: sceneryPairs.size,
       births: world.population.births, meals: world.stats.meals }));
     assert.ok(introductions.size && reactions && fireflies);
     assert.ok(guestTicks <= introductions.size * 28);
     assert.ok(longest < 300, '同じ対象と字幕のまま75秒以上経過');
-    for (const kind of ['birth', 'inherit', 'flower', 'renovation']) assert.ok(late.has(kind), kind);
+    assert.ok(varied > 0 && sceneryPairs.size > 1);
+    assert.ok(moonNights.size > 1);
+    for (const kind of ['birth', 'inherit', 'flower', 'renovation', 'beads', 'stroll', 'garland']) {
+      assert.ok(late.has(kind), kind);
+    }
   });
 }

@@ -1,6 +1,6 @@
 import { flowerColorName } from '../core/color.js';
 import { button, el } from './elements.js';
-import { paintFlower } from './icons.js';
+import { paintBlossom } from '../rendering/wildflowers.js';
 
 function flower(plant, label, visit) {
   const card = visit ? button('', visit) : el('span');
@@ -9,7 +9,7 @@ function flower(plant, label, visit) {
   if (color) {
     const icon = el('canvas');
     icon.setAttribute('aria-hidden', 'true');
-    paintFlower(icon, color);
+    paintBlossom(icon, color, plant.heritage);
     card.append(icon);
   }
   const text = el('span', label + ' ' + plant.id);

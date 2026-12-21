@@ -9,7 +9,7 @@ import { sharedFlower, shelterPose } from '../character/shelter-pose.js';
 import { flowerColorName } from '../core/color.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
 import { lightSharingPose } from '../character/flower-light.js';
-import { detourFlowerAtStop, flowerAtStop } from '../character/walks.js';
+import { detourFlowerAtStop, flowerAtStop, scenery } from '../character/walks.js';
 import { currentVisit } from '../character/flower-memory.js';
 import { ORNAMENTS } from '../simulation/ornaments.js';
 import { currentDream, DREAMS, habitStyle } from '../character/personality.js';
@@ -19,7 +19,7 @@ import { greetings } from '../character/greeting.js';
 import { familySunbaths } from '../character/family-sunbath.js';
 import { parentApproach } from '../character/parent-approach.js';
 import { relation } from '../records/kin.js';
-import { TREASURE_NAMES } from '../character/treasures.js';
+import { treasureCaption } from '../character/treasures.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   stockForage: '蓄えるための実を採っています', storeFruit: '食料置き場に実を置いています',
@@ -44,7 +44,6 @@ const nestTasks = { pillow: '葉を重ねて、小さな枕を作っています
   align: '寝床の枝と葉の並びを整えています', reclaim: '飾りの葉を敷き葉へ戻しています' };
 
 const socialTasks = {
-  stroll: 'お散歩の途中でひと休み',
   play: 'いっしょに光を追いかけています', invite: '光をころがして遊びに誘っています',
   butterfly: '蝶を追いかけています', firefly: '蛍を追いかけています',
   visit: '思い出の場所でひと休み', pick: '落ちていた種を拾っています', plant: '種をまいています',
@@ -52,7 +51,7 @@ const socialTasks = {
   report: '咲いた花を知らせています', pack: '大切なお花をお引っ越しの荷物に',
 };
 const socialWalks = {
-  stroll: 'お気に入りの場所を巡っています', ornament: '風に揺れる飾りのそばへ',
+  ornament: '風に揺れる飾りのそばへ',
   visit: '思い出の場所へ', pick: '落ちている種のそばへ', plant: '種を運んで、空いているところへ',
   return: 'お返しの木の実を探しています', report: '見つけた花のそばへ', pack: '大切なお花を取りに寝床へ',
 };
@@ -129,7 +128,7 @@ export function describeAction(world, pose) {
   if (visit?.visits > 1) return 'また会えたね！　この花を眺めるのは' + visit.visits + '回目';
   if (showing) return habitStyle(world, gesture.kind).label;
   const viewing = world.treasures?.viewing;
-  if (!walking && viewing) return '宝物の' + TREASURE_NAMES[viewing.kind] + 'を眺めています';
+  if (!walking && viewing) return treasureCaption(world);
   if (watchingBird(world)) return '木の実を運ぶ小鳥を見ています';
   const outing = actor && outingScene(world, actor.id);
   if (outing) return outing.caption;
@@ -163,6 +162,11 @@ export function describeAction(world, pose) {
     if (walking && kind === 'stroll' && social.task.detour) return '水たまりをよけて、回り道しています';
     if (!walking && kind === 'stroll' && flowerAtStop(world)) return detourFlowerAtStop(world)
       ? '回り道で見つけた花を眺めています' : '覚えていた花のそばでひと休み';
+    if (kind === 'stroll') {
+      const stop = scenery(world, social.task.target);
+      if (!walking) return 'お散歩の途中、' + stop + 'でひと休み';
+      return social.task.index ? 'お散歩、次は' + stop + 'へ' : 'お散歩、まずは' + stop + 'へ';
+    }
     if (!walking && kind === 'ornament') {
       const item = ornamentAt(world, social.task.site);
       return (ORNAMENTS[item?.kind] ?? '庭の飾り') + 'を眺めています';

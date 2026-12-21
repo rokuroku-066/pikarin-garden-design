@@ -1,9 +1,12 @@
 import { friendScene } from '../simulation/friends.js';
+import { newTreasureBead } from '../character/treasures.js';
 import { outingScene } from '../simulation/outings.js';
 import { completedBuilding, construction, renovationCaption } from '../simulation/settlements.js';
 import { waveAge, WAVE_GLOW } from '../simulation/seasons.js';
 import { familyStory } from './family-story.js';
-import { nightHighlight } from './night-watch.js';
+import { watchGarland } from './garland.js';
+import { moonHighlight, nightHighlight } from './night-watch.js';
+import { TICKS_PER_DAY } from '../core/config.js';
 import { followVisit, rememberVisit, visitReaction } from './visit.js';
 
 // 雨や雪の中で一人が長く光を集めている時、見始めた時点からの回復を伝える。
@@ -52,6 +55,10 @@ export function chooseHighlight(camera, world) {
     const outing = outingScene(world, id);
     const reaction = visitReaction(world, tour, actor, outing);
     if (reaction) return reaction;
+    if (!social.response && !company && !outing) {
+      if (newTreasureBead(actor) && c.action !== 'walk') return { key: id, score: 6, story: 'beads' };
+      if (social.task?.kind === 'stroll') return { key: id, score: 4, story: 'stroll' };
+    }
     const playing = ['play', 'butterfly', 'firefly'].includes(social.task?.kind);
     const score = company ? 3 + company.priority : outing || playing ? 5
       : construction(world, id) ? 4 : c.action === 'sleep' ? 0 : c.action === 'shelter' ? 1
@@ -59,7 +66,7 @@ export function chooseHighlight(camera, world) {
     return { key: id, score };
   });
   if (guest) shots.push(guest);
-  const night = nightHighlight(world, tour);
+  const night = nightHighlight(world, tour) ?? moonHighlight(world, tour);
   if (night) shots.push(night);
   const wave = world.simulationVersion >= 57 && world.seasons?.wave;
   if (wave) {
@@ -93,7 +100,9 @@ export function chooseHighlight(camera, world) {
     tour.seen.set(shot.key, world.tick);
   }
   if (!shot.point) camera.actorId = shot.key;
+  if (shot.key === 'moon') tour.moonDay = Math.floor(world.tick / TICKS_PER_DAY);
   rememberVisit(tour, shot);
   watchLight(world, tour, shot);
+  watchGarland(world, tour, shot);
   tour.shot = shot;
 }

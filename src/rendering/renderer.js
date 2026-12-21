@@ -13,6 +13,7 @@ import { drawDream, drawPairedDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf, treasureHands } from './treasures.js';
 import { TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { daylight, seasonInfo } from '../simulation/time.js';
+import { moonlight, moonWindow } from './moonlight.js';
 import { petalOpening } from '../simulation/petals.js';
 import { shelterPose } from '../character/shelter-pose.js';
 import { sunbathPose } from '../character/sunbath-pose.js';
@@ -29,6 +30,7 @@ import { drawFruitTree, fruitTreeGeometry, individualLeaves, orchardPalette, tre
 import { drawOrnament } from './ornaments.js';
 import { flowerAtStop } from '../character/walks.js';
 import { drawWindSeed, flyingSeedPosition, drawButterfly } from './emergence.js';
+import { drawBlossom, foldedTips } from './wildflowers.js';
 import { drawPond, drawPondReflections, drawShallow } from './pond.js';
 import { meadowWind } from './meadow-wind.js';
 import { lilyPad } from './lily-pads.js';
@@ -274,7 +276,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy, opening) {
     const span = 1 + Math.round(opening * 2);
     rect(ctx, shade, headX - 1, headY + 1, 3);
     rect(ctx, tint, headX - 1, headY - 2, 3, 3);
-    rect(ctx, rim, headX, headY - 3);
+    foldedTips(ctx, headX, headY, flower.heritage, rim);
     for (const side of [-1, 1]) {
       const edge = headX + side * span;
       rect(ctx, shade, edge, headY);
@@ -295,22 +297,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy, opening) {
       rect(ctx, shade, sideX, sideY + 1);
       rect(ctx, '#ffda62', sideX, sideY);
     }
-    // 上一枚、左右二枚、下二枚の間に切れ込みを残す。単輪は下の花弁が広く開く。
-    rect(ctx, rim, headX - 1, headY - 3, 3);
-    rect(ctx, tint, headX - 1, headY - 2, 3);
-    rect(ctx, tint, headX - 3, headY - 1, 7, 3);
-    for (const side of [-1, 1]) {
-      const edgeX = headX + side * 3;
-      rect(ctx, rim, edgeX, headY - 2);
-      rect(ctx, rim, headX + side * 2, headY - 1);
-      rect(ctx, shade, edgeX, headY + 1);
-      const lowerX = headX + (side < 0 ? -2 : 1);
-      rect(ctx, tint, lowerX, headY + 2, 2);
-      rect(ctx, shade, lowerX, headY + 3, 2);
-      if (cluster < 0.34) rect(ctx, tint, edgeX, headY + 2);
-    }
-    rect(ctx, '#ef912d', headX - 1, headY, 3);
-    rect(ctx, '#fff4a3', headX, headY - 1);
+    return drawBlossom(ctx, headX, headY, flower, tint, rim, shade);
   }
   rect(ctx, '#ffdb55', headX, headY);
   rect(ctx, '#b36c29', headX, headY + 1);
@@ -566,7 +553,7 @@ function drawSteppingStone(ctx, x, y, tile, wet) {
 
 const SHORE_DIRECTIONS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
-function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange, foliage, wind, reflected) {
+function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPalette, wetPattern, visibleRange, foliage, wind, reflected, moon) {
   const village = villageGround(world);
   const airborne = [];
   const light = daylight(world);
@@ -587,7 +574,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const h = hash(x, y, seed);
       if (cell.terrain === 'water') {
         const pad = lilyPad(world, x, y, h, foliage, light);
-        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern, pad, reflected);
+        drawPond(ctx, world, x, y, tile, h, visualTime, seasonPalette, wetPattern, pad, reflected, moon);
         continue;
       }
 
@@ -1492,14 +1479,14 @@ function skyLight(world, season) {
   const sunset = clamp(1 - Math.abs(hour - (sunsetHour - 2)) / 2.5, 0, 1);
   const sunrise = clamp(1 - Math.abs(hour - (sunriseHour + 0.5)) / 1.5, 0, 1);
   const warmth = (sunset * 0.16 + sunrise * 0.06) * (world.weather === 'sunny' ? 1 : 0.35);
-  return { darkness, warmth };
+  return { darkness, warmth, moon: moonlight(world) };
 }
 
-function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, { darkness, warmth }, rainCount, figures, glow) {
+function drawAtmosphere(ctx, world, width, height, seed, visualTime, characterPoint, sunlight, { darkness, warmth, moon }, rainCount, figures, glow) {
   const margin = WORLD_MARGIN;
   const atmosphereWidth = width + margin.left + margin.right, atmosphereHeight = height + margin.top + margin.bottom;
   const wash = color => rect(ctx, color, -margin.left, -margin.top, atmosphereWidth, atmosphereHeight);
-  const night = darkness * 0.42;
+  const night = darkness * (.42 + (moon ? (.06 - .15 * moon.fraction) * moon.strength : 0));
   if (night > 0) wash(`rgba(21,33,102,${night.toFixed(3)})`);
   if (warmth > 0) wash(`rgba(239,172,99,${warmth.toFixed(3)})`);
   if (world.weather === 'cloudy') wash('rgba(78,103,109,0.07)');
@@ -1781,8 +1768,8 @@ export function createRenderer(canvas, { compact = false } = {}) {
     const reflected = drawPondReflections(ctx, world, scene, drawings, wind, time, (w, h) => {
       characterLayer = prepareLayer(characterLayer, w, h);
       return characterLayer.ctx;
-    });
-    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind, reflected);
+    }, light.moon, seed);
+    drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind, reflected, light.moon);
     drawSeasonLife(ctx, source, scene, season, time, drawings);
     drawRainbow(ctx, world, scene, visibleBounds);
     const paintTreeShape = treeShapesForFrame(scene, foliage, time, world.weather === 'rain');
@@ -1846,9 +1833,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
       ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
     const objects = [];
     addSettlements(objects, source, tile, time, figures);
-    const buildings = objects.filter(o => o.kind === 'settlement' && (!validBounds
+    const landmarks = objects.filter(o => o.kind === 'settlement' && (!validBounds
       || o.bounds.right + offsetX > visibleBounds.left && o.bounds.left + offsetX < visibleBounds.right
       && o.bounds.bottom + offsetY > visibleBounds.top && o.bounds.top + offsetY < visibleBounds.bottom));
+    const pool = highlight?.key === 'moon' && moonWindow(world, light.moon, tile);
+    if (pool) landmarks.push(pool);
     const watchingGuest = highlight?.guestSince != null && highlight.guestSince === source.outings?.guest?.since;
     const visitor = addVisitors(objects, source, tile, time, watchingGuest && !highlight.point ? focus : null);
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
@@ -1871,9 +1860,9 @@ export function createRenderer(canvas, { compact = false } = {}) {
         friendCovers++;
         object.obscures = true;
       }
-      if (!object.obscures && buildings.length) {
+      if (!object.obscures && landmarks.length) {
         const b = plantBounds(object, tile, foliage, paintTreeShape);
-        if (b && buildings.some(({ y, bounds }) => object.y >= y && b.right > bounds.left && b.left < bounds.right
+        if (b && landmarks.some(({ y, bounds }) => object.y >= y && b.right > bounds.left && b.left < bounds.right
           && b.bottom > bounds.top && b.top < bounds.bottom)) object.obscures = true;
       }
       if (nestVisibility > 0 && object.y >= nest.y + (hasRoof ? -1.3 : 0.7)
@@ -1997,10 +1986,11 @@ export function createRenderer(canvas, { compact = false } = {}) {
       characterLayer.ctx.setTransform(1, 0, 0, 1, -layerX, -layerY);
       objectLayer.ctx.setTransform(1, 0, 0, 1, -layerX, -layerY);
       characterLayer.ctx.clearRect(layerX, layerY, layerWidth, layerHeight);
+      if (pool) pool.draw(characterLayer.ctx);
     }
     // 本画面と同じ奥行き順でマスクも更新する。手前の子や別の花が上に描かれた部分へ
     // 奥の対象の透過率を引き継がない。木・茂みは何本重なっても同じマスクを使う。
-    let maskActive = false;
+    let maskActive = !!pool;
     for (const object of objects) {
       if (object.obscures) {
         const layer = objectLayer.ctx;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { strollPlan } from '../../src/character/walks.js';
+import { scenery, strollPlan } from '../../src/character/walks.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 
@@ -35,6 +35,30 @@ function resume(world) {
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   return loadWorld(storage).world;
 }
+
+test('散歩を完走した子は一か所目を保ち、次は前回の終点から離れた木陰へ。旧版と再開も比較する', () => {
+  const original = stepWorld(familiarPlaces(), 60);
+  const world = resume(original);
+  assert.deepEqual(world, original);
+  assert.equal(world.social.choices.find(c => c.kind === 'stroll')?.count, 1);
+  world.tick += TICKS_PER_DAY;
+  const c = world.character;
+  Object.assign(c, { x: 10, y: 10, previousX: 10, previousY: 10, energy: 90, hunger: 10 });
+  for (const tile of world.tiles) tile.visits = 0;
+  const first = { x: 14, y: 10 }, previous = { x: 12, y: 13 }, shade = { x: 12, y: 9 };
+  tileAt(world, 14, 10).visits = 10;
+  tileAt(world, 12, 13).visits = 9;
+  Object.assign(tileAt(world, 12, 9), { visits: 3, shade: .7 });
+  assert.equal(scenery(world, shade), '木陰');
+  const before = structuredClone(world);
+  assert.deepEqual(strollPlan(world).stops, [first, shade]);
+  assert.deepEqual(world, before);
+  world.simulationVersion = 58;
+  assert.deepEqual(strollPlan(world).stops, [first, previous]);
+  world.simulationVersion = 59;
+  tileAt(world, 12, 9).puddle = 1;
+  assert.deepEqual(strollPlan(world).stops, [first, previous]);
+});
 
 test('散歩中の水たまりを迂回し、道中の開花を覚え、翌日のコースに加える。途中再開も一致する', () => {
   const world = familiarPlaces();

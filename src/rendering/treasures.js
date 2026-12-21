@@ -47,7 +47,7 @@ const ICONS = {
   },
 };
 
-export function drawTreasure(ctx, item, x, y) {
+export function drawTreasure(ctx, item, x, y, beads = item.beads) {
   const { colors, pixels } = ICONS[item.kind];
   for (let row = 0; row < pixels.length; row++) {
     for (let column = 0; column < pixels[row].length; column++) {
@@ -55,6 +55,15 @@ export function drawTreasure(ctx, item, x, y) {
       if (key === '.') continue;
       ctx.fillStyle = key === 'm' && item.kind === 'petal' ? item.color ?? colors.m : colors[key];
       ctx.fillRect(x + column - 4, y + row - 4, 1, 1);
+    }
+  }
+  // 結んだ玉は下縁に沿わせ、手と重なる左右の外側には広げない。
+  if (beads) {
+    const left = x - Math.round((beads.length - 1) * 1.5);
+    for (const [i, bead] of beads.entries()) {
+      const top = beads.length === 3 && i !== 1 ? y + 1 : y + 2;
+      paintPixels(ctx, ['ggg', 'hcc', 'oco'],
+        { g: '#986032', h: '#ffffcf', c: bead.color, o: '#664328' }, left + 3 * i - 1, top);
     }
   }
 }

@@ -45,6 +45,36 @@ export function flowerAtStop(world) {
   return detourFlowerAtStop(world) || familiarViews(world).get(c.y * world.width + c.x)?.flower;
 }
 
+export function scenery(world, point) {
+  const tile = tileAt(world, point.x, point.y);
+  if (tile.stone) return '飛び石';
+  if (world.flowers.some(f => f.phase === 'bloom' && distance(point, f) === 1)) return '花のそば';
+  if (tile.shore) return '水辺';
+  if (tile.shade > .4) return '木陰';
+  if (tile.wear >= .4) return '踏み道';
+  return '草地';
+}
+
+// 行きはいつもの場所へ。帰りの寄り道だけ、前回の終点と今日最初に寄る場所を基準に比べる。
+function nextStop(world, places, first) {
+  const previous = world.simulationVersion >= 59 && world.social.choices.find(item => item.kind === 'stroll');
+  const start = previous && scenery(world, first);
+  let best, highest = -Infinity;
+  for (const { point, score } of places) {
+    const steps = distance(first, point);
+    if (steps < 2 || steps > RANGE) continue;
+    if (!previous) return point;
+    const view = scenery(world, point);
+    const interest = score + (view !== start ? 4 : 0) + (view === '花のそば' ? 2 : 0)
+      - 3 * Math.max(0, 3 - distance(previous, point));
+    if (interest > highest) {
+      highest = interest;
+      best = point;
+    }
+  }
+  return best;
+}
+
 export function strollPlan(world) {
   const c = world.character, walks = world.social.walks;
   if (walks.lastDay === dayInfo(world).day || !daylight(world) || c.hunger >= 43 || c.energy < 40) return null;
@@ -66,8 +96,8 @@ export function strollPlan(world) {
   }
   places.sort((a, b) => b.score - a.score || distance(a.point, c) - distance(b.point, c));
   for (const { point: first } of places) {
-    const second = places.find(({ point }) => distance(first, point) >= 2 && distance(first, point) <= RANGE);
-    if (second) return { kind: 'stroll', stops: [first, second.point], index: 0, target: first, detour: null };
+    const second = nextStop(world, places, first);
+    if (second) return { kind: 'stroll', stops: [first, second], index: 0, target: first, detour: null };
   }
   return null;
 }

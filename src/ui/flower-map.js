@@ -1,7 +1,7 @@
 import { flowerColorName, flowerHue, petalColor } from '../core/color.js';
 import { flowerMap } from '../records/flower-map.js';
 import { byId, here, phases } from './elements.js';
-import { paintFlower } from './icons.js';
+import { blossomName, paintBlossom } from '../rendering/wildflowers.js';
 
 // 同じ色でも別の株。開花株が入れ替わった時だけ帯の並びを作り直す。
 function flowerPalette(select) {
@@ -45,7 +45,7 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
   const prev = byId('flower-prev'), next = byId('flower-next'), visit = byId('flower-visit');
   const icon = visit.querySelector('canvas');
   const title = visit.querySelector('strong'), detail = visit.querySelector('small');
-  let map;
+  let map, sample;
   const palette = flowerPalette(select);
 
   function describe(name, note) {
@@ -96,12 +96,14 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
         : describe('今は印のつく株がありません', '次の芽吹きや開花を待ってね');
     }
     const color = petalColor(selected);
-    if (!icon.hidden && icon.dataset.color !== color) {
-      paintFlower(icon, color);
+    if (!icon.hidden && (sample !== selected || icon.dataset.color !== color)) {
+      sample = selected;
+      paintBlossom(icon, color, selected.heritage);
       icon.dataset.color = color;
     }
     const name = flowerColorName(color);
-    const bloom = name ? name + 'の花' : '小花';
+    const shape = selected.heritage ? '・' + blossomName(selected.heritage) : '';
+    const bloom = (name ? name + 'の花' : '小花') + shape;
     const generation = selected.heritage ? '　第' + selected.heritage.generation + '世代' : '';
     const note = visitor ? '　' + visitor.actorId + '号が' + visitor.visits + '回眺めた' : generation;
     describe(carrier ? carrier + '号の種' + (icon.hidden ? ' · ' + phases[selected.phase] : 'から' + bloom) : bloom,

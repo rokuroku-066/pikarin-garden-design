@@ -112,7 +112,10 @@ test('同じ黄色の親からも大きめの変異で違う濃さの子が生�
 });
 
 test('頬と体格の記録がない庭も、先に光に還った親から孫まで同じ姿で再開する', () => {
-  const world = stepWorld(pair(), 4 * DAY);
+  // 旧版の試料は花色の玉が結ばれる前の計算で三世代まで進める。
+  const world = createWorld();
+  world.simulationVersion = 58;
+  stepWorld(world, 5 * DAY);
   assert.equal(world.characters[3].generation, 2);
   for (const actor of world.characters.slice(0, 2).reverse()) {
     actor.ageTicks = actor.lifespan - 1;

@@ -11,6 +11,7 @@ import { el, button, row, select, pos, traits, phases, percent, types, familyNam
 import { showPollen } from './pollen.js';
 import { showTreeFamily } from './tree-family.js';
 import { paintFlower } from './icons.js';
+import { blossomName, paintBlossom } from '../rendering/wildflowers.js';
 import { flowerColorName } from '../core/color.js';
 import { roofFlowers } from '../records/roof-flowers.js';
 import { paintRoof } from '../rendering/renderer.js';
@@ -71,11 +72,18 @@ export function care(world, content, { open, aim, queue, focus }) {
   }
 }
 
-function colorSample({ color }) {
+function colorSample(heritage) {
+  const { color } = heritage;
   const icon = el('canvas', '', 'flower-sample');
   icon.setAttribute('role', 'img');
-  icon.setAttribute('aria-label', flowerColorName(color) ?? color);
-  paintFlower(icon, color);
+  const name = flowerColorName(color) ?? color;
+  if (heritage.branchSpread === undefined) {
+    icon.setAttribute('aria-label', name);
+    paintFlower(icon, color);
+  } else {
+    icon.setAttribute('aria-label', name + '　' + blossomName(heritage));
+    paintBlossom(icon, color, heritage);
+  }
   return icon;
 }
 
@@ -271,6 +279,7 @@ function plantDetails(world, content, actions, plant, kind) {
   if (plant.heritage) {
     const details = el('details');
     details.append(el('summary', '特徴を見る'), traits(plant.heritage));
+    if (flower) details.append(el('small', '花の形　' + blossomName(plant.heritage) + '（枝の広がりから）'));
     item.append(details);
   }
   if (flower && family && p.powers.inherit) {

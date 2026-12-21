@@ -3,12 +3,15 @@ import { seasonInfo } from '../simulation/time.js';
 import { describeAction } from './narrative.js';
 import { actorName } from '../simulation/actors.js';
 import { isSnowing } from '../simulation/seasons.js';
+import { moonPhase, paintMoon } from '../rendering/moonlight.js';
 
 const weather = { sunny: '☀ 晴れ', cloudy: '☁ くもり', rain: '☂ 雨' };
 const pad = value => String(value).padStart(2, '0');
 
 export function createObservationUI(document) {
   const byId = id => document.getElementById(id);
+  const dial = byId('moon');
+  let lastPhase;
 
   function update(world, started, pose, highlight) {
     const time = dayInfo(world);
@@ -16,6 +19,13 @@ export function createObservationUI(document) {
     byId('world-time').textContent = `${season.label} · ${time.day}日目 ／ ${time.phase} ${pad(time.hour)}:${pad(time.minute)}`;
     const sky = isSnowing(world) ? '❄ 雪' : weather[world.weather] || world.weather;
     byId('weather').textContent = sky;
+    const moon = time.phase === '夜' ? moonPhase(world.tick) : null;
+    dial.hidden = !moon;
+    if (moon && moon.phase !== lastPhase) {
+      dial.setAttribute('aria-label', moon.name);
+      paintMoon(dial, moon);
+      lastPhase = moon.phase;
+    }
     document.body.dataset.phase = time.phase;
     document.body.dataset.weather = world.weather;
     const action = highlight ?? describeAction(world, pose);

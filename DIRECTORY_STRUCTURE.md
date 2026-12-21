@@ -25,6 +25,12 @@
 
 [広場・敷石・花壇の描画](src/rendering/village.js)は現在の建物と踏み跡を読み、[夢のしぐさ](src/rendering/dream-poses.js)は一人と二人の雲で共有する。[建物と親子の小窓](src/ui/story-picture.js)は完成記録や習得時のしぐさと観察対象を照合し、字幕を配置した後の空きに表示する。
 
+## 散歩と日々の変化
+
+[散歩](src/character/walks.js)は前回の終点と景色から次の場所を比べる。[小さな地図](src/rendering/stroll-map.js)と字幕は決まった行き先と実際の経路を読む。[月と水面](src/rendering/moonlight.js)は時刻欄・池・自動観察で満ち欠けを共有する。[花の輪郭](src/rendering/wildflowers.js)は庭の小花と地図・種箱の見本に使う。
+
+[ふたりの記録](src/records/friendships.js)は仲良しの判定と過ごした時間を集め、[仲間一覧](src/ui/friendships.js)と[自動観察の小窓](src/ui/garland.js)から[花飾りの絵](src/rendering/friendship.js)を描く。宝物に結ぶ花色の玉は[観賞時に記録・検証](src/character/treasures.js)し、[思い出帳](src/ui/treasure-album.js)で花のあった場所をたどる。
+
 ## テスト
 
 [実行手順](README.md#テスト)と[変更対象ごとの確認項目](AGENTS.md#確認の選び方)を参照する。コマンドは [package.json](package.json) で定義する。
