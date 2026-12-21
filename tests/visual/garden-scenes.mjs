@@ -46,7 +46,7 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
           for (const a of w.characters) Object.assign(a.character, { path: [{ x: a.character.x + 1, y: c.y }], action: 'walk' });
         } else if (kind === 'rainbow') {
           w.seasons.rainbow = 470;
-          w.trees[0].giant = 1;
+          Object.assign(w.trees[0], { x: c.x - 4, y: c.y - 1, giant: 1 });
         } else if (kind === 'snow') {
           w.weather = 'rain';
           w.seasons.snow = 1;
@@ -89,6 +89,16 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
         }
         states.push(kind);
         context.drawImage(canvas, x, y, 192, 144, i % 3 * 192, Math.floor(i / 3) * 144, 192, 144);
+        if (kind === 'rainbow') {
+          // 虹の左側が大樹の幹を横切る列で、虹の有無だけを変えて比べる。
+          const trunkX = scene.offsetX + (w.trees[0].x + .5) * scene.tile;
+          const column = () => new Uint32Array(canvas.getContext('2d').getImageData(trunkX, y, 1, 144).data.buffer);
+          const rainbow = column();
+          w.seasons.rainbow = null;
+          paint();
+          const clear = column();
+          if (rainbow.filter((pixel, row) => pixel !== clear[row]).length < 7) throw Error('大樹の幹で虹が途切れています');
+        }
       }
       sheet.style.cssText = 'position:fixed;inset:0;z-index:10000;width:100vw;height:100vh;object-fit:contain;background:#223e34;image-rendering:pixelated';
       document.body.append(sheet);

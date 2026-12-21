@@ -1771,7 +1771,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
     }, light.moon, seed);
     drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind, reflected, light.moon);
     drawSeasonLife(ctx, source, scene, season, time, drawings);
-    drawRainbow(ctx, world, scene, visibleBounds);
     const paintTreeShape = treeShapesForFrame(scene, foliage, time, world.weather === 'rain');
     // 粗い遮蔽範囲は従来の時刻0/雨なしを保つ。揺れる葉の形と混ぜない。
     const overlapTreeShape = time === 0 && world.weather !== 'rain' ? paintTreeShape
@@ -2043,6 +2042,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
         world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits, world.character.actionTicks);
     }
+    drawRainbow(ctx, world, scene, visibleBounds);
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds, dreamBounds };
 

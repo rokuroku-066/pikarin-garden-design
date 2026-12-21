@@ -102,7 +102,7 @@ export function drawSeasonLife(ctx, world, scene, season, time, drawings) {
   }
 }
 
-/** 虹は視野いっぱいに弧を描く。地面の上、人物や木の奥に置く。 */
+/** 庭の最前面に、Canvas上の表示範囲に合わせて虹を描く。 */
 export function drawRainbow(ctx, world, scene, bounds) {
   if (world.simulationVersion < 57 || world.seasons?.rainbow == null) return;
   const age = world.tick - world.seasons.rainbow;
@@ -111,7 +111,7 @@ export function drawRainbow(ctx, world, scene, bounds) {
   const { left, top, right, bottom } = bounds ?? { left: 0, top: 0, right: scene.pixelWidth, bottom: scene.pixelHeight };
   const width = right - left, height = bottom - top;
   const radius = Math.round(width * .47), rise = Math.min(radius, Math.round(height * .5));
-  const cx = Math.round((right + left) / 2 - scene.offsetX), cy = Math.round(top + height * .22 + rise - scene.offsetY);
+  const cx = Math.round((right + left) / 2), cy = Math.round(top + height * .22 + rise);
   const band = Math.max(1, Math.round(Math.min(width, height) / 90));
   // 横一列ずつ外の弧から内の弧へ。隣り合う色の境界を共有して隙間を作らない。
   ctx.save();
