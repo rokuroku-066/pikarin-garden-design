@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
@@ -13,7 +14,8 @@ import { gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scen
 test('風の葉、来訪者、失敗の途中を実際に保存し、運搬物と行動の続きが一致する', () => {
   const w = createWorld();
   const seen = new Set();
-  for (let i = 0; i < 4800; i++) {
+  // 小鳥が遠くへ運んだ種が芽吹く庭では、カエルとの出会いは3日目。
+  for (let i = 0; i < 3 * TICKS_PER_DAY; i++) {
     stepWorld(w);
     const moment = w.outings.pauses[0] ?? w.outings.trips[0];
     if (!moment || seen.has(moment.kind)) continue;

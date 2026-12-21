@@ -7,9 +7,11 @@ import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { savedWorld } from './saved-garden.mjs';
 
-// 標準の庭をそのまま進め、夢の途中から起きて実の木へ向かうところを確認する。
+// 計算版61の標準の庭で、夢の途中から起きて実の木へ向かう場面を再現する。
 export async function nightMealCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(createWorld(), 1721);
+  const world = createWorld();
+  world.simulationVersion = 61;
+  stepWorld(world, 1721);
   const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');
