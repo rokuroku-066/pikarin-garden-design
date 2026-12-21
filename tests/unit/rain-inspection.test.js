@@ -197,10 +197,10 @@ test('木陰から手前の水たまりを眺め、完了後は同じ寄り道�
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 
-test('旧版や雪の日、石の下や浅いくぼみ、木陰から見えない水たまりへは出発しない', () => {
+test('旧版や雪の日、浅いくぼみ、木陰から見えない水たまりへは出発しない', () => {
   for (const change of [
     w => w.simulationVersion = 59, w => w.config.season = 'winter',
-    w => tileAt(w, 12, 11).stone = true, w => tileAt(w, 12, 11).puddle = 0.23,
+    w => tileAt(w, 12, 11).puddle = 0.23,
     w => tileAt(w, 12, 10).shade = 0,
     w => { tileAt(w, 12, 10).puddle = 0.6; tileAt(w, 12, 9).shade = 0; },
   ]) {

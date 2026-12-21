@@ -95,7 +95,6 @@ export function completeLightSharing(world) {
   c.light -= amount;
   world.stats.lightGifts += 1;
   flower.lightGifts = (flower.lightGifts ?? 0) + 1;
-  if (world.actor && !world.social.caredFlowers.includes(flower.id)) world.social.caredFlowers.push(flower.id);
   recordEventAt(world, 'light-gift', `小花へ光を分けた（${flower.x + 1}, ${flower.y + 1}）。`, flower, { flowerId: flower.id });
   return { flower, amount, received };
 }

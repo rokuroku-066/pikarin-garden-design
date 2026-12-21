@@ -18,8 +18,8 @@ import { validateSeasons } from '../simulation/seasons.js';
 import { validateOutings } from '../simulation/outings.js';
 import { validateSettlements } from '../simulation/settlements.js';
 
-export const SAVE_KEY = 'pikarin-garden.v3.world';
-export const BACKUP_KEY = 'pikarin-garden.v3.backup';
+export const SAVE_KEY = 'pikarin-garden.v' + SAVE_VERSION + '.world';
+export const BACKUP_KEY = 'pikarin-garden.v' + SAVE_VERSION + '.backup';
 
 const ACTIONS = ['explore', 'walk', 'forage', 'carry', 'eat', 'sleep', 'sunbathe', 'shelter', 'rest'];
 const INTENTS = ['explore', 'forage', 'carry', 'sleep', 'sunbathe', 'shelter'];
@@ -164,7 +164,6 @@ export function validateWorld(world) {
     for (const tile of world.tiles) {
       requireThat(isRecord(tile), '地形セル');
       choice(tile.terrain, ['land', 'water'], '地形の種類');
-      if (tile.stone !== undefined) requireThat(tile.stone === true && tile.terrain === 'land', '飛び石');
       for (const key of ['grass', 'moisture', 'fertility', 'wear', 'shade']) {
         number(tile[key], 0, 1, `地形.${key}`);
       }
@@ -290,7 +289,7 @@ export function validateWorld(world) {
     integer(world.stats.treesFelled, '統計.treesFelled');
     integer(world.stats.lightGifts, '統計.lightGifts');
     for (const key of ['nestFurnishings', 'nestTendings']) integer(world.stats[key], `統計.${key}`);
-    requireThat(validateProgression(world), '手入れ、暮らしと記録');
+    requireThat(validateProgression(world), '交流と記録');
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '保存データを検査できませんでした。' };
@@ -388,13 +387,6 @@ function inspectCharacter(world, checks) {
   if (character.inspectKind === 'puddle') {
     requireThat(world.simulationVersion >= 60 && character.intent === 'inspect'
       && character.target && character.target.y < height - 1 && character.path.length <= 4, '水たまりの観察位置');
-  }
-  if (character.shortcut !== undefined) {
-    const shortcut = character.shortcut;
-    point(shortcut, '近道の飛び石');
-    integer(shortcut.savedSteps, '近道の歩数', width * height);
-    requireThat(shortcut.savedSteps > 0 && character.path.length && character.target
-      && world.tiles[shortcut.y * width + shortcut.x].stone, '近道の途中');
   }
   let previous = character;
   for (const step of character.path) {

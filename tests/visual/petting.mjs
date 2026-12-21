@@ -7,7 +7,6 @@ import { validateWorld } from '../../src/persistence/storage.js';
 
 export async function pettingCase(isolatedPage, output, width) {
   const world = createWorld();
-  world.progress.tutorial = 'done';
   socialAction(world, { type: 'pet' }, true);
   world.tick += Math.floor(RESPONSE_TICKS / 2);
   assert.deepEqual(validateWorld(world), { ok: true });

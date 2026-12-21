@@ -9,7 +9,7 @@ import { drawPikarin, GROWTH_TICKS, pikarinScale } from '../rendering/pikarin.js
 import { coatTone } from '../rendering/coat.js';
 import { drawGroupMark, groupMarks } from '../rendering/group-map.js';
 import { describeAction } from './narrative.js';
-import { button, el, percent, pos, row } from './elements.js';
+import { button, el, familyName, percent, pos, row } from './elements.js';
 import { paintFlower } from './icons.js';
 import { showFamilyHabits } from './family-habits.js';
 import { showFamilyHeight } from './family-height.js';
@@ -176,13 +176,47 @@ function status(world, actor) {
   return [stages[stageOf(actor)], age(actor), '健康 ' + Math.ceil(actor.health) + '%', ...notes].join(' · ');
 }
 
-export function friend(world, content, { open }) {
+function giftPicker(world, content, queue) {
+  const gifts = el('details');
+  const flowers = el('select');
+  flowers.setAttribute('aria-label', '贈る花を選ぶ');
+  const give = button('贈る', () => queue({ type: 'gift', id: Number(flowers.value) }));
+  flowers.onchange = () => { give.disabled = !flowers.value; };
+  gifts.append(el('summary', '花を贈る'), el('small', '選んだ花と同じ色の花飾りを寝床に贈ります。庭の花はそのまま咲き続けます。'),
+    row(flowers, give));
+  content.append(gifts);
+  let previous;
+  return () => {
+    const blooms = world.flowers.filter(plant => plant.phase === 'bloom');
+    const current = world.social.decoration?.id;
+    const key = current + '/' + blooms.map(plant => plant.id).join(',');
+    if (key === previous) return;
+    previous = key;
+    const selected = flowers.value;
+    flowers.replaceChildren(new Option(blooms.length ? '贈る花を選ぶ' : '今は咲いていません', ''));
+    for (const flower of blooms) {
+      const color = flowerColorName(flower.heritage?.color);
+      const name = flower.heritage ? familyName(world, flower) : '小花';
+      const label = name + (color ? '・' + color : '') + pos(flower);
+      const option = new Option(flower.id === current ? label + '　飾っています' : label, flower.id);
+      option.disabled = flower.id === current;
+      flowers.add(option);
+    }
+    if (blooms.some(plant => plant.id !== current && String(plant.id) === selected)) flowers.value = selected;
+    flowers.disabled = !blooms.length;
+    give.disabled = !flowers.value;
+  };
+}
+
+export function friend(world, content, { open, queue }) {
+  const refreshGifts = giftPicker(world, content, queue);
   const actor = world.actor;
   const identity = el('p'), health = el('p');
   content.append(row(portrait(actor), identity), health, nature(actor),
     row(button('家系図', () => open('memories', { kin: actor.id })),
       button('癖と宝物', () => open('memories', 'keepsakes'))));
   return () => {
+    refreshGifts();
     const friend = bestFriend(world, actor.id);
     identity.textContent = groupName(actor.groupId) + '　' + age(actor) + '　' + stages[stageOf(actor)]
       + (friend ? '　仲良しの' + friend + '号' : '');

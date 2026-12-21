@@ -7,7 +7,6 @@ import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout
 // 日付が変わる夜に2輪の間を往復する。観察先を指定し、記憶と足あとは実際の行動から作る。
 function reunion() {
   const world = createWorld();
-  world.progress.tutorial = 'done';
   world.tick = 1750;
   const [edge, other] = world.flowers;
   Object.assign(edge, { x: world.width - 1, y: 20, phase: 'bloom', progress: 0 });

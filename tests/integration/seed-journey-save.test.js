@@ -91,10 +91,6 @@ test('毛についた種と手に持つ種の両方を数え、上限超過、�
     w => { w.flowerSeeds[0].id = 0; },
     w => { w.social.seed.journey = w.characters[0].travellingSeed.journey; },
     w => { w.social.task = { kind: 'pick', target, site, seedId: 0 }; w.social.seed = null; },
-    w => {
-      const op = { type: 'collect', kind: 'flower', id: 0 };
-      w.progress.queue.push({ seq: w.progress.nextSeq++, tick: w.tick + 1, op });
-    },
   ]);
 });
 
@@ -111,7 +107,6 @@ test('運搬中と落下後の種の由来、座標、時刻、年齢の破損�
     w => { held(w).age = FLOWER_SEED_LIFETIME; },
     w => { held(w).flight = 1; },
     w => { held(w).plantedBy = 'player'; },
-    w => { held(w).firstGift = true; },
   ]);
   const restored = resume(world);
   while (held(world) && world.tick < ENVIRONMENT_INTERVAL) stepWorld(world);

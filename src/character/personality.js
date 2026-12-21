@@ -1,7 +1,7 @@
 import { HABIT_KINDS, habitStyleFor } from './family-habits.js';
 import { rememberPractice } from './habit-moments.js';
 import { recordEventAt } from '../simulation/events.js';
-import { distance, tileAt } from '../simulation/spatial.js';
+import { distance } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
 import { leaveFlowerGlow } from '../simulation/flower-glow.js';
 import { currentVisit, rememberFlower, validFlowerMemory } from './flower-memory.js';
@@ -21,7 +21,7 @@ const subjects = {
 };
 const dreamPriority = ['fruit', 'flower', 'play', 'butterfly'];
 const feelings = {
-  'nest-build': 'proud', 'nest-furnish': 'proud', 'joint-repair': 'proud', plant: 'proud',
+  'nest-build': 'proud', 'nest-furnish': 'proud', plant: 'proud',
   'treasure-found': 'surprise', 'treasure-home': 'proud', 'bird-watch': 'surprise',
   play: 'joy', butterfly: 'joy', 'chase-firefly': 'joy',
 };
@@ -30,11 +30,11 @@ const reactions = {
   sprout: 'proud', 'return-gift': 'proud',
 };
 const feelingTicks = 12;
-const gestureTicks = kind => kind === 'hop' ? 4 : 8;
+const gestureTicks = 8;
 
 export function initializePersonality(world) {
   world.personality = {
-    practice: { hop: 0, fruit: 0, pillow: 0, bow: 0 },
+    practice: { fruit: 0, pillow: 0, bow: 0 },
     gesture: null, feeling: null, impression: null, dream: null,
   };
 }
@@ -70,7 +70,6 @@ function inScene(world, kind) {
     case 'pillow': return c.action === 'sleep' && distance(c, world.nest) === 0 && world.nest.furnishings?.pillow > 0;
     case 'bow': return c.action === 'inspect' && c.inspectKind === 'flower'
       && world.flowers.some(f => f.id === c.inspectFlowerId && f.phase === 'bloom');
-    case 'hop': return c.action !== 'sleep' && c.action !== 'eat';
     default: return false;
   }
 }
@@ -84,13 +83,10 @@ function remember(p, subject) {
 export function updatePersonality(world, moved) {
   const { personality: p, character: c, tick, diary } = world;
   const g = p.gesture;
-  if (g && (tick - g.tick >= gestureTicks(g.kind) || !inScene(world, g.kind))) p.gesture = null;
+  if (g && (tick - g.tick >= gestureTicks || !inScene(world, g.kind))) p.gesture = null;
   if (p.feeling?.until <= tick) p.feeling = null;
   if (moved) leaveFlowerGlow(world);
   // 到着時の歩行補間を待ち、同じ行動については一度だけ数える。
-  if (moved && inScene(world, 'hop') && tileAt(world, c.previousX, c.previousY).stone && !tileAt(world, c.x, c.y).stone) {
-    practice(world, 'hop');
-  }
   if (c.actionTicks === 3) {
     if (inScene(world, 'fruit')) practice(world, 'fruit');
     else if (inScene(world, 'pillow')) practice(world, 'pillow');
@@ -158,7 +154,7 @@ export function validPersonality(world) {
   const { gesture: g, feeling, dream, impression } = p;
   if (g !== null) {
     if (!HABIT_KINDS.includes(g?.kind) || !Number.isSafeInteger(g.tick) || g.tick < 0 || g.tick > world.tick
-      || world.tick - g.tick >= gestureTicks(g.kind) || !inScene(world, g.kind)) return false;
+      || world.tick - g.tick >= gestureTicks || !inScene(world, g.kind)) return false;
     const style = habitStyle(world, g.kind);
     if (g.double !== style.double || p.practice[g.kind] !== style.threshold) return false;
   }

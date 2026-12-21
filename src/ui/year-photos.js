@@ -56,7 +56,7 @@ function comparison(world, entry, photo, card, focus) {
 
   function shoot() {
     tick = world.tick;
-    now = gardenPhoto(root, { type: 'season' });
+    now = gardenPhoto(root);
     const site = world.settlements?.find(item => item.groupId === world.actor?.groupId);
     const places = new Map([['全景', null]]);
     if (world.nest && photoCrop(layout, world.nest, legacy)) places.set('今の寝床', { x: world.nest.x, y: world.nest.y });

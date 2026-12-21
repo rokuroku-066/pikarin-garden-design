@@ -1,11 +1,10 @@
 import { nextRandom } from '../core/random.js';
 import { isClaimed } from '../simulation/actors.js';
-import { addToBox, canPlant } from '../progression/lineage.js';
+import { canPlant } from '../progression/lineage.js';
 import { flowerSiteQuality } from '../simulation/ecology.js';
 import { recordEvent } from '../simulation/events.js';
-import { inheritHeritage, neutralHeritage } from '../simulation/heritage.js';
+import { neutralHeritage } from '../simulation/heritage.js';
 import { canRelocateTo } from '../simulation/homes.js';
-import { enjoyOrnament, ornamentPlan } from '../simulation/ornaments.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { dayInfo, daylight } from '../simulation/time.js';
 import { rememberLeisure } from '../simulation/friends.js';
@@ -108,7 +107,7 @@ export function socialCandidates(world, night = false) {
   }
   offer(plantingPlan(world), 2.6);
   if (s.history.gift.days >= 3 && s.lastReturn < s.history.gift.lastDay && distance(c, world.nest) <= 8) {
-    const choices = world.trees.filter(tree => !tree.dormant && tree.fruit >= 2 && distance(tree, c) <= 6
+    const choices = world.trees.filter(tree => tree.fruit >= 2 && distance(tree, c) <= 6
       && !isClaimed(world, 'forage', tree) && !isClaimed(world, 'stockForage', tree)
       && !world.characters?.some(a => a.social.task?.kind === 'return' && a.social.task.id === tree.id));
     const chosen = s.choices.filter(item => item.kind === 'tree' && choices.some(tree => tree.id === item.id))
@@ -116,21 +115,11 @@ export function socialCandidates(world, night = false) {
     const tree = choices.find(item => item.id === chosen?.id) ?? choices[0];
     if (tree) offer({ kind: 'return', target: point(tree), id: tree.id }, 1.6);
   }
-  const discovery = s.discovery;
-  if (discovery && distance(discovery, c) <= 5) {
-    const flower = world.flowers.find(f => f.id === discovery.flowerId && f.phase === 'bloom');
-    if (flower) offer({ kind: 'report', target: point(flower), id: flower.id }, 1.5);
-    else s.discovery = null;
+  const target = s.lastVisit;
+  if (target && distance(c, target) > 0 && distance(c, target) <= 8) {
+    offer({ kind: 'visit', target: point(target) }, 0.4);
   }
-  for (const target of [s.rest, s.lastVisit]) {
-    if (target && distance(c, target) > 0 && distance(c, target) <= 8) {
-      offer({ kind: 'visit', target: point(target) }, 0.4);
-    }
-  }
-  if (s.invitationUntil <= world.tick) {
-    offer(strollPlan(world), 1.1);
-    offer(ornamentPlan(world), 1.1);
-  }
+  if (s.invitationUntil <= world.tick) offer(strollPlan(world), 1.1);
   return plans;
 }
 
@@ -183,21 +172,14 @@ function finishSocial(world, finish) {
   finish(c);
 }
 
-function lookAround(world, task) {
+function lookAround(world) {
   const c = world.character;
-  const flower = task.kind === 'stroll' && flowerAtStop(world);
-  const viewing = task.kind === 'ornament' ? task : ornamentPlan(world, true);
-  const subject = flower || viewing?.site;
-  if (!subject) return;
-  c.facing = subject.x > c.x ? 'right' : subject.x < c.x ? 'left'
-    : subject.y > c.y ? 'front' : 'back';
-  if (c.actionTicks < PAUSE_TICKS) return;
-  if (flower) {
-    if (detourFlowerAtStop(world)) {
-      recordEvent(world, 'stroll-return', '回り道で見つけたお花、また見に来たよ。', { ...point(flower), flowerId: flower.id });
-    }
-  } else if (enjoyOrnament(world, viewing)) {
-    rememberChoice(world, 'ornament', viewing.site);
+  const flower = flowerAtStop(world);
+  if (!flower) return;
+  c.facing = flower.x > c.x ? 'right' : flower.x < c.x ? 'left'
+    : flower.y > c.y ? 'front' : 'back';
+  if (c.actionTicks >= PAUSE_TICKS && detourFlowerAtStop(world)) {
+    recordEvent(world, 'stroll-return', '回り道で見つけたお花、また見に来たよ。', { ...point(flower), flowerId: flower.id });
   }
 }
 
@@ -231,14 +213,8 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
     } else move(world);
     return;
   }
-  if (task.kind === 'stroll' || task.kind === 'ornament') lookAround(world, task);
+  if (task.kind === 'stroll') lookAround(world);
   if (c.actionTicks < PAUSE_TICKS) return;
-  if (task.kind === 'ornament') {
-    rememberLeisure(world, task.kind);
-    s.lastChoice = task.kind;
-    finishSocial(world, finish);
-    return;
-  }
   if (task.kind === 'stroll' && task.index === 0) {
     const next = { ...task, target: task.stops[1], index: 1, detour: null };
     if (!startSocial(world, next, start)) finishSocial(world, finish);
@@ -278,7 +254,7 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
       return;
     }
   } else if (task.kind === 'return') {
-    const tree = world.trees.find(item => item.id === task.id && !item.dormant && item.fruit >= 2);
+    const tree = world.trees.find(item => item.id === task.id && item.fruit >= 2);
     if (tree && startSocial(world, { kind: 'deliver', target: point(world.nest) }, start)) {
       tree.fruit -= 1;
       world.stats.fruitHarvested += 1;
@@ -288,28 +264,19 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
     }
   } else if (task.kind === 'deliver') {
     const treeId = s.fruit.id;
-    addToBox(world, { heritage: inheritHeritage(world, s.fruit), parents: [treeId] }, 'tree');
     s.fruit = null;
     s.lastReturn = day;
     world.progress.saveTick = world.tick;
     react(world, 'return-gift');
-    recordEvent(world, 'return-gift', 'お返しに木の実を届けたよ。種は種箱へ。', {
+    recordEvent(world, 'return-gift', 'お返しに木の実を届けたよ。', {
       ...point(c), treeId, important: true, photo: true,
     });
-  } else if (task.kind === 'report') {
-    const flower = world.flowers.find(f => f.id === task.id && f.phase === 'bloom');
-    if (flower) {
-      s.report = { ...point(flower), flowerId: flower.id, type: 'bloom' };
-      react(world, 'notice');
-      recordEvent(world, 'report', 'ここにお花が咲いたよ！', { ...point(flower), flowerId: flower.id });
-    }
-    s.discovery = null;
   } else if (task.kind === 'invite') {
     react(world, 'invite', 32);
     recordEvent(world, 'invite', '光をころがして、遊びに誘ってくれた。', { ...point(c), important: !s.lastInvite });
     s.lastInvite = day;
   } else if (task.kind === 'visit') {
-    recordEvent(world, 'visit', s.rest && !distance(c, s.rest) ? '前のおうちでひと休み。' : '一緒に遊んだ場所に来たよ。', point(c));
+    recordEvent(world, 'visit', '一緒に遊んだ場所に来たよ。', point(c));
   } else {
     const text = { play: '一緒に光を追いかけたよ。', butterfly: '蝶を追いかけた。', firefly: '蛍を追いかけた。' };
     completePlay(world, task.kind);

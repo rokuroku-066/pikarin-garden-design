@@ -7,7 +7,7 @@ import { createWorld } from '../../src/simulation/world.js';
 export function storyGarden() {
   const world = createWorld({ seed: '家族の記憶', season: 'autumn' });
   world.tick = DAY * DAYS_PER_SEASON;
-  recordEvent(world, 'season', '秋の庭', { photo: true, color: '#ffefa1', areas: [] });
+  recordEvent(world, 'season', '秋の庭', { photo: true, color: '#ffefa1' });
   const previous = structuredClone(world);
   const first = world.characters[0];
   const { x, y } = first.character;

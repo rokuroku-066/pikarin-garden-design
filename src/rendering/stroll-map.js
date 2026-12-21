@@ -32,10 +32,10 @@ export function paintStrollMap(canvas, world, actor) {
     for (let i = Math.max(0, Math.floor(x - 38 / size)); i < world.width && px(i - .5) < 74; i++) {
       const tile = world.tiles[j * world.width + i];
       const water = tile.terrain === 'water' || tile.puddle > .35 || tile.shallow > .2;
-      const base = tile.stone ? '#f6e4c3' : water ? '#72c4d2' : tile.wear > .4 ? '#d9ae75'
+      const base = water ? '#72c4d2' : tile.wear > .4 ? '#d9ae75'
         : tile.shade > .4 ? '#77ae72' : grass;
       rect(base, px(i - .5), py(j - .5), Math.ceil(size), Math.ceil(size));
-      if (hash(i, j) % 4 === 0 && !tile.stone) {
+      if (hash(i, j) % 4 === 0) {
         if (water) rect('#c6f3ea', px(i) - 1, py(j), 3, 1);
         else if (base === grass) {
           rect('#ffffff66', px(i) - 1, py(j), 2, 1);

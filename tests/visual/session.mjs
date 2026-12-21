@@ -22,11 +22,11 @@ export async function sessionCase(browser, origin) {
       delete old.records;
       localStorage.setItem(SAVE_KEY, '{broken');
       localStorage.setItem(BACKUP_KEY, JSON.stringify(old));
-      const request = indexedDB.open('pikarin-garden.v2', 1);
+      const request = indexedDB.open('pikarin-garden.v3', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('worlds');
       const oldDatabase = await requested(request);
       await transact(oldDatabase, ['worlds'], 'readwrite', store => {
-        store.put({ world: { version: 2, simulationVersion: 46 } }, 'primary');
+        store.put({ world: { version: 3, simulationVersion: 62 } }, 'primary');
       });
       const session = createGardenSession();
       window.testSession = session;
@@ -37,10 +37,10 @@ export async function sessionCase(browser, origin) {
       if (!saved.ok) throw new Error(saved.error);
       const oldSave = await transact(oldDatabase, ['worlds'], 'readonly', store => requested(store.get('primary')));
       oldDatabase.close();
-      return { source: opened.source, readOnly: opened.readOnly, absence: opened.absence,
-        unchanged: oldSave?.world.version === 2 && localStorage.getItem(BACKUP_KEY) === JSON.stringify(old) };
+      return { source: opened.source, readOnly: opened.readOnly,
+        unchanged: oldSave?.world.version === 3 && localStorage.getItem(BACKUP_KEY) === JSON.stringify(old) };
     });
-    assert.deepEqual(before, { source: null, readOnly: false, absence: 0, unchanged: true });
+    assert.deepEqual(before, { source: null, readOnly: false, unchanged: true });
     const otherTab = await other.evaluate(async () => {
       const { createGardenSession } = await import('/src/persistence/session.js');
       const session = createGardenSession();
@@ -73,8 +73,6 @@ export async function sessionCase(browser, origin) {
       const { testSession: session, testWorld: world } = window;
       const now = Date.now();
       Date.now = () => now;
-      const start = BigInt(world.progress.balance);
-      const blooms = world.flowers.filter(flower => flower.phase === 'bloom').length;
       await Promise.all([session.save(world, { away: true }), session.save(world, { away: true })]);
       Date.now = () => now + 8 * 3600000;
       const reloaded = await session.resume(world);
@@ -82,12 +80,10 @@ export async function sessionCase(browser, origin) {
       await session.save(reloaded.world, { away: true });
       const again = await session.resume(reloaded.world);
       await session.close();
-      return { expected: Math.floor((20 + blooms) * 8 / 10), reward: reloaded.absence, second: again.absence,
-        tick: again.world.tick, rng: again.world.rngState, delta: Number(BigInt(again.world.progress.balance) - start) };
+      return { unchanged: JSON.stringify(again.world) === JSON.stringify(world),
+        tick: again.world.tick, rng: again.world.rngState };
     });
-    assert.equal(resumed.reward, resumed.expected);
-    assert.equal(resumed.second, 0);
-    assert.equal(resumed.delta, resumed.reward * 1000000);
+    assert.equal(resumed.unchanged, true, '長時間離れても庭の保存内容が変わらない');
     assert.equal(resumed.tick, first.world.tick);
     assert.equal(resumed.rng, first.world.rngState);
 

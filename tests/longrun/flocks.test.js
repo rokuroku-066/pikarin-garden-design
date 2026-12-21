@@ -59,7 +59,7 @@ for (const [climate, seed] of scenarios) {
       result.arrivals += p.arrivals - arrivals;
       result.meals += w.stats.meals - meals;
       result.fruit += p.samples.at(-1).stock;
-      const mature = w.trees.filter(t => t.growth >= 0.8 && !t.dormant);
+      const mature = w.trees.filter(t => t.growth >= 0.8);
       result.matureTrees += mature.length;
       result.outerTrees += mature.filter(outside).length;
       result.outerHomes += w.nests.filter(outside).length;

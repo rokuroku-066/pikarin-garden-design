@@ -11,7 +11,7 @@ const year = DAYS_PER_SEASON * SEASONS.length * TICKS_PER_DAY;
 const point = ({ x, y }) => ({ x, y });
 const allActors = world => [...world.characters, ...world.population.history];
 
-// 手入れなしの庭で、放たれた種をIDごとに追う。着地した一粒は発芽か寿命でしか消えない。
+// 放たれた種をIDごとに追う。手で拾い直した種は旅を終えるが、発芽か寿命までは総数に含める。
 function survey(world) {
   const live = new Map(), riding = new Map(), sprouts = new Map(), latest = new Map();
   const trips = { taken: 0, returned: 0, lost: 0, landed: 0, nextGeneration: 0, afterFounder: 0,
@@ -19,13 +19,29 @@ function survey(world) {
   const initial = world.flowers.length;
   let peakResidents = 0, peakFlowers = 0, peakSeeds = 0, fullDays = 0;
   for (let tick = 1; tick <= year; tick++) {
+    const held = world.characters.flatMap(a => a.social.seed ? [a.social.seed.id] : []);
     stepWorld(world);
     const update = tick % ENVIRONMENT_INTERVAL === 0;
-    if (!update && !riding.size && !world.characters.some(a => a.travellingSeed)) continue;
+    if (!update && !riding.size && !held.length && !world.characters.some(a => a.travellingSeed || a.social.seed)) continue;
     const seeds = [...world.flowerSeeds];
     for (const actor of world.characters) {
-      if (actor.social.seed) seeds.push(actor.social.seed);
+      const { seed } = actor.social;
+      if (seed) {
+        seeds.push(seed);
+        assert.equal(seed.journey, undefined);
+        delete live.get(seed.id).journey;
+      }
       if (actor.travellingSeed) seeds.push(actor.travellingSeed);
+    }
+    // 手で運ぶ間は加齢せず、植え終えたときだけ発芽までの日数を数え直す。
+    for (const id of held) {
+      const item = live.get(id);
+      const seed = seeds.find(s => s.id === id);
+      assert.deepEqual(seed.heritage, item.heritage);
+      if (seed.plantedBy === 'pikarin') {
+        assert.equal(seed.age, 0);
+        item.born = tick - tick % ENVIRONMENT_INTERVAL;
+      } else if (update) item.born += ENVIRONMENT_INTERVAL;
     }
     if (update) {
       const ids = new Set(seeds.map(s => s.id));
@@ -98,7 +114,7 @@ function survey(world) {
       const journey = { actorId: actor.id, tick, from: point(actor.character) };
       assert.deepEqual(seed.journey, journey);
       assert.deepEqual(point(seed), journey.from);
-      assert.ok(!seed.flight && !seed.firstGift && !seed.plantedBy && !live.get(seed.id).journey);
+      assert.ok(!seed.flight && !seed.plantedBy && !live.get(seed.id).journey);
       assert.ok(!world.flowerSeeds.some(s => s.id === seed.id));
       riding.set(seed.id, journey);
       trips.taken++;

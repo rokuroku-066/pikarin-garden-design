@@ -1,24 +1,20 @@
-import { ENVIRONMENT_INTERVAL, NEST_MATERIAL_CAPACITY } from '../core/config.js';
+import { ENVIRONMENT_INTERVAL } from '../core/config.js';
 import { recordEvent } from '../simulation/events.js';
-import { isClaimed } from '../simulation/actors.js';
-import { HERITAGE_FIELDS, materialProfile, mixMaterial } from '../simulation/heritage.js';
+import { HERITAGE_FIELDS, materialProfile } from '../simulation/heritage.js';
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.js';
-import { hasRelocationSpace, updateNestComfort } from '../simulation/homes.js';
 import { nestRoofProtection } from '../simulation/nest-furnishing.js';
-import { ornamentViewingSpots } from '../simulation/ornaments.js';
-import { distance, findPath, fixtureAt, isWalkable, neighbors, ornamentAt, tileAt } from '../simulation/spatial.js';
+import { distance, neighbors, tileAt } from '../simulation/spatial.js';
 import { dayInfo } from '../simulation/time.js';
-import { LEAF_BUNDLE } from './plant-leaves.js';
 import { validWalks } from './walks.js';
 
 const PLACES = { path: '道のそば', home: '寝床の縁', shore: '水辺' };
-const FIELDS = ['play', 'gift', 'care'];
+const FIELDS = ['play', 'gift'];
 export const PLAY_STEPS = 3;
 export const RESPONSE_TICKS = 8;
-const HOBBIES = { play: '光遊び', butterfly: '蝶を追う', firefly: '蛍を追う', stroll: '寄り道コース', ornament: '飾りを眺める' };
+const HOBBIES = { play: '光遊び', butterfly: '蝶を追う', firefly: '蛍を追う', stroll: '寄り道コース' };
 const CHOICES = ['tree', 'leaf', 'twig', ...Object.keys(HOBBIES)];
-const TASKS = [...Object.keys(HOBBIES), 'invite', 'visit', 'pick', 'plant', 'return', 'deliver', 'report', 'pack'];
-const RESPONSES = ['pet', 'call', 'play', 'gift', 'stay', 'consider', 'notice', 'sprout', 'invite', 'other-home', 'return-gift'];
+const TASKS = [...Object.keys(HOBBIES), 'invite', 'visit', 'pick', 'plant', 'return', 'deliver', 'pack'];
+const RESPONSES = ['pet', 'call', 'play', 'gift', 'notice', 'sprout', 'invite', 'return-gift'];
 const position = ({ x, y }) => ({ x, y });
 const invalid = reason => ({ ok: false, reason });
 const valid = { ok: true };
@@ -26,11 +22,10 @@ const valid = { ok: true };
 export function initializeSocial(world) {
   world.social = {
     history: Object.fromEntries(FIELDS.map(key => [key, { days: 0, lastDay: 0, total: '0' }])),
-    learned: { path: [], home: [], shore: [] }, witnessed: [], planted: [], caredFlowers: [],
+    learned: { path: [], home: [], shore: [] }, planted: [],
     days: [], choices: [], lastChoice: null, lastVisit: null, lastInvite: 0, lastReturn: 0,
     invitationUntil: 0, response: null, task: null, seed: null, fruit: null,
-    suggestion: null, rest: null, decoration: null, packed: false, supplied: false,
-    report: null, discovery: null, roofMemory: null,
+    decoration: null, packed: false, report: null, roofMemory: null,
   };
   return world;
 }
@@ -60,62 +55,17 @@ export function socialAction(world, op, apply = false) {
   if (op.type === 'gift') {
     const flower = world.flowers.find(item => item.id === op.id);
     if (flower?.phase !== 'bloom') return invalid('咲いている花を選んでね');
-    if (flower.protected) return invalid('大切にしている花です');
+    if (s.decoration?.id === flower.id) return invalid('この花の飾りはもう持っています');
     if (s.packed || c.intent === 'relocate' || s.task?.kind === 'pack') return invalid('お引っ越しの後で贈ろう');
     if (!apply) return valid;
-    flower.phase = 'seed';
-    flower.progress = 0;
     s.decoration = { id: flower.id, family: flower.heritage?.family ?? 0,
       color: flower.heritage?.color ?? '#f5abaf', ...position(flower) };
     experience(world, 'gift');
     react(world, 'gift');
-    recordEvent(world, 'gift', 'もらったお花を、寝床のそばに飾ったよ。', {
+    recordEvent(world, 'gift', 'もらった花飾りを寝床にかけたよ。', {
       ...position(world.nest), flowerId: flower.id, family: s.decoration.family, parents: flower.parents ?? [],
       important: true, photo: true,
     });
-    return valid;
-  }
-  if (!Number.isInteger(op.x) || !Number.isInteger(op.y) || !isWalkable(world, op.x, op.y)) {
-    return invalid('庭の中の陸地を選んでね');
-  }
-  const tile = tileAt(world, op.x, op.y);
-  if (op.type === 'supply') {
-    if (tile.twigs < LEAF_BUNDLE) return invalid('小枝が一束ぶん足りません');
-    if (isClaimed(world, 'gather', op)
-      || (c.intent === 'gather' && c.materialKind === 'twig' && c.target && distance(c.target, op) === 0)) {
-      return invalid('ぴかりんが拾いに向かっています');
-    }
-    const nest = world.nest, capacity = NEST_MATERIAL_CAPACITY;
-    if (nest.twigs + LEAF_BUNDLE > capacity + Number.EPSILON * capacity) return invalid('寝床の小枝はいっぱいです');
-    if (!apply) return valid;
-    tile.twigs -= LEAF_BUNDLE;
-    mixMaterial(nest, 'twig', LEAF_BUNDLE, nest.twigs, materialProfile(tile));
-    nest.twigs = Math.min(capacity, nest.twigs + LEAF_BUNDLE);
-    updateNestComfort(world);
-    s.supplied = true;
-    recordEvent(world, 'supply', '寝床に小枝を一束届けた。', position(nest));
-    return valid;
-  }
-  if (op.type === 'suggest') {
-    if (!hasRelocationSpace(world, op) || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
-      || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone || fixtureAt(world, op)
-      || [...world.flowers, ...world.trees, ...world.bushes].some(plant => distance(plant, op) === 0)) {
-      return invalid('寝床から少し離れた、乾いた草地を選んでね');
-    }
-    if (!findPath(world, c, op)) return invalid('そこまで歩けないみたい');
-    if (apply) {
-      s.suggestion = position(op);
-      react(world, world.nest.dampExposure < 0.55 ? 'stay' : 'consider', 16);
-      recordEvent(world, 'suggest', '新しい寝床によさそうな草地を教えた。', position(op));
-    }
-    return valid;
-  }
-  if (op.type === 'rest') {
-    if (!world.abandonedNests.some(nest => distance(nest, op) === 0)) return invalid('以前の寝床を選んでね');
-    if (apply) {
-      s.rest = position(op);
-      recordEvent(world, 'rest-place', '前のおうちでひと休みできるようになった。', s.rest);
-    }
     return valid;
   }
   return invalid('そのふれあいは選べません');
@@ -128,52 +78,21 @@ export function plantingPlace(world, point) {
   return null;
 }
 
-export function witnessSowing(world, seed) {
-  if (!world.social || distance(seed, world.character) > 5 || world.character.action === 'sleep') return;
-  react(world, 'notice');
-  const place = plantingPlace(world, seed);
-  if (place && world.social.learned[place].length < 3) world.social.witnessed.push({ seedId: seed.id, place });
-}
-
-function recognizeBloom(world, flower) {
-  const s = world.social;
-  if (world.character.action === 'sleep' || distance(flower, world.character) > 5) return;
-  const index = s.witnessed.findIndex(item => item.seedId === flower.originSeedId);
-  if (index < 0) return;
-  const [{ place }] = s.witnessed.splice(index, 1), seen = s.learned[place];
+// 自然に開いた別々の株を、本人がその場で見届けたときだけ覚える。
+export function witnessBloom(world, flower) {
+  if (!world.social || flower.plantedBy === 'pikarin' || world.character.action === 'sleep'
+    || distance(flower, world.character) > 5) return;
+  const place = plantingPlace(world, flower);
+  if (!place) return;
+  const seen = world.social.learned[place];
   if (seen.includes(flower.id) || seen.length >= 3) return;
   seen.push(flower.id);
   if (seen.length === 3) {
     react(world, 'notice');
-    recordEvent(world, 'learn-sow', PLACES[place] + 'に種をまくと、お花が咲くんだね！', {
+    recordEvent(world, 'learn-sow', PLACES[place] + 'にお花が咲くんだね。今度は自分で種をまいてみるよ。', {
       ...position(flower), flowerId: flower.id, important: true,
     });
   }
-}
-
-export function witnessBloom(world, flower) {
-  if (!world.social) return;
-  if (flower.firstGift) react(world, 'notice', 16);
-  const cared = world.social.caredFlowers;
-  const index = cared.indexOf(flower.id);
-  if (index >= 0) cared.splice(index, 1);
-  if (flower.playerCare && (world.actor ? index >= 0 : flower.lightGifts > (flower.sharedGifts ?? 0))) {
-    flower.sharedGifts = flower.lightGifts;
-    experience(world, 'care');
-    recordEvent(world, 'joint-flower', '一緒にお世話した花が咲いたよ。', {
-      ...position(flower), flowerId: flower.id, important: true,
-    });
-  }
-  recognizeBloom(world, flower);
-  if (world.social.history.care.days >= 3) world.social.discovery = { ...position(flower), flowerId: flower.id };
-}
-
-export function sharedRepair(world) {
-  const s = world.social;
-  if (!s?.supplied) return;
-  s.supplied = false;
-  experience(world, 'care');
-  recordEvent(world, 'joint-repair', 'ふたりで寝床を直したよ。', { ...position(world.nest), important: true });
 }
 
 function today(world) {
@@ -224,17 +143,11 @@ export function tickSocial(world) {
   }
   if (s.response && s.response.until <= world.tick) s.response = null;
   if (world.tick % ENVIRONMENT_INTERVAL !== 0) return;
-  if (s.caredFlowers.length) s.caredFlowers = s.caredFlowers.filter(id => world.flowers.some(f => f.id === id));
   if (world.weather === 'rain' && distance(c, world.nest) < 2) {
     const protection = nestRoofProtection(world);
     if (protection > (s.roofMemory?.protection ?? 0)) {
       s.roofMemory = { ...materialProfile(world.nest), protection };
     }
-  }
-  if (s.witnessed.length) {
-    for (const flower of world.flowers) if (flower.phase === 'bloom') recognizeBloom(world, flower);
-    s.witnessed = s.witnessed.filter(item => world.flowerSeeds.some(seed => seed.id === item.seedId)
-      || world.flowers.some(flower => flower.originSeedId === item.seedId));
   }
   if (s.planted.length) {
     s.planted = s.planted.filter(id => {
@@ -286,18 +199,16 @@ function validTask(world, point) {
     || c.carrying !== null || c.carryingFrom !== null || c.intent !== 'social'
     || c.action !== (c.path.length ? 'walk' : 'social')) return false;
   if (['pick', 'plant', 'pack'].includes(task.kind) && !point(task.site)) return false;
-  if (task.kind === 'ornament' && (!point(task.site) || !ornamentAt(world, task.site)
-    || !ornamentViewingSpots(task.site).some(spot => !distance(spot, task.target)))) return false;
   if (task.kind === 'play' && (!point(task.previous) || !count(task.remaining)
     || task.remaining < 1 || task.remaining > PLAY_STEPS || distance(task.previous, task.target) !== 1)) return false;
-  if (['butterfly', 'firefly', 'report', 'return'].includes(task.kind) && !count(task.id)) return false;
+  if (['butterfly', 'firefly', 'return'].includes(task.kind) && !count(task.id)) return false;
   if (task.kind === 'pick' && (!count(task.seedId) || task.seedId >= world.nextFlowerSeedId)) return false;
   if (task.kind === 'pack' && (!s.decoration || s.packed || distance(task.target, world.nest))) return false;
   if ((task.kind === 'plant') !== (s.seed !== null) || (task.kind === 'deliver') !== (s.fruit !== null)) return false;
   if (task.kind === 'plant') {
     const seed = s.seed;
     if (!point(seed) || !count(seed.id) || seed.id >= world.nextFlowerSeedId || seed.flight !== 0
-      || seed.plantedBy || seed.firstGift || !count(seed.kind) || seed.kind > 2
+      || seed.plantedBy || !count(seed.kind) || seed.kind > 2
       || !count(seed.age) || seed.age >= FLOWER_SEED_LIFETIME || distance(task.site, task.target) !== 1
       || world.flowerSeeds.length >= MAX_FLOWER_SEEDS || world.flowerSeeds.some(other => other.id === seed.id)
       || (seed.heritage !== undefined && !validCargo(seed.heritage))) return false;
@@ -311,9 +222,7 @@ export function validateSocial(world) {
   const s = world.social, c = world.character;
   const point = p => p && count(p.x) && count(p.y) && p.x < world.width && p.y < world.height;
   if (!s || !s.history || !s.learned || !Array.isArray(s.days) || s.days.length > 12
-    || !Array.isArray(s.caredFlowers) || s.caredFlowers.some(id => !count(id) || id >= world.nextFlowerId)
-    || new Set(s.caredFlowers).size !== s.caredFlowers.length
-    || !Array.isArray(s.witnessed) || !Array.isArray(s.planted) || !Array.isArray(s.choices)) return false;
+    || !Array.isArray(s.planted) || !Array.isArray(s.choices)) return false;
   if (!validWalks(world, point)) return false;
   for (const key of FIELDS) {
     const entry = s.history[key];
@@ -325,15 +234,13 @@ export function validateSocial(world) {
     if (!Array.isArray(list) || list.length > 3 || list.some(id => !count(id) || id >= world.nextFlowerId)
       || new Set(list).size !== list.length) return false;
   }
-  if (s.witnessed.some(item => !count(item?.seedId) || item.seedId >= world.nextFlowerSeedId || !Object.hasOwn(PLACES, item.place))
-    || s.planted.some(id => !count(id) || id >= world.nextFlowerSeedId) || new Set(s.planted).size !== s.planted.length
+  if (s.planted.some(id => !count(id) || id >= world.nextFlowerSeedId) || new Set(s.planted).size !== s.planted.length
     || s.choices.some(item => !point(item) || !count(item.count) || !CHOICES.includes(item.kind)
       || (item.kind === 'tree' && !count(item.id)))
     || s.days.some(row => !row || ['day', 'awake', 'leisure', 'forageSteps', 'chases'].some(key => !count(row[key]))
       || row.leisure > row.awake)) return false;
-  if ([s.rest, s.suggestion, s.decoration, s.discovery, s.report, s.lastVisit].some(p => p !== null && !point(p))) return false;
-  if (s.rest && !world.abandonedNests.some(nest => distance(s.rest, nest) === 0)) return false;
-  if (s.report && (!count(s.report.flowerId) || !['own-sprout', 'bloom'].includes(s.report.type))) return false;
+  if ([s.decoration, s.report, s.lastVisit].some(p => p !== null && !point(p))) return false;
+  if (s.report && (!count(s.report.flowerId) || s.report.type !== 'own-sprout')) return false;
   if (s.packed && (!s.decoration || c.intent !== 'relocate')) return false;
   if (s.decoration && (!count(s.decoration.id) || !count(s.decoration.family)
     || !/^#[0-9a-f]{6}$/i.test(s.decoration.color))) return false;
@@ -342,5 +249,5 @@ export function validateSocial(world) {
   if (s.roofMemory !== null && !['leafWidth', 'branchSpread', 'protection'].every(key => fraction(s.roofMemory?.[key]))) return false;
   if (!validTask(world, point)) return false;
   return count(s.invitationUntil) && count(s.lastInvite) && count(s.lastReturn)
-    && typeof s.packed === 'boolean' && typeof s.supplied === 'boolean';
+    && typeof s.packed === 'boolean';
 }

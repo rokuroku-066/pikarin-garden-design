@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { TICK_MS } from '../../src/core/config.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { savedWorld } from './saved-garden.mjs';
+import { saveOnLeave } from './saved-garden.mjs';
 import { journeyBloomTick } from './seed-journey.mjs';
 import { garden53 } from '../support/previous-garden.js';
 
@@ -131,8 +131,7 @@ export async function flowerMapCase(isolatedPage, screenshot, width) {
     assert((await content.textContent()).includes('株 ' + flower.id));
     await press('#sheet-content button:text-is("1号の家系図")');
     assert.equal(await content.locator('.seed-journey').getAttribute('data-flower'), String(flower.id));
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await savedWorld(page, { away: true });
+    const saved = await saveOnLeave(page);
     assert(JSON.stringify(saved) === JSON.stringify(world), '地図を開かずに進めた庭と保存・乱数が一致');
     return { tick: saved.tick, flowerId: flower.id, actorId: flower.journey.actorId };
   } finally { await context.close(); }

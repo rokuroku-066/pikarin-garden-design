@@ -10,7 +10,7 @@ async function sparkCounts(page) {
     canvas.width = canvas.height = 52;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const counts = [];
-    for (const habit of ['bow', 'pillow', 'fruit', 'hop']) {
+    for (const habit of ['bow', 'pillow', 'fruit']) {
       for (const doubleHabit of [false, true]) {
         let peaks = 0, glowing = false;
         for (let habitTicks = 0; habitTicks < 12; habitTicks++) {
@@ -76,7 +76,7 @@ export async function habitMomentsCase(isolatedPage, screenshot, width) {
     const fruit = content.locator('.habit-moment[data-habit="fruit"]');
     const picture = () => bow.locator('canvas').evaluate(c => c.toDataURL());
     const counts = await sparkCounts(page);
-    assert.deepEqual(counts, [1, 2, 1, 2, 1, 2, 1, 1]);
+    assert.deepEqual(counts, [1, 2, 1, 2, 1, 2]);
     await press(page.locator('#memories'));
     await tab('癖と宝物');
     assert.equal(await bow.count(), 0);

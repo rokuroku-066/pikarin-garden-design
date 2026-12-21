@@ -22,8 +22,6 @@ import { updateBird } from './birds.js';
 import { initializeFoodCaches, updateFoodCaches } from '../character/food-cache.js';
 import { initializeProgression } from '../progression/garden.js';
 import { applyOperations } from '../progression/operations.js';
-import { automate } from '../progression/automation.js';
-import { passiveIncome } from '../progression/economy.js';
 import { settleEvents } from '../records/journal.js';
 import { actorView } from './actors.js';
 import { initializeSeasons, updateSeasons, stepOnSeasonGround } from './seasons.js';
@@ -126,10 +124,9 @@ export function stepWorld(world, count = 1) {
   if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('tick数は0以上の整数にしてください。');
   for (let index = 0; index < count; index += 1) {
     world.tick += 1;
-    const occupied = applyOperations(world);
+    applyOperations(world);
     if (world.tick % 400 === 0) changeWeather(world);
     updateSeasons(world);
-    automate(world, occupied);
     if (world.tick % ENVIRONMENT_INTERVAL === 0) {
       updateEnvironment(world);
       updateFoodCaches(world);
@@ -161,7 +158,6 @@ export function stepWorld(world, count = 1) {
       finishOutings(world);
     }
     settleEvents(world);
-    passiveIncome(world);
   }
   return world;
 }

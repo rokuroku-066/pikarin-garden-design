@@ -1,7 +1,7 @@
 import { clamp, NEST_MATERIAL_CAPACITY, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS,
   LOOK_AROUND_TICKS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
-import { recordEvent, recordEventAt } from '../simulation/events.js';
+import { recordEventAt } from '../simulation/events.js';
 import { isClaimed, stageOf } from '../simulation/actors.js';
 import { beginSplitWork, deliverSplitMaterial, sharedFood } from '../simulation/groups.js';
 import { MEALS_PER_DAY, reserve } from '../simulation/habitat.js';
@@ -9,7 +9,7 @@ import { daylight, dayInfo } from '../simulation/time.js';
 import { isSnowing } from '../simulation/seasons.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
-import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates, restingPlace,
+import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
   canRelocateTo, completeRelocation, recordNestRepair } from '../simulation/homes.js';
 import { inheritHeritage, neutralHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
@@ -24,11 +24,10 @@ import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { watchBird } from '../simulation/birds.js';
-import { STROLL_WATER_PENALTY } from './walks.js';
 import { flowerViewingPoints } from './flower-memory.js';
 import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
   canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
-import { rememberChoice, sharedRepair, tickSocial } from './social.js';
+import { rememberChoice, tickSocial } from './social.js';
 import { socialCandidates, startMove, startSocial, stepSocialTask } from './social-plans.js';
 import { rememberLeisure, repetitionCost, stepFriend } from '../simulation/friends.js';
 import { tryOuting } from './outings.js';
@@ -59,7 +58,7 @@ export function observe(world) {
       character.memory.push(memory);
     }
     memory.lastSeen = world.tick;
-    memory.fruit = tree.dormant ? 0 : tree.fruit;
+    memory.fruit = tree.fruit;
   }
   if (character.memory.length > MAX_MEMORY) {
     character.memory.sort((a, b) => b.lastSeen - a.lastSeen);
@@ -84,7 +83,6 @@ function finish(character) {
     character.action = 'rest';
   }
   character.target = null;
-  delete character.shortcut;
   character.path = [];
   character.actionTicks = 0;
   clearTargets(character);
@@ -97,7 +95,6 @@ function start(world, intent, target, plannedPath) {
   const path = plannedPath ?? findPath(world, character, target);
   if (path === null) return false;
   character.intent = intent;
-  delete character.shortcut;
   character.target = { x: target.x, y: target.y };
   character.path = path;
   character.actionTicks = 0;
@@ -160,7 +157,7 @@ function nearbyMeal(world) {
   if (c.hunger < 40 || c.carrying || !foodForExtraActivity(world)) return false;
   const cache = foodRetrievalPlan(world);
   if (cache && cache.path.length <= 8) return start(world, 'retrieveFruit', cache.target, cache.path);
-  const trees = world.trees.filter(t => !t.dormant && t.fruit >= 1 && distance(c, t) <= 6
+  const trees = world.trees.filter(t => t.fruit >= 1 && distance(c, t) <= 6
     && !isClaimed(world, 'forage', t) && !isClaimed(world, 'stockForage', t));
   for (const tree of trees.sort((a, b) => distance(c, a) - distance(c, b))) {
     const path = findPath(world, c, tree);
@@ -200,7 +197,7 @@ function canContinueRainInspection(world) {
 function safePuddlePath(world, path) {
   return path.every(({ x, y }) => {
     const tile = tileAt(world, x, y);
-    return tile?.terrain === 'land' && (tile.stone || tile.puddle <= 0.35);
+    return tile?.terrain === 'land' && tile.puddle <= 0.35;
   });
 }
 
@@ -208,7 +205,7 @@ function rainInspectionPaths(world) {
   const c = world.character, paths = new Map();
   if (!shelteredRoute(world, [])) return paths;
   const current = tileAt(world, c.x, c.y);
-  const maximumPuddle = Math.max(0.35, current.stone ? 0 : current.puddle + 0.1);
+  const maximumPuddle = Math.max(0.35, current.puddle + 0.1);
   const key = point => point.y * world.width + point.x;
   const queue = [{ x: c.x, y: c.y }];
   paths.set(key(c), []);
@@ -217,7 +214,7 @@ function rainInspectionPaths(world) {
     if (path.length >= 4) continue;
     for (const next of neighbors(world, point.x, point.y)) {
       const tile = tileAt(world, next.x, next.y);
-      if (paths.has(key(next)) || tile.shade < 0.2 || (!tile.stone && tile.puddle > maximumPuddle)) continue;
+      if (paths.has(key(next)) || tile.shade < 0.2 || tile.puddle > maximumPuddle) continue;
       paths.set(key(next), [...path, next]);
       queue.push(next);
     }
@@ -235,7 +232,6 @@ function nestHasRoom(world, kind) {
 function materialStock(world, point, kind, source = null) {
   if (!isMaterial(kind) || !point || !isWalkable(world, point.x, point.y)) return null;
   if (source === 'abandonedNest') {
-    if (restingPlace(world, point)) return null;
     const store = world.abandonedNests.find(nest => distance(nest, point) === 0);
     return store ? { store, field: nestField(kind) } : null;
   }
@@ -374,7 +370,7 @@ function inspectionSubject(world, point, kind, observer = point) {
     // 観察位置の一つ手前に限定して、歩行中や再開時も同じくぼみを確かめる。
     const foot = tileAt(world, point.x, point.y);
     const water = tileAt(world, point.x, point.y + 1);
-    return water?.terrain === 'land' && !water.stone && water.puddle >= 0.25
+    return water?.terrain === 'land' && water.puddle >= 0.25
       && water.puddle >= foot.puddle + 0.04 ? { x: point.x, y: point.y + 1 } : null;
   }
   if (kind === 'water') {
@@ -628,7 +624,7 @@ function decide(world) {
   if (world.weather === 'rain') {
     if (nestRoofProtection(world) >= 0.3 && distance(character, world.nest) <= 6
       && start(world, 'shelter', world.nest)) return;
-    const shelter = world.trees.filter(tree => !tree.dormant && tree.growth >= 0.8 && tree.vitality >= 0.35
+    const shelter = world.trees.filter(tree => tree.growth >= 0.8 && tree.vitality >= 0.35
       && distance(character, tree) <= 6)
       .sort((a, b) => distance(character, a) - distance(character, b));
     for (const tree of shelter) if (start(world, 'shelter', tree)) return;
@@ -663,19 +659,6 @@ function decide(world) {
   explore(world);
 }
 
-const crossedStones = world => world.records.memories.some(entry => entry.type === 'stone-crossing');
-
-// 水のある石に乗る直前、同じ目的地へ石なしで選ぶ道より短いかを比べる。
-function checkShortcut(world, next) {
-  const c = world.character;
-  if (c.shortcut || !c.target || crossedStones(world)) return;
-  const waterPenalty = world.social.task?.kind === 'stroll' ? STROLL_WATER_PENALTY : 1;
-  const detour = findPath(world, c, c.target, { waterPenalty, ignoreStones: true });
-  if (detour && detour.length > c.path.length) {
-    c.shortcut = { x: next.x, y: next.y, savedSteps: detour.length - c.path.length };
-  }
-}
-
 function move(world) {
   const character = world.character;
   if (character.moveCooldown > 0) {
@@ -688,7 +671,6 @@ function move(world) {
     return;
   }
   const tile = tileAt(world, next.x, next.y);
-  if (tile.stone && surfaceWater(tile) > 0) checkShortcut(world, next);
   character.path.shift();
   character.previousX = character.x;
   character.previousY = character.y;
@@ -700,17 +682,10 @@ function move(world) {
   tile.visits += 1;
   tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
   tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
-  if (!tile.stone && (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05)) tile.footprints = clamp(tile.footprints + 0.3);
+  if (tile.moisture >= 0.7 || surfaceWater(tile) > 0.05) tile.footprints = clamp(tile.footprints + 0.3);
   world.stats.steps += 1;
   observe(world);
   if (!character.path.length) {
-    if (character.shortcut) {
-      if (!crossedStones(world)) {
-        recordEvent(world, 'stone-crossing', '飛び石を渡って、' + character.shortcut.savedSteps + '歩ぶん近道できたよ！',
-          { ...character.shortcut, important: true });
-      }
-      delete character.shortcut;
-    }
     character.action = character.intent === 'carry' ? 'eat' : character.intent;
     character.actionTicks = 0;
     if (character.intent === 'chop') faceCutTarget(character);
@@ -741,7 +716,7 @@ function updateBody(world) {
   const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world) : 0;
   character.wetness = clamp(character.wetness + (world.weather === 'rain'
     ? (sheltering || sleeping ? 0.0003 : 0.003) * (1 - roofProtection) : -0.0015));
-  if (!tile.stone) character.wetness = clamp(character.wetness
+  character.wetness = clamp(character.wetness
     + (tile.shallow ?? 0) * (sheltering || sleeping ? 0.0005 : 0.002));
   if (sunbathing && !character.path.length && character.target && !character.sunbathRecorded) {
     character.sunbathGain = Math.min(100, character.sunbathGain + Math.max(0, character.light - beforeLight));
@@ -796,7 +771,7 @@ export function stepCharacter(world) {
     const stocking = character.intent !== 'retrieveFruit';
     const validTarget = character.intent === 'stockForage'
       ? canStoreFruitAt(world, character.cacheTarget) && world.trees.some(tree => tree.x === character.target?.x
-        && tree.y === character.target?.y && !tree.dormant && tree.fruit >= 1)
+        && tree.y === character.target?.y && tree.fruit >= 1)
       : character.intent === 'storeFruit' ? canStoreFruitAt(world, character.target) && character.carrying === 'fruit'
         : foodCacheAt(world, character.target)?.fruits.length > 0;
     if (!validTarget || (stocking && (needsCare(world) || character.energy < 55))) {
@@ -843,7 +818,7 @@ export function stepCharacter(world) {
       if (character.actionTicks < CACHE_WORK_TICKS) return;
       const tree = world.trees.find(item => item.x === character.x && item.y === character.y);
       const destination = character.cacheTarget;
-      if (tree?.fruit >= 1 && !tree.dormant && canStoreFruitAt(world, destination) && start(world, 'storeFruit', destination)) {
+      if (tree?.fruit >= 1 && canStoreFruitAt(world, destination) && start(world, 'storeFruit', destination)) {
         tree.fruit -= 1;
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';
@@ -866,7 +841,7 @@ export function stepCharacter(world) {
     } else if (character.intent === 'nestWork') {
       faceNestTarget(world);
       if (character.actionTicks < NEST_WORK_TICKS) return;
-      if (completeNestTask(world, character.nestTask)) sharedRepair(world);
+      completeNestTask(world, character.nestTask);
       updateNestComfort(world);
       finish(character);
     } else if (character.intent === 'shareLight') {
@@ -931,7 +906,6 @@ export function stepCharacter(world) {
           world.nest.repairs += 1;
           world.stats.nestBuilds += 1;
           rememberChoice(world, kind, character.carryingFrom ?? character);
-          sharedRepair(world);
           character.lastBuildTick = world.tick;
           updateNestComfort(world);
           recordEventAt(world, 'nest-build', `${kind === 'leaf' ? '葉' : '小枝'}を運び、寝床を整えた。`, world.nest);
@@ -962,7 +936,7 @@ export function stepCharacter(world) {
     } else if (character.intent === 'forage') {
       if (character.actionTicks < 12) return;
       const tree = world.trees.find(item => item.x === character.x && item.y === character.y);
-      if (tree && !tree.dormant && tree.fruit >= 1) {
+      if (tree && tree.fruit >= 1) {
         tree.fruit -= 1;
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';

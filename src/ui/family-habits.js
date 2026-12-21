@@ -7,7 +7,7 @@ import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, pos, row } from './elements.js';
 
 const when = tick => dayInfo({ tick }).day + '日目';
-const watching = { hop: '飛び石でのジャンプ', fruit: '食事前のしぐさ', pillow: '枕のたたき方', bow: '花へのおじぎ' };
+const watching = { fruit: '食事前のしぐさ', pillow: '枕のたたき方', bow: '花へのおじぎ' };
 const weather = { sunny: '晴れ', cloudy: 'くもり', rain: '雨' };
 
 function habitCard(className, kind, label, paint) {
@@ -23,7 +23,6 @@ function habitCard(className, kind, label, paint) {
 }
 
 function momentText(kind, item, phase) {
-  if (kind === 'hop') return '最後の一歩で、からだがふわり。';
   if (kind === 'fruit') return '木の実とにらめっこ。いただきます。';
   if (kind === 'pillow') return '葉っぱの枕で、おやすみなさい。';
   const color = flowerColorName(item.color);

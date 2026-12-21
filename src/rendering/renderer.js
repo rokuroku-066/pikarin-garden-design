@@ -27,14 +27,13 @@ import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simula
 import { surfaceWater } from '../simulation/hydrology.js';
 import { drawBird } from './birds.js';
 import { drawFruitTree, fruitTreeGeometry, individualLeaves, orchardPalette, treeLine } from './fruit-tree.js';
-import { drawOrnament } from './ornaments.js';
 import { flowerAtStop } from '../character/walks.js';
 import { drawWindSeed, flyingSeedPosition, drawButterfly } from './emergence.js';
 import { drawBlossom, foldedTips } from './wildflowers.js';
 import { drawPond, drawPondReflections, drawShallow } from './pond.js';
 import { meadowWind } from './meadow-wind.js';
 import { lilyPad } from './lily-pads.js';
-import { hash, paintPixels } from './pixels.js';
+import { hash } from './pixels.js';
 import { drawPuddleRipple } from './rain-ripples.js';
 import { drawFirefly } from './fireflies.js';
 import { paintMemoryGround } from './memory-landscape.js';
@@ -506,7 +505,7 @@ function drawWetGround(ctx, cell, px, py, tile, h, visualTime, raining, water, r
   if (h % 5 === 0 && onWater(cx - 1, cy) && onWater(cx, cy) && onWater(cx + 1, cy)) {
     rect(ctx, reflection, px + cx - 1, py + cy, 3, 1);
   }
-  if (raining && !cell.stone) drawPuddleRipple(ctx, px, py, tile, h, visualTime, cell, onWater, reflection);
+  if (raining) drawPuddleRipple(ctx, px, py, tile, h, visualTime, cell, onWater, reflection);
 }
 
 // 外側は描画だけの背景。隣接セルの状態を読み、地色の模様は外側の座標へ続ける。資源や通行跡は複製しない。
@@ -538,17 +537,6 @@ function drawOuterGround(ctx, world, tile, width, height, seed, visualTime, pale
     }
     drawSeasonGround(ctx, world, cell, x, y, tile, h, visualTime);
   }
-}
-
-const SMALL_STONE = ['  hhh  ', ' hlffb ', 'hlfffbs', ' fbbbs ', '  ssd  '];
-const LARGE_STONE = ['   hhhh    ', ' hhlllffb  ', 'hlfffffffbs', 'ffffbblffbs', 'bfffbfffbbd', ' bbbssbbsd ', '  ssssssd  '];
-const DRY_STONE = { h: '#f9ecc4', l: '#e2dcc3', f: '#c2c6b6', b: '#929e98', s: '#657378', d: '#586454' };
-const WET_STONE = { ...DRY_STONE, d: '#426d7c', s: '#577586' };
-
-function drawSteppingStone(ctx, x, y, tile, wet) {
-  const shape = tile <= 8 ? SMALL_STONE : LARGE_STONE;
-  paintPixels(ctx, shape, wet ? WET_STONE : DRY_STONE, x - (shape[0].length >> 1), y - (shape.length >> 1) - 1);
-  if (wet) rect(ctx, '#b7ece6', x - (tile <= 8 ? 2 : 3), y + (shape.length >> 1), tile / 2);
 }
 
 const SHORE_DIRECTIONS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
@@ -680,7 +668,6 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       if (flurry) airborne.push(flurry);
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor);
       if (cell.flowerGlow) drawTrail(ctx, cell.flowerGlow, centerX, centerY, tile, h, visualTime, night);
-      if (cell.stone) drawSteppingStone(ctx, centerX, centerY + 1, tile, surfaceWater(cell) > 0.05);
     }
   }
   // 木陰の小さな水面も、見に行く間は空の色と縁の光で草地と見分けられるようにする。
@@ -688,7 +675,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
     if (c?.inspectKind !== 'puddle' || !c.target) continue;
     const x = c.target.x, y = c.target.y + 1;
     const cell = landAt(x, y);
-    if (cell?.terrain !== 'land' || cell.stone || cell.puddle < .25) continue;
+    if (cell?.terrain !== 'land' || cell.puddle < .25) continue;
     const cx = x * tile + tile / 2, cy = y * tile + tile / 2;
     const span = Math.round((tile / 2 - 1) * (.65 + cell.puddle * .35));
     ellipse(ctx, '#528e94', cx, cy + 1, span, 2);
@@ -1926,9 +1913,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
           draw: context => drawNestRoof(context, other, nestGeometry(other, tile), colors, source) });
       }
     }
-    for (const item of world.ornaments ?? []) {
-      objects.push({ kind: 'ornament', item, y: item.y + 0.8, index: 0 });
-    }
     if (nest) objects.push({ kind: 'nest', y: nest.y + 0.7, index: -2, draw: drawBedding });
     // 北1セルで働く本体より奥へ置き、正面を開けた屋根の下で顔と手仕事を読めるようにする。
     if (hasRoof) objects.push({ kind: 'roof', y: nest.y - 1.3, index: -2,
@@ -1963,7 +1947,6 @@ export function createRenderer(canvas, { compact = false } = {}) {
           drawBloomWave(context, world, item, tile, time);
           return drawFlower(context, item, tile, time, world.weather === 'rain', petalOpening(world, item, sun));
         case 'seedling': return drawSeedling(context, item, tile);
-        case 'ornament': return drawOrnament(context, item, tile, time);
         case 'windSeed': return drawWindSeed(context, item, tile, time);
         case 'butterfly': return drawButterfly(context, item, world, tile, time);
         case 'firefly': return drawFirefly(context, item, world, tile);

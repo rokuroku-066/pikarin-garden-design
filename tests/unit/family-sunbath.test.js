@@ -64,7 +64,7 @@ test('日陰で光が増えない、歩行中、なでられる、手がふさ�
     a => { a.treasures.viewing = { kind: 'leaf' }; },
     a => { a.social.response = { kind: 'pet' }; },
     a => { a.personality.feeling = { kind: 'proud' }; },
-    a => { a.personality.gesture = { kind: 'hop' }; },
+    a => { a.personality.gesture = { kind: 'bow' }; },
     a => { a.groupId++; },
     a => { a.parents = []; },
     a => { a.character.x = a.character.target.x = 10; },

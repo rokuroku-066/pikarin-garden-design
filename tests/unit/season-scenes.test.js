@@ -145,7 +145,7 @@ test('春の花びらは開花中の株の色で、そばを歩く時だけ舞�
   const w = readyPatch(), flower = w.flowers[0];
   flower.heritage.color = '#ff9588';
   w.weather = 'sunny';
-  for (const t of w.tiles) Object.assign(t, { terrain: 'land', shallow: 0, puddle: 0, stone: false });
+  for (const t of w.tiles) Object.assign(t, { terrain: 'land', shallow: 0, puddle: 0 });
   for (const compact of [false, true]) {
     const pose = { x: flower.x, y: flower.y, moving: true };
     const scene = gardenSceneLayout(w, { compact, pose });
@@ -212,7 +212,7 @@ test('四隅で舞い上がる落ち葉と雪は余白内。動き軽減中や�
   w.tick = 600;
   for (const tile of [8, 12]) for (const x of [0, w.width - 1]) for (const y of [0, w.height - 1]) {
     const cell = tileAt(w, x, y);
-    Object.assign(cell, { terrain: 'land', stone: false, puddle: 0, shallow: 0 });
+    Object.assign(cell, { terrain: 'land', puddle: 0, shallow: 0 });
     const airborne = time => pixels(ctx => {
       const paint = drawSeasonGround(ctx, w, cell, x, y, tile, 31, time);
       if (paint) assert.ok(time > 0);

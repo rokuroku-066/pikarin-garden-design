@@ -1,7 +1,4 @@
 import { createRenderer } from '../rendering/renderer.js';
-import { gardenSceneLayout } from '../rendering/scene-layout.js';
-import { drawSeasonLight } from '../rendering/season-light.js';
-import { daylight } from '../simulation/time.js';
 
 export function download(blob, name) {
   const link = document.createElement('a');
@@ -60,17 +57,9 @@ export function manageGarden(session, loaded) {
 export const PHOTO_LABEL_HEIGHT = 26;
 
 // 季節の一枚と見比べ用の現在の庭を、カメラや操作パネルに関係なく同じ倍率で描く。
-export function gardenPhoto(world, entry) {
+export function gardenPhoto(world) {
   const canvas = document.createElement('canvas');
   createRenderer(canvas).render(world, 0);
-  if (entry.type === 'season' || !daylight(world)) {
-    const ctx = canvas.getContext('2d');
-    const layout = gardenSceneLayout(world);
-    ctx.save();
-    ctx.translate(layout.offsetX, layout.offsetY);
-    drawSeasonLight(ctx, entry.areas ?? world.progress.seasonal, layout.tile, 0);
-    ctx.restore();
-  }
   return canvas;
 }
 
@@ -79,7 +68,7 @@ export function createPhotographer(session, notify) {
   return function capture(world, entry) {
     if (!entry.photoId || stopped || session.readOnly) return;
     // 写真を撮らない時間に、全景と合成用Canvas、地形データを保持しない。
-    let canvas = gardenPhoto(world, entry);
+    let canvas = gardenPhoto(world);
     if (entry.type === 'season') {
       const garden = canvas;
       canvas = document.createElement('canvas');

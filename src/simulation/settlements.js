@@ -5,7 +5,7 @@ import { materialProfile, mixMaterial } from './heritage.js';
 import { returnNestMaterials, updateNestComfort } from './homes.js';
 import { surfaceWater } from './hydrology.js';
 import { baseNestMaterials } from './nest-furnishing.js';
-import { distance, findPath, fixtureAt, isWalkable, tileAt } from './spatial.js';
+import { distance, findPath, isWalkable, tileAt } from './spatial.js';
 import { daylight, dayInfo } from './time.js';
 
 export const BUILDINGS = Object.freeze({ arch: '花のアーチ', lodge: '丸太の秘密基地', lookout: '水辺の展望台' });
@@ -183,7 +183,7 @@ function design(world, nest) {
 }
 
 function occupied(world, p) {
-  return tileAt(world, p.x, p.y).stone || [world.nests, world.abandonedNests, world.ornaments, world.foodCaches,
+  return [world.nests, world.abandonedNests, world.foodCaches,
     world.trees, world.flowers, world.bushes].some(list => list.some(item => at(item, p)));
 }
 
@@ -194,7 +194,7 @@ function selectSite(world) {
   for (let y = nest.y - 5; y <= nest.y + 5; y++) for (let x = nest.x - 5; x <= nest.x + 5; x++) {
     const p = { x, y };
     if (distance(nest, p) < 3 || distance(nest, p) > 5 || !isWalkable(world, x, y)
-      || !dry(world, p) || occupied(world, p) || fixtureAt(world, p)
+      || !dry(world, p) || occupied(world, p)
       || world.nests.some(n => distance(n, p) < 3)
       || world.settlements.some(site => distance(site, p) < 4)
       || world.groups.some(g => at(g.split, p))

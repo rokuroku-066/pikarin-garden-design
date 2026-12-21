@@ -133,7 +133,6 @@ function begin(loaded) {
   game ??= createGameUI(canvas, {
     session, persist,
     getWorld: () => world,
-    getTime: () => lastVisualTime,
     redraw: () => paintScene(lastVisualTime, lastPoses),
     resetClock: () => { clock.reset(); motion.reset(); },
   });
@@ -142,7 +141,7 @@ function begin(loaded) {
   ui.start(world);
   if (loaded.saveError) ui.saved({ ok: false, error: loaded.saveError }, new Date());
   overlay.hidden = false;
-  game.start(loaded.absence);
+  game.start();
   sizeCanvas();
 }
 

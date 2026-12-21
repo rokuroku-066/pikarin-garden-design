@@ -4,15 +4,12 @@ import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { updateAbandonedNests } from '../../src/simulation/homes.js';
 import { updateFlowers } from '../../src/simulation/ecology.js';
 import { stepCharacter } from '../../src/character/behavior.js';
-import { socialAction, socialSummary, witnessBloom, witnessSowing, tickSocial } from '../../src/character/social.js';
+import { socialAction, socialSummary, witnessBloom, tickSocial } from '../../src/character/social.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { settleEvents } from '../../src/records/journal.js';
-import { enqueueOperation, previewOperation } from '../../src/progression/garden.js';
-import { applyOperations } from '../../src/progression/operations.js';
 
 function garden() {
   const w = createWorld({ seed: 'ふたりの小道' });
@@ -36,12 +33,10 @@ function until(w, predicate, ticks = 140) {
 
 function learnedGarden() {
   const w = garden();
-  const heritage = w.progress.seeds[0].heritage;
+  const heritage = createWorld().flowers[0].heritage;
   for (let x = 8; x < 15; x++) tileAt(w, x, 11).wear = 0.5;
   for (let x = 10; x <= 12; x++) {
-    const seed = { x, y: 10, id: w.nextFlowerSeedId++, kind: 1, plantedBy: 'player' };
-    witnessSowing(w, seed);
-    const flower = { ...seed, originSeedId: seed.id, id: w.nextFlowerId++, phase: 'bloom',
+    const flower = { x, y: 10, kind: 1, plantedBy: 'wild', id: w.nextFlowerId++, phase: 'bloom',
       progress: 0.1, vitality: 0.8, lightReserve: 0, reserve: 1, heritage: { ...heritage } };
     w.flowers.push(flower);
     witnessBloom(w, flower);
@@ -53,8 +48,22 @@ function learnedGarden() {
   return w;
 }
 
-test('見た種の開花を重複なく覚え、再開後も落ちた種だけで列を延ばし、発芽した場所と親を残す', () => {
-  const w = learnedGarden(), stock = structuredClone(w.progress.seeds);
+test('眠っているとき、遠い場所、自分たちが植えた花の開花は種まきの手本にしない', () => {
+  const w = garden();
+  for (const x of [15, 16]) tileAt(w, x, 11).wear = 0.5;
+  const flower = { id: w.nextFlowerId++, x: 15, y: 10, phase: 'bloom' };
+  w.character.action = 'sleep';
+  witnessBloom(w, flower);
+  w.character.action = 'explore';
+  witnessBloom(w, { ...flower, x: 16 });
+  witnessBloom(w, { ...flower, plantedBy: 'pikarin' });
+  assert.deepEqual(w.social.learned.path, []);
+  witnessBloom(w, flower);
+  assert.deepEqual(w.social.learned.path, [flower.id]);
+});
+
+test('自然に咲いた株を重複なく覚え、再開後も落ちた種で列を延ばし、発芽した場所と親を残す', () => {
+  const w = learnedGarden();
   assert.deepEqual(validateWorld(w), { ok: true });
   const resumed = bindPrimary(JSON.parse(JSON.stringify(w)));
   for (const world of [w, resumed]) {
@@ -66,7 +75,6 @@ test('見た種の開花を重複なく覚え、再開後も落ちた種だけ�
     assert.equal(seed.plantedBy, 'pikarin');
     assert.equal(seed.y, 10);
     assert.ok(seed.x === 9 || seed.x === 13);
-    assert.deepEqual(world.progress.seeds, stock);
     seed.age = 220;
     updateFlowers(world);
     world.tick += 20 - world.tick % 20;
@@ -115,7 +123,7 @@ test('一度の誘いで複数の場所へ光を追い、途中の再開で完�
   assert.deepEqual(resumed, w);
 });
 
-test('蛍を追っても光は増えず、光跡は同じ晩に5匹まで、日付をまたいでも重複しない', () => {
+test('蛍を追いかけた本人の経験と日記を一度ずつ残す', () => {
   const w = garden(), c = w.character;
   w.tick = 1796;
   const target = { x: c.x, y: c.y };
@@ -124,21 +132,8 @@ test('蛍を追っても光は増えず、光跡は同じ晩に5匹まで、日�
   w.fireflies = [{ ...target, id: 0, phase: 'glow' }];
   until(w, () => w.diary.some(e => e.type === 'chase-firefly'), 1);
   settleEvents(w);
-  assert.equal(w.progress.today['蛍'], undefined);
-  for (let id = 0; id < 5; id++) {
-    w.fireflies = [{ ...target, id, phase: 'glow' }];
-    const op = { type: 'firefly', id };
-    assert(enqueueOperation(w, op).ok);
-    w.tick++;
-    applyOperations(w);
-    settleEvents(w);
-    assert(!previewOperation(w, op).ok);
-  }
-  w.fireflies = [{ ...target, id: 5, phase: 'glow' }];
-  assert(!previewOperation(w, { type: 'firefly', id: 5 }).ok);
-  assert.equal(w.progress.balance, '25000000');
-  w.tick += TICKS_PER_DAY;
-  assert(previewOperation(w, { type: 'firefly', id: 5 }).ok);
+  assert.equal(w.social.choices.find(item => item.kind === 'firefly').count, 1);
+  assert.equal(w.diary.filter(entry => entry.type === 'chase-firefly').length, 1);
 });
 
 test('なでても作業を失わず、遊びを3日経験すると自分から光を転がす', () => {
@@ -160,10 +155,9 @@ test('なでても作業を失わず、遊びを3日経験すると自分から�
   const { recent, favorites } = socialSummary(w);
   assert.ok(recent.leisure > 0 && recent.leisure <= recent.awake);
   assert.equal(favorites.find(item => item.label === '光遊び').count, 4);
-  assert.equal(w.progress.balance, before.progress.balance);
 });
 
-test('贈った花を一度だけ飾り、濡れた寝床から持ち出し、休憩所を風化から守る', () => {
+test('贈った花を一度だけ飾り、濡れた寝床から持ち出す', () => {
   const w = learnedGarden();
   const flower = w.flowers[0], gift = { type: 'gift', id: flower.id };
   assert.equal(socialAction(w, gift, true).ok, true);
@@ -171,17 +165,12 @@ test('贈った花を一度だけ飾り、濡れた寝床から持ち出し、�
   assert.equal(w.social.decoration.id, flower.id);
   assert.equal(w.social.history.gift.days, 1);
   w.nest.dampExposure = 0.9;
-  const old = { x: w.nest.x, y: w.nest.y };
   until(w, () => w.social.packed);
   assert.match(describeAction(w), /お気に入り/);
   assert.deepEqual(validateWorld(w), { ok: true });
   until(w, () => w.stats.nestMoves > 0);
   assert.equal(w.social.packed, false);
   assert.ok(w.records.memories.some(entry => entry.type === 'nest-move' && entry.flowerId === flower.id));
-  assert.equal(socialAction(w, { type: 'rest', ...old }, true).ok, true);
-  const prior = structuredClone(w.abandonedNests);
-  updateAbandonedNests(w);
-  assert.deepEqual(w.abandonedNests, prior);
 });
 
 test('旧居での再会は贈った母株・系統・位置・本人の目撃がそろった一度だけ残す', () => {
@@ -219,30 +208,13 @@ test('旧居での再会は贈った母株・系統・位置・本人の目撃�
   assert.equal(w.records.photos.at(-1).flowerId, child.id);
 });
 
-test('共同の手入れは実際に開花または補修してから記録し、同じ日の解放判定を重ねない', () => {
-  const w = learnedGarden();
-  const flower = w.flowers[0];
-  flower.playerCare = true;
-  witnessBloom(w, flower);
-  assert.equal(w.social.history.care.days, 0);
-  flower.lightGifts = 1;
-  witnessBloom(w, flower);
-  witnessBloom(w, flower);
-  assert.equal(w.social.history.care.total, '1');
-  const tile = tileAt(w, 12, 9);
-  tile.twigs = 0.16;
-  assert.equal(socialAction(w, { type: 'supply', x: 12, y: 9 }, true).ok, true);
-  assert.equal(tile.twigs, 0);
-  assert.equal(w.social.history.care.total, '1');
-  Object.assign(w.character, { x: 18, y: 9, target: { x: 18, y: 9 }, action: 'build',
-    intent: 'build', actionTicks: 23, carrying: 'leaf', materialKind: 'leaf', carryingFrom: { x: 16, y: 9 } });
-  until(w, () => w.social.history.care.total === '2', 1);
-  assert.equal(w.social.history.care.days, 1);
-});
-
-test('3日贈られた後で木の実を届け、運ぶ途中の再開でも元の実から種箱へ一粒だけ返す', () => {
-  const w = learnedGarden();
-  const tree = createWorld().trees[0];
+test('3日花を贈られた後に木の実を一つ返し、運ぶ途中で再開しても採り直さない', () => {
+  const w = garden();
+  const { trees: [tree], flowers } = createWorld();
+  // お返しの途中で再開するため、近くに観察する花やまける種がない庭にする。
+  w.flowers = flowers.slice(0, 3).map((flower, i) => ({
+    ...flower, x: 25 + i, y: 10, id: w.nextFlowerId++, phase: 'bloom',
+  }));
   Object.assign(tree, { x: 11, y: 9, fruit: 3 });
   w.trees = [tree];
   for (const [day, flower] of w.flowers.entries()) {
@@ -256,26 +228,10 @@ test('3日贈られた後で木の実を届け、運ぶ途中の再開でも元�
   const resumed = bindPrimary(JSON.parse(JSON.stringify(w)));
   for (const world of [w, resumed]) {
     until(world, () => world.diary.some(entry => entry.type === 'return-gift'));
-    assert.equal(world.progress.seeds.filter(seed => seed.kind === 'tree').length, 1);
-    assert.deepEqual(world.progress.seeds.at(-1).parents, [tree.id]);
+    assert.equal(world.trees[0].fruit, 2);
+    assert.equal(world.diary.at(-1).treeId, tree.id);
     assert.equal(world.social.fruit, null);
     assert.match(describeAction(world), /木の実をどうぞ/);
   }
   assert.deepEqual(w, resumed);
-});
-
-test('共同作業3日後の開花報告には本人が植えたという由来を作らない', () => {
-  const w = garden();
-  const flower = { id: w.nextFlowerId++, x: 11, y: 10, playerCare: true, phase: 'bloom',
-    kind: 1, progress: 0.5, vitality: 0.6, reserve: 0.8, lightReserve: 0, heritage: w.progress.seeds[0].heritage };
-  w.flowers = [flower];
-  for (let day = 0; day < 3; day++) {
-    w.tick = 600 + day * TICKS_PER_DAY;
-    flower.lightGifts = day + 1;
-    witnessBloom(w, flower);
-  }
-  until(w, () => Boolean(w.social.report), 450);
-  assert.equal(w.social.report.type, 'bloom');
-  assert.ok(w.diary.some(entry => entry.type === 'report' && entry.flowerId === flower.id));
-  assert.deepEqual(validateWorld(w), { ok: true });
 });

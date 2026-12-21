@@ -15,7 +15,7 @@ const OPEN_SPACE = 10;
 export const birdExitX = (world, x) => x < world.width / 2 ? -3 : world.width + 2;
 
 function hasFruit(tree) {
-  return tree && !tree.dormant && tree.growth >= 0.8 && tree.fruit >= 2
+  return tree && tree.growth >= 0.8 && tree.fruit >= 2
     && tree.branches?.some(branch => branch.parent === -1 && branch.length >= 0.7);
 }
 
@@ -54,7 +54,6 @@ function fly(bird) {
 function suitable(world, point, space) {
   const tile = tileAt(world, point.x, point.y);
   return tile?.moisture >= 0.24 && tile.moisture <= 0.88 && tile.fertility > 0.24 && tile.shade < 0.7
-    && !tile.stone
     && canPlant(world, point, 'tree') && !bushCrowdsPoint(world, point) && seedHasTreeSpace(point, tile, space)
     && !world.flowerSeeds.some(seed => !seed.flight && !distance(seed, point));
 }
@@ -160,7 +159,7 @@ export function validBird(world, validHeritage) {
     || !Number.isInteger(b.rest) || !b.target || !Number.isInteger(b.target.x)) return false;
   if (b.phase !== 'carry' && b.watchUntil !== 0) return false;
   if (b.phase !== 'perch' && b.rest !== 0) return false;
-  if (b.heritage !== null && !validHeritage(b.heritage, false)) return false;
+  if (b.heritage !== null && !validHeritage(b.heritage)) return false;
   if (b.phase === 'leave') return b.target.y === b.y && b.target.x === birdExitX(world, b.x);
   if (!Number.isInteger(b.target.y) || tileAt(world, b.target.x, b.target.y)?.terrain !== 'land') return false;
   if (b.phase === 'carry') return b.heritage !== null;

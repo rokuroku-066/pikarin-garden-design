@@ -51,18 +51,18 @@ test('根は縦横だけで土を分け、隣が枯れた次の更新から取�
   assert.equal(counts[w.width], 1);
 });
 
-test('野生の種は隣の株との取り分が足りるまで待ち、手植えの発芽条件は変わらない', () => {
+test('野生の種は隣の株との取り分が足りるまで待ち、ぴかりんが植えた種の発芽条件は変わらない', () => {
   const w = nursery();
   const ground = tileAt(w, 10, 11);
   Object.assign(ground, { shade: 0.6, fertility: 0.3 });
   w.flowerSeeds = [{ id: 0, x: 10, y: 11, age: 240, flight: 0, kind: 0 }];
   w.nextFlowerSeedId = 1;
   const planted = structuredClone(w);
-  planted.flowerSeeds[0].plantedBy = 'player';
+  planted.flowerSeeds[0].plantedBy = 'pikarin';
   updateFlowers(w, 1, spring);
   updateFlowers(planted, 1, spring);
   assert.equal(w.flowerSeeds.length, 1);
-  assert.equal(planted.flowers.at(-1).plantedBy, 'player');
+  assert.equal(planted.flowers.at(-1).plantedBy, 'pikarin');
   assert.equal(planted.flowers[0].reserve, w.flowers[0].reserve, '発芽と同じ更新では養分を分けない');
   w.flowers = [];
   updateFlowers(w, 1, spring);

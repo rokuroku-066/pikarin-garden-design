@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "ぴかりんと庭を育て、季節と思い出を重ねる自律生活シミュレーション",
+  "description": "ぴかりんの暮らしと季節の移り変わりを見守る自律生活シミュレーション",
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node scripts/serve.mjs",

@@ -144,7 +144,7 @@ export function villageGround(world) {
     const i = tileIndex(world, x, y), mask = paths[i], feature = features.get(i);
     if (!mask && !feature) return;
     const cell = world.tiles[i];
-    if (cell.terrain !== 'land' || cell.stone || cell.shallow > 0) return;
+    if (cell.terrain !== 'land' || cell.shallow > 0) return;
     const px = x * tile, py = y * tile;
     if (feature?.square) square(ctx, px, py, tile, feature.flag);
     else if (feature) rail(ctx, px, py, tile, feature.color, feature.flower);

@@ -5,7 +5,6 @@ import { ADULT_AGE } from '../simulation/actors.js';
 import { dayInfo } from '../simulation/time.js';
 
 const gestures = {
-  hop: ['飛び石でぴょん', '飛び石で高くぴょーん'],
   fruit: ['木の実とにらめっこ', '木の実を二度持ち上げる'],
   pillow: ['枕をぽん', '枕をぽんぽん'],
   bow: ['花にぺこり', '花に二度おじぎ'],

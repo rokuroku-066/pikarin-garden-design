@@ -4,13 +4,12 @@ import { createWorld } from '../../src/simulation/world.js';
 import { windAt } from '../../src/simulation/dispersal.js';
 import { meadowWind } from '../../src/rendering/meadow-wind.js';
 
-test('四方向の自然の風で同じ波が隣の草へ渡り、種に送るそよ風は使わない', () => {
+test('四方向の自然の風で同じ波が隣の草へ渡る', () => {
   const world = createWorld();
   world.trees = [];
   world.bushes = [];
   for (const [i, [dx, dy]] of [[1, 0], [0, -1], [-1, 0], [0, 1]].entries()) {
     world.tick = i * 400;
-    world.progress.wind = (i + 1) % 4;
     const wind = windAt(world);
     assert.deepEqual([wind.dx, wind.dy], [dx, dy]);
     const here = meadowWind(world, 1000);

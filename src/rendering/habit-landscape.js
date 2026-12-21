@@ -85,11 +85,5 @@ export function paintHabitLandscape(ctx, config, item, kind, frame) {
     rect('#945e3b', 32, 42, 48, 7);
     rect('#e4b36c', 31, 41, 50, 5);
     rect('#ffe29b', 34, 41, 44, 2);
-  } else if (kind === 'hop') {
-    rect('#6e989f', 26, 43, 60, 6);
-    for (const x of [35, 56, 77]) {
-      rect('#687c7d', x - 8, 43, 16, 5);
-      rect('#e2ddbd', x - 7, 42, 14, 4);
-    }
   }
 }

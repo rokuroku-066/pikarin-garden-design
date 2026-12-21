@@ -4,7 +4,6 @@ import { TICKS_PER_DAY, DAYS_PER_SEASON, SEASONS } from '../../src/core/config.j
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { enqueueOperation } from '../../src/progression/operations.js';
 import { startHighlights, chooseHighlight } from '../../src/ui/highlights.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { scenery } from '../../src/character/walks.js';
@@ -27,7 +26,6 @@ for (const { name, create, expectRenovation } of scenarios) {
     const camera = { actorId: 1 };
     startHighlights(camera);
     chooseHighlight(camera, world);
-    assert.ok(enqueueOperation(world, { type: 'skip' }).ok);
     const visits = new Set(), introductions = new Set(), late = new Set(), seen = new Set(), fresh = new Set();
     const moonNights = new Set(), beads = new Set(), sceneryPairs = new Set(), garlands = new Set();
     let walks = 0, varied = 0, renovation = false;

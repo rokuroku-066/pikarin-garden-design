@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { tileAt } from '../../src/simulation/spatial.js';
 import { recordEvent } from '../../src/simulation/events.js';
 import { currentDream, emotion, habitStyle, learnedHabits, updatePersonality } from '../../src/character/personality.js';
 import { describeAction } from '../../src/ui/narrative.js';
@@ -56,24 +55,6 @@ test('食事ごとに一度だけ練習し、覚えた癖と食事の残り時�
     assert.equal(w.character.carrying, null);
   }
   assert.equal(w.diary.filter(e => e.type === 'habit').length, 1);
-});
-
-test('飛び石の列を出る一歩で跳ねる。歩数、経路、消費、世界の乱数は変えない', () => {
-  const w = createWorld();
-  const path = [16, 17, 18, 19].map(x => ({ x, y: 14 }));
-  Object.assign(w.character, { action: 'walk', intent: 'explore', path, target: { ...path.at(-1) } });
-  for (const x of [16, 17]) tileAt(w, x, 14).stone = true;
-  const before = structuredClone(w);
-  w.personality.practice.hop = habitStyle(w, 'hop').threshold - 1;
-  stepWorld(w, 6);
-  assert.equal(w.personality.gesture, null);
-  stepWorld(w);
-  assert.equal(w.personality.gesture.kind, 'hop');
-  assert.equal(w.character.x, 18);
-  resume(w, 5);
-  stepWorld(before, 12);
-  for (const field of ['character', 'stats', 'tiles', 'progress', 'rngState']) assert.deepEqual(w[field], before[field]);
-  assert.equal(w.personality.gesture, null);
 });
 
 test('開いた花にだけおじぎをして、途中で対象がなくなればしぐさも終わる', () => {
@@ -203,7 +184,7 @@ test('不正な癖・表情・夢は保存せず、主保存が壊れたら正�
   const raw = JSON.stringify(w);
   for (const change of [
     { gesture: { kind: 'fruit', tick: 20, double: false } }, { feeling: { kind: 'joy', until: 99 } },
-    { impression: ['fruit'] }, { dream: 'fruit' }, { practice: { ...w.personality.practice, hop: -1 } },
+    { impression: ['fruit'] }, { dream: 'fruit' }, { practice: { ...w.personality.practice, fruit: -1 } },
   ]) {
     const bad = { ...w, personality: { ...w.personality, ...change } };
     const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(bad), [BACKUP_KEY]: raw });

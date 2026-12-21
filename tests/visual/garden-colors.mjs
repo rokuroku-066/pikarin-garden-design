@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { flowerHue, petalColor } from '../../src/core/color.js';
-import { savedWorld } from './saved-garden.mjs';
+import { saveOnLeave } from './saved-garden.mjs';
 
 export async function gardenColorsCase(isolatedPage, screenshot, width) {
   const compact = width < 384;
@@ -65,13 +65,7 @@ export async function gardenColorsCase(isolatedPage, screenshot, width) {
     assert(notice.y + notice.height <= (await panel.boundingBox()).y, '通知が花の地図の操作欄を隠さない');
     await message.evaluate(el => { el.hidden = true; el.textContent = ''; });
     await press('#overview');
-    await press('#seed-box');
-    const samples = page.locator('summary .flower-sample');
-    assert.equal(await samples.count(), world.progress.seeds.length);
-    assert(await samples.first().evaluate(icon => icon.parentElement.offsetHeight < icon.offsetHeight * 2));
-    await screenshot(page, 'seed-colors-' + width);
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    assert.deepEqual(await savedWorld(page, { away: true }), world);
+    assert.deepEqual(await saveOnLeave(page), world);
     return { width, scale, close: close.width / layout.pixelWidth, colors: palette.map(petalColor) };
   } finally { await context.close(); }
 }

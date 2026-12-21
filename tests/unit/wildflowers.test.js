@@ -45,7 +45,6 @@ test('花粉が残る花だけが芯の両側に花粉親の色を映す。花�
     const pollen = { id: 2, heritage: { color: '#9ddfff' } };
     const expected = new Map(original).set('-1,0', '#9ddfff').set('1,0', '#9ddfff');
     assert.deepEqual(head(flower, pollen), expected);
-    assert.deepEqual(head(flower, { ...pollen, manual: true }), expected);
     assert.deepEqual(head(flower), original);
   }
 });

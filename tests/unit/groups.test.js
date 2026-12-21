@@ -192,7 +192,7 @@ test('分家の二人は葉と小枝を実際に運び、両方の到着後に�
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 
-test('材料不足では分家しない。建設中に場所がふさがれば届いた材料を一度だけ土に戻す', () => {
+test('材料不足では分家しない。建設中に水がたまれば届いた材料を一度だけ土に戻す', () => {
   const poor = readyToSplit();
   poor.nest.twigs = 0;
   updateGroups(poor);
@@ -202,7 +202,7 @@ test('材料不足では分家しない。建設中に場所がふさがれば�
   for (let i = 0; !site.leaf && i < 100; i++) stepWorld(w);
   const tile = tileAt(w, site.x, site.y);
   const fertility = tile.fertility;
-  tile.stone = true;
+  tile.puddle = 0.5;
   updateGroups(w);
   updateGroups(w);
   assert.equal(w.groups[0].split, null);
@@ -218,7 +218,7 @@ test('独立を中断すると運び終えた小枝の特徴を保ち、置き�
   for (let i = 0; !site.twig && i < 100; i++) stepWorld(w);
   assert.ok(site.twig && !site.leaf);
   const tile = tileAt(w, site.x, site.y);
-  Object.assign(tile, { stone: true, fertility: 0.4, twigs: 0.9 });
+  Object.assign(tile, { puddle: 0.5, fertility: 0.4, twigs: 0.9 });
   tile.materialTraits.branchSpread = 0.2;
   updateGroups(w);
   updateGroups(w);

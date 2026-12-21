@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { enqueueOperation } from '../../src/progression/operations.js';
 import { savedWorld } from './saved-garden.mjs';
 
 export async function strollMoonCase(isolatedPage, screenshot, width) {
   const world = createWorld();
-  enqueueOperation(world, { type: 'skip' });
   while (world.tick < TICKS_PER_DAY && !(world.social.task?.kind === 'stroll'
     && world.social.task.index === 1 && world.character.action === 'social')) stepWorld(world);
   assert.ok(world.tick < TICKS_PER_DAY);

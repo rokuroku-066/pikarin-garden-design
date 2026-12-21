@@ -97,13 +97,6 @@ test('訪花の途中で再開し、滞在が完了して初めて花粉が次�
   assert.deepEqual(restored, w);
   assert.equal(w.stats.butterflyVisits, 1);
   assert.equal(far.pollen.id, source.id);
-  const manual = structuredClone(w);
-  const mother = manual.flowers[1];
-  mother.pollen = { id: manual.flowers[0].id, manual: true, heritage: manual.flowers[0].heritage };
-  Object.assign(manual.butterflies[0], { phase: 'flower', lastFlowerId: source.id, targetFlowerId: mother.id,
-    destination: null, roamTicks: 0, visitTicks: POLLINATION_TICKS - 1 });
-  updatePollinators(manual);
-  assert.equal(mother.pollen.id, manual.flowers[0].id);
   far.phase = 'seed';
   assert.ok(releaseFlowerSeeds(w, far) > 0);
   assert.deepEqual(w.flowerSeeds[0].parents, [far.id, source.id]);

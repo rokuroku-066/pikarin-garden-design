@@ -3,21 +3,19 @@ import { mixColor } from '../core/color.js';
 import { surfaceWater } from './hydrology.js';
 import { tileAt } from './spatial.js';
 
-// 花あかりは草に残る色。資源として貯める光とは別に、地面ごとに一色だけ持つ。
+// 花あかりは草に残る色。地面ごとに一色だけ持つ。
 export function leaveFlowerGlow(world) {
   const { character: c, personality: p } = world;
   if (!p.flowerGlow) return;
   const tile = tileAt(world, c.x, c.y);
-  if (!tile.stone) {
-    const color = p.flowerVisits.at(-1).color;
-    const previous = tile.flowerGlow;
-    const total = (previous?.strength ?? 0) + p.flowerGlow;
-    tile.flowerGlow = {
-      color: previous ? mixColor(previous.color, color, p.flowerGlow / total) : color,
-      strength: Math.min(1, total),
-    };
-  }
-  p.flowerGlow -= FOOTSTEP_WEAR * (1 + (tile.stone ? 0 : surfaceWater(tile)));
+  const color = p.flowerVisits.at(-1).color;
+  const previous = tile.flowerGlow;
+  const total = (previous?.strength ?? 0) + p.flowerGlow;
+  tile.flowerGlow = {
+    color: previous ? mixColor(previous.color, color, p.flowerGlow / total) : color,
+    strength: Math.min(1, total),
+  };
+  p.flowerGlow -= FOOTSTEP_WEAR * (1 + surfaceWater(tile));
   if (p.flowerGlow <= 0) delete p.flowerGlow;
 }
 

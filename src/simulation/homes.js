@@ -76,7 +76,7 @@ export function updateHomeExperience(world) {
 }
 
 // 濡れた自宅の周りは避ける。他家や建設予定地とは敷地そのものだけ重ねない。
-export function hasRelocationSpace(world, point) {
+function hasRelocationSpace(world, point) {
   if (world.simulationVersion < 61) return distanceToHome(world, point) >= 4;
   return distance(world.nest, point) >= 4 && distanceToHome(world, point) > 0
     && !world.groups.some(g => g.split && !distance(point, g.split));
@@ -86,11 +86,10 @@ export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
     || !hasRelocationSpace(world, point)) return false;
   if (world.simulationVersion < 61 && world.groups?.some(g => g.split && distance(point, g.split) < 4)) return false;
-  if (fixtureAt(world, point) || restingPlace(world, point)
-    || world.foodCaches?.some(cache => !distance(cache, point))) return false;
+  if (fixtureAt(world, point) || world.foodCaches?.some(cache => !distance(cache, point))) return false;
   const tile = tileAt(world, point.x, point.y);
   if (surfaceWater(tile) > 0.22 || world.nest.dampExposure - surfaceWater(tile) < 0.35
-    || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone) return false;
+    || tile.grass <= 0.15 || tile.wear >= 0.55) return false;
   return ![...world.trees, ...world.flowers, ...world.bushes].some(plant => distance(plant, point) === 0);
 }
 
@@ -99,7 +98,7 @@ function relocationFoodScore(world) {
   if (world.simulationVersion >= 61 && food.length) {
     const competitors = competingHomes(world, world.nest);
     if (competitors.length) {
-      // 記憶の量で乾きや提案の重みが変わらないよう、取り分の増加を比率で比べる。
+      // 記憶の量で乾きの重みが変わらないよう、取り分の増加を比率で比べる。
       const gain = foragingGain(competitors, food);
       const total = food.reduce((sum, memory) => sum + memory.fruit, 0);
       return point => gain(point) / total;
@@ -114,7 +113,6 @@ export function relocationCandidates(world) {
     && other !== world.actor && (other.character.intent === 'relocate' || other.social.task?.kind === 'pack'))) return [];
   const c = world.character, radius = homeObservationRadius(world), candidates = [];
   const foodScore = relocationFoodScore(world);
-  const suggestion = world.social?.suggestion;
   const consider = point => {
     if (!canRelocateTo(world, point)) return;
     const tile = tileAt(world, point.x, point.y);
@@ -122,12 +120,10 @@ export function relocationCandidates(world) {
     if (distance(c, point) > 0 && (tile.grass - FOOTSTEP_GRASS_LOSS <= 0.15
       || tile.wear + FOOTSTEP_WEAR >= 0.55)) return;
     const familiar = world.social?.lastVisit;
-    const preference = (suggestion && distance(suggestion, point) === 0 ? 0.35 : 0)
-      + (familiar && distance(familiar, point) <= 3 ? 0.12 : 0);
+    const preference = familiar && distance(familiar, point) <= 3 ? 0.12 : 0;
     candidates.push({ ...point, score: -surfaceWater(tile) * 3 + tile.grass * 0.15
       - distance(c, point) * 0.045 + foodScore(point) + preference });
   };
-  if (suggestion && distance(c, suggestion) > radius) consider(suggestion);
   for (let dy = -radius; dy <= radius; dy += 1) for (let dx = -radius; dx <= radius; dx += 1) {
     if (Math.abs(dx) + Math.abs(dy) <= radius) consider({ x: c.x + dx, y: c.y + dy });
   }
@@ -145,11 +141,6 @@ export function returnNestMaterials(world, nest) {
   tile.fertility = clamp(tile.fertility + surplus * 0.06);
 }
 
-export function restingPlace(world, point) {
-  if (world.characters) return world.characters.some(a => a.social?.rest && !distance(a.social.rest, point));
-  return Boolean(world.social?.rest && !distance(world.social.rest, point));
-}
-
 export function abandonNest(world, previous) {
   if (previous.leaves > 0 || previous.twigs > 0) {
     world.abandonedNests.push({ x: previous.x, y: previous.y, leaves: previous.leaves, twigs: previous.twigs,
@@ -159,16 +150,14 @@ export function abandonNest(world, previous) {
         ? { furnishings: structuredClone(previous.furnishings) } : {}) });
   }
   while (world.abandonedNests.length > MAX_ABANDONED_NESTS) {
-    const index = world.abandonedNests.findIndex(nest => !restingPlace(world, nest));
-    returnNestMaterials(world, world.abandonedNests.splice(index, 1)[0]);
+    returnNestMaterials(world, world.abandonedNests.shift());
   }
 }
 
 // 旧住所への作業だけ取り消す。運んでいる食料と材料は次の判断で使えるよう手元に残す。
 export function changeHome(actor) {
   const { character: c, social: s, personality, treasures } = actor;
-  s.supplied = s.packed = false;
-  s.suggestion = null;
+  s.packed = false;
   treasures.viewing = null;
   if (personality.gesture?.kind === 'pillow') personality.gesture = null;
   if (['pack', 'deliver'].includes(s.task?.kind)) {
@@ -186,7 +175,6 @@ export function changeHome(actor) {
   c.intent = 'explore';
   c.path = [];
   c.actionTicks = 0;
-  delete c.shortcut;
 }
 
 export function completeRelocation(world) {
@@ -228,14 +216,7 @@ export function completeRelocation(world) {
   world.stats.nestMoves += 1;
   const s = world.social;
   const movedFlower = s?.packed && s.decoration;
-  if (s) {
-    if (s.suggestion && distance(c, s.suggestion) > 0) {
-      s.response = { kind: 'other-home', until: world.tick + 20 };
-    }
-    s.suggestion = null;
-    s.packed = false;
-    s.supplied = false;
-  }
+  if (s) s.packed = false;
   recordEvent(world, 'nest-move', `寝床を（${previous.x + 1}, ${previous.y + 1}）から（${c.x + 1}, ${c.y + 1}）へ移した。`
     + (movedFlower ? 'もらったお花もいっしょ！' : ''), s ? {
       x: c.x, y: c.y, previousNest: structuredClone(previous), important: true, photo: true,
@@ -246,8 +227,6 @@ export function completeRelocation(world) {
 
 export function updateAbandonedNests(world) {
   if (!Array.isArray(world.abandonedNests)) return;
-  for (const nest of world.abandonedNests) {
-    if (!restingPlace(world, nest)) weatherNest(world, nest);
-  }
+  for (const nest of world.abandonedNests) weatherNest(world, nest);
   world.abandonedNests = world.abandonedNests.filter(nest => nest.leaves > 0 || nest.twigs > 0);
 }

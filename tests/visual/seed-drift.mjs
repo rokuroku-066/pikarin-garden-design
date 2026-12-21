@@ -16,7 +16,6 @@ export async function seedDriftCase(page, output) {
       world.trees = []; world.bushes = [];
       const parent = world.flowers[0];
       Object.assign(parent, { x: 32, y: 20, phase: 'seed' });
-      world.progress.wind = 0;
       releaseFlowerSeeds(world, parent);
       const seed = world.flowerSeeds[0];
       world.flowerSeeds = [seed];
@@ -40,10 +39,10 @@ export async function seedDriftCase(page, output) {
         return { x, y, pixels: new Uint32Array(ctx.getImageData(x, y, size, size).data.buffer) };
       };
       const abscissae = [], colors = [];
-      world.tick = 600;
+      world.tick = 200;
       const still = render(0);
       for (let step = 0; step < ENVIRONMENT_INTERVAL; step++) {
-        world.tick = 600 + step;
+        world.tick = 200 + step;
         const { x, y, pixels } = render(1000);
         if (!(step % (ENVIRONMENT_INTERVAL / frames))) {
           g.drawImage(canvas, x, y, size, size, sheet.height * step * frames / ENVIRONMENT_INTERVAL, 0, sheet.height, sheet.height);
@@ -60,7 +59,7 @@ export async function seedDriftCase(page, output) {
         abscissae.push(Math.min(...xs));
       }
       const end = render(0);
-      world.tick = 600;
+      world.tick = 200;
       return { compact, changed, abscissae, colors: new Set(colors).size, frame: sheet.toDataURL(),
         expected: seedDrift(world, seed).dx * tile, still: still.pixels.every((p, i) => end.pixels[i] === p) };
     });

@@ -4,7 +4,6 @@ import { distance, isWalkable } from '../simulation/spatial.js';
 import { habitMomentsOf, practicedDouble, validHabitMoment } from './habit-moments.js';
 
 const habits = {
-  hop: ['飛び石の最後に、ぴょん', '飛び石の最後に、高くぴょーん'],
   fruit: ['食べる前に実をじっと見つめる', '食べる前に実を二度持ち上げる'],
   pillow: ['眠る前に枕をぽん', '眠る前に枕をぽんぽん'],
   bow: ['お花にぺこりとごあいさつ', 'お花に二度おじぎ'],

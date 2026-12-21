@@ -68,7 +68,7 @@ export function treasureCaption(world) {
 function findTreasure(world) {
   const { character: c, treasures: t, tick } = world;
   const missing = kind => !t.items.some(item => item.kind === kind);
-  const nearby = plant => !plant.dormant && distance(c, plant) <= 1;
+  const nearby = plant => distance(c, plant) <= 1;
   if (missing('petal')) {
     const flower = world.flowers.find(f => f.phase === 'bloom' && nearby(f));
     if (flower) return { kind: 'petal', x: flower.x, y: flower.y, tick, color: flower.heritage?.color ?? '#ffb6d8' };

@@ -5,11 +5,10 @@ import { updatePersonality } from '../../src/character/personality.js';
 import { drawFamilyHearts } from '../../src/rendering/family-hearts.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { actorView } from '../../src/simulation/actors.js';
-import { tileAt } from '../../src/simulation/spatial.js';
 import { createWorld } from '../../src/simulation/world.js';
 
 function family() {
-  const world = createWorld({ seed: '親子の飛び石' });
+  const world = createWorld({ seed: '親子のしぐさ' });
   world.tick = 100;
   const [parent] = world.characters;
   const other = { ...structuredClone(parent), id: 2, origin: 'visitor' };
@@ -119,35 +118,33 @@ test('両親が同時に同じしぐさを始めたら近い親、等距離な�
   }
 });
 
-test('飛び石を離れる親を見ても、自分で必要な回数を跳ぶまでは跳び方が変わらない', () => {
+test('花におじぎする親を見ても、自分で必要な回数を経験するまではおじぎが変わらない', () => {
   const { world, parent, other, child } = family();
-  const model = baseHabitStyle(world, parent, 'hop');
-  const own = baseHabitStyle(world, child, 'hop');
+  const model = baseHabitStyle(world, parent, 'bow');
+  const own = baseHabitStyle(world, child, 'bow');
   assert.notEqual(model.double, own.double);
   assert.notEqual(model.threshold, own.threshold);
-  function hop(actor) {
-    const c = actor.character;
-    Object.assign(c, { action: 'walk', previousX: c.x - 1, previousY: c.y });
-    tileAt(world, c.previousX, c.previousY).stone = true;
-    tileAt(world, c.x, c.y).stone = false;
-    updatePersonality(actorView(world, actor), true);
+  const flower = world.flowers.find(item => item.phase === 'bloom');
+  function bow(actor) {
+    Object.assign(actor.character, { action: 'inspect', inspectKind: 'flower', inspectFlowerId: flower.id, actionTicks: 3 });
+    updatePersonality(actorView(world, actor), false);
   }
-  parent.personality.practice.hop = model.threshold - 1;
-  hop(parent);
+  parent.personality.practice.bow = model.threshold - 1;
+  bow(parent);
   eat(world, other);
   observeFamilyHabits(world);
   const seen = familyHabitsOf(child);
-  assert.equal(seen.hop.parentId, parent.id);
+  assert.equal(seen.bow.parentId, parent.id);
   assert.equal(seen.fruit.parentId, other.id);
   for (let i = 0; i < own.threshold; i++) {
-    assert.equal(child.personality.practice.hop, i);
-    assert.equal(seen.hop.learnedTick, undefined);
-    assert.deepEqual(habitStyleFor(world, child, 'hop'), own);
+    assert.equal(child.personality.practice.bow, i);
+    assert.equal(seen.bow.learnedTick, undefined);
+    assert.deepEqual(habitStyleFor(world, child, 'bow'), own);
     world.tick += 5;
-    hop(child);
+    bow(child);
   }
-  assert.equal(seen.hop.learnedTick, world.tick);
-  assert.deepEqual(habitStyleFor(world, child, 'hop'), { ...model, threshold: own.threshold });
-  assert.deepEqual(child.personality.gesture, { kind: 'hop', tick: world.tick, double: model.double });
+  assert.equal(seen.bow.learnedTick, world.tick);
+  assert.deepEqual(habitStyleFor(world, child, 'bow'), { ...model, threshold: own.threshold });
+  assert.deepEqual(child.personality.gesture, { kind: 'bow', tick: world.tick, double: model.double });
   assert.equal(seen.fruit.learnedTick, undefined);
 });
