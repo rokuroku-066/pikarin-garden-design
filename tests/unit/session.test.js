@@ -9,7 +9,7 @@ import { absenceLight, createGardenSession } from '../../src/persistence/session
 test('対応外の保存とバックアップをv3の庭として開かない', async () => {
   const current = createWorld();
   assert.equal(current.version, 3);
-  assert.equal(current.simulationVersion, 60);
+  assert.equal(current.simulationVersion, 61);
   for (const [version, simulationVersion] of [
     [1, 43], [2, 52], [4, 52], [3, 47], [3, 48], [3, 49], [3, 50], [3, SIMULATION_VERSION + 1],
   ]) {

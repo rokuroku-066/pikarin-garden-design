@@ -1,9 +1,9 @@
 import { ENVIRONMENT_INTERVAL, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { recordEvent } from '../simulation/events.js';
-import { distanceToHome, isClaimed } from '../simulation/actors.js';
+import { isClaimed } from '../simulation/actors.js';
 import { HERITAGE_FIELDS, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.js';
-import { updateNestComfort } from '../simulation/homes.js';
+import { hasRelocationSpace, updateNestComfort } from '../simulation/homes.js';
 import { nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { ornamentViewingSpots } from '../simulation/ornaments.js';
 import { distance, findPath, fixtureAt, isWalkable, neighbors, ornamentAt, tileAt } from '../simulation/spatial.js';
@@ -97,7 +97,7 @@ export function socialAction(world, op, apply = false) {
     return valid;
   }
   if (op.type === 'suggest') {
-    if (distanceToHome(world, op) < 4 || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
+    if (!hasRelocationSpace(world, op) || Math.max(tile.puddle, tile.shallow ?? 0) > 0.22
       || tile.grass <= 0.15 || tile.wear >= 0.55 || tile.stone || fixtureAt(world, op)
       || [...world.flowers, ...world.trees, ...world.bushes].some(plant => distance(plant, op) === 0)) {
       return invalid('寝床から少し離れた、乾いた草地を選んでね');

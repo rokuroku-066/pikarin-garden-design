@@ -6,8 +6,9 @@ import { materialProfile } from './heritage.js';
 import { abandonNest, changeHome, neutralArchitecture, returnNestMaterials, updateNestComfort } from './homes.js';
 import { surfaceWater } from './hydrology.js';
 import { emptyFurnishings, removeNestMaterial } from './nest-furnishing.js';
-import { distance, findPath, isWalkable, neighbors, fixtureAt, tileAt } from './spatial.js';
-import { breedingWindow, floorWater } from './habitat.js';
+import { distance, findPath, isWalkable, neighbors, fixtureAt, tileAt, tileIndex } from './spatial.js';
+import { breedingWindow, floorWater, foodSources, MEALS_PER_DAY, nearbyStock, reserve } from './habitat.js';
+import { competingHomes, foragingGain } from './foraging.js';
 import { daylight } from './time.js';
 
 const MEMORY_LIMIT = 24;
@@ -52,12 +53,16 @@ export function sharedFood(world) {
 function available(world, point) {
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || tile.stone || surfaceWater(tile) > 0.22
-    || distanceToHome(world, point) < 6 || fixtureAt(world, point)) return false;
+    || fixtureAt(world, point)) return false;
+  if (world.simulationVersion >= 61) {
+    if (!distanceToHome(world, point) || world.groups.some(g => g.split && g.split !== point
+      && !distance(point, g.split))) return false;
+  } else if (distanceToHome(world, point) < 6) return false;
   return ![world.trees, world.flowers, world.bushes, world.foodCaches, world.abandonedNests]
     .some(list => list.some(other => !distance(point, other)));
 }
 
-function newSite(world, group, nest) {
+function legacySite(world, group, nest) {
   if (!group.foodMemory.length) return null;
   const choices = [];
   for (let y = nest.y - 12; y <= nest.y + 12; y++) for (let x = nest.x - 12; x <= nest.x + 12; x++) {
@@ -87,12 +92,53 @@ function newSite(world, group, nest) {
   return site ? xy(site) : null;
 }
 
+function newSite(world, group, nest, members, pair) {
+  const meals = world.characters.length * MEALS_PER_DAY;
+  if (!group.foodMemory.length || reserve(world) < meals) return null;
+  const sources = foodSources(world);
+  if (sources.reduce((sum, s) => sum + s.stock, 0) < meals) return null;
+
+  // 先約や収穫済みの実を当てにせず、見ていない実りを探しに行かない。
+  const key = p => tileIndex(world, p.x, p.y);
+  const stock = new Map(sources.map(s => [key(s.point), s.stock]));
+  const food = group.foodMemory.map(p => ({
+    ...xy(p), fruit: Math.min(Math.floor(p.fruit), stock.get(key(p)) ?? 0),
+  })).filter(p => p.fruit);
+  const needed = pair.length * MEALS_PER_DAY;
+  const staying = (members.length - pair.length) * MEALS_PER_DAY;
+  if (food.reduce((sum, p) => sum + p.fruit, 0) < needed) return null;
+  const homes = competingHomes(world);
+  const gainAt = foragingGain(homes, food);
+
+  // 二人の一日分を賄える候補のうち、踏み荒らされず乾いた草地で、縁が広い場所を選ぶ。
+  // 同点なら地図の上から、同じ行では左から。場所を決めるための抽選はしない。
+  let best = null, highest = 0;
+  for (let y = 0; y < world.height; y++) for (let x = 0; x < world.width; x++) {
+    const tile = tileAt(world, x, y);
+    if (tile.grass < 0.15 || tile.wear > 0.45) continue;
+    const point = { x, y };
+    const gain = gainAt(point);
+    if (gain < needed || !available(world, point)) continue;
+    const edge = neighbors(world, x, y).length;
+    const score = gain * edge * (1 + tile.grass) * (1 - tile.wear) * (1 - surfaceWater(tile));
+    if (score <= highest) continue;
+    // 新居も同じ木へ通う。独立後の取り分で元の家も食べていけるか確かめる。
+    const projected = [...homes, point];
+    if (nearbyStock(world, nest, sources, projected) < staying
+      || nearbyStock(world, point, sources, projected) < needed || !findPath(world, nest, point)) continue;
+    best = point;
+    highest = score;
+  }
+  return best;
+}
+
 // 独立心の順で組を調べ、両家のうち次の子育ての機会が短い方をできるだけ長くする。
 function splitPair(world, adults, members) {
   let best = null, longest = 0;
   for (const [i, a] of adults.entries()) {
     for (const b of adults.slice(i + 1)) {
       const staying = members.filter(m => m !== a && m !== b);
+      if (world.simulationVersion >= 61 && !staying.some(m => stageOf(m) === 'adult')) continue;
       const overlap = Math.min(breedingWindow(world, [a, b]), breedingWindow(world, staying));
       if (overlap > longest) {
         best = [a, b];
@@ -114,7 +160,7 @@ function planSplit(world, group, members, nest) {
   if (adults.length < 2) return;
   const pair = local ? splitPair(world, adults, members) : adults.slice(0, 2);
   if (!pair) return;
-  const site = newSite(world, group, nest);
+  const site = world.simulationVersion >= 61 ? newSite(world, group, nest, members, pair) : legacySite(world, group, nest);
   if (!site) return;
   const builders = pair.map(a => a.id);
   group.split = { ...site, started: world.tick, builders, leaf: null, twig: null };
@@ -257,8 +303,9 @@ export function updateGroups(world) {
     }
     if (world.tick % ENVIRONMENT_INTERVAL) continue;
     reportFood(world, group, members);
-    const crowded = world.simulationVersion >= 56 ? members.length > neighbors(world, nest.x, nest.y).length
-      : members.length >= LEGACY_CROWDED_SIZE;
+    const beds = neighbors(world, nest.x, nest.y).length;
+    const crowded = world.simulationVersion < 56 ? members.length >= LEGACY_CROWDED_SIZE
+      : members.length > beds || (world.simulationVersion >= 61 && world.groups.length === 1 && members.length === beds);
     group.crowdedTicks = crowded ? group.crowdedTicks + ENVIRONMENT_INTERVAL : 0;
     if (group.crowdedTicks >= CROWDED_TICKS && !(world.tick % 100)) planSplit(world, group, members, nest);
   }
