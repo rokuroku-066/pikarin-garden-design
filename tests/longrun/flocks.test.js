@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
+import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY, INITIAL_WIDTH, INITIAL_HEIGHT } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { distance } from '../../src/simulation/spatial.js';
 import { MAX_RESIDENTS } from '../../src/simulation/population.js';
@@ -8,6 +8,7 @@ import { validateWorld } from '../../src/persistence/storage.js';
 
 // 目安は観察結果だけに使う。序盤の二年と、さらに世代を重ねた二年を分ける。
 const year = DAYS_PER_SEASON * SEASONS.length;
+const outside = p => p.x >= INITIAL_WIDTH || p.y >= INITIAL_HEIGHT;
 const scenarios = [
   ['mild', undefined], ['mild', 'mild-sun'],
   ['dry', 'dry-2'], ['dry', 'dry-stone'],
@@ -16,18 +17,23 @@ const scenarios = [
 
 function summary() {
   return { days: 0, inRange: 0, groups: 0, familyDays: 0, familiesInRange: 0,
-    residents: 0, births: 0, arrivals: 0, highestGeneration: 0, meals: 0, fruit: 0, matureTrees: 0 };
+    residents: 0, births: 0, arrivals: 0, highestGeneration: 0, meals: 0, fruit: 0, matureTrees: 0,
+    outerTrees: 0, outerHomes: 0, outerSteps: 0, steps: 0, outerHarvests: new Set() };
 }
 
 for (const [climate, seed] of scenarios) {
   test(`世代を重ねる群れの構成 ${climate} / ${seed ?? '標準'}`, context => {
     const w = createWorld({ climate, seed });
     const early = summary(), late = summary();
+    const grassland = w.tiles.filter((_, i) => outside({ x: i % w.width, y: Math.floor(i / w.width) }));
+    const visits = () => grassland.reduce((sum, tile) => sum + tile.visits, 0);
+    const picked = new Map();
     let peak = 0, firstSplit = null, firstGap = null;
     const lineages = new Map();
     for (let day = 1; day <= 4 * year; day++) {
       const { births, arrivals } = w.population;
       const meals = w.stats.meals;
+      const steps = w.stats.steps, outerSteps = visits();
       stepWorld(w, TICKS_PER_DAY);
       const p = w.population, n = w.characters.length;
       assert.equal(n, 1 + p.births + p.arrivals - p.history.length);
@@ -53,8 +59,20 @@ for (const [climate, seed] of scenarios) {
       result.arrivals += p.arrivals - arrivals;
       result.meals += w.stats.meals - meals;
       result.fruit += p.samples.at(-1).stock;
-      result.matureTrees += w.trees.filter(t => t.growth >= 0.8 && !t.dormant).length;
+      const mature = w.trees.filter(t => t.growth >= 0.8 && !t.dormant);
+      result.matureTrees += mature.length;
+      result.outerTrees += mature.filter(outside).length;
+      result.outerHomes += w.nests.filter(outside).length;
+      result.steps += w.stats.steps - steps;
+      result.outerSteps += visits() - outerSteps;
       for (const a of w.characters) {
+        // 朝に残る採取成功の記録から、新たに採った木だけを数える。
+        for (const choice of a.social.choices) {
+          if (choice.kind !== 'tree' || !outside(choice)) continue;
+          const key = a.id + '/' + choice.id;
+          if (choice.count > (picked.get(key) ?? 0)) result.outerHarvests.add(choice.id);
+          picked.set(key, choice.count);
+        }
         result.highestGeneration = Math.max(result.highestGeneration, a.generation);
         if (result === late && a.bornTick === w.tick && a.origin === 'birth') {
           if (!lineages.has(a.groupId)) lineages.set(a.groupId, new Set());
@@ -63,7 +81,13 @@ for (const [climate, seed] of scenarios) {
       }
     }
     const generations = [...lineages.values()].map(s => s.size);
-    context.diagnostic(JSON.stringify({ climate, seed: w.config.seed, early, late, firstSplit, firstGap, peak, generations }));
+    const report = period => ({ ...period, outerHarvests: period.outerHarvests.size });
+    context.diagnostic(JSON.stringify({ climate, seed: w.config.seed, early: report(early), late: report(late),
+      firstSplit, firstGap, peak, generations }));
+    for (const period of [early, late]) {
+      assert.ok(period.outerTrees && period.outerSteps && period.outerHarvests.size,
+        '初期領域の外でも果樹が育ち、歩いて実を採っている');
+    }
     assert.ok(peak < MAX_RESIDENTS);
     assert.ok(late.meals && late.matureTrees && late.fruit);
     assert.ok(late.births > late.arrivals && late.highestGeneration > early.highestGeneration);

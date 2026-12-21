@@ -1,4 +1,4 @@
-import { MAX_SEEDS, TICKS_PER_DAY } from '../core/config.js';
+import { MAX_SEEDS, MAX_TREES, TICKS_PER_DAY } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { canPlant } from '../progression/lineage.js';
 import { bushCrowdsPoint } from './bushes.js';
@@ -11,6 +11,7 @@ import { prepareTreeSpace, seedHasTreeSpace } from './tree-spacing.js';
 const PERCH_TICKS = 32;
 const WATCH_TICKS = 12;
 const SPEED = 0.16;
+const OPEN_SPACE = 10;
 export const birdExitX = (world, x) => x < world.width / 2 ? -3 : world.width + 2;
 
 function hasFruit(tree) {
@@ -59,13 +60,23 @@ function suitable(world, point, space) {
 }
 
 function seedSite(world, tree) {
-  if (world.seeds.length >= MAX_SEEDS) return null;
+  if (world.seeds.length >= MAX_SEEDS || world.trees.length >= MAX_TREES) return null;
   const space = prepareTreeSpace(world.trees);
   const sites = [];
-  for (let y = tree.y - 10; y <= tree.y + 10; y++) {
-    for (let x = tree.x - 10; x <= tree.x + 10; x++) {
+  const local = world.simulationVersion < 62;
+  let bestRoom = 0;
+  for (let y = 0; y < world.height; y++) {
+    for (let x = 0; x < world.width; x++) {
       const point = { x, y };
-      if (distance(tree, point) <= 10 && suitable(world, point, space)) sites.push(point);
+      if (local && distance(tree, point) > 10) continue;
+      if (!suitable(world, point, space)) continue;
+      // 木立から十分離れたら同点にし、庭の隅だけに種が集まるのを避ける。
+      const room = local ? 0 : space.reduce((gap, other) => Math.min(gap, distance(point, other)), OPEN_SPACE);
+      if (room > bestRoom) {
+        bestRoom = room;
+        sites.length = 0;
+      }
+      if (room === bestRoom) sites.push(point);
     }
   }
   if (!sites.length) return null;

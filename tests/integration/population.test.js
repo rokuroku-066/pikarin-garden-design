@@ -68,6 +68,16 @@ test('計算版60の庭は4匹になった朝から再開しても5匹目を待�
   assert.equal(world.population.rngState, 3422617330);
 });
 
+test('計算版61で小鳥が飛来する前に再開しても、独立後まで木の分布と乱数列を保つ', () => {
+  const garden = createWorld();
+  garden.simulationVersion = 61;
+  const w = stepWorld(resume(stepWorld(garden, 199)), 5 * DAY - 199);
+  assert.equal(w.simulationVersion, 61);
+  assert.equal(w.trees.length, 23);
+  assert.deepEqual(w.nests.map(n => [n.x, n.y]), [[9, 15], [21, 13]]);
+  assert.equal(w.rngState, 429497821);
+});
+
 test('標準の庭では4匹のうちに独立し、運搬途中から再開しても同じ場所に二人が住む', () => {
   const w = stepWorld(createWorld(), 4 * DAY);
   const group = w.groups[0];
@@ -134,7 +144,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 1980809909);
+  assert.equal(world.rngState, 4253302507);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);

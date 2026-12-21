@@ -93,11 +93,37 @@ test('同じ人数と実の総数でも、採食圏の外に実りが残り、�
   assert.equal(support([{ point: near, stock: 16 }, { point: far, stock: 16 }]), 0,
     '独立先から通える実りが今の寝床一軒分に足りない');
   assert.ok(support(scattered) > 0);
+  assert.ok(support([{ point: near, stock: 10 }, { point: far, stock: 11 },
+    { point: { x: 0, y: 35 }, stock: 11 }]) > 0, '競合する群れがなければ庭全体の余りを見込める');
   population.samples[0].stock *= 2;
   assert.equal(support(scattered), 0);
   population.samples[0].stock = stock;
   w.groups[0].split = {};
   assert.equal(support(scattered), 0);
+});
+
+test('両端に離れた実を一軒分にまとめず、近くに実りが集まれば同居できる（REQ-132）', () => {
+  const w = createWorld();
+  w.nests.push({ id: 2, x: w.nest.x + 1, y: w.nest.y });
+  w.groups.push({ id: 2, nestId: 2, split: null });
+  while (w.characters.length < 8) w.characters.push(structuredClone(w.characters[0]));
+  w.population.samples = [{ stock: 42 }];
+  const supply = (second, third) => [
+    { point: w.nest, stock: 20 },
+    { point: { x: 45, y: 33 }, stock: 8 },
+    { point: second, stock: 7 },
+    { point: third, stock: 7 },
+  ];
+  const separated = supply({ x: 0, y: 35 }, { x: 45, y: 0 });
+  const together = supply({ x: 43, y: 35 }, { x: 41, y: 33 });
+  const before = structuredClone(separated);
+  assert.equal(foragingGrounds(w, separated).expansion, 0);
+  assert.ok(foragingGrounds(w, together).expansion > 0);
+  const partial = supply({ x: 43, y: 35 }, { x: 45, y: 0 });
+  assert.ok(foragingGrounds(w, partial).expansion > 0, '一軒の平均に届かなくても家族の食料は足りる');
+  w.simulationVersion = 61;
+  assert.ok(foragingGrounds(w, separated).expansion > 0, '旧版では庭全体の余りを合算する');
+  assert.deepEqual(separated, before);
 });
 
 test('縁が水浸しなら材料のある寝床の中央で子を迎え、敷面まで濡れたら見送る', () => {

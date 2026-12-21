@@ -36,16 +36,37 @@ export function reserve(world) {
   return Math.min(average, current) - decline * 0.5;
 }
 
-// 見渡せる距離を単位に往復の負担を見積もり、同じ実を複数の家で重複して数えない。
-export function nearbyStock(world, nest, sources, homes = world.nests) {
+// 見渡せる距離を単位に往復の負担を見積もる。
+function foodAccess(world) {
   const radius = homeObservationRadius(world);
-  const access = (home, point) => radius / Math.max(radius, distance(home, point));
+  return (home, point) => radius / Math.max(radius, distance(home, point));
+}
+
+// 同じ実を複数の家で重複して数えない。
+export function nearbyStock(world, nest, sources, homes = world.nests) {
+  const access = foodAccess(world);
   let food = 0;
   for (const { point, stock } of sources) {
     const total = homes.reduce((sum, home) => sum + access(home, point), 0);
     food += stock * access(nest, point) / Math.max(1, total);
   }
   return food;
+}
+
+// 庭の両端に余っている実を、一軒の新居からすべて採れるとは限らない。
+function bestSurplus(world, sources) {
+  const access = foodAccess(world);
+  const surplus = [];
+  for (const { point, stock } of sources) {
+    const used = world.nests.reduce((sum, home) => sum + access(home, point), 0);
+    if (stock && used < 1) surplus.push({ point, stock: stock * (1 - used) });
+  }
+  let best = 0;
+  for (const center of surplus) {
+    const food = surplus.reduce((sum, s) => sum + s.stock * access(center.point, s.point), 0);
+    best = Math.max(best, food);
+  }
+  return best;
 }
 
 // 枝と葉を重ねて敷いた分だけ、たまった雨水の上で休める。浅瀬の水はそのまま。
@@ -73,7 +94,6 @@ export function breedingWindow(world, members) {
 // 子が成体になるまで、今の家の分を残しても、まだ通いにくい実で新たな親子が暮らせるか。
 export function foragingGrounds(world, sources) {
   const supply = new Map();
-  const total = sources.reduce((sum, s) => sum + s.stock, 0);
   let near = 0;
   let beds = 0;
   for (const nest of world.nests) {
@@ -82,15 +102,15 @@ export function foragingGrounds(world, sources) {
     near += local;
     beds += neighbors(world, nest.x, nest.y).length;
   }
+  if (world.characters.length < beds || world.groups.some(g => g.split)) return { supply, expansion: 0 };
   // 新居で見込める実りを今の一軒あたりと比較。寝床が増えて採食圏が重なるほど余りは減る。
-  const distant = total - near;
+  const distant = sources.reduce((sum, s) => sum + s.stock, 0) - near;
+  if (distant * world.nests.length < near) return { supply, expansion: 0 };
   const meals = MEALS_PER_DAY * ADULT_AGE / TICKS_PER_DAY;
-  const spare = Math.min(distant, reserve(world) - world.characters.length * meals);
-  const canShare = world.characters.length >= beds && distant * world.nests.length >= near
-    && !world.groups.some(g => g.split);
+  const local = world.simulationVersion >= 62 && world.nests.length > 1 ? bestSurplus(world, sources) : distant;
+  const spare = Math.min(local, reserve(world) - world.characters.length * meals);
   // 新居に移る二人の分を残して、子一人の成長にどれだけ充てられるか。
-  const expansion = canShare ? clamp(spare / meals - 2) : 0;
-  return { supply, expansion };
+  return { supply, expansion: clamp(spare / meals - 2) };
 }
 
 export function nursery(world, nest, members, grounds) {

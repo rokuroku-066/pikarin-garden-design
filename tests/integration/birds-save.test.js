@@ -4,6 +4,7 @@ import { MAX_SEEDS } from '../../src/core/config.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateBird } from '../../src/simulation/birds.js';
+import { distance, tileAt } from '../../src/simulation/spatial.js';
 import { drawBird } from '../../src/rendering/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
@@ -47,6 +48,36 @@ test('小鳥は枝にとまり、実を一つだけ運んで親を引き継ぐ�
   assert.deepEqual(w.seeds, [{ ...target, age: 0, parents: [tree.id], heritage }]);
   assert.equal(tree.fruit, 2);
   assert.deepEqual(w.diary.slice(-2).map(item => item.type), ['bird-perch', 'bird-seed']);
+});
+
+test('小鳥は遠い空き地を選び、そこが埋まっていれば近くの適地も使う（REQ-132）', () => {
+  const w = garden();
+  until(w, 'perch');
+  const near = { x: 11, y: 21 }, far = { x: w.width - 1, y: w.height - 1 };
+  const neighbor = { ...w.trees[1], x: far.x - 6, y: far.y, fruit: 0 };
+  w.trees = [w.trees[0]];
+  w.bushes = [];
+  w.flowers = [];
+  for (const tile of w.tiles) tile.fertility = 0;
+  for (const p of [near, far]) {
+    Object.assign(tileAt(w, p.x, p.y), { fertility: 0.7, moisture: 0.5, shade: 0 });
+  }
+  const crowded = structuredClone(w), occupied = structuredClone(w), old = structuredClone(w);
+  crowded.trees.push(neighbor);
+  occupied.seeds.push({ ...far, age: 0 });
+  old.simulationVersion = 61;
+  for (const world of [w, crowded, occupied, old]) until(world, 'carry');
+  assert.deepEqual(old.bird.target, near);
+  assert.deepEqual(occupied.bird.target, near);
+  assert.deepEqual(crowded.bird.target, near, '親木以外の木との間隔も比べる');
+  assert.deepEqual(w.bird.target, far);
+  assert.equal(w.rngState, old.rngState, '候補地の比較で形質以外の抽選を足さない');
+  assert.deepEqual(w.bird.heritage, old.bird.heritage);
+  until(w, 'leave');
+  assert.equal(w.trees[0].fruit, 2);
+  assert.equal(w.seeds.length, 1);
+  assert.equal(distance(w.seeds[0], far), 0);
+  assert.deepEqual(w.seeds[0].parents, [w.trees[0].id]);
 });
 
 test('小鳥は雨や枝の不足で訪れず、着地前に木や実、種の空きがなくなれば採らずに帰る', () => {
