@@ -84,13 +84,22 @@ export async function restVarietyCase(isolatedPage, screenshot, width) {
   } finally { await context.close(); }
 }
 
-export async function restingTourCase(isolatedPage, screenshot, width) {
-  const world = createWorld({ terrain: 'waterside' });
-  world.tick = 1701;
-  world.weather = 'rain';
+export async function restingTourCase(isolatedPage, screenshot, width, kind = 'pond') {
+  const pond = kind === 'pond';
+  const world = pond ? createWorld({ terrain: 'waterside' }) : createWorld();
+  world.tick = pond ? 1701 : 201;
+  world.weather = pond ? 'rain' : 'sunny';
   const c = world.character;
   Object.assign(c, { action: 'sleep', intent: 'sleep', target: { x: c.x, y: c.y },
     actionTicks: 0, lastDecisionTick: world.tick });
+  if (!pond) {
+    c.energy = 8;
+    for (let x = 38; x <= 42; x++) for (let y = 27; y <= 29; y++) {
+      const tile = tileAt(world, x, y);
+      if (tile.terrain === 'land') Object.assign(tile, { grass: .65, plume: { kind: 'gold', age: 8 } });
+    }
+  }
+  assert.deepEqual(validateWorld(world), { ok: true });
   const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');
@@ -107,16 +116,17 @@ export async function restingTourCase(isolatedPage, screenshot, width) {
     for (let i = 0; i < 26; i++) await page.clock.fastForward(6 * TICK_MS);
     // 視点が動く前後は実際にフレームを描き、字幕と画面の両方が切り替わることを確かめる。
     await page.clock.runFor(12 * TICK_MS);
-    assert.match(await caption.textContent(), /雨粒.*池/);
-    const pond = await frame();
+    const expected = pond ? /雨粒.*池/ : /金の穂/;
+    assert.match(await caption.textContent(), expected);
+    assert.match(await page.locator('#garden').getAttribute('aria-label'), expected);
     const distance = p => Math.hypot(p.x - bed.x, p.y - bed.y);
-    assert.ok(distance(pond) > 40, '池に向かって画面が移動する');
-    await screenshot(page, 'rest-tour-pond-' + width);
+    assert.ok(distance(await frame()) > 40, '紹介する景色に向かって画面が移動する');
+    await screenshot(page, 'rest-tour-' + kind + '-' + width);
     for (let i = 0; i < 3; i++) await page.clock.fastForward(6 * TICK_MS);
     await page.clock.runFor(12 * TICK_MS);
     assert.equal(await caption.textContent(), sleeping);
     assert.ok(distance(await frame()) < 10, '寝床に視点が戻る');
-    await screenshot(page, 'rest-tour-back-' + width);
+    await screenshot(page, 'rest-tour-back-' + kind + '-' + width);
     const saved = await saveOnLeave(page);
     assert.deepEqual(saved, stepWorld(world, 198), '視点が変わっても世界と乱数は同じ');
     return { tick: saved.tick, action: saved.character.action };

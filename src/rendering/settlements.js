@@ -1,6 +1,7 @@
 import { groupMarks } from './group-map.js';
 import { paintPixels } from './pixels.js';
 import { drawFoodCache } from './emergence.js';
+import { homeLights, drawHomeLights } from './home-lights.js';
 import { CHEEK_COLORS } from './coat.js';
 import { tileAt } from '../simulation/spatial.js';
 import { nextAddition, renovationMaker } from '../simulation/settlements.js';
@@ -347,7 +348,7 @@ function drawBridge(ctx, x, y, tile, { dx, dy, steps }, finished) {
 }
 
 // 重なる子の後ろへ置き、歩く子と運搬物の輪郭を残す。
-export function addSettlements(objects, world, tile, time, figures) {
+export function addSettlements(objects, world, tile, time, figures, darkness = 0) {
   const depthAt = (x, y, depth, halfWidth, height) => {
     for (const figure of figures) {
       if (Math.abs(figure.point.x - x) <= halfWidth + 22 * figure.scale && figure.point.y >= y - height) {
@@ -360,6 +361,15 @@ export function addSettlements(objects, world, tile, time, figures) {
     const x = Math.round((item.x + 0.5) * tile), y = Math.round((item.y + 0.5) * tile);
     objects.push({ kind: 'cache', item, y: depthAt(x, y, item.y + 0.5, 12, 20), index: -4,
       draw: context => drawFoodCache(context, item, tile) });
+  }
+  for (const nest of world.nests) {
+    const lamps = homeLights(world, nest);
+    if (!lamps.length) continue;
+    const x = Math.round((nest.x + .5) * tile), y = Math.round((nest.y + .7) * tile);
+    const behind = y + 26 >= world.height * tile;
+    objects.push({ kind: 'homeLights', index: -3, y: depthAt(x, y, nest.y + .7, 30, behind ? 47 : 0),
+      bounds: { left: x - 30, right: x + 30, top: y + (behind ? -47 : 3), bottom: y + (behind ? 0 : 26) },
+      draw: ctx => drawHomeLights(ctx, x, y, lamps, darkness, behind) });
   }
   if (!world.settlements.length) return;
   const marks = groupMarks(world.groups);

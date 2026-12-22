@@ -34,6 +34,7 @@ import { initializeCoevolution, updateCoevolution } from './coevolution.js';
 import { initializeInvention, updateInvention } from '../character/invention.js';
 import { noteArrival, updateGatherings } from './gatherings.js';
 import { growTrail, fadeLivingLight } from './living-light.js';
+import { treadPlume, updatePlumes } from './plumes.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 export function createWorld(input = {}) {
@@ -141,6 +142,7 @@ export function stepWorld(world, count = 1) {
       updateEnvironment(world);
       updateFoodCaches(world);
       updateCoevolution(world);
+      updatePlumes(world);
     }
     updatePollinators(world);
     updateFireflies(world);
@@ -157,6 +159,7 @@ export function stepWorld(world, count = 1) {
       const moved = world.stats.steps !== steps;
       if (moved) {
         stepOnSeasonGround(world, actor.character);
+        treadPlume(world, actor.character);
         noteArrival(world, actor);
       }
       updatePersonality(view, moved);

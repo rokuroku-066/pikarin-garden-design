@@ -47,7 +47,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 
 ## 季節と観察の処理
 
-[季節](src/simulation/seasons.js)、[仲間](src/simulation/friends.js)、[建築](src/simulation/settlements.js)、[来訪者と外出](src/simulation/outings.js)は世界の更新と保存検証を担当する。[探索時の選択](src/character/outings.js)から建築や葉の追跡を始める。描画は同名のファイルを `src/rendering/` に分け、[自動観察](src/ui/highlights.js)の選択履歴はカメラにだけ持たせる。
+[季節](src/simulation/seasons.js)、[仲間](src/simulation/friends.js)、[建築](src/simulation/settlements.js)、[来訪者と外出](src/simulation/outings.js)は世界の更新と保存検証を担当する。[探索時の選択](src/character/outings.js)から建築や葉の追跡を始める。描画は同名のファイルを `src/rendering/` に分け、[自動観察](src/ui/highlights.js)と[休息中の景色](src/ui/rest-scenery.js)の選択履歴はカメラにだけ持たせる。
 
 [観察中の出会い](src/ui/visit.js)と[夜の蛍](src/ui/night-watch.js)は、カメラが選んだ対象を追う。[夢の進行](src/character/dreams.js)は睡眠時間に応じた場面を描画と字幕に渡す。[親子の出来事](src/ui/family-story.js)を自動観察と[家族の物語](src/ui/story-album.js)で共有し、[前年との比較](src/ui/year-photos.js)は保存した季節写真と現在の全景から同じ場所を切り出す。
 
@@ -72,6 +72,12 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | [花と生き物](docs/nature/coevolution.md) | [地区ごとの蝶の好み、小虫と水辺の食物連鎖](src/simulation/coevolution.js)を[蝶の訪花と受粉](src/simulation/pollinators.js)やカエルの来訪に使う。群れの花色の好みは観察、注光、[手で運ぶ種の選択](src/character/social-plans.js)に反映する。[蝶の羽](src/rendering/emergence.js)と[小虫やシラサギ](src/rendering/coevolution.js)は[庭の描画](src/rendering/renderer.js)で奥行き順に重ねる。 |
 
 [土地の調査](src/ui/inspection.js)は地点ごとの記録を読み、広場の由来や建物の使い道、草木や生き物の変化を表示する。[保存の検証](src/persistence/storage.js)は各処理の検証関数を呼び、途中の作業と参照先を照合する。
+
+## 庭を見比べる手がかり
+
+- [草原の穂](src/simulation/plumes.js)は環境更新と移動時に変わり、保存検証も担当する。[穂の描画](src/rendering/plumes.js)は地面と風、[果樹の花](src/rendering/orchard-bloom.js)は枝葉と実の状態を使う。[土地の調査](src/ui/inspection.js)に穂の色と生育、実の数と進み具合を表示する。
+- [池の小魚](src/rendering/fish.js)は[水面の反射](src/rendering/pond.js)の下に置く。[夜道の光](src/rendering/living-light.js)は描画範囲を絞る前に庭全体でつながりを求める。
+- [鼻歌](src/rendering/humming.js)は[住人の配置](src/rendering/scene-layout.js)で相手を決め、表情、音符と字幕に共有する。[住人の灯り](src/rendering/home-lights.js)は[集落の描画](src/rendering/settlements.js)と寝床の説明に同じ並びを渡す。
 
 ## テスト
 

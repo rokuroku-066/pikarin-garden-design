@@ -3,13 +3,11 @@ import { inventionCaption } from '../character/invention.js';
 import { newTreasureBead } from '../character/treasures.js';
 import { outingScene } from '../simulation/outings.js';
 import { completedBuilding, construction, renovationCaption } from '../simulation/settlements.js';
-import { isSnowing, waveAge, WAVE_GLOW } from '../simulation/seasons.js';
-import { distance } from '../simulation/spatial.js';
-import { moonPool } from '../rendering/moonlight.js';
-import { flowerColorName, petalColor } from '../core/color.js';
+import { waveAge, WAVE_GLOW } from '../simulation/seasons.js';
+import { restScenery } from './rest-scenery.js';
 import { familyStory } from './family-story.js';
 import { watchGarland } from './garland.js';
-import { inTheOpen, moonHighlight, nightHighlight } from './night-watch.js';
+import { moonHighlight, nightHighlight } from './night-watch.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { followVisit, rememberVisit, visitReaction } from './visit.js';
 
@@ -28,44 +26,6 @@ function watchLight(world, tour, shot) {
     const amount = Math.floor(c.light / 10);
     shot.caption = actor.id + '号　ひかりが戻って、今は' + (amount ? amount + '割ほど' : 'ほんのり');
   }
-}
-
-// 全員が休んでいる間だけ、見守る子から離れた景色に短く寄る。同じ休息中は近い場所を繰り返さない。
-function restScenery(world, tour, shot) {
-  if (shot.score || shot.story) {
-    tour.quiet = null;
-    return;
-  }
-  const quiet = tour.quiet ??= { since: world.tick, visited: [] };
-  const current = tour.shot?.key === 'scenery' && tour.shot;
-  if (current) {
-    quiet.since = world.tick;
-    if (world.tick - tour.since >= 32) return;
-  } else if (world.tick - quiet.since < 160) return;
-  const actor = world.characters.find(a => a.id === shot.key);
-  const visible = (kind, p) => {
-    if (current && (kind !== current.kind || distance(p, current.point))) return false;
-    if (!current && (distance(p, actor.character) < 8 || quiet.visited.some(v => distance(v, p) < 6))) return false;
-    return inTheOpen(world, p, kind === 'tree');
-  };
-  const view = (kind, { x, y }, caption) => {
-    const point = { x, y };
-    if (!current) quiet.visited.push(point);
-    return { key: 'scenery', kind, score: 0, point, caption };
-  };
-  const snow = isSnowing(world);
-  const rain = world.weather === 'rain' && !snow;
-  const pool = current ? current.kind === 'pond' && current.point : moonPool(world);
-  if (rain && pool && visible('pond', pool)) return view('pond', pool, '雨粒が池に小さな輪を描いています');
-  const flower = world.flowers.find(f => f.phase === 'bloom' && visible('flower', f));
-  if (flower) {
-    const color = flowerColorName(petalColor(flower));
-    return view('flower', flower, (color ? color + 'の花' : '小さな花') + 'が咲いています');
-  }
-  if (pool && visible('pond', pool)) return view('pond', pool, snow ? '池の上にも雪がひらひら' : '池の水面がゆらゆら');
-  const tree = world.trees.find(t => t.growth >= .8 && t.fruit >= 1 && visible('tree', t));
-  if (tree) return view('tree', tree, '枝の先に、木の実がなっています');
-  quiet.since = world.tick;
 }
 
 // 観察対象を決める履歴はカメラにだけ置く。庭の行動選択や交流予約とは独立。

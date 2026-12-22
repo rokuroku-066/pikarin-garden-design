@@ -10,6 +10,7 @@ import { actorView } from '../simulation/actors.js';
 import { distance } from '../simulation/spatial.js';
 import { TICK_MS } from '../core/config.js';
 import { DREAM_HEIGHT, DREAM_WIDTH, dreamPlacement } from './dream-pair.js';
+import { placeHumming } from './humming.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
@@ -329,6 +330,7 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
     if (wave) figure.wave = { ...wave, right: other.point.x > figure.point.x };
     else figure.familySunbath = meeting;
   }
+  if (figures.length > 1) placeHumming(world, figures, memories);
   const focus = figures.find(f => f.focused);
   const flower = memories?.get(selected.id);
   const neighbor = figures.length > 1 && selected.character.action === 'sleep'

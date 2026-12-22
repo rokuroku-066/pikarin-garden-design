@@ -13,7 +13,7 @@ export function createObservationUI(document) {
   const dial = byId('moon');
   let lastPhase;
 
-  function update(world, started, pose, highlight) {
+  function update(world, started, pose, highlight, humming) {
     const time = dayInfo(world);
     const season = seasonInfo(world);
     byId('world-time').textContent = `${season.label} · ${time.day}日目 ／ ${time.phase} ${pad(time.hour)}:${pad(time.minute)}`;
@@ -28,7 +28,7 @@ export function createObservationUI(document) {
     }
     document.body.dataset.phase = time.phase;
     document.body.dataset.weather = world.weather;
-    const action = highlight ?? describeAction(world, pose);
+    const action = highlight ?? describeAction(world, pose, humming);
     const name = world.actor && world.characters.length > 1 ? actorName(world.actor.id) : '';
     const caption = name && !highlight ? name + '　' + action : action;
     const subject = world.character && !highlight ? (name || 'ぴかりん') + 'は' : '';

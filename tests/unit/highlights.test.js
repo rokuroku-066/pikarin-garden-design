@@ -113,6 +113,63 @@ test('晴れ・曇り・雪の休息中にも庭を映し、仲間が動き始�
   }
 });
 
+test('昼は同じ色で熟した穂を見に行き、紹介中に別の群落へ飛ばず、次は違う景色へ', () => {
+  const { world, camera, watch } = watchRest('sunbathe');
+  const gold = (x, y) => { tileAt(world, x, y).plume = { kind: 'gold', age: 9 }; };
+  for (const x of [37, 38, 39]) gold(x, 29);
+  for (const y of [25, 26, 27]) gold(33, y);
+  world.seeds.push({ x: 33, y: 25 });
+  assert.equal(watch(200), 2);
+  world.tick = 360;
+  const before = structuredClone(world);
+  assert.equal(watch(360), 'scenery');
+  assert.match(camera.tour.shot.caption, /金の穂/);
+  assert.deepEqual(camera.tour.shot.point, { x: 38, y: 29 });
+  assert.deepEqual(world, before);
+  world.seeds.pop();
+  gold(34, 26);
+  watch(361);
+  assert.deepEqual(camera.tour.shot.point, { x: 38, y: 29 });
+  tileAt(world, 37, 29).plume.age = 12;
+  assert.equal(watch(362), 2);
+  assert.equal(watch(522), 'scenery');
+  assert.notEqual(camera.tour.shot.kind, 'plumes');
+});
+
+test('夜の草の連なりを見に行き、途中が消えたり住人が活動を始めたりしたら戻る', () => {
+  const { world, camera, watch } = watchRest('sleep');
+  for (const x of [43, 44, 45]) tileAt(world, x, 34).lightGrass = { strength: .7, color: '#ff9588' };
+  watch(1400);
+  assert.equal(watch(1560), 'scenery');
+  assert.equal(camera.tour.shot.kind, 'nightPath');
+  assert.deepEqual(camera.tour.shot.point, { x: 44, y: 34 });
+  tileAt(world, 44, 34).lightGrass.strength = .1;
+  assert.equal(watch(1561), 2);
+  world.character.action = 'walk';
+  assert.equal(watch(1562), 1);
+});
+
+test('別の休息に移っても直近の景色を覚え、自動観察をやめると忘れる', () => {
+  const { world, camera, watch } = watchRest('sleep');
+  world.weather = 'rain';
+  world.trees = world.bushes = world.flowers = [];
+  for (const x of [37, 38, 39]) tileAt(world, x, 29).plume = { kind: 'silver', age: 9 };
+  watch(1400);
+  assert.equal(watch(1560), 'scenery');
+  assert.equal(camera.tour.shot.kind, 'pond');
+  world.character.action = 'walk';
+  assert.equal(watch(1561), 1);
+  world.character.action = 'sleep';
+  watch(1562);
+  assert.equal(watch(1722), 'scenery');
+  assert.match(camera.tour.shot.caption, /銀の穂/);
+  stopHighlights(camera, world);
+  startHighlights(camera);
+  watch(1723);
+  assert.equal(watch(1883), 'scenery');
+  assert.equal(camera.tour.shot.kind, 'pond');
+});
+
 test('夜の歩行中も遊びを優先し、終わってから蛍と真夜中の月を見届ける', () => {
   const { world, camera, watch } = watchRest('sleep');
   world.trees = world.bushes = [];

@@ -84,6 +84,7 @@ import { emergenceCase } from './emergence.mjs';
 import { butterflyVisitorsCase } from './butterfly-visitors.mjs';
 import { firefliesCase } from './fireflies.mjs';
 import { livingGardenCase } from './living-garden.mjs';
+import { seasonViewsCase } from './season-views.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -1849,6 +1850,7 @@ try {
   await check('休息から地図端の水たまりへの寄り道 ' + width, () => restVarietyCase(isolatedPage, screenshot, width));
   await check('初夜の眠りから等速で採食へ ' + width, () => nightMealCase(isolatedPage, screenshot, width));
   await check('自動観察で雨の池から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width));
+  await check('自動観察で金の穂から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width, 'plumes'));
   await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));
   await check('建物の完成と親子のしぐさの小窓 ' + width, () => storyPictureCase(isolatedPage, screenshot, width));
   await check('家族の物語・前年と今年の写真 ' + width, () => familyStoryCase(isolatedPage, screenshot, width));
@@ -2078,6 +2080,11 @@ try {
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
   await check('広場と光る道・地図端での描画と調査', () => livingGardenCase(browser, origin, output));
+  await check('果樹の開花・草原の穂・夜道の光と途中再開', async () => {
+    const { context, page } = await isolatedPage({ width: 1280, height: 800 });
+    try { return await seasonViewsCase(page, output); }
+    finally { await context.close(); }
+  });
   await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
   await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));

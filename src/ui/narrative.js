@@ -94,7 +94,7 @@ function dreamStory(world) {
   }
 }
 
-export function describeAction(world, pose) {
+export function describeAction(world, pose, humming) {
   const c = world.character;
   if (!c) return '木の実と乾いた居場所がそろうと、旅の仲間が訪れます';
   const walking = pose?.moving || c.action === 'walk';
@@ -191,6 +191,7 @@ export function describeAction(world, pose) {
     }
     return walking ? '寝床の小枝を拾いに' : '寝床の小枝を集めています';
   }
+  if (humming) return humming.partnerId + (humming.duet ? '号と、鼻歌がぴったりそろいました' : '号のそばで、鼻歌をふんふん♪');
   if (!walking && c.action === 'sunbathe') {
     const sunlight = sunbathPose(world);
     if (!sunlight) return 'ひと休みしています';
