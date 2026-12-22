@@ -76,66 +76,64 @@ export async function flowerViewCase(page, output) {
         { label: 'observing', world: observing }, { label: 'completed', world: clone(world) }] });
       if (phase === 'bloom' && direction.name !== 'east') uiWorlds.push({ label: direction.name, world: observing });
     }
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }); let draws = 0, bounds, worldBounds;
-      const render = (world, time = 0) => {
-        const before = JSON.stringify(world), scene = renderer.render(world, time);
-        bounds = scene.characterBounds; worldBounds = scene.worldBounds; draws++;
-        require(worldBounds?.left === 24 && worldBounds?.top === 44
-          && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile, `${size}: 世界の描画原点/寸法`);
-        require(before === JSON.stringify(world), `${size}: 描画で世界/RNG変更`);
-        require(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity && !ctx.imageSmoothingEnabled, `${size}: 描画状態復元`);
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      for (let n = 0; n < 5; n++) render(episodes[0].stages[0].world);
-      for (const phase of ['bud', 'bloom']) {
-        const gallery = document.createElement('canvas'); gallery.width = 1248; gallery.height = 1048;
-        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
-        g.fillStyle = '#edf0e5'; g.fillRect(0, 0, gallery.width, gallery.height); g.fillStyle = '#34452c'; g.font = '12px sans-serif';
-        g.fillText(`制御配置から実stepWorld / ${phase} / ${size} / 北1・左右3セルへ歩いて観察 / 本体44px`, 7, 18);
-        for (const [row, episode] of episodes.filter(e => e.phase === phase).entries()) {
-          // 行ごとに同じ範囲を保ち、出発時の本体も含めて整数倍率で見せる。
-          const cropX = { north: 12, west: 10, east: 14 }[episode.direction.name];
-          for (const [column, stage] of episode.stages.entries()) {
-            const pixels = render(stage.world), box = { ...bounds };
-            require(equal(pixels, render(stage.world)), `${size}/${phase}/${episode.direction.name}/${stage.label}: 再描画差`);
-            require(box.width === 44 && Object.values(box).every(Number.isInteger), `${size}: 本体44px/整数座標`);
-            require(box.left + 22 === worldBounds.left + Math.round((stage.world.character.x + .5) * tile)
-              && box.top + 43 === worldBounds.top + Math.round((stage.world.character.y + .8) * tile), `${size}: 実歩行位置とアンカー不一致`);
-            require(box.left >= worldBounds.left + cropX * tile && box.left + box.width <= worldBounds.left + (cropX + 13) * tile
-              && box.top >= worldBounds.top + 9 * tile && box.top + box.height <= worldBounds.top + 21 * tile, `${size}: 比較画像で本体が切れる`);
-            const x = column * 312, y = 30 + row * 334;
-            g.fillStyle = '#34452c'; g.fillText(`${episode.direction.name}/${stage.label} tick${stage.world.tick}`, x + 5, y + 16);
-            g.fillText(`${describeAction(stage.world)} / ${stage.world.character.facing}`, x + 5, y + 31);
-            g.drawImage(canvas, worldBounds.left + cropX * tile, worldBounds.top + 9 * tile,
-              13 * tile, 12 * tile, x, y + 40, 312, 288);
-            if (stage.label !== 'observing') continue;
-            const loaded = resume(stage.world);
-            if (loaded) require(equal(pixels, render(loaded)), `${size}/${phase}/${episode.direction.name}: 保存再開の画素差`);
-            for (const time of [0, 1200]) {
-              const actual = render(stage.world, time), noFlower = clone(stage.world); noFlower.flowers = [];
-              const actorOnly = render(noFlower, time), noActor = clone(stage.world); noActor.character = null;
-              const flowerOnly = render(noActor, time); noActor.flowers = [];
-              const groundOnly = render(noActor, time);
-              let total = 0, head = 0, contribution = 0, headContribution = 0;
-              for (let p = 0; p < flowerOnly.length; p += 4) if (!same(flowerOnly, groundOnly, p)) {
-                total++; const brightHead = flowerOnly[p] > 160 && flowerOnly[p + 1] > 120;
-                if (brightHead) head++;
-                if (!same(actual, actorOnly, p)) { contribution++; if (brightHead) headContribution++; }
-              }
-              require(total >= 10 && head >= 2 && contribution === total && headContribution === head,
-                `${size}/${phase}/${episode.direction.name}/${time}: 花頭部が本体で隠れる`);
-              checks.push({ size, phase, direction: episode.direction.name, time, tick: stage.world.tick, targetId: stage.world.character.inspectFlowerId,
-                facing: stage.world.character.facing, total, head, contribution, headContribution });
+    const tile = 12;
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas); let draws = 0, bounds, worldBounds;
+    const render = (world, time = 0) => {
+      const before = JSON.stringify(world), scene = renderer.render(world, time);
+      bounds = scene.characterBounds; worldBounds = scene.worldBounds; draws++;
+      require(worldBounds?.left === 24 && worldBounds?.top === 44
+        && worldBounds.width === world.width * tile && worldBounds.height === world.height * tile, '世界の描画原点/寸法');
+      require(before === JSON.stringify(world), '描画で世界/RNG変更');
+      require(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity && !ctx.imageSmoothingEnabled, '描画状態復元');
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    for (let n = 0; n < 5; n++) render(episodes[0].stages[0].world);
+    for (const phase of ['bud', 'bloom']) {
+      const gallery = document.createElement('canvas'); gallery.width = 1248; gallery.height = 1048;
+      const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+      g.fillStyle = '#edf0e5'; g.fillRect(0, 0, gallery.width, gallery.height); g.fillStyle = '#34452c'; g.font = '12px sans-serif';
+      g.fillText(`制御配置から実stepWorld / ${phase} / 北1・左右3セルへ歩いて観察 / 本体44px`, 7, 18);
+      for (const [row, episode] of episodes.filter(e => e.phase === phase).entries()) {
+        // 行ごとに同じ範囲を保ち、出発時の本体も含めて整数倍率で見せる。
+        const cropX = { north: 12, west: 10, east: 14 }[episode.direction.name];
+        for (const [column, stage] of episode.stages.entries()) {
+          const pixels = render(stage.world), box = { ...bounds };
+          require(equal(pixels, render(stage.world)), `${phase}/${episode.direction.name}/${stage.label}: 再描画差`);
+          require(box.width === 44 && Object.values(box).every(Number.isInteger), '本体44px/整数座標');
+          require(box.left + 22 === worldBounds.left + Math.round((stage.world.character.x + .5) * tile)
+            && box.top + 43 === worldBounds.top + Math.round((stage.world.character.y + .8) * tile), '実歩行位置とアンカー不一致');
+          require(box.left >= worldBounds.left + cropX * tile && box.left + box.width <= worldBounds.left + (cropX + 13) * tile
+            && box.top >= worldBounds.top + 9 * tile && box.top + box.height <= worldBounds.top + 21 * tile, '比較画像で本体が切れる');
+          const x = column * 312, y = 30 + row * 334;
+          g.fillStyle = '#34452c'; g.fillText(`${episode.direction.name}/${stage.label} tick${stage.world.tick}`, x + 5, y + 16);
+          g.fillText(`${describeAction(stage.world)} / ${stage.world.character.facing}`, x + 5, y + 31);
+          g.drawImage(canvas, worldBounds.left + cropX * tile, worldBounds.top + 9 * tile,
+            13 * tile, 12 * tile, x, y + 40, 312, 288);
+          if (stage.label !== 'observing') continue;
+          const loaded = resume(stage.world);
+          if (loaded) require(equal(pixels, render(loaded)), `${phase}/${episode.direction.name}: 保存再開の画素差`);
+          for (const time of [0, 1200]) {
+            const actual = render(stage.world, time), noFlower = clone(stage.world); noFlower.flowers = [];
+            const actorOnly = render(noFlower, time), noActor = clone(stage.world); noActor.character = null;
+            const flowerOnly = render(noActor, time); noActor.flowers = [];
+            const groundOnly = render(noActor, time);
+            let total = 0, head = 0, contribution = 0, headContribution = 0;
+            for (let p = 0; p < flowerOnly.length; p += 4) if (!same(flowerOnly, groundOnly, p)) {
+              total++; const brightHead = flowerOnly[p] > 160 && flowerOnly[p + 1] > 120;
+              if (brightHead) head++;
+              if (!same(actual, actorOnly, p)) { contribution++; if (brightHead) headContribution++; }
             }
+            require(total >= 10 && head >= 2 && contribution === total && headContribution === head,
+              `${phase}/${episode.direction.name}/${time}: 花頭部が本体で隠れる`);
+            checks.push({ phase, direction: episode.direction.name, time, tick: stage.world.tick, targetId: stage.world.character.inspectFlowerId,
+              facing: stage.world.character.facing, total, head, contribution, headContribution });
           }
         }
-        scenes.push({ name: `flower-view-${phase}-${size}`, data: gallery.toDataURL() });
       }
-      checks.push({ size, draws });
+      scenes.push({ name: `flower-view-${phase}-normal`, data: gallery.toDataURL() });
     }
+    checks.push({ draws });
     return { failures, checks, scenes, uiWorlds };
   });
   await mkdir(output, { recursive: true });
@@ -143,7 +141,8 @@ export async function flowerViewCase(page, output) {
   const uiChecks = [], errors = [];
   const writeUiDiagnostics = () => writeFile(resolve(output, 'flower-view-ui-diagnostics.json'),
     JSON.stringify({ uiChecks, errors }, null, 2));
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) for (const sample of facts.uiWorlds) {
+  const viewport = { width: 1440, height: 900 };
+  for (const sample of facts.uiWorlds) {
     const origin = new URL(page.url()).origin;
     const context = await page.context().browser().newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     try {
@@ -158,10 +157,9 @@ export async function flowerViewCase(page, output) {
       const inspect = async () => resumed.evaluate(async ({ expected, saved }) => {
         const { createRenderer } = await import('/src/rendering/renderer.js');
         const live = document.getElementById('garden'), wrap = document.getElementById('canvas-wrap');
-        const compact = wrap.clientWidth < 384;
         const livePixels = live.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, live.width, live.height).data;
         const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-        const renderer = createRenderer(canvas, { compact }), pose = { x: expected.character.x, y: expected.character.y, moving: false };
+        const renderer = createRenderer(canvas), pose = { x: expected.character.x, y: expected.character.y, moving: false };
         for (let n = 0; n < 5; n++) renderer.render(expected, 0, pose);
         const reference = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         // 製品helperをoracleにせず、実CSS配置から画面に触れる部分画素まで逆変換する。
@@ -197,7 +195,7 @@ export async function flowerViewCase(page, output) {
           if (samples.length < 3) samples.push({ x, y, live: [...livePixels.slice(i, i + 4)], full: [...reference.slice(i, i + 4)] });
         }
         return { stateEqual: JSON.stringify(saved) === JSON.stringify(expected), text: document.getElementById('current-action').textContent,
-          compact, css, viewport, scaleX, scaleY, viewportGeometryValid, visibleBounds, pixelBounds, comparedPixels, outsideComparedPixels,
+          css, viewport, scaleX, scaleY, viewportGeometryValid, visibleBounds, pixelBounds, comparedPixels, outsideComparedPixels,
           differingFull, differingVisible, outside, maxDeltaFull, maxDeltaVisible, maxDeltaOutside, differenceSamples,
           sameDimensions: live.width === canvas.width && live.height === canvas.height,
           targetId: saved.character.inspectFlowerId, facing: saved.character.facing };
@@ -220,7 +218,7 @@ export async function flowerViewCase(page, output) {
       assert(again.stateEqual && again.text === first.text && again.facing === first.facing && again.targetId === 0, '実UI再開後の対象/向き/行動文');
       assert(again.sameDimensions, '再開後も全Canvas寸法が一致');
       assert(again.viewportGeometryValid && again.comparedPixels > 0, '再開後も実DOMの全可視範囲を比較');
-      assert.equal(again.differingVisible, 0, '再開後も直接full描画と全可視RGBAが一致'); assert.equal(again.compact, viewport.width === 375);
+      assert.equal(again.differingVisible, 0, '再開後も直接full描画と全可視RGBAが一致');
       await resumed.screenshot({ path: resolve(output, `flower-view-ui-${sample.label}-${viewport.width}.png`) });
     } catch (error) {
       await writeUiDiagnostics();

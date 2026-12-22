@@ -5,13 +5,13 @@ import { resolve } from 'node:path';
 export async function pondAndPollenCase(isolatedPage, output, width) {
   const { page, context } = await isolatedPage({ width, height: 800 });
   try {
-    const result = await page.evaluate(async compact => {
+    const result = await page.evaluate(async () => {
       const { createWorld } = await import('/src/simulation/world.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const world = createWorld();
       world.tick = 720;
-      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, { compact });
-      const tile = compact ? 8 : 12;
+      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas);
+      const tile = 12;
       const ctx = canvas.getContext('2d');
       const sheet = document.createElement('canvas');
       sheet.width = 960;
@@ -75,7 +75,7 @@ export async function pondAndPollenCase(isolatedPage, output, width) {
         changes.push(crop.filter((value, j) => value !== (i === 2 ? dust : first)[j]).length);
       }
       return { leaves, changes, sheet: sheet.toDataURL() };
-    }, width < 384);
+    });
     const { sheet, leaves, changes } = result;
     await writeFile(resolve(output, 'pond-pollen-' + width + '.png'), Buffer.from(sheet.split(',')[1], 'base64'));
     assert.ok(leaves > 0 && changes[1] > 0 && changes[2] > 0 && changes[3] === 0);

@@ -14,7 +14,7 @@ export async function flowerRelativesCase(isolatedPage) {
   parent.x = world.width - 8;
   parent.y = world.height - 2;
   child.parents = [parent.id];
-  const { page, context } = await isolatedPage({ width: 667, height: 375 }, { world });
+  const { page, context } = await isolatedPage({ width: 1280, height: 800 }, { world });
   try {
     const panel = page.locator('#flower-map');
     await page.locator('#overview').click();
@@ -24,29 +24,24 @@ export async function flowerRelativesCase(isolatedPage) {
     assert.doesNotMatch(await panel.textContent(), /世代|undefined/);
     const rect = await page.locator('#garden').boundingBox();
     const nav = await panel.boundingBox();
-    assert(rect.height > 150 && rect.y + rect.height < nav.y, '横向きで地図が小さくなりすぎず、操作欄に隠れない');
+    assert(rect.y + rect.height <= nav.y, '地図が操作欄に隠れない');
     await page.locator('#flower-child').click();
     assert.equal(await panel.getAttribute('data-flower'), String(child.id));
     await page.locator('#flower-parent').click();
     assert.equal(await panel.getAttribute('data-flower'), String(parent.id));
-    await page.setViewportSize({ width: 375, height: 800 });
     await page.locator('#flower-visit').click();
     const sheet = await page.locator('#sheet-content').textContent();
     assert(sheet.includes('小花　開花　株 ' + parent.id));
     assert.doesNotMatch(sheet, /undefined/);
-    // 倍率の切り替えとウィンドウのリサイズは別。読み込み時のタイル幅を使う。
     const layout = gardenSceneLayout(world);
-    for (const width of [375, 1280]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.clock.runFor(64);
-      const garden = await page.locator('#garden').boundingBox();
-      const top = garden.y + (layout.offsetY + parent.y * layout.tile - 1) * garden.height / layout.pixelHeight;
-      for (const selector of ['#observation-panel', '#tools']) {
-        const box = await page.locator(selector).boundingBox();
-        if (width === 1280) assert(box, selector + 'が表示される');
-        if (box) assert(box.y + box.height <= top, width + 'pxで' + selector + 'の下端 ' + (box.y + box.height)
-          + ' が選択枠の上端 ' + top + ' にかからない');
-      }
+    await page.clock.runFor(64);
+    const garden = await page.locator('#garden').boundingBox();
+    const top = garden.y + (layout.offsetY + parent.y * layout.tile - 1) * garden.height / layout.pixelHeight;
+    for (const selector of ['#observation-panel', '#tools']) {
+      const box = await page.locator(selector).boundingBox();
+      assert(box, selector + 'が表示される');
+      assert(box.y + box.height <= top, selector + 'の下端 ' + (box.y + box.height)
+        + ' が選択枠の上端 ' + top + ' にかからない');
     }
     return { parent: parent.id, child: child.id, height: rect.height };
   } finally { await context.close(); }
@@ -57,21 +52,19 @@ export async function flowerMapCase(isolatedPage, screenshot, width) {
   const world = stepWorld(createWorld({ terrain: 'grove' }), journeyBloomTick - 1);
   const flower = world.flowers.find(f => f.journey?.actorId === 1);
   assert.equal(flower.phase, 'bud');
-  const compact = width < 384;
-  const layout = gardenSceneLayout(world, { compact });
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const layout = gardenSceneLayout(world);
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const panel = page.locator('#flower-map');
     const icon = panel.locator('#flower-visit canvas');
     const selected = () => panel.getAttribute('data-flower');
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const overlay = () => page.locator('#garden-overlay').evaluate(canvas => canvas.toDataURL());
-    const tapTile = async point => {
+    const clickTile = async point => {
       const rect = await page.locator('#garden').boundingBox();
       const x = rect.x + (layout.offsetX + (point.x + 0.5) * layout.tile) * rect.width / layout.pixelWidth;
       const y = rect.y + (layout.offsetY + (point.y + 0.5) * layout.tile) * rect.height / layout.pixelHeight;
-      if (compact) await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
+      await page.mouse.click(x, y);
     };
 
     await press('#overview');
@@ -96,7 +89,7 @@ export async function flowerMapCase(isolatedPage, screenshot, width) {
 
     await press(layer);
     assert.equal(await selected(), first, '地図を開き直すと選択が戻る');
-    await tapTile(flower);
+    await clickTile(flower);
     assert.equal(await selected(), String(flower.id), '開花前も運ばれた株は選べる');
     assert(await icon.isHidden());
     await page.clock.runFor(TICK_MS);
@@ -109,7 +102,7 @@ export async function flowerMapCase(isolatedPage, screenshot, width) {
     assert(await page.locator('#seed-bloom').isHidden(), '全景での開花は操作を遮らない');
     const empty = { x: Math.floor(world.width / 2), y: Math.floor(world.height / 2) };
     assert(!world.flowers.some(f => f.x === empty.x && f.y === empty.y && (f.journey || f.phase === 'bloom')));
-    await tapTile(empty);
+    await clickTile(empty);
     assert.equal(await selected(), String(flower.id));
     const marked = await overlay();
     assert(marked !== scenery);

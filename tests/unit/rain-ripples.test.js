@@ -30,27 +30,26 @@ test('池の両側へ続く輪をマス内で描き分け、地面では水面�
     tiles: [1, 0, 1].map(shade => ({ terrain: 'water', shade })) };
   const before = structuredClone(world);
   const h = hash(1, 0, 15);
-  for (const tile of [8, 12]) {
-    const seen = new Set();
-    let puddle = 0;
-    for (let t = 0; t < 120000; t += 95) {
-      for (let x = 0; x < world.width; x++) {
-        const ctx = { fillRect(u, v, w, height) {
-          assert.ok([u, v, w, height].every(Number.isInteger));
-          assert.ok(u >= x * tile && u + w <= (x + 1) * tile && v >= 0 && v + height <= tile);
-          seen.add(x);
-        } };
-        drawPondRipples(ctx, world, x, 0, tile, t, 15);
-      }
-      const mask = (x, y) => x >= 1 && y >= 1 && x + y < tile;
-      const ctx = { fillRect(u, v) {
-        assert.ok(mask(u - tile, v - tile));
-        puddle++;
+  const tile = 12;
+  const seen = new Set();
+  let puddle = 0;
+  for (let t = 0; t < 120000; t += 95) {
+    for (let x = 0; x < world.width; x++) {
+      const ctx = { fillRect(u, v, w, height) {
+        assert.ok([u, v, w, height].every(Number.isInteger));
+        assert.ok(u >= x * tile && u + w <= (x + 1) * tile && v >= 0 && v + height <= tile);
+        seen.add(x);
       } };
-      drawPuddleRipple(ctx, tile, tile, tile, h, t, { puddle: 1 }, mask, '#abcdef');
+      drawPondRipples(ctx, world, x, 0, tile, t, 15);
     }
-    assert.equal(seen.size, 3, '中央の波紋が両隣の木陰まで届いた');
-    assert.ok(puddle > 0);
+    const mask = (x, y) => x >= 1 && y >= 1 && x + y < tile;
+    const ctx = { fillRect(u, v) {
+      assert.ok(mask(u - tile, v - tile));
+      puddle++;
+    } };
+    drawPuddleRipple(ctx, tile, tile, tile, h, t, { puddle: 1 }, mask, '#abcdef');
   }
+  assert.equal(seen.size, 3, '中央の波紋が両隣の木陰まで届いた');
+  assert.ok(puddle > 0);
   assert.deepEqual(world, before);
 });

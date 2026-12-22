@@ -24,7 +24,7 @@ export function pathClover(cell, hash) {
   return { bloom: grass * cell.moisture > need, side: hash & 1 ? 1 : -1 };
 }
 
-// 8pxのマスにも収まる三つ葉。観察できる小花より低く、芯と色のついた花弁を持たない。
+// 三つ葉は観察できる小花より低く、芯と色のついた花弁を持たない。
 export function drawPathClover(ctx, clover, x, y, tile, hash, colors) {
   const { bloom, side } = clover;
   const size = tile - 6;

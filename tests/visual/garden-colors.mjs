@@ -5,7 +5,6 @@ import { flowerHue, petalColor } from '../../src/core/color.js';
 import { saveOnLeave } from './saved-garden.mjs';
 
 export async function gardenColorsCase(isolatedPage, screenshot, width) {
-  const compact = width < 384;
   const world = createWorld();
   // 同じ色を持つ別の株、基本の6色以外の株、画面下端で字幕が重なる本人を用意。
   const blooms = world.flowers.filter(f => f.phase === 'bloom');
@@ -15,14 +14,14 @@ export async function gardenColorsCase(isolatedPage, screenshot, width) {
   blooms[2].heritage.branchSpread = .9;
   const palette = [...blooms].sort((a, b) => flowerHue(petalColor(a)) - flowerHue(petalColor(b)) || a.id - b.id);
   Object.assign(world.character, { x: 0, y: world.height - 1 });
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const canvas = page.locator('#garden');
     const close = await canvas.boundingBox();
     await press('#watch');
     const view = await canvas.boundingBox();
-    const layout = gardenSceneLayout(world, { compact });
+    const layout = gardenSceneLayout(world);
     const scale = view.width / layout.pixelWidth;
     assert.equal(scale, Math.ceil(Math.max(width / layout.pixelWidth, 800 / layout.pixelHeight)));
     assert(view.width < close.width);
@@ -44,8 +43,7 @@ export async function gardenColorsCase(isolatedPage, screenshot, width) {
     for (const [index, plant] of palette.entries()) {
       const x = track.x + (index + 0.5) * track.width / palette.length;
       const y = track.y + track.height / 2;
-      if (compact) await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
+      await page.mouse.click(x, y);
       assert.equal(await panel.getAttribute('data-flower'), String(plant.id));
       const sample = page.locator('#flower-visit canvas');
       assert.equal(await sample.getAttribute('data-color'), petalColor(plant));

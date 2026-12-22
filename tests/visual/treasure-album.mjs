@@ -29,18 +29,15 @@ function family() {
 }
 
 export async function treasureAlbumCase(isolatedPage, screenshot, width) {
-  const compact = width < 400;
   const world = family();
-  const { page, context } = await isolatedPage({ width, height: width === 320 ? 568 : 800 },
-    { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     const sheet = page.locator('#sheet-content');
     const shelf = sheet.locator('.treasure-shelf');
-    const choose = name => press(sheet.getByRole('button', { name, exact: true }));
+    const choose = name => sheet.getByRole('button', { name, exact: true }).click();
     const before = await savedWorld(page);
-    await press(page.locator('#companions'));
-    await press(sheet.locator('[data-actor="3"]'));
+    await page.locator('#companions').click();
+    await sheet.locator('[data-actor="3"]').click();
     await choose('癖と宝物');
     const petal = shelf.getByRole('button', { name: /3号が花びらを拾った場所/ });
     const facts = () => petal.locator('canvas').evaluate(canvas => {
@@ -67,7 +64,7 @@ export async function treasureAlbumCase(isolatedPage, screenshot, width) {
     await choose('拾った日');
     assert.deepEqual(await facts(), first);
     await choose('最後に眺めた日');
-    await press(petal);
+    await petal.click();
     assert.match(await page.locator('#message').textContent(), /3号が花びらを拾った場所（48, 36）/);
     const visible = await page.locator('#garden-overlay').evaluate(canvas => {
       const { width, height } = canvas;
@@ -115,8 +112,8 @@ export async function treasureAlbumCase(isolatedPage, screenshot, width) {
     }, world);
     assert.deepEqual(updates.texts, ['？まだひみつ', '花びら持ち帰り中', '花びらまだ眺めていません', '花びら夏 8日目の夜']);
     assert(updates.unchanged && updates.image === last.image);
-    await press(page.locator('#companions'));
-    await press(sheet.locator('[data-actor="3"]'));
+    await page.locator('#companions').click();
+    await sheet.locator('[data-actor="3"]').click();
     await choose('癖と宝物');
     const thread = sheet.locator('.treasure-thread');
     await thread.evaluate(el => el.scrollIntoView({ block: 'center' }));
@@ -127,7 +124,7 @@ export async function treasureAlbumCase(isolatedPage, screenshot, width) {
     const beads = world.characters[2].treasures.items[0].beads;
     assert.deepEqual(colors, beads.map(bead => bead.color));
     await screenshot(page, 'treasure-beads-' + width);
-    await press(thread.getByRole('button', { name: /小石に結んだ玉/ }).first());
+    await thread.getByRole('button', { name: /小石に結んだ玉/ }).first().click();
     const message = await page.locator('#message').textContent();
     assert(message.includes('3号が') && message.includes('（' + (beads[0].x + 1) + ', ' + (beads[0].y + 1) + '）'));
     assert.deepEqual(await savedWorld(page), before);

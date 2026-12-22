@@ -6,15 +6,14 @@ import { stepWorld } from '../../src/simulation/world.js';
 import { enqueueOperation } from '../../src/progression/operations.js';
 
 export async function playerGardenCase(isolatedPage, screenshot, width) {
-  const compact = width < 384;
-  const { context, page } = await isolatedPage({ width, height: 800 }, { hasTouch: compact });
+  const { context, page } = await isolatedPage({ width, height: 800 });
   try {
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const panel = page.locator('#sheet-content');
     await press('#start-button');
     await page.clock.runFor(48);
     const world = await savedWorld(page);
-    const layout = gardenSceneLayout(world, { compact });
+    const layout = gardenSceneLayout(world);
     const retired = '#care, #seed-box, #power, #balance, #lesson, #aim, [data-layer="light"]';
     assert.equal(await page.locator(retired).count(), 0);
     assert.deepEqual(await page.locator('#tools button').allTextContents(), ['寝床', '思い出', '観察', 'UIを隠す']);
@@ -37,8 +36,7 @@ export async function playerGardenCase(isolatedPage, screenshot, width) {
       const box = await page.locator('#garden').boundingBox();
       const x = box.x + (layout.offsetX + (point.x + 0.5) * layout.tile) * box.width / layout.pixelWidth;
       const y = box.y + (layout.offsetY + (point.y + 0.5) * layout.tile) * box.height / layout.pixelHeight;
-      if (compact) await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
+      await page.mouse.click(x, y);
       assert.equal(await page.locator('#sheet-title').textContent(), `土地と植物（${point.x + 1}, ${point.y + 1}）`);
       assert.match(await panel.textContent(), /水分.*肥沃度.*日照.*通った回数/);
       assert.equal(await panel.locator('button:visible, input:visible, select:visible').count(), 0, '調査は閲覧のみ');
@@ -56,8 +54,7 @@ export async function playerGardenCase(isolatedPage, screenshot, width) {
     await press('#close-sheet');
     await press('#watch');
     assert(await page.locator('#tools').isHidden());
-    if (compact) await page.touchscreen.tap(180, 320);
-    else await page.mouse.click(180, 320);
+    await page.mouse.click(180, 320);
     assert(await page.locator('#tools').isVisible());
     assert.equal(await page.locator('#world-time').textContent(), time);
 

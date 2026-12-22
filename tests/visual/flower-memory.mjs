@@ -43,7 +43,7 @@ async function trailPixels(page, world) {
     const canvas = document.createElement('canvas');
     // 読み戻し回数によって途中で描画方式が変わらないようにする。
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-    const renderer = createRenderer(canvas, { compact: innerWidth < 384 });
+    const renderer = createRenderer(canvas);
     const before = JSON.stringify(w);
     const paint = source => {
       renderer.render(source, 1000);
@@ -64,18 +64,16 @@ async function trailPixels(page, world) {
 
 export async function flowerMemoryCase(isolatedPage, screenshot, width) {
   const { world, older, recent } = reunion();
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
-    const tab = name => press(page.getByRole('button', { name, exact: true }));
+    const tab = name => page.getByRole('button', { name, exact: true }).click();
     const content = page.locator('#sheet-content');
     const favorite = content.locator('.kin-tree article .flower-memory');
     const checks = await trailPixels(page, world);
     assert(checks.same, '再描画で世界・乱数を変えない');
     assert.equal(checks.difference, 0, '同時刻の描画は同じ画素になる ' + JSON.stringify(checks));
     assert(checks.changed > 0, '歩いた場所に花あかりが見える');
-    const layout = gardenSceneLayout(world, { compact });
+    const layout = gardenSceneLayout(world);
     const canvas = page.locator('#garden');
     const box = await canvas.boundingBox();
     const scale = box.width / layout.pixelWidth;
@@ -85,7 +83,7 @@ export async function flowerMemoryCase(isolatedPage, screenshot, width) {
     assert.match(await page.locator('#current-action').textContent(), /また会えた/);
     await screenshot(page, 'flower-reunion-' + width);
 
-    await press(page.locator('#memories'));
+    await page.locator('#memories').click();
     await tab('好きなもの');
     const cards = content.locator('.flower-memory');
     assert.deepEqual(await cards.evaluateAll(list => list.map(card => Number(card.dataset.flower))), [recent.id, older.id]);
@@ -101,7 +99,7 @@ export async function flowerMemoryCase(isolatedPage, screenshot, width) {
     assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     await cards.last().scrollIntoViewIfNeeded();
     await screenshot(page, 'flower-memories-' + width);
-    await press(cards.last());
+    await cards.last().click();
     assert(await page.locator('#sheet').isHidden());
     assert(await page.locator('#follow').isVisible());
     const rect = await canvas.evaluate(el => el.getBoundingClientRect().toJSON());
@@ -109,14 +107,14 @@ export async function flowerMemoryCase(isolatedPage, screenshot, width) {
     assert.deepEqual(center.tile, { x: older.x, y: older.y });
     assert((await page.locator('#message').textContent()).includes('（' + (older.x + 1) + ', ' + (older.y + 1) + '）'));
     await screenshot(page, 'flower-place-' + width);
-    await press(page.locator('#follow'));
-    await press(page.locator('#memories'));
+    await page.locator('#follow').click();
+    await page.locator('#memories').click();
     await tab('家系図');
     assert.equal(await favorite.getAttribute('data-flower'), String(recent.id));
-    await press(page.locator('#close-sheet'));
+    await page.locator('#close-sheet').click();
     await page.clock.runFor(500);
-    await press(page.locator('#overview'));
-    await press(page.locator('#memories'));
+    await page.locator('#overview').click();
+    await page.locator('#memories').click();
     await tab('家系図');
     assert.match(await content.locator('.kin-tree article').textContent(), /光に還った/);
     assert.equal(await favorite.getAttribute('data-flower'), String(recent.id));

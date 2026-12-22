@@ -58,7 +58,7 @@ export function reflectedPetals(world, firefly) {
 
 export function fireflyPoint(firefly, tile) {
   return { x: Math.round((firefly.x + .5) * tile),
-    y: Math.round((firefly.y + .5) * tile) - (tile <= 8 ? 5 : 7) };
+    y: Math.round((firefly.y + .5) * tile) - 7 };
 }
 
 export function drawFirefly(ctx, firefly, world, tile, focused = false) {
@@ -67,14 +67,13 @@ export function drawFirefly(ctx, firefly, world, tile, focused = false) {
   focused = focused && firefly.phase === 'glow';
   const { pulse, company } = fireflyPulse(firefly, world);
   const glow = (focused ? 0.64 + 0.36 * pulse : 0.16 + 0.84 * pulse) * appearance * (daylight(world) > 0 ? 0.35 : 1);
-  const compact = tile <= 8;
   const { x, y } = fireflyPoint(firefly, tile);
   const mark = (color, alpha, dx, dy, width = 1, height = 1) => {
     ctx.fillStyle = `rgba(${color},${alpha.toFixed(3)})`;
     ctx.fillRect(x + dx, y + dy, width, height);
   };
   // 夜の暗転後も光を読めるよう、整数ドットの芯と段階的な光を広げる。
-  const radius = compact ? 3 : 4;
+  const radius = 4;
   const light = (size, color, alpha) => {
     ctx.save();
     ctx.globalAlpha *= alpha;
@@ -135,8 +134,6 @@ export function drawFirefly(ctx, firefly, world, tile, focused = false) {
   mark('248,238,147', glow * 0.72, 2, -2);
   mark('238,255,166', glow * 0.8, -1, -1, 3, 3);
   mark('255,255,218', glow, -1, 0, 3);
-  if (!compact) {
-    mark('255,255,216', glow, 0, -1);
-    mark('255,255,216', glow, 0, 1);
-  }
+  mark('255,255,216', glow, 0, -1);
+  mark('255,255,216', glow, 0, 1);
 }

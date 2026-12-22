@@ -39,7 +39,7 @@ export function fruitTreeGeometry(tree, base, scene, shape, sway, foliage) {
   const scale = 1 + (tree.giant ?? 0);
   const height = Math.min(y + offsetY - 2, Math.round(base.height * (1.12 + tall * .15) * scale));
   const width = Math.min(Math.floor((room - 4) / 1.12), Math.round(base.width * (1.04 + broad * .2 - tall * .14) * scale));
-  const lean = ((shape >>> 8) % 7 - 3) * growth * tile / 12;
+  const lean = ((shape >>> 8) % 7 - 3) * growth;
   const highSide = shape & 1 ? -1 : 1;
   const point = (dx, up) => ({ x: x + Math.round(dx * width + lean * up), y: y - Math.round(up * height) });
   const fork = { x: x + Math.round(lean * .65), y: y - Math.round(height * .23) };
@@ -100,7 +100,7 @@ export function fruitTreeGeometry(tree, base, scene, shape, sway, foliage) {
   const fruits = [...sides, front, top, ...limbs.map(limb => limb.shoulder)].map((center, i) => {
     const dx = center === front ? 0 : (shape >>> (i * 3)) % 5 - 2;
     const tip = { x: center.x + sway + dx, y: center.y + Math.round(height * .085) };
-    // 狭幅でも中央の実と左右の実の間に1ドット残す。
+    // 中央の実と左右の実の間に1ドット残す。
     if (i === 0) tip.x = Math.min(tip.x, front.x + sway - 4);
     if (i === 1) tip.x = Math.max(tip.x, front.x + sway + 4);
     lines.push({ from: center, to: tip });
@@ -123,8 +123,8 @@ export function fruitTreeGeometry(tree, base, scene, shape, sway, foliage) {
 const bark = '#624534', wood = '#996541', light = '#c88e51';
 
 function drawWood(ctx, tree, palette) {
-  const { x, y, growth, tile, fork, upperFork, leader, top, limbs, lines } = tree;
-  const radius = Math.max(1, Math.round((tile / 12 + growth * 2.7) * tree.scale));
+  const { x, y, growth, fork, upperFork, leader, top, limbs, lines } = tree;
+  const radius = Math.max(1, Math.round((1 + growth * 2.7) * tree.scale));
   const twig = (px, py) => ctx.fillRect(px, py, 1, 1);
   ctx.fillStyle = bark;
   for (const line of lines) treeLine(twig, line.from, line.to);

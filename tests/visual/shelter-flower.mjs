@@ -8,7 +8,7 @@ async function checkFlower(page, world, region, color, flowerId) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-    const renderer = createRenderer(canvas, { compact: innerWidth < 384 });
+    const renderer = createRenderer(canvas);
     const paint = source => {
       renderer.render(source, 1000);
       return new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
@@ -40,14 +40,13 @@ async function checkFlower(page, world, region, color, flowerId) {
 export async function shelterFlowerCase(isolatedPage, screenshot, width) {
   // 1号と2号がそれぞれ空色の花を眺め、同じ木の下で雨宿りしてひと息つく。
   const world = stepWorld(createWorld(), 7949);
-  const compact = width < 384;
-  const layout = gardenSceneLayout(world, { compact });
+  const layout = gardenSceneLayout(world);
   const pair = layout.figures.filter(figure => [1, 2].includes(figure.id));
   const x = layout.offsetX + Math.round((pair[0].point.x + pair[1].point.x) / 2);
   const y = Math.floor(Math.min(...pair.map(figure => figure.bounds.top)));
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const caption = page.locator('#current-action');
     assert.match(await caption.textContent(), /ぴかりん1号.*2号と、あの空色の花を思い出しています/);
     const checks = await checkFlower(page, world, [x - 14, y - 24, 29, 24], '#9ddfff', layout.sharedFlower.id);

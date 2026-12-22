@@ -90,43 +90,40 @@ test('足踏み、別の行動、親の不在、持ち物や交流ではばん�
 test('地図端でも足元と世界を保ち、見守る子を替えても再開しても同じ姿を描く', () => {
   const { w, child } = arrival();
   const saved = structuredClone(w);
-  for (const compact of [false, true]) {
-    const options = { compact, actorId: child.id };
-    const scene = gardenSceneLayout(w, options);
-    const resumed = gardenSceneLayout(structuredClone(saved), { compact, actorId: 1 });
-    const noParent = structuredClone(w);
-    noParent.characters[1].parents = [];
-    const plain = gardenSceneLayout(noParent, options);
-    for (const figure of scene.figures) {
-      const same = resumed.figures.find(f => f.id === figure.id);
-      assert.deepEqual(same.approach, figure.approach);
-      assert.deepEqual(figure.point, plain.figures.find(f => f.id === figure.id).point);
-      assert.ok(figure.bounds.left >= 0 && figure.bounds.top >= 0);
-    }
-    assert.equal(scene.figures.find(f => f.focused).approach.partnerId, 1);
-    for (const camera of [{ center: { x: 20, y: 16 } }, { overview: true }]) {
-      assert.deepEqual(gardenSceneViewport(scene, 375, 800, camera), gardenSceneViewport(plain, 375, 800, camera));
-    }
+  const options = { actorId: child.id };
+  const scene = gardenSceneLayout(w, options);
+  const resumed = gardenSceneLayout(structuredClone(saved), { actorId: 1 });
+  const noParent = structuredClone(w);
+  noParent.characters[1].parents = [];
+  const plain = gardenSceneLayout(noParent, options);
+  for (const figure of scene.figures) {
+    const same = resumed.figures.find(f => f.id === figure.id);
+    assert.deepEqual(same.approach, figure.approach);
+    assert.deepEqual(figure.point, plain.figures.find(f => f.id === figure.id).point);
+    assert.ok(figure.bounds.left >= 0 && figure.bounds.top >= 0);
+  }
+  assert.equal(scene.figures.find(f => f.focused).approach.partnerId, 1);
+  for (const camera of [{ center: { x: 20, y: 16 } }, { overview: true }]) {
+    assert.deepEqual(gardenSceneViewport(scene, 1280, 800, camera), gardenSceneViewport(plain, 1280, 800, camera));
   }
   assert.deepEqual(w, saved);
 });
 
-test('親に近づく途中は親子の大きさの差だけ視点を補い、倍率を変えない', () => {
+test('親に近づく途中は親子が収まっていれば視点と倍率を変えない', () => {
   const { w, child, parent } = arrival();
   Object.assign(parent.character, { x: 15, y: 12 });
   Object.assign(child.character, { x: 16, y: 12, previousX: 16, previousY: 13,
     target: { x: 16, y: 12 }, actionTicks: 1 });
   const pose = { x: 16, y: 12.5, moving: true, facing: 'back' };
-  const options = { actorId: child.id, compact: true };
+  const options = { actorId: child.id };
   const previous = gardenSceneLayout(w, { ...options, pose: { ...pose, y: 13, moving: false } });
   const scene = gardenSceneLayout(w, { ...options, pose, previous });
   assert.equal(scene.pairWidth, undefined);
   assert.ok(scene.figures.find(f => f.focused).approach.bounce > 0);
-  const { visibleBounds } = gardenSceneViewport(scene, 375, 800);
-  const plain = gardenSceneViewport({ ...scene, partnerShift: 0 }, 375, 800);
-  assert.ok(plain.visibleBounds.left > scene.figures.find(f => f.id === parent.id).bounds.left);
+  const view = gardenSceneViewport(scene, 1280, 800);
+  assert.deepEqual(view, gardenSceneViewport({ ...scene, partnerShift: 0 }, 1280, 800));
   for (const { bounds } of scene.figures) {
-    assert.ok(bounds.left >= visibleBounds.left - 0.5);
-    assert.ok(bounds.left + bounds.width <= visibleBounds.right + 0.5);
+    assert.ok(bounds.left >= view.visibleBounds.left - 0.5);
+    assert.ok(bounds.left + bounds.width <= view.visibleBounds.right + 0.5);
   }
 });

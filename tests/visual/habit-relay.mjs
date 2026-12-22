@@ -48,26 +48,22 @@ function family() {
 }
 
 export async function habitRelayCase(isolatedPage, screenshot, width) {
-  const compact = width < 384;
-  const { context, page } = await isolatedPage({ width, height: 800 }, {
-    world: family(), hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world: family() });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     const sheet = page.locator('#sheet-content');
     const relay = sheet.locator('.habit-relay');
     const portraits = relay.locator('.relay-pictures button');
     const ids = () => portraits.locator('strong').allTextContents();
-    await press(page.locator('#companions'));
-    await press(sheet.locator('[data-actor="5"]'));
-    await press(sheet.getByRole('button', { name: '家系図', exact: true }));
+    await page.locator('#companions').click();
+    await sheet.locator('[data-actor="5"]').click();
+    await sheet.getByRole('button', { name: '家系図', exact: true }).click();
     assert.deepEqual(await ids(), ['3号', '4号', '5号']);
     assert.equal(await relay.locator('[data-kind="fruit"]').count(), 0);
     await page.clock.runFor(TICK_MS);
     const fruit = relay.locator('[data-kind="fruit"]');
-    await press(fruit);
+    await fruit.click();
     assert.equal(await fruit.getAttribute('aria-pressed'), 'true');
-    await press(relay.locator('[data-kind="bow"]'));
+    await relay.locator('[data-kind="bow"]').click();
     assert(await relay.locator('[aria-pressed=true]').evaluate(tab => {
       const style = getComputedStyle(tab);
       const luminance = rgb => {
@@ -77,19 +73,23 @@ export async function habitRelayCase(isolatedPage, screenshot, width) {
       };
       const fg = luminance(style.color), bg = luminance(style.backgroundColor);
       return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5;
-    }), 'タップ後も選択中の文字と背景を区別できる');
+    }), 'クリック後も選択中の文字と背景を区別できる');
     assert.equal(await relay.locator('canvas').count(), 3);
-    assert.equal(await relay.locator('canvas').first().evaluate(c => c.getAnimations().length > 0), !compact);
+    const animated = () => relay.locator('canvas').first().evaluate(c => c.getAnimations().length > 0);
+    assert(await animated());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await animated(), false);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     assert(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     await relay.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await screenshot(page, 'habit-relay-' + width);
-    await press(relay.getByRole('button', { name: /前へ/ }));
+    await relay.getByRole('button', { name: /前へ/ }).click();
     assert.deepEqual(await ids(), ['1号', '3号', '4号']);
     const original = await portraits.first().locator('canvas').evaluate(c => c.toDataURL());
-    await press(portraits.first());
+    await portraits.first().click();
     assert.match(await sheet.locator('.kin-tree article').textContent(), /ぴかりん1号.*光に還った/);
     const own = sheet.locator('.habit-moment[data-habit="bow"] canvas');
     assert(await own.evaluate(c => c.toDataURL()) === original, '光に還った親が覚えた日の絵を再現');
-    return { first: await ids(), compact };
+    return { first: await ids() };
   } finally { await context.close(); }
 }

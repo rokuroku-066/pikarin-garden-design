@@ -42,24 +42,23 @@ test('出現中や消灯中の蛍の影響は姿とともに薄れ、数が増�
   assert.notDeepEqual(mixed, series(third, [first, third]));
 });
 
-test('近くの蛍の光の輪は芯を中心に通常・狭幅で広がり、再描画でも世界を変えない', () => {
-  for (const tile of [8, 12]) {
-    const world = { tick: 1608, config: { season: 'spring' }, fireflies: [next, first] };
-    const before = structuredClone(world);
-    const draw = w => {
-      const marks = [];
-      drawFirefly({ globalAlpha: 1, save() {}, restore() {}, fillRect(x, y, width, height) {
-        assert([x, y, width, height].every(Number.isInteger));
-        marks.push({ x, y, width, height, color: this.fillStyle });
-      } }, first, w, tile);
-      return marks;
-    };
-    const span = marks => Math.max(...marks.map(m => m.width));
-    const together = draw(world);
-    assert(span(together) > span(draw({ ...world, fireflies: [first] })));
-    const widest = together.find(m => m.width === span(together));
-    assert.equal(widest.x + (widest.width - 1) / 2, (first.x + 0.5) * tile);
-    assert.deepEqual(draw(structuredClone(world)), together);
-    assert.deepEqual(world, before);
-  }
+test('近くの蛍の光の輪は芯を中心に広がり、再描画でも世界を変えない', () => {
+  const tile = 12;
+  const world = { tick: 1608, config: { season: 'spring' }, fireflies: [next, first] };
+  const before = structuredClone(world);
+  const draw = w => {
+    const marks = [];
+    drawFirefly({ globalAlpha: 1, save() {}, restore() {}, fillRect(x, y, width, height) {
+      assert([x, y, width, height].every(Number.isInteger));
+      marks.push({ x, y, width, height, color: this.fillStyle });
+    } }, first, w, tile);
+    return marks;
+  };
+  const span = marks => Math.max(...marks.map(m => m.width));
+  const together = draw(world);
+  assert(span(together) > span(draw({ ...world, fireflies: [first] })));
+  const widest = together.find(m => m.width === span(together));
+  assert.equal(widest.x + (widest.width - 1) / 2, (first.x + 0.5) * tile);
+  assert.deepEqual(draw(structuredClone(world)), together);
+  assert.deepEqual(world, before);
 });

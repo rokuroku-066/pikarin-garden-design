@@ -39,28 +39,26 @@ export async function plantLeafGatheringCase(page, output) {
       samples.push({ source, facing, stages });
       checks.push({ source, facing, steps, vitalityBefore: vitality, vitalityAfter: plant.vitality, leafMaterial: world.nest.leaves });
     }
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, { compact });
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      const sheet = document.createElement('canvas'); sheet.width = 4 * 160; sheet.height = samples.length * 180;
-      const s = sheet.getContext('2d'); s.imageSmoothingEnabled = false; s.fillStyle = '#edf0e2'; s.fillRect(0, 0, sheet.width, sheet.height);
-      for (const [row, sample] of samples.entries()) for (const [col, stage] of sample.stages.entries()) {
-        const world = stage.world, before = JSON.stringify(world); renderer.render(world, 0);
-        check(JSON.stringify(world) === before, `${size}/${sample.source}/${sample.facing}: 世界/RNG不変`);
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        s.fillStyle = '#34452c'; s.font = '11px sans-serif'; s.fillText(`${sample.source} ${sample.facing} ${stage.label}`, col * 160 + 4, row * 180 + 13);
-        s.drawImage(canvas, 24 + 12.5 * tile - 40, 44 + 11.5 * tile - 76, 80, 80, col * 160, row * 180 + 18, 160, 160);
-        const validation = validateWorld(world);
-        const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
-        check(validation.ok && loaded.world, `${size}/${sample.source}/${sample.facing}/${stage.label}: 保存再開`);
-        if (loaded.world) {
-          renderer.render(loaded.world, 0); const again = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-          check(pixels.every((value, i) => value === again[i]), `${size}/${sample.source}/${sample.facing}/${stage.label}: 再開画素`);
-        }
+    const tile = 12;
+    const canvas = document.createElement('canvas'), renderer = createRenderer(canvas);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const sheet = document.createElement('canvas'); sheet.width = 4 * 160; sheet.height = samples.length * 180;
+    const s = sheet.getContext('2d'); s.imageSmoothingEnabled = false; s.fillStyle = '#edf0e2'; s.fillRect(0, 0, sheet.width, sheet.height);
+    for (const [row, sample] of samples.entries()) for (const [col, stage] of sample.stages.entries()) {
+      const world = stage.world, before = JSON.stringify(world); renderer.render(world, 0);
+      check(JSON.stringify(world) === before, `${sample.source}/${sample.facing}: 世界/RNG不変`);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      s.fillStyle = '#34452c'; s.font = '11px sans-serif'; s.fillText(`${sample.source} ${sample.facing} ${stage.label}`, col * 160 + 4, row * 180 + 13);
+      s.drawImage(canvas, 24 + 12.5 * tile - 40, 44 + 11.5 * tile - 76, 80, 80, col * 160, row * 180 + 18, 160, 160);
+      const validation = validateWorld(world);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(validation.ok && loaded.world, `${sample.source}/${sample.facing}/${stage.label}: 保存再開`);
+      if (loaded.world) {
+        renderer.render(loaded.world, 0); const again = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        check(pixels.every((value, i) => value === again[i]), `${sample.source}/${sample.facing}/${stage.label}: 再開画素`);
       }
-      scenes.push({ name: `plant-leaf-gathering-${size}`, data: sheet.toDataURL() });
     }
+    scenes.push({ name: 'plant-leaf-gathering-normal', data: sheet.toDataURL() });
     return { scenes, failures, checks };
   }, initial);
   await mkdir(output, { recursive: true });

@@ -156,7 +156,7 @@ function snowCover(ctx, cell, tile, px, py, h, depth, age) {
   } else if (h % 7 === 0) paintPixels(ctx, crystal, frost, x, y);
   if (age >= 0 && age < PRINT_TICKS) {
     ctx.globalAlpha = clamp(white * 3) * clamp((PRINT_TICKS - age) / 50);
-    const width = tile > 8 ? 3 : 2;
+    const width = 3;
     for (const side of [-1, 1]) {
       const dx = px + tile / 2 + (side < 0 ? -width - 1 : 1), dy = py + tile / 2 + side;
       box(ctx, '#537fa7', dx, dy - 1, width);
@@ -184,7 +184,7 @@ function snowPuff(ctx, cx, cy, h, depth, age) {
 }
 
 function leafPile(ctx, cell, tile, px, py, h, lift, airborne) {
-  const count = Math.round(cell.leafCover * (tile > 8 ? 10 : 6));
+  const count = Math.round(cell.leafCover * 10);
   for (let n = 0; n < count; n++) {
     if (airborne !== (lift > 0 && n < 3)) continue;
     const a = hash(n, 617, h);
@@ -253,7 +253,7 @@ export function drawBloomWave(ctx, world, flower, tile, time) {
   const age = waveAge(world.seasons.wave, flower.id, world.tick);
   if (!(age >= 0 && age < WAVE_GLOW)) return;
   const t = time > 0 ? age / WAVE_GLOW : .35;
-  const x = (flower.x + .5) * tile, y = (flower.y + .7) * tile - (tile > 8 ? 5 : 4);
+  const x = (flower.x + .5) * tile, y = (flower.y + .7) * tile - 5;
   const color = petalColor(flower), rim = mixColor(color, '#fff', .6);
   ctx.save();
   ctx.globalAlpha = .28 * (1 - t);

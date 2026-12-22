@@ -12,10 +12,9 @@ export async function friendshipsCase(isolatedPage, screenshot, width) {
     { a: 1, b: 3, times: 14, seen: world.tick - 20 });
   world.tick += 19;
   assert.deepEqual(validateWorld(world), { ok: true });
-  const compact = width < 400;
-  const { context, page } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const card = page.locator('.friendship');
     const picture = card.locator('canvas');
     const pixels = () => picture.evaluate(el => el.toDataURL());

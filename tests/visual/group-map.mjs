@@ -41,9 +41,9 @@ function threeGroups() {
 
 export async function groupMapCase(isolatedPage, screenshot, width) {
   const world = threeGroups();
-  const { context, page } = await isolatedPage({ width, height: 800 }, { world, hasTouch: width < 400 });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => width < 400 ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const marks = selector => page.locator(selector + ' .group-mark').evaluateAll(list => list.map(c => c.toDataURL()));
     const before = await savedWorld(page);
     await press('#companions');
@@ -84,14 +84,6 @@ export async function groupMapCase(isolatedPage, screenshot, width) {
     // 地図を開いたまま4号が光に還る。凡例も比較欄の平均も今いる子だけを使う。
     await page.clock.runFor(320);
     assert.equal(await page.locator('#group-key .group-row strong').nth(1).textContent(), '群れ 6 · 3匹');
-    if (width === 375) {
-      await page.setViewportSize({ width: 667, height: 375 });
-      await page.clock.runFor(64);
-      const horizontal = await page.locator('#garden').boundingBox();
-      const compact = await page.locator('#group-key').boundingBox();
-      assert(horizontal.height > 150 && compact.x + compact.width <= horizontal.x);
-      await screenshot(page, 'groups-overview-landscape');
-    }
     await press('#companions');
     assert.deepEqual(await rows.nth(1).locator('.group-traits span').allTextContents(),
       ['活動性60%', '社交性40%', '独立心67%']);

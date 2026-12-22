@@ -63,108 +63,106 @@ export async function flowerLightCase(page, output) {
       check(Boolean(loaded.world) && !loaded.error && JSON.stringify(loaded.world) === JSON.stringify(w), '保存全状態の復元');
       return loaded.world;
     };
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact });
-      let geometry;
-      const render = (w, pose = null) => {
-        const before = JSON.stringify(w), poseBefore = JSON.stringify(pose);
-        geometry = renderer.render(w, 0, pose);
-        check(JSON.stringify(w) === before && JSON.stringify(pose) === poseBefore, `${size}: 世界/RNG/pose不変`);
-        check(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity,
-          `${size}: Canvas状態復元`);
-        if (geometry.characterBounds) check(geometry.characterBounds.width === 44, `${size}: 本体44px保持`);
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      // 初回readbackの影色丸めを比較へ混ぜず、同じ固定入力の末尾2回を厳密比較する。
-      const stable = w => {
-        let prior, pixels;
-        for (let i = 0; i < 6; i++) { prior = pixels; pixels = render(w); }
-        check(equal(prior, pixels), `${size}: 6描画末尾一致`);
-        return pixels;
-      };
-      const frames = [];
-      for (const facing of ['right', 'left']) {
-        const w = fixture(facing), pixels = stable(w), reference = render(inspection(w));
-        const delta = differences(pixels, reference);
-        check(delta.length === 5, `${size}/${facing}: 移動中の光粒を5画素で描く`);
-        check(equal(pixels, render(w)), `${size}/${facing}: 即時再描画`);
-        check(equal(pixels, render(reload(w))), `${size}/${facing}: 保存再開画素`);
-        render(fixture(facing === 'right' ? 'left' : 'right'));
-        check(equal(pixels, render(w)), `${size}/${facing}: 別世界から復元`);
-        const actor = document.createElement('canvas'); actor.width = canvas.width; actor.height = canvas.height;
-        const ac = actor.getContext('2d', { willReadFrequently: true }), bounds = geometry.worldBounds;
-        drawPikarin(ac, bounds.left + Math.round((w.character.x + .5) * tile), bounds.top + Math.round(10.8 * tile),
-          { action: 'inspect', inspectKind: 'flower', facing, moving: false, visualTime: 0 });
-        const mask = ac.getImageData(0, 0, actor.width, actor.height).data;
-        check(mask.filter((v, i) => i % 4 === 3 && v === 255).length > 900, `${size}: 実本体マスクが空でない`);
-        check(delta.every(p => mask[p + 3] === 0), `${size}/${facing}: 粒は本体の外`);
-        frames.push({ label: `${facing} sharing`, pixels, x: w.character.x });
-        checks.push({ size, facing, particlesChangedPixels: delta.length, saveReloadExact: true, worldRngUnchanged: true });
-        // 株へ着く直前は芯だけに縮め、芽が一瞬咲いたような輪郭を残さない。
-        for (const phase of [5, 6, 7]) {
-          const terminal = structuredClone(w); terminal.character.actionTicks = phase;
-          const terminalPixels = render(terminal), terminalReference = render(inspection(terminal));
-          const terminalDelta = differences(terminalPixels, terminalReference);
-          const expected = (phase === 7 ? 0 : 1) + (compact ? 0 : 5);
-          check(terminalDelta.length === expected, `${size}/${facing}/${phase}: 終端縮小と消灯`);
-          check(terminalDelta.every(p => mask[p + 3] === 0), `${size}/${facing}/${phase}: 終端も本体の外`);
-          checks.push({ size, facing, phase, particlesChangedPixels: terminalDelta.length, expected });
-        }
+    const tile = 12;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas);
+    let geometry;
+    const render = (w, pose = null) => {
+      const before = JSON.stringify(w), poseBefore = JSON.stringify(pose);
+      geometry = renderer.render(w, 0, pose);
+      check(JSON.stringify(w) === before && JSON.stringify(pose) === poseBefore, '世界/RNG/pose不変');
+      check(ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over' && ctx.getTransform().isIdentity,
+        'Canvas状態復元');
+      if (geometry.characterBounds) check(geometry.characterBounds.width === 44, '本体44px保持');
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    // 初回readbackの影色丸めを比較へ混ぜず、同じ固定入力の末尾2回を厳密比較する。
+    const stable = w => {
+      let prior, pixels;
+      for (let i = 0; i < 6; i++) { prior = pixels; pixels = render(w); }
+      check(equal(prior, pixels), '6描画末尾一致');
+      return pixels;
+    };
+    const frames = [];
+    for (const facing of ['right', 'left']) {
+      const w = fixture(facing), pixels = stable(w), reference = render(inspection(w));
+      const delta = differences(pixels, reference);
+      check(delta.length === 5, `${facing}: 移動中の光粒を5画素で描く`);
+      check(equal(pixels, render(w)), `${facing}: 即時再描画`);
+      check(equal(pixels, render(reload(w))), `${facing}: 保存再開画素`);
+      render(fixture(facing === 'right' ? 'left' : 'right'));
+      check(equal(pixels, render(w)), `${facing}: 別世界から復元`);
+      const actor = document.createElement('canvas'); actor.width = canvas.width; actor.height = canvas.height;
+      const ac = actor.getContext('2d', { willReadFrequently: true }), bounds = geometry.worldBounds;
+      drawPikarin(ac, bounds.left + Math.round((w.character.x + .5) * tile), bounds.top + Math.round(10.8 * tile),
+        { action: 'inspect', inspectKind: 'flower', facing, moving: false, visualTime: 0 });
+      const mask = ac.getImageData(0, 0, actor.width, actor.height).data;
+      check(mask.filter((v, i) => i % 4 === 3 && v === 255).length > 900, '実本体マスクが空でない');
+      check(delta.every(p => mask[p + 3] === 0), `${facing}: 粒は本体の外`);
+      frames.push({ label: `${facing} sharing`, pixels, x: w.character.x });
+      checks.push({ facing, particlesChangedPixels: delta.length, saveReloadExact: true, worldRngUnchanged: true });
+      // 株へ着く直前は芯だけに縮め、芽が一瞬咲いたような輪郭を残さない。
+      for (const phase of [5, 6, 7]) {
+        const terminal = structuredClone(w); terminal.character.actionTicks = phase;
+        const terminalPixels = render(terminal), terminalReference = render(inspection(terminal));
+        const terminalDelta = differences(terminalPixels, terminalReference);
+        const expected = (phase === 7 ? 0 : 1) + 5;
+        check(terminalDelta.length === expected, `${facing}/${phase}: 終端縮小と消灯`);
+        check(terminalDelta.every(p => mask[p + 3] === 0), `${facing}/${phase}: 終端も本体の外`);
+        checks.push({ facing, phase, particlesChangedPixels: terminalDelta.length, expected });
       }
-      const covered = fixture('right', true), coveredPixels = stable(covered), coveredInspect = render(inspection(covered));
-      check(equal(coveredPixels, coveredInspect), `${size}: 前景に隠れた粒が本体/寝床/他株の透過を変えない`);
-      const open = structuredClone(covered); open.trees = [];
-      const openPixels = render(open);
-      check(differences(openPixels, render(inspection(open))).length === 5, `${size}: 木を除けば粒の5画素が見える`);
-      check(differences(coveredPixels, openPixels).length > 100, `${size}: 実前景による遮蔽確認が空振りしない`);
-      frames.push({ label: 'foreground occlusion', pixels: coveredPixels, x: 10 });
-      // 実際の最後の一歩を補間中は粒も観察姿勢も出ない。
-      const arriving = fixture();
-      Object.assign(arriving.character, { x: 9, previousX: 9, action: 'walk', path: [{ x: 10, y: 10 }], actionTicks: 0 });
-      const motion = createCharacterMotion(); motion.sample(arriving, 0);
-      stepWorld(arriving);
-      check(arriving.character.x === 10 && arriving.character.action === 'shareLight', `${size}: 実歩行到着`);
-      motion.sample(arriving, 10);
-      const moving = motion.sample(arriving, 385), walking = structuredClone(arriving);
-      Object.assign(walking.character, { action: 'walk', intent: 'explore', lightTarget: null });
-      check(moving.moving && equal(render(arriving, moving), render(walking, moving)), `${size}: 補間中に先行する光なし`);
-      const arrived = motion.sample(arriving, 760);
-      check(!arrived.moving && equal(render(arriving, arrived), render(arriving)), `${size}: 補間終了で実作業へ`);
-      // 対象がない・完了済みなら、隣の花から光分け対象を推測しない。
-      for (const [name, arrange] of [
-        ['missing-id', w => { w.character.lightTarget.id = 99; }],
-        ['removed', w => { w.flowers = []; }],
-        ['ended-32', w => { w.character.actionTicks = 32; }],
-      ]) {
-        const invalid = fixture(); arrange(invalid);
-        check(lightSharingPose(invalid) === null, `${size}/${name}: 無効対象を抑止`);
-        const noTarget = structuredClone(invalid); noTarget.character.lightTarget = null;
-        check(equal(render(invalid), render(noTarget)), `${size}/${name}: 残った対象効果なし`);
-      }
-      const ending = fixture(); ending.character.actionTicks = 31;
-      const restored = reload(ending), previousGifts = ending.stats.lightGifts, previousLight = ending.character.light;
-      stepWorld(ending); stepWorld(restored);
-      check(JSON.stringify(ending) === JSON.stringify(restored), `${size}: 完了境界の実再開一致`);
-      check(ending.stats.lightGifts === previousGifts + 1 && ending.flowers[0].lightReserve > 0
-        && ending.character.light < previousLight && lightSharingPose(ending) === null, `${size}: 実移転完了と表示解除`);
-      check(equal(render(ending), render(reload(ending))), `${size}: 完了後再開画素`);
-      frames.push({ label: 'actual completed', pixels: render(ending), x: 10 });
-      const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = 356;
-      const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eff0e2'; g.fillRect(0, 0, 768, 356);
-      g.fillStyle = '#30422c'; g.font = '12px sans-serif';
-      for (const [i, frame] of frames.entries()) {
-        const x = i % 2 * 384, y = Math.floor(i / 2) * 178;
-        ctx.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-        g.fillText(`${size} / ${frame.label}`, x + 4, y + 16);
-        const center = geometry.worldBounds.left + ((frame.x + 13) / 2 + .5) * tile;
-        g.drawImage(canvas, Math.round(center) - 64,
-          geometry.worldBounds.top + Math.round(10.8 * tile) - 48, 128, 50, x, y + 24, 384, 150);
-      }
-      scenes.push({ name: `flower-light-${size}`, data: gallery.toDataURL() });
     }
+    const covered = fixture('right', true), coveredPixels = stable(covered), coveredInspect = render(inspection(covered));
+    check(equal(coveredPixels, coveredInspect), '前景に隠れた粒が本体/寝床/他株の透過を変えない');
+    const open = structuredClone(covered); open.trees = [];
+    const openPixels = render(open);
+    check(differences(openPixels, render(inspection(open))).length === 5, '木を除けば粒の5画素が見える');
+    check(differences(coveredPixels, openPixels).length > 100, '実前景による遮蔽確認が空振りしない');
+    frames.push({ label: 'foreground occlusion', pixels: coveredPixels, x: 10 });
+    // 実際の最後の一歩を補間中は粒も観察姿勢も出ない。
+    const arriving = fixture();
+    Object.assign(arriving.character, { x: 9, previousX: 9, action: 'walk', path: [{ x: 10, y: 10 }], actionTicks: 0 });
+    const motion = createCharacterMotion(); motion.sample(arriving, 0);
+    stepWorld(arriving);
+    check(arriving.character.x === 10 && arriving.character.action === 'shareLight', '実歩行到着');
+    motion.sample(arriving, 10);
+    const moving = motion.sample(arriving, 385), walking = structuredClone(arriving);
+    Object.assign(walking.character, { action: 'walk', intent: 'explore', lightTarget: null });
+    check(moving.moving && equal(render(arriving, moving), render(walking, moving)), '補間中に先行する光なし');
+    const arrived = motion.sample(arriving, 760);
+    check(!arrived.moving && equal(render(arriving, arrived), render(arriving)), '補間終了で実作業へ');
+    // 対象がない・完了済みなら、隣の花から光分け対象を推測しない。
+    for (const [name, arrange] of [
+      ['missing-id', w => { w.character.lightTarget.id = 99; }],
+      ['removed', w => { w.flowers = []; }],
+      ['ended-32', w => { w.character.actionTicks = 32; }],
+    ]) {
+      const invalid = fixture(); arrange(invalid);
+      check(lightSharingPose(invalid) === null, `${name}: 無効対象を抑止`);
+      const noTarget = structuredClone(invalid); noTarget.character.lightTarget = null;
+      check(equal(render(invalid), render(noTarget)), `${name}: 残った対象効果なし`);
+    }
+    const ending = fixture(); ending.character.actionTicks = 31;
+    const restored = reload(ending), previousGifts = ending.stats.lightGifts, previousLight = ending.character.light;
+    stepWorld(ending); stepWorld(restored);
+    check(JSON.stringify(ending) === JSON.stringify(restored), '完了境界の実再開一致');
+    check(ending.stats.lightGifts === previousGifts + 1 && ending.flowers[0].lightReserve > 0
+      && ending.character.light < previousLight && lightSharingPose(ending) === null, '実移転完了と表示解除');
+    check(equal(render(ending), render(reload(ending))), '完了後再開画素');
+    frames.push({ label: 'actual completed', pixels: render(ending), x: 10 });
+    const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = 356;
+    const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eff0e2'; g.fillRect(0, 0, 768, 356);
+    g.fillStyle = '#30422c'; g.font = '12px sans-serif';
+    for (const [i, frame] of frames.entries()) {
+      const x = i % 2 * 384, y = Math.floor(i / 2) * 178;
+      ctx.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
+      g.fillText(frame.label, x + 4, y + 16);
+      const center = geometry.worldBounds.left + ((frame.x + 13) / 2 + .5) * tile;
+      g.drawImage(canvas, Math.round(center) - 64,
+        geometry.worldBounds.top + Math.round(10.8 * tile) - 48, 128, 50, x, y + 24, 384, 150);
+    }
+    scenes.push({ name: 'flower-light-normal', data: gallery.toDataURL() });
     return { failures, checks, scenes };
   });
   await mkdir(output, { recursive: true });

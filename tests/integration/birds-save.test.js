@@ -133,7 +133,7 @@ test('飛来・休憩・運搬・退出を途中保存しても世界が一致�
     const before = structuredClone(w);
     const ctx = { save() {}, translate() {}, scale() {}, fillRect() {}, restore() {} };
     drawBird(ctx, w, 12, 0);
-    drawBird(ctx, w, 8, 549);
+    drawBird(ctx, w, 12, 549);
     assert.deepEqual(w, before);
     const storage = memoryStorage();
     assert.deepEqual(saveWorld(w, storage), { ok: true });

@@ -4,13 +4,13 @@ import { storyGarden } from '../support/story-garden.js';
 import { savedWorld } from './saved-garden.mjs';
 
 // 自動観察で紹介していない建物にも、重なる木の画素だけに透過が効くか。
-async function checkFoliage(page, world, compact) {
-  const result = await page.evaluate(async ({ world, compact }) => {
+async function checkFoliage(page, world) {
+  const result = await page.evaluate(async ({ world }) => {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
     const { paintSettlement } = await import('/src/rendering/settlements.js');
     const canvas = document.createElement('canvas');
-    const renderer = createRenderer(canvas, { compact });
+    const renderer = createRenderer(canvas);
     const site = world.settlements[0];
     Object.assign(site, { x: world.width - 8, y: world.height - 8 });
     const tree = { ...world.trees[0], x: site.x, y: site.y + 2, growth: 1 };
@@ -19,7 +19,7 @@ async function checkFoliage(page, world, compact) {
     const mask = sample.getContext('2d').getImageData(0, 0, 56, 52).data;
     const frame = (trees, settlements) => {
       const garden = { ...world, trees, bushes: [], flowers: [], settlements };
-      const { offsetX, offsetY, tile } = gardenSceneLayout(garden, { compact });
+      const { offsetX, offsetY, tile } = gardenSceneLayout(garden);
       renderer.render(garden, 0);
       const x = offsetX + Math.round((site.x + .5) * tile) - 28;
       const y = offsetY + Math.round((site.y + .7) * tile) - 45;
@@ -35,7 +35,7 @@ async function checkFoliage(page, world, compact) {
       if (delta(open, actual) < 24) visible++;
     }
     return { overlap, visible };
-  }, { world, compact });
+  }, { world });
   assert.ok(result.overlap > 30, JSON.stringify(result));
   assert.ok(result.visible >= .9 * result.overlap, JSON.stringify(result));
 }
@@ -61,7 +61,7 @@ export async function storyPictureCase(isolatedPage, screenshot, width) {
       if (kind === 'completion') {
         await check();
         await screenshot(page, 'building-follow-' + width);
-        await checkFoliage(page, world, width < 384);
+        await checkFoliage(page, world);
       }
       await page.locator('#settings').click();
       assert.ok(await card.isHidden());

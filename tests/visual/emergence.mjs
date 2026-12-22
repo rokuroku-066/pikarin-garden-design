@@ -61,166 +61,164 @@ async function controlled(page) {
       if (loaded.world) check(JSON.stringify(loaded.world) === JSON.stringify(world), '保存で世界/RNGが変わる');
       return loaded.world;
     };
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact });
-      let draws = 0, integerErrors = 0, rainStrokes = 0, geometry;
-      const fill = ctx.fillRect.bind(ctx);
-      ctx.fillRect = (x, y, width, height) => {
-        if (ctx.fillStyle === 'rgba(221, 237, 225, 0.6)' && width === 1 && height === 3) rainStrokes++;
-        if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) integerErrors++;
-        return fill(x, y, width, height);
-      };
-      const render = (world, time = 0) => {
-        const before = JSON.stringify(world);
-        geometry = renderer.render(world, time); draws++;
-        check(JSON.stringify(world) === before, `${size}: 描画が世界/RNGを変更`);
-        check(ctx.getTransform().isIdentity && ctx.globalAlpha === 1 && !ctx.imageSmoothingEnabled,
-          `${size}: 描画後のCanvas状態`);
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      const frames = [], deltas = [], world = fixture();
-      for (let i = 0; i < 3; i++) render(world);
-      const capture = (label, w, focus, { restore = true } = {}) => {
-        const pixels = render(w);
-        check(equal(pixels, render(w)), `${size}/${label}: 再描画一致`);
-        if (restore) {
-          const restored = resume(w);
-          if (restored) check(equal(pixels, render(restored)), `${size}/${label}: 保存再開画素`);
-        }
-        frames.push({ label, focus, pixels });
-        return pixels;
-      };
+    const tile = 12;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas);
+    let draws = 0, integerErrors = 0, rainStrokes = 0, geometry;
+    const fill = ctx.fillRect.bind(ctx);
+    ctx.fillRect = (x, y, width, height) => {
+      if (ctx.fillStyle === 'rgba(221, 237, 225, 0.6)' && width === 1 && height === 3) rainStrokes++;
+      if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0) integerErrors++;
+      return fill(x, y, width, height);
+    };
+    const render = (world, time = 0) => {
+      const before = JSON.stringify(world);
+      geometry = renderer.render(world, time); draws++;
+      check(JSON.stringify(world) === before, '描画が世界/RNGを変更');
+      check(ctx.getTransform().isIdentity && ctx.globalAlpha === 1 && !ctx.imageSmoothingEnabled,
+        '描画後のCanvas状態');
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const frames = [], deltas = [], world = fixture();
+    for (let i = 0; i < 3; i++) render(world);
+    const capture = (label, w, focus, { restore = true } = {}) => {
+      const pixels = render(w);
+      check(equal(pixels, render(w)), `${label}: 再描画一致`);
+      if (restore) {
+        const restored = resume(w);
+        if (restored) check(equal(pixels, render(restored)), `${label}: 保存再開画素`);
+      }
+      frames.push({ label, focus, pixels });
+      return pixels;
+    };
 
-      let previous;
-      for (const count of [0, 1, 3]) {
-        const w = fixture(); w.foodCaches = count ? [{ x: 8, y: 10, fruits: Array.from({ length: count }, () => fruit(1)) }] : [];
-        const pixels = capture(`fruit ${count}`, w, { x: 8, y: 10 });
-        if (previous) {
-          const pixelsChanged = difference(previous, pixels).length;
-          check(pixelsChanged > 5, `${size}: 実${count}個の差`); deltas.push({ kind: `food-${count}`, pixelsChanged });
-        }
-        previous = pixels;
+    let previous;
+    for (const count of [0, 1, 3]) {
+      const w = fixture(); w.foodCaches = count ? [{ x: 8, y: 10, fruits: Array.from({ length: count }, () => fruit(1)) }] : [];
+      const pixels = capture(`fruit ${count}`, w, { x: 8, y: 10 });
+      if (previous) {
+        const pixelsChanged = difference(previous, pixels).length;
+        check(pixelsChanged > 5, `実${count}個の差`); deltas.push({ kind: `food-${count}`, pixelsChanged });
       }
-      for (const freshness of [.5, .1]) {
-        const w = fixture(); w.foodCaches = [{ x: 8, y: 10, fruits: [fruit(freshness), fruit(freshness), fruit(freshness)] }];
-        const pixels = capture(`freshness ${freshness}`, w, { x: 8, y: 10 });
-        check(difference(previous, pixels).length > 5, `${size}: 鮮度${freshness}の差`); previous = pixels;
-      }
-      previous = null;
-      for (const shallow of [0, .4, .9]) {
-        const w = fixture();
-        for (const cell of w.tiles) if (cell.shore) cell.shallow = shallow;
-        const pixels = capture(`shore ${shallow}`, w, { x: 26, y: 12 });
-        if (previous) check(difference(previous, pixels).length > 30, `${size}: 浅瀬${shallow}の幅`);
-        previous = pixels;
-      }
-      const snow = fixture(); snow.config.season = 'winter'; snow.weather = 'rain';
-      rainStrokes = 0;
-      const startSnow = render(snow);
-      for (let i = 0; i < 30; i++) { snow.tick += 20; updateSeasons(snow); }
-      const snowy = capture('winter snow', snow, snow.nest);
-      check(rainStrokes === 0 && snow.seasons.snow > .5, `${size}: 降雪と雨線を区別`);
-      check(difference(startSnow, snowy).length > tile * tile * 400, `${size}: 草地に広がる雪`);
-      stepOnSeasonGround(snow, { x: 10, y: 12 });
-      const prints = capture('snow tracks', snow, { x: 10, y: 12 });
-      check(difference(snowy, prints).length >= 8, `${size}: 雪の上の足跡`);
-
-      const rain = fixture(); rain.weather = 'rain';
-      for (let i = 0; i < 44; i++) { rain.tick += 20; updateSeasons(rain); updateHydrology(rain); }
-      check(rain.tiles.some(cell => !cell.shore && cell.shallow > .3), `${size}: 岸を越える増水`);
-      capture('flood', rain, { x: 25, y: 12 });
-      check(rainStrokes > 0, size + ': 雨線を描く');
-      const sunny = fixture(); sunny.weather = 'rain'; updateSeasons(sunny);
-      sunny.weather = 'sunny'; sunny.tick++; updateSeasons(sunny); sunny.tick += 32;
-      const rainbow = capture('rainbow', sunny, { x: 24, y: 7 });
-      sunny.seasons.rainbow = null;
-      check(difference(rainbow, render(sunny)).length > 1000, `${size}: 雨上がりの虹`);
-
-      const wind = fixture(); wind.flowers[0].phase = 'seed';
-      releaseFlowerSeeds(wind, wind.flowers[0]); wind.flowers[0].phase = 'dormant';
-      capture('seed release', wind, { x: 12, y: 10 });
-      const spring = { temperature: 17, growthFactor: 1 };
-      for (let i = 0; i < 5; i++) { wind.tick += 20; updateFlowers(wind, 1, spring); }
-      check(wind.flowerSeeds.some(seed => seed.flight > 0 && (seed.x !== 12 || seed.y !== 10)), `${size}: 実種の飛行`);
-      capture('seed flying', wind, { x: 12, y: 10 });
-      for (let i = 0; i < 10; i++) { wind.tick += 20; updateFlowers(wind, 1, spring); }
-      check(wind.stats.flowersSeeded > 0, `${size}: 実着地から発芽`);
-      capture('seed germinated', wind, { x: 12, y: 10 });
-
-      const butterfly = fixture();
-      butterfly.butterflies = [visitor()];
-      updatePollinators(butterfly);
-      const flying = capture('butterfly flying', butterfly, { x: 11, y: 10 });
-      for (let i = 0; i < 60 && butterfly.butterflies[0].x !== 12; i++) updatePollinators(butterfly);
-      updatePollinators(butterfly);
-      check(butterfly.butterflies[0].visitTicks > 0, `${size}: 蝶が実到着`);
-      const arrived = capture('butterfly visiting', butterfly, { x: 12, y: 10 });
-      check(difference(flying, arrived).length > 5, `${size}: 飛行/到着の姿勢`);
-      for (let i = 0; i < 40; i++) updatePollinators(butterfly);
-      check(butterfly.flowers[0].pollination > 0, `${size}: 実訪花の受粉`);
-      capture('pollinated flower', butterfly, { x: 12, y: 10 });
-
-      // 新しい物体を四隅へ置いても、既存の外縁に描画が収まり主役を押し戻さない。
-      for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
-        const edge = fixture(); edge.character = null;
-        edge.foodCaches = [{ x, y, fruits: [fruit(1), fruit(.5), fruit(.1)] }];
-        edge.flowerSeeds = [{ id: 0, x, y, age: 0, flight: 200, kind: 1 }];
-        edge.butterflies = [visitor({ id: 1, x, y })];
-        const blank = structuredClone(edge); blank.foodCaches = []; blank.flowerSeeds = []; blank.butterflies = [];
-        const changes = difference(render(blank), render(edge));
-        check(changes.length > 20 && changes.every(p => p % canvas.width > 0 && p % canvas.width < canvas.width - 1
-          && Math.floor(p / canvas.width) > 0 && Math.floor(p / canvas.width) < canvas.height - 1), `${size}/${x},${y}: 端で切れる`);
-      }
-      const overlap = fixture();
-      overlap.foodCaches = [{ x: 8, y: 20, fruits: [fruit(1), fruit(1), fruit(1)] }];
-      overlap.flowerSeeds = [{ id: 0, x: 8, y: 20, age: 0, flight: 200, kind: 1 }];
-      overlap.butterflies = [visitor({ x: 8, y: 20 })];
-      const added = capture('near Pikarin', overlap, { x: 8, y: 20 });
-      const bodyCanvas = document.createElement('canvas'); bodyCanvas.width = 104; bodyCanvas.height = 94;
-      const bodyCtx = bodyCanvas.getContext('2d', { willReadFrequently: true });
-      drawPikarin(bodyCtx, 52, 68, { action: 'rest', facing: 'front', visualTime: 0 });
-      const body = bodyCtx.getImageData(0, 0, 104, 94).data;
-      const cx = 24 + Math.round(8.5 * tile), cy = 44 + Math.round(20.8 * tile);
-      let bodyPixels = 0, preserved = 0;
-      for (let p = 0; p < body.length; p += 4) if (body[p + 3] === 255) {
-        const px = p / 4 % 104 - 52 + cx, py = Math.floor(p / 4 / 104) - 68 + cy;
-        if (py >= cy - 14) continue;
-        bodyPixels++; const q = (py * canvas.width + px) * 4;
-        if ([0, 1, 2].every(c => body[p + c] === added[q + c])) preserved++;
-      }
-      check(bodyPixels > 400 && bodyPixels === preserved, `${size}: 新地物が顔を上書き ${preserved}/${bodyPixels}`);
-      const treeSource = createWorld({ seed: '創発の前景' });
-      const covered = fixture(); covered.trees = [{ ...treeSource.trees[0], x: 12, y: 11 }];
-      covered.butterflies = [visitor({ x: 12, y: 10, visitTicks: 10 })];
-      covered.flowerSeeds = [{ id: 0, x: 12, y: 10, age: 0, flight: 200, kind: 1 }];
-      capture('under canopy', covered, { x: 12, y: 10 });
-      const moving = structuredClone(butterfly), resumed = resume(moving);
-      if (resumed) {
-        stepWorld(moving, 80); stepWorld(resumed, 80);
-        check(JSON.stringify(moving) === JSON.stringify(resumed), `${size}: 実stepWorld再開`);
-        check(equal(render(moving), render(resumed)), `${size}: 実stepWorld再開画素`);
-      }
-      check(integerErrors === 0, `${size}: 整数ドット ${integerErrors}`);
-      const sheet = document.createElement('canvas'); sheet.width = 768; sheet.height = Math.ceil(frames.length / 4) * 216;
-      const out = sheet.getContext('2d'); out.imageSmoothingEnabled = false;
-      out.fillStyle = '#edf0df'; out.fillRect(0, 0, sheet.width, sheet.height);
-      const scratch = document.createElement('canvas'); scratch.width = canvas.width; scratch.height = canvas.height;
-      for (const [index, frame] of frames.entries()) {
-        scratch.getContext('2d').putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
-        const x = index % 4 * 192, y = Math.floor(index / 4) * 216;
-        out.fillStyle = '#34462d'; out.font = '12px sans-serif'; out.fillText(`${size}: ${frame.label}`, x + 4, y + 16);
-        const px = geometry.worldBounds.left + Math.round((frame.focus.x + .5) * tile),
-          py = geometry.worldBounds.top + Math.round((frame.focus.y + .5) * tile);
-        out.drawImage(scratch, px - 32, py - 40, 64, 64, x, y + 22, 192, 192);
-      }
-      scenes.push({ name: `emergence-controlled-${size}`, data: sheet.toDataURL() });
-      checks.push({ size, draws, integerErrors, bodyPixels, preserved, deltas,
-        windBorn: wind.stats.flowersSeeded, pollination: butterfly.flowers[0].pollination,
-        validation: validateWorld(butterfly) });
+      previous = pixels;
     }
+    for (const freshness of [.5, .1]) {
+      const w = fixture(); w.foodCaches = [{ x: 8, y: 10, fruits: [fruit(freshness), fruit(freshness), fruit(freshness)] }];
+      const pixels = capture(`freshness ${freshness}`, w, { x: 8, y: 10 });
+      check(difference(previous, pixels).length > 5, `鮮度${freshness}の差`); previous = pixels;
+    }
+    previous = null;
+    for (const shallow of [0, .4, .9]) {
+      const w = fixture();
+      for (const cell of w.tiles) if (cell.shore) cell.shallow = shallow;
+      const pixels = capture(`shore ${shallow}`, w, { x: 26, y: 12 });
+      if (previous) check(difference(previous, pixels).length > 30, `浅瀬${shallow}の幅`);
+      previous = pixels;
+    }
+    const snow = fixture(); snow.config.season = 'winter'; snow.weather = 'rain';
+    rainStrokes = 0;
+    const startSnow = render(snow);
+    for (let i = 0; i < 30; i++) { snow.tick += 20; updateSeasons(snow); }
+    const snowy = capture('winter snow', snow, snow.nest);
+    check(rainStrokes === 0 && snow.seasons.snow > .5, '降雪と雨線を区別');
+    check(difference(startSnow, snowy).length > tile * tile * 400, '草地に広がる雪');
+    stepOnSeasonGround(snow, { x: 10, y: 12 });
+    const prints = capture('snow tracks', snow, { x: 10, y: 12 });
+    check(difference(snowy, prints).length >= 8, '雪の上の足跡');
+
+    const rain = fixture(); rain.weather = 'rain';
+    for (let i = 0; i < 44; i++) { rain.tick += 20; updateSeasons(rain); updateHydrology(rain); }
+    check(rain.tiles.some(cell => !cell.shore && cell.shallow > .3), '岸を越える増水');
+    capture('flood', rain, { x: 25, y: 12 });
+    check(rainStrokes > 0, '雨線を描く');
+    const sunny = fixture(); sunny.weather = 'rain'; updateSeasons(sunny);
+    sunny.weather = 'sunny'; sunny.tick++; updateSeasons(sunny); sunny.tick += 32;
+    const rainbow = capture('rainbow', sunny, { x: 24, y: 7 });
+    sunny.seasons.rainbow = null;
+    check(difference(rainbow, render(sunny)).length > 1000, '雨上がりの虹');
+
+    const wind = fixture(); wind.flowers[0].phase = 'seed';
+    releaseFlowerSeeds(wind, wind.flowers[0]); wind.flowers[0].phase = 'dormant';
+    capture('seed release', wind, { x: 12, y: 10 });
+    const spring = { temperature: 17, growthFactor: 1 };
+    for (let i = 0; i < 5; i++) { wind.tick += 20; updateFlowers(wind, 1, spring); }
+    check(wind.flowerSeeds.some(seed => seed.flight > 0 && (seed.x !== 12 || seed.y !== 10)), '実種の飛行');
+    capture('seed flying', wind, { x: 12, y: 10 });
+    for (let i = 0; i < 10; i++) { wind.tick += 20; updateFlowers(wind, 1, spring); }
+    check(wind.stats.flowersSeeded > 0, '実着地から発芽');
+    capture('seed germinated', wind, { x: 12, y: 10 });
+
+    const butterfly = fixture();
+    butterfly.butterflies = [visitor()];
+    updatePollinators(butterfly);
+    const flying = capture('butterfly flying', butterfly, { x: 11, y: 10 });
+    for (let i = 0; i < 60 && butterfly.butterflies[0].x !== 12; i++) updatePollinators(butterfly);
+    updatePollinators(butterfly);
+    check(butterfly.butterflies[0].visitTicks > 0, '蝶が実到着');
+    const arrived = capture('butterfly visiting', butterfly, { x: 12, y: 10 });
+    check(difference(flying, arrived).length > 5, '飛行/到着の姿勢');
+    for (let i = 0; i < 40; i++) updatePollinators(butterfly);
+    check(butterfly.flowers[0].pollination > 0, '実訪花の受粉');
+    capture('pollinated flower', butterfly, { x: 12, y: 10 });
+
+    // 新しい物体を四隅へ置いても、既存の外縁に描画が収まり主役を押し戻さない。
+    for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
+      const edge = fixture(); edge.character = null;
+      edge.foodCaches = [{ x, y, fruits: [fruit(1), fruit(.5), fruit(.1)] }];
+      edge.flowerSeeds = [{ id: 0, x, y, age: 0, flight: 200, kind: 1 }];
+      edge.butterflies = [visitor({ id: 1, x, y })];
+      const blank = structuredClone(edge); blank.foodCaches = []; blank.flowerSeeds = []; blank.butterflies = [];
+      const changes = difference(render(blank), render(edge));
+      check(changes.length > 20 && changes.every(p => p % canvas.width > 0 && p % canvas.width < canvas.width - 1
+        && Math.floor(p / canvas.width) > 0 && Math.floor(p / canvas.width) < canvas.height - 1), `${x},${y}: 端で切れる`);
+    }
+    const overlap = fixture();
+    overlap.foodCaches = [{ x: 8, y: 20, fruits: [fruit(1), fruit(1), fruit(1)] }];
+    overlap.flowerSeeds = [{ id: 0, x: 8, y: 20, age: 0, flight: 200, kind: 1 }];
+    overlap.butterflies = [visitor({ x: 8, y: 20 })];
+    const added = capture('near Pikarin', overlap, { x: 8, y: 20 });
+    const bodyCanvas = document.createElement('canvas'); bodyCanvas.width = 104; bodyCanvas.height = 94;
+    const bodyCtx = bodyCanvas.getContext('2d', { willReadFrequently: true });
+    drawPikarin(bodyCtx, 52, 68, { action: 'rest', facing: 'front', visualTime: 0 });
+    const body = bodyCtx.getImageData(0, 0, 104, 94).data;
+    const cx = 24 + Math.round(8.5 * tile), cy = 44 + Math.round(20.8 * tile);
+    let bodyPixels = 0, preserved = 0;
+    for (let p = 0; p < body.length; p += 4) if (body[p + 3] === 255) {
+      const px = p / 4 % 104 - 52 + cx, py = Math.floor(p / 4 / 104) - 68 + cy;
+      if (py >= cy - 14) continue;
+      bodyPixels++; const q = (py * canvas.width + px) * 4;
+      if ([0, 1, 2].every(c => body[p + c] === added[q + c])) preserved++;
+    }
+    check(bodyPixels > 400 && bodyPixels === preserved, `新地物が顔を上書き ${preserved}/${bodyPixels}`);
+    const treeSource = createWorld({ seed: '創発の前景' });
+    const covered = fixture(); covered.trees = [{ ...treeSource.trees[0], x: 12, y: 11 }];
+    covered.butterflies = [visitor({ x: 12, y: 10, visitTicks: 10 })];
+    covered.flowerSeeds = [{ id: 0, x: 12, y: 10, age: 0, flight: 200, kind: 1 }];
+    capture('under canopy', covered, { x: 12, y: 10 });
+    const moving = structuredClone(butterfly), resumed = resume(moving);
+    if (resumed) {
+      stepWorld(moving, 80); stepWorld(resumed, 80);
+      check(JSON.stringify(moving) === JSON.stringify(resumed), '実stepWorld再開');
+      check(equal(render(moving), render(resumed)), '実stepWorld再開画素');
+    }
+    check(integerErrors === 0, `整数ドット ${integerErrors}`);
+    const sheet = document.createElement('canvas'); sheet.width = 768; sheet.height = Math.ceil(frames.length / 4) * 216;
+    const out = sheet.getContext('2d'); out.imageSmoothingEnabled = false;
+    out.fillStyle = '#edf0df'; out.fillRect(0, 0, sheet.width, sheet.height);
+    const scratch = document.createElement('canvas'); scratch.width = canvas.width; scratch.height = canvas.height;
+    for (const [index, frame] of frames.entries()) {
+      scratch.getContext('2d').putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0);
+      const x = index % 4 * 192, y = Math.floor(index / 4) * 216;
+      out.fillStyle = '#34462d'; out.font = '12px sans-serif'; out.fillText(frame.label, x + 4, y + 16);
+      const px = geometry.worldBounds.left + Math.round((frame.focus.x + .5) * tile),
+        py = geometry.worldBounds.top + Math.round((frame.focus.y + .5) * tile);
+      out.drawImage(scratch, px - 32, py - 40, 64, 64, x, y + 22, 192, 192);
+    }
+    scenes.push({ name: 'emergence-controlled-normal', data: sheet.toDataURL() });
+    checks.push({ draws, integerErrors, bodyPixels, preserved, deltas,
+      windBorn: wind.stats.flowersSeeded, pollination: butterfly.flowers[0].pollination,
+      validation: validateWorld(butterfly) });
     return { failures, checks, scenes };
   });
 }
@@ -271,15 +269,13 @@ async function naturalImages(page, snapshots) {
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     await loadPikarinSprites();
     const scenes = [], failures = [];
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', canvas = document.createElement('canvas');
-      const renderer = createRenderer(canvas, { compact });
-      for (const sample of samples) {
-        const before = JSON.stringify(sample.world);
-        renderer.render(sample.world, 0);
-        if (JSON.stringify(sample.world) !== before) failures.push(`${size}/${sample.name}: 世界不変`);
-        scenes.push({ name: `emergence-natural-${size}-${sample.name}`, data: canvas.toDataURL() });
-      }
+    const canvas = document.createElement('canvas');
+    const renderer = createRenderer(canvas);
+    for (const sample of samples) {
+      const before = JSON.stringify(sample.world);
+      renderer.render(sample.world, 0);
+      if (JSON.stringify(sample.world) !== before) failures.push(`${sample.name}: 世界不変`);
+      scenes.push({ name: `emergence-natural-normal-${sample.name}`, data: canvas.toDataURL() });
     }
     return { failures, scenes };
   }, snapshots);

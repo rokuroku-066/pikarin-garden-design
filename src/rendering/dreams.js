@@ -26,9 +26,7 @@ function placement(x, y, bounds) {
     return { x: side === 1 ? x + shoulder : x - shoulder - WIDTH, y: ty,
       dots: [[x + side * 25, dotY], [x + side * 30, dotY - 3]] };
   }
-  // 縦長の画面では右上の全景ボタンを避けて頭の真上へ寄せる。
-  const shift = right - left < 110 ? 3 : 15;
-  const tx = Math.max(left, Math.min(right - WIDTH, x + side * shift - 19));
+  const tx = Math.max(left, Math.min(right - WIDTH, x + side * 15 - 19));
   if (above >= top) return { x: tx, y: above, dots: [[x + side * 3, head - 4], [x + side * 7, head - 8]] };
   if (below + HEIGHT <= bottom) return { x: tx, y: below, dots: [[x + side * 3, y + 4], [x + side * 7, y + 8]] };
   return null;

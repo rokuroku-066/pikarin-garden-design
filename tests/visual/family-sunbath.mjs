@@ -5,19 +5,16 @@ import { savedWorld } from './saved-garden.mjs';
 export async function familySunbathCase(isolatedPage, screenshot, width) {
   // 生まれたばかりの3号と親の1号が同時に日光浴をしている。
   const world = stepWorld(createWorld(), 4811);
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');
     assert.match(await caption.textContent(), /1号.*子の3号と、両手にひかり/);
-    const facts = await page.locator('#garden').evaluate(async (canvas, { world, compact }) => {
+    const facts = await page.locator('#garden').evaluate(async (canvas, { world }) => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const { SUNBATH_EXPERIENCE_GAIN } = await import('/src/character/sunlight.js');
       const before = JSON.stringify(world);
-      const layout = gardenSceneLayout(world, { compact });
+      const layout = gardenSceneLayout(world);
       const figures = layout.figures.filter(f => f.familySunbath);
       const box = canvas.getBoundingClientRect(), scale = box.width / canvas.width;
       const caption = document.getElementById('current-action').getBoundingClientRect();
@@ -28,7 +25,7 @@ export async function familySunbathCase(isolatedPage, screenshot, width) {
           && top >= 0 && bottom <= caption.top };
       });
       const target = document.createElement('canvas');
-      const renderer = createRenderer(target, { compact });
+      const renderer = createRenderer(target);
       const ctx = target.getContext('2d');
       function frames(time) {
         const shots = figures.map(() => new Set());
@@ -47,7 +44,7 @@ export async function familySunbathCase(isolatedPage, screenshot, width) {
         return shots.map(set => set.size);
       }
       return { positions, moving: frames(1000), still: frames(0), unchanged: JSON.stringify(world) === before };
-    }, { world, compact });
+    }, { world });
     assert.equal(facts.positions.length, 2);
     assert.ok(facts.positions.every(f => f.visible), JSON.stringify(facts.positions));
     assert.ok(facts.moving.every(n => n >= 3), JSON.stringify(facts.moving));

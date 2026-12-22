@@ -28,19 +28,18 @@ test('花や種のあるマスを空け、道を照らす花あかりを優先�
   assert.equal(pathClover({ ...meadow, flowerGlow: { color: '#ffb6d8', strength: 1 } }, 0), null);
 });
 
-test('三つ葉は向きや花の有無によらず通常・狭幅とも自分のマスに収まる', () => {
-  for (const tile of [8, 12]) {
-    const ctx = {
-      fillRect(x, y, width, height) {
-        assert([x, y, width, height].every(Number.isInteger));
-        assert(x >= 0 && y >= 0 && x + width <= tile && y + height <= tile);
-      },
-    };
-    for (const hash of [0, 1, 0xfffffffe, 0xffffffff, 0x5050, 0x5051]) {
-      for (const bloom of [false, true]) {
-        const clover = { ...pathClover(meadow, hash), bloom };
-        drawPathClover(ctx, clover, 0, 0, tile, hash, {});
-      }
+test('三つ葉は向きや花の有無によらず自分のマスに収まる', () => {
+  const tile = 12;
+  const ctx = {
+    fillRect(x, y, width, height) {
+      assert([x, y, width, height].every(Number.isInteger));
+      assert(x >= 0 && y >= 0 && x + width <= tile && y + height <= tile);
+    },
+  };
+  for (const hash of [0, 1, 0xfffffffe, 0xffffffff, 0x5050, 0x5051]) {
+    for (const bloom of [false, true]) {
+      const clover = { ...pathClover(meadow, hash), bloom };
+      drawPathClover(ctx, clover, 0, 0, tile, hash, {});
     }
   }
 });

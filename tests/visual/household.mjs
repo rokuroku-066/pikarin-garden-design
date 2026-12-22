@@ -23,17 +23,17 @@ export async function overlapCase(isolatedPage, output) {
   }
   world.characters.at(-1).ageTicks = 0;
   const checks = [];
-  for (const width of [1280, 375]) {
+  {
+    const width = 1280;
     const { page, context } = await isolatedPage({ width, height: 800 });
     try {
       const { image, ...result } = await page.evaluate(async w => {
         const { gardenSceneLayout, gardenPoint } = await import('/src/rendering/scene-layout.js');
         const { createRenderer } = await import('/src/rendering/renderer.js');
         const before = JSON.stringify(w);
-        const compact = innerWidth < 384;
-        const layout = gardenSceneLayout(w, { compact });
+        const layout = gardenSceneLayout(w);
         const canvas = document.createElement('canvas');
-        const renderer = createRenderer(canvas, { compact });
+        const renderer = createRenderer(canvas);
         const ctx = canvas.getContext('2d');
         const pixels = (source, scene = layout) => {
           renderer.render(source, 0, null, { layout: scene });
@@ -41,7 +41,7 @@ export async function overlapCase(isolatedPage, output) {
         };
         const base = pixels(w), image = canvas.toDataURL();
         const rect = { left: 0, top: 0, width: canvas.width, height: canvas.height };
-        // 1匹ずつ体色だけを変え、実際に見えているその子の画素をタップできるか確かめる。
+        // 1匹ずつ体色だけを変え、実際に見えているその子の画素をクリックできるか確かめる。
         const visible = w.characters.map(({ id }, i) => {
           const variant = structuredClone(w);
           variant.characters[i].traits.hue = 1;
@@ -61,7 +61,7 @@ export async function overlapCase(isolatedPage, output) {
           Object.assign(character, { x: 10 + i, y: [10, 12, 11][i], action: 'gather' });
           traits.hue = i / 2;
         });
-        const drawCrossing = () => pixels(crossing, gardenSceneLayout(crossing, { compact }));
+        const drawCrossing = () => pixels(crossing, gardenSceneLayout(crossing));
         const first = drawCrossing();
         const [, front, back] = crossing.characters;
         [front.id, back.id] = [back.id, front.id];
@@ -69,8 +69,8 @@ export async function overlapCase(isolatedPage, output) {
         // 右端から中央へ追従を変えても、左端と中央の重なり方は同じ。
         const poses = new Map([[1, { x: 8, y: 8 }], [2, { x: 5, y: 9 }], [3, { x: 7, y: 10 }]]);
         for (const actor of crossing.characters) actor.character.action = 'idle';
-        const right = gardenSceneLayout(crossing, { compact, poses, actorId: 1 });
-        const middle = gardenSceneLayout(crossing, { compact, poses, actorId: 3 });
+        const right = gardenSceneLayout(crossing, { poses, actorId: 1 });
+        const middle = gardenSceneLayout(crossing, { poses, actorId: 3 });
         const a = pixels(crossing, right), b = pixels(crossing, middle);
         const chain = a.every((v, i) => i % canvas.width >= right.characterBounds.left || v === b[i]);
 
@@ -81,12 +81,12 @@ export async function overlapCase(isolatedPage, output) {
         const [watcher, walker] = pair.characters;
         Object.assign(watcher.character, { x: 10, y: 10 });
         const empty = { ...pair, character: null, characters: [], social: null };
-        const landscape = gardenSceneLayout(empty, { compact });
+        const landscape = gardenSceneLayout(empty);
         const ground = pixels(empty, landscape);
         const depth = {};
         function checkDepth(label, x, y, objects, walkerInFront, moving = false) {
           const poses = new Map([[walker.id, { x, y, moving, facing: 'right' }]]);
-          const scene = gardenSceneLayout(pair, { compact, poses });
+          const scene = gardenSceneLayout(pair, { poses });
           walker.traits.hue = 1;
           const tinted = pixels(pair, scene);
           walker.traits.hue = 0;
@@ -122,7 +122,7 @@ export async function overlapCase(isolatedPage, output) {
     assert(unchanged, `${width}pxの描画で世界・乱数を変更しない`);
     assert(sameDepth, `${width}pxで仲間の前後関係を足元の高さで決める`);
     assert(chain, `${width}pxで3匹が連なっても仲間の前後を逆転させない`);
-    assert(visible.every(count => count > 0), `${width}pxで各自の体色が見え、タップできること ${visible}`);
+    assert(visible.every(count => count > 0), `${width}pxで各自の体色が見え、クリックできること ${visible}`);
   }
   return checks;
 }
@@ -134,7 +134,7 @@ async function splitCase(isolatedPage, screenshot) {
   assert.equal(world.nests.length, 2);
   assert.equal(world.characters.length, 4);
   assert.deepEqual(validateWorld(world), { ok: true });
-  const { page, context } = await isolatedPage({ width: 375, height: 800 }, { world, reducedMotion: 'reduce' });
+  const { page, context } = await isolatedPage({ width: 1280, height: 800 }, { world, reducedMotion: 'reduce' });
   try {
     await page.locator('#companions').click();
     assert.equal(await page.locator('.group-title').count(), 2);
@@ -142,11 +142,11 @@ async function splitCase(isolatedPage, screenshot) {
     await page.locator('#overview').click();
     await page.locator('[data-layer="groups"]').click();
     assert.match(await page.locator('#group-key').textContent(), /2群れ · 4匹/);
-    await screenshot(page, 'split-map-375');
+    await screenshot(page, 'split-map-1280');
     const target = world.characters.find(a => a.groupId === world.groups[1].id);
     const point = await page.evaluate(async ({ world, id }) => {
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
-      const layout = gardenSceneLayout(world, { compact: true });
+      const layout = gardenSceneLayout(world);
       const box = document.getElementById('garden').getBoundingClientRect();
       const { point, scale } = layout.figures.find(actor => actor.id === id);
       return { x: box.x + (layout.offsetX + point.x) * box.width / layout.pixelWidth,
@@ -156,7 +156,7 @@ async function splitCase(isolatedPage, screenshot) {
     if (await page.locator('.companion').count()) await page.locator('[data-actor="' + target.id + '"]').click();
     assert.equal(await page.locator('#sheet-title').textContent(), actorName(target.id));
     assert.match(await page.locator('#sheet-content').textContent(), /群れ 2/);
-    await screenshot(page, 'split-child-375');
+    await screenshot(page, 'split-child-1280');
   } finally { await context.close(); }
 }
 
@@ -169,7 +169,8 @@ export async function householdCase(isolatedPage, screenshot) {
   stepWorld(world, 24);
   assert.deepEqual(validateWorld(world), { ok: true });
   const checks = [];
-  for (const width of [1280, 375]) {
+  {
+    const width = 1280;
     const { page, context } = await isolatedPage({ width, height: 800 }, { world, reducedMotion: 'reduce' });
     try {
       const click = selector => page.locator(selector).click();
@@ -196,9 +197,8 @@ export async function householdCase(isolatedPage, screenshot) {
         if (coat < 100) throw new Error('遺伝した黄色の違いが体に表れない');
         const before = JSON.stringify(w);
         const canvas = document.createElement('canvas');
-        const compact = innerWidth < 384;
-        const renderer = createRenderer(canvas, { compact });
-        const layout = gardenSceneLayout(w, { compact, actorId: id });
+        const renderer = createRenderer(canvas);
+        const layout = gardenSceneLayout(w, { actorId: id });
         renderer.render(w, 1000, null, { layout });
         const actual = canvas.toDataURL();
         for (const resident of w.characters.slice(1)) {
@@ -228,9 +228,6 @@ export async function householdCase(isolatedPage, screenshot) {
       for (const parentId of child.parents) {
         assert((await page.locator('.kin-tree').textContent()).includes(actorName(parentId)));
       }
-      const notice = await page.locator('#message').boundingBox();
-      if (width === 375) assert(notice && notice.height < 40 && notice.y + notice.height <= 110,
-        '停止の通知は1行に収め、家系図の上にいる子を隠さない');
       await screenshot(page, 'family-tree-' + width);
       const tree = page.locator('.kin-tree');
       await tree.getByText('生まれ持った特徴').click();
@@ -263,7 +260,7 @@ export async function householdCase(isolatedPage, screenshot) {
   const lastDay = structuredClone(world);
   const oldest = lastDay.characters[0];
   oldest.ageTicks = oldest.lifespan - 1;
-  const active = await isolatedPage({ width: 375, height: 800 }, { world: lastDay });
+  const active = await isolatedPage({ width: 1280, height: 800 }, { world: lastDay });
   try {
     await active.page.clock.runFor(500);
     const caption = await active.page.locator('#current-action').textContent();
@@ -274,7 +271,7 @@ export async function householdCase(isolatedPage, screenshot) {
   stepWorld(world);
   assert.equal(world.characters.length, 0);
   assert.deepEqual(validateWorld(world), { ok: true });
-  const { page, context } = await isolatedPage({ width: 375, height: 800 }, { world });
+  const { page, context } = await isolatedPage({ width: 1280, height: 800 }, { world });
   try {
     assert(await page.locator('#map-layers').isVisible());
     await page.locator('#overview').click();

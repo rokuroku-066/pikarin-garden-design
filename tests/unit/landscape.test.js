@@ -197,13 +197,12 @@ test('隠し場所・運搬・地形の破損を拒否し、表示では世界�
   world.landscape.channels[0] = CREEK_DEPTH;
   world.tiles[0].puddle = .4;
   const before = structuredClone(world);
-  for (const tile of [8, 12]) {
-    let pixels = 0;
-    drawLandscape({ fillRect(x, y, w, h) {
-      assert.ok(x >= 0 && y >= 0 && x + w <= world.width * tile && y + h <= world.height * tile);
-      pixels += w * h;
-    } }, world, tile, 450);
-    assert.ok(pixels > 0);
-  }
+  const tile = 12;
+  let pixels = 0;
+  drawLandscape({ fillRect(x, y, w, h) {
+    assert.ok(x >= 0 && y >= 0 && x + w <= world.width * tile && y + h <= world.height * tile);
+    pixels += w * h;
+  } }, world, tile, 450);
+  assert.ok(pixels > 0);
   assert.deepEqual(world, before);
 });

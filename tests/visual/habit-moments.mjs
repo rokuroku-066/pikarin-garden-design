@@ -39,7 +39,7 @@ async function replay(page, world) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const canvas = document.createElement('canvas');
     const garden = document.createElement('canvas');
-    const renderer = createRenderer(garden, { compact: innerWidth < 384 });
+    const renderer = createRenderer(garden);
     const before = JSON.stringify(w);
     const actor = w.characters[0], item = actor.personality.habitMoments.bow;
     const paint = () => {
@@ -63,20 +63,16 @@ export async function habitMomentsCase(isolatedPage, screenshot, width) {
   const [actor] = world.characters;
   // 習得後に光に還った仲間の画面でも同じ絵を確認するため寿命までの時間だけ短縮。
   actor.ageTicks = actor.lifespan - 6;
-  const compact = width < 384;
-  const { context, page } = await isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     const content = page.locator('#sheet-content');
-    const tab = name => press(content.getByRole('button', { name, exact: true }));
+    const tab = name => content.getByRole('button', { name, exact: true }).click();
     const bow = content.locator('.habit-moment[data-habit="bow"]');
     const fruit = content.locator('.habit-moment[data-habit="fruit"]');
     const picture = () => bow.locator('canvas').evaluate(c => c.toDataURL());
     const counts = await sparkCounts(page);
     assert.deepEqual(counts, [1, 2, 1, 2, 1, 2]);
-    await press(page.locator('#memories'));
+    await page.locator('#memories').click();
     await tab('癖と宝物');
     assert.equal(await bow.count(), 0);
     assert.match(await fruit.textContent(), /二度.*3日目の昼.*雨/);
@@ -87,19 +83,23 @@ export async function habitMomentsCase(isolatedPage, screenshot, width) {
     stepWorld(world);
     const remembered = await replay(page, world);
     assert(remembered === original, '背景と花は記録から再現し、描画で世界や乱数を変えない');
-    assert.equal(await bow.locator('canvas').evaluate(c => c.getAnimations().length > 0), !compact);
+    const animated = () => bow.locator('canvas').evaluate(c => c.getAnimations().length > 0);
+    assert(await animated());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await animated(), false);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await bow.scrollIntoViewIfNeeded();
     await screenshot(page, 'habit-moment-' + width);
     await fruit.scrollIntoViewIfNeeded();
     await screenshot(page, 'habit-fruit-' + width);
-    await press(bow.getByRole('button', { name: '覚えた場所' }));
+    await bow.getByRole('button', { name: '覚えた場所' }).click();
     assert.match(await page.locator('#message').textContent(), /1号.*おじぎを覚えた場所/);
-    await press(page.locator('#follow'));
+    await page.locator('#follow').click();
     await page.clock.runFor(5 * TICK_MS);
-    await press(page.locator('#memories'));
+    await page.locator('#memories').click();
     await tab('家系図');
-    await press(content.locator('.kin-tree + details summary'));
-    await press(content.locator('.kin-tree + details button').filter({ hasText: 'ぴかりん1号' }));
+    await content.locator('.kin-tree + details summary').click();
+    await content.locator('.kin-tree + details button').filter({ hasText: 'ぴかりん1号' }).click();
     assert.match(await content.locator('article').textContent(), /光に還った/);
     assert.equal(await picture(), original, '親の思い出は光に還った後も同じ絵');
     await bow.scrollIntoViewIfNeeded();

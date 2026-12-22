@@ -250,12 +250,11 @@ function walkShift(f, from, tile) {
 }
 
 /** 描画と同じ寸法・丸めで、現在のposeから配置用の形だけを求める。 */
-export function gardenSceneLayout(world, { compact = false, pose = null, poses, actorId, previous, elapsed } = {}) {
+export function gardenSceneLayout(world, { pose = null, poses, actorId, previous, elapsed } = {}) {
   const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
   const height = clamp(Math.floor(finite(world?.height, 24)), 1, 256);
-  const tile = compact ? 8 : 12;
-  const viewWidth = compact ? 256 : 384;
-  const viewHeight = compact ? 192 : 288;
+  const tile = 12;
+  const viewWidth = 32 * tile, viewHeight = 24 * tile;
   const worldWidth = width * tile, worldHeight = height * tile;
   const offsetX = WORLD_MARGIN.left, offsetY = WORLD_MARGIN.top;
   const pixelWidth = worldWidth + offsetX + WORLD_MARGIN.right;
@@ -378,7 +377,7 @@ export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camer
   if (!Number.isFinite(viewportWidth) || !Number.isFinite(viewportHeight)
     || viewportWidth <= 0 || viewportHeight <= 0) return null;
   const width = Math.max(1, viewportWidth - (camera.right ?? 0));
-  const height = Math.max(1, viewportHeight - (camera.bottom ?? 0));
+  const height = Math.max(1, viewportHeight);
   const target = camera.center ? {
     left: layout.offsetX + (camera.center.x + 0.5) * layout.tile,
     top: layout.offsetY + (camera.center.y + 0.5) * layout.tile,

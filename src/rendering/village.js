@@ -99,11 +99,11 @@ function square(ctx, x, y, tile, flag) {
 
 function rail(ctx, x, y, tile, color, flower) {
   const base = y + tile - 1, rise = flower ? 3 : tile - 2;
-  const post = flower || tile === 8 ? 3 : 4;
+  const post = flower ? 3 : 4;
   const plank = flower ? base - 2 : base - rise + 2;
   box(ctx, '#69432e', x, plank, tile, 3);
   box(ctx, '#ce884c', x, plank, tile, 1);
-  if (!flower && tile === 12) {
+  if (!flower) {
     box(ctx, '#69432e', x, base - 3, tile, 2);
     box(ctx, '#ce884c', x, base - 3, tile, 1);
   }

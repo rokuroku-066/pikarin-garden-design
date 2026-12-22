@@ -12,7 +12,7 @@ async function seedPixels(page, world) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-    const renderer = createRenderer(canvas, { compact: innerWidth < 384 });
+    const renderer = createRenderer(canvas);
     const before = JSON.stringify(w);
     const paint = source => {
       renderer.render(source, 1000);
@@ -31,11 +31,7 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
   const world = stepWorld(createWorld({ terrain: 'grove' }), 8972);
   const seed = world.characters[0].travellingSeed;
   assert.ok(seed, '歩行中の1号の毛に種がついている');
-  const compact = width < 384;
-  const open = (garden = world) => isolatedPage({ width, height: 800 }, {
-    world: garden, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
-  const press = locator => compact ? locator.tap() : locator.click();
+  const open = (garden = world) => isolatedPage({ width, height: 800 }, { world: garden });
   const illustration = card => card.locator('canvas').evaluate(el => el.toDataURL());
   const walking = await open();
   let checks;
@@ -68,7 +64,7 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
     assert(await notice.isVisible());
     assert.match(await notice.textContent(), /1号が運んだ種/);
     await screenshot(page, 'journey-bloom-' + width);
-    await press(notice);
+    await notice.click();
     const content = page.locator('#sheet-content');
     const card = content.locator('.seed-journey');
     assert.equal(await card.getAttribute('data-flower'), String(flower.id));
@@ -76,23 +72,22 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
     assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     drawing = await illustration(card);
     await screenshot(page, 'journey-family-' + width);
-    const layout = gardenSceneLayout(world, { compact });
+    const layout = gardenSceneLayout(world);
     const checkPlace = async (name, { x, y }) => {
-      await press(card.getByRole('button', { name }));
+      await card.getByRole('button', { name }).click();
       assert(await page.locator('#sheet').isHidden());
       const rect = await page.locator('#garden').boundingBox();
       assert.deepEqual(gardenPoint(layout, { ...rect, left: rect.x, top: rect.y }, width / 2, 400).tile, { x, y });
     };
     await checkPlace('くっついた場所', seed.journey.from);
-    await press(page.locator('#memories'));
-    await press(content.getByRole('button', { name: '好きなもの' }));
+    await page.locator('#memories').click();
+    await content.getByRole('button', { name: '好きなもの' }).click();
     assert.equal(await illustration(card), drawing);
     await checkPlace('咲いた場所', flower);
     await screenshot(page, 'journey-flower-' + width);
-    if (compact) await page.touchscreen.tap(width / 2, 400);
-    else await page.mouse.click(width / 2, 400);
+    await page.mouse.click(width / 2, 400);
     assert.match(await content.textContent(), /1号の毛にくっついてきた種から育ちました/);
-    await press(content.getByRole('button', { name: '1号の家系図' }));
+    await content.getByRole('button', { name: '1号の家系図' }).click();
     assert.equal(await illustration(card), drawing);
   } finally { await context.close(); }
 
@@ -111,16 +106,16 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
   try {
     const restored = saved.page;
     assert(await restored.locator('#seed-bloom').isHidden(), '再開時に以前の開花を再通知しない');
-    await press(restored.locator('#memories'));
+    await restored.locator('#memories').click();
     const content = restored.locator('#sheet-content');
     const note = content.locator('article').filter({ hasText: '毛にくっついて旅した種' });
-    await press(note.getByRole('button', { name: '1号の家系図' }));
+    await note.getByRole('button', { name: '1号の家系図' }).click();
     const card = content.locator('.seed-journey');
     assert.match(await card.textContent(), /今は別の株.*光に還ったあと.*桃色/);
     assert.equal(await illustration(card), drawing, '以前の色と運び手の絵が残る');
     await card.scrollIntoViewIfNeeded();
     await screenshot(restored, 'journey-past-' + width);
-    await press(card.getByRole('button', { name: '咲いた場所' }));
+    await card.getByRole('button', { name: '咲いた場所' }).click();
     assert.match(await restored.locator('#message').textContent(), /今は別の株/);
   } finally { await saved.context.close(); }
   return { ...checks, flowerId: flower.id, ...flower.journey };

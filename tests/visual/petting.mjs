@@ -10,16 +10,15 @@ export async function pettingCase(isolatedPage, output, width) {
   socialAction(world, { type: 'pet' }, true);
   world.tick += Math.floor(RESPONSE_TICKS / 2);
   assert.deepEqual(validateWorld(world), { ok: true });
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     assert.match(await page.locator('#current-action').textContent(), /なでられて/);
     await page.screenshot({ path: resolve(output, 'petting-' + width + '.png') });
-    const { sheet, ...checks } = await page.evaluate(async ({ world, compact, ticks }) => {
+    const { sheet, ...checks } = await page.evaluate(async ({ world, ticks }) => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const canvas = document.createElement('canvas');
-      const renderer = createRenderer(canvas, { compact });
+      const renderer = createRenderer(canvas);
       const before = JSON.stringify(world);
       const scenes = [world, structuredClone(world)];
       const child = scenes[1];
@@ -33,7 +32,7 @@ export async function pettingCase(isolatedPage, output, width) {
       const ink = strip.getContext('2d');
       ink.imageSmoothingEnabled = false;
       const frames = scenes.map((scene, row) => {
-        const layout = gardenSceneLayout(scene, { compact });
+        const layout = gardenSceneLayout(scene);
         const x = layout.characterPoint.x + layout.offsetX - 22;
         const y = layout.characterPoint.y + layout.offsetY - 42;
         const ctx = canvas.getContext('2d');
@@ -55,7 +54,7 @@ export async function pettingCase(isolatedPage, output, width) {
         return pictures.size;
       });
       return { frames, unchanged: before === JSON.stringify(world), sheet: strip.toDataURL() };
-    }, { world, compact, ticks: RESPONSE_TICKS });
+    }, { world, ticks: RESPONSE_TICKS });
     await writeFile(resolve(output, 'petting-frames-' + width + '.png'), Buffer.from(sheet.split(',')[1], 'base64'));
     assert.ok(checks.unchanged);
     assert.ok(checks.frames.every(count => count >= 3));

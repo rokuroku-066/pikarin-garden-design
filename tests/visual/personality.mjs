@@ -21,27 +21,25 @@ export async function personalityCase(isolatedPage, output, width) {
     { kind: 'petal', x: 14, y: 15, tick: 800, color: '#ff9588' },
   ];
   assert.deepEqual(validateWorld(world), { ok: true });
-  const compact = width < 384;
-  const { context, page } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     assert.match(await page.locator('#current-action').textContent(), /蝶に乗って空を飛ぶ夢/);
     await page.screenshot({ path: resolve(output, 'dream-' + width + '.png') });
-    await press(page.locator('#memories'));
-    await press(page.getByRole('button', { name: '癖と宝物' }));
+    await page.locator('#memories').click();
+    await page.getByRole('button', { name: '癖と宝物' }).click();
     const content = page.locator('#sheet-content');
     assert.equal(await content.locator('.treasure-shelf canvas').count(), 3);
     assert.equal(await content.locator('.habit-note').count(), 3);
     assert.ok(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     await page.screenshot({ path: resolve(output, 'treasures-' + width + '.png') });
-    await press(content.getByRole('button', { name: /花びらを拾った場所/ }));
+    await content.getByRole('button', { name: /花びらを拾った場所/ }).click();
     assert.match(await page.locator('#message').textContent(), /花びらを拾った場所（15, 16）/);
 
-    const result = await page.evaluate(async ({ world, compact }) => {
+    const result = await page.evaluate(async ({ world }) => {
       const { drawPikarin, pikarinScale } = await import('/src/rendering/pikarin.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const canvas = document.createElement('canvas');
-      const renderer = createRenderer(canvas, { compact });
+      const renderer = createRenderer(canvas);
       const paint = w => {
         renderer.render(w, 1000);
         return canvas.toDataURL();
@@ -185,7 +183,7 @@ export async function personalityCase(isolatedPage, output, width) {
       view.imageSmoothingEnabled = false;
       view.drawImage(sheet, 0, 0, preview.width, preview.height);
       return { same, shelf, dreams: new Set(dreams).size, faces, gestures, sheet: preview.toDataURL() };
-    }, { world, compact });
+    }, { world });
     const { sheet, ...checks } = result;
     await writeFile(resolve(output, 'expressions-' + width + '.png'), Buffer.from(sheet.split(',')[1], 'base64'));
     assert.deepEqual(checks, { same: true, shelf: true, dreams: 5, faces: [7, 7, 7, 7], gestures: [true, true, true] });

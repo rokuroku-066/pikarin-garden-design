@@ -22,12 +22,12 @@ test('生まれた時から成体まで同じ体格差を保ち、標準は従�
   }
 });
 
-test('地図の四隅でも足元を動かさず、体格に合う範囲を追従してタップできる', () => {
-  for (const compact of [false, true]) for (const x of [0, 39]) for (const y of [0, 29]) {
-    const foot = gardenSceneLayout(garden(x, y, 'medium'), { compact }).characterPoint;
+test('地図の四隅でも足元を動かさず、体格に合う範囲を追従してクリックできる', () => {
+  for (const x of [0, 39]) for (const y of [0, 29]) {
+    const foot = gardenSceneLayout(garden(x, y, 'medium')).characterPoint;
     for (const [size, ratio] of Object.entries(sizes)) {
-      const scene = gardenSceneLayout(garden(x, y, size), { compact });
-      const { placement, visibleBounds } = gardenSceneViewport(scene, compact ? 375 : 1280, 800);
+      const scene = gardenSceneLayout(garden(x, y, size));
+      const { placement, visibleBounds } = gardenSceneViewport(scene, 1280, 800);
       const { left, top, width, height } = scene.characterBounds;
       assert.deepEqual(scene.characterPoint, foot);
       assert.equal(width, 44 * ratio);
@@ -35,11 +35,11 @@ test('地図の四隅でも足元を動かさず、体格に合う範囲を追�
       assert(left >= visibleBounds.left && left + width <= visibleBounds.right);
       assert(top >= visibleBounds.top && top + height <= visibleBounds.bottom);
       const zoom = placement.width / scene.pixelWidth;
-      const tap = dx => gardenPoint(scene, placement,
+      const hit = dx => gardenPoint(scene, placement,
         placement.left + (scene.offsetX + foot.x + dx) * zoom,
         placement.top + (scene.offsetY + foot.y - 20 * ratio) * zoom);
-      assert.deepEqual(tap(22 * ratio - 0.1).actorIds, [2]);
-      assert.equal(tap(22 * ratio + 0.1).actor, false);
+      assert.deepEqual(hit(22 * ratio - 0.1).actorIds, [2]);
+      assert.equal(hit(22 * ratio + 0.1).actor, false);
     }
   }
 });
@@ -47,9 +47,9 @@ test('地図の四隅でも足元を動かさず、体格に合う範囲を追�
 test('同じ日齢でも、初期配置とすれ違いで二人の体格に応じて間隔を取る', () => {
   const poses = new Map([[2, { x: 15, y: 14, moving: true, facing: 'right' }],
     [3, { x: 15, y: 14, moving: true, facing: 'left' }]]);
-  for (const compact of [false, true]) for (const moving of [false, true]) {
+  for (const moving of [false, true]) {
     function gap(a, b) {
-      const scene = gardenSceneLayout(garden(15, 14, a, b), { compact, poses: moving ? poses : null });
+      const scene = gardenSceneLayout(garden(15, 14, a, b), { poses: moving ? poses : null });
       const [p, q] = scene.figures.map(({ bounds }) => ({
         x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2,
       }));

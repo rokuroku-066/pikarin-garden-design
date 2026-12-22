@@ -152,12 +152,12 @@ test('自動観察は眠っている子から遊ぶ子へ。倍率、途中の�
   const before = structuredClone(w);
   const camera = { actorId: a.id, watch: true, elapsed: 25 };
   startHighlights(camera);
-  const start = gardenSceneViewport(gardenSceneLayout(w, { actorId: a.id }), 375, 800, camera);
+  const start = gardenSceneViewport(gardenSceneLayout(w, { actorId: a.id }), 1280, 800, camera);
   chooseHighlight(camera, w);
   assert.equal(camera.actorId, b.id);
   const layout = gardenSceneLayout(w, { actorId: b.id });
-  const pan = gardenSceneViewport(layout, 375, 800, camera);
-  const end = gardenSceneViewport(layout, 375, 800, { ...camera, reduced: true });
+  const pan = gardenSceneViewport(layout, 1280, 800, camera);
+  const end = gardenSceneViewport(layout, 1280, 800, { ...camera, reduced: true });
   assert.equal(start.placement.width, pan.placement.width);
   assert.ok(start.placement.left > pan.placement.left && pan.placement.left > end.placement.left);
   stopHighlights(camera, w);

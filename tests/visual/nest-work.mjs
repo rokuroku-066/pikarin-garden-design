@@ -216,122 +216,120 @@ export async function nestWorkCase(page, output) {
       bg.fillStyle = '#39442c'; bg.fillText(f.label, x + 2, y + 14); bg.drawImage(actorCanvas, ax - 25, ay - 46, 50, 52, x + 10, y + 20, 100, 104);
     }
     scenes.push({ name: 'nest-work-body', data: bodyGallery.toDataURL() });
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12, layers = new Set();
-      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }), originalCreate = document.createElement.bind(document);
-      let recording = false, draws = 0, invalid = 0, worldBounds, opaqueWorldChecks = 0, bundleWorldChecks = 0;
-      document.createElement = (...args) => { const c = originalCreate(...args); if (recording && args[0] === 'canvas') layers.add(c); return c; };
-      const rect = ctx.fillRect.bind(ctx);
-      ctx.fillRect = (...args) => { if (!args.every(Number.isInteger) || args[2] <= 0 || args[3] <= 0) invalid++; return rect(...args); };
-      const render = (world, time = 0, pose = null) => {
-        const raw = JSON.stringify(world), pr = JSON.stringify(pose), rng = world.rngState;
-        recording = true; try { ({ worldBounds } = renderer.render(world, time, pose)); draws++; } finally { recording = false; }
-        check(raw === JSON.stringify(world) && pr === JSON.stringify(pose) && rng === world.rngState, `${size}: 世界/RNG/pose不変`);
-        for (const c of [canvas, ...layers]) { const x = c.getContext('2d'); check(x.getTransform().isIdentity && x.globalAlpha === 1
-          && x.globalCompositeOperation === 'source-over' && !x.imageSmoothingEnabled, `${size}: Canvas状態復元`); }
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      const frames = [], visibility = [], beddingVisibility = [];
-      try {
-        for (let i = 0; i < 5; i++) render(samples[0].world);
-        for (const sample of samples) {
-          const pixels = render(sample.world); check(equal(pixels, render(sample.world)), `${size}/${sample.kind}/${sample.label}: 全画面再描画`);
-          if (sample.label === 'build-12') {
-            const loaded = restored(sample.world);
-            if (loaded) check(equal(pixels, render(loaded)), `${size}/${sample.kind}: JSONからの再開後の全画面一致`);
-          }
-          const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0,
-            emotion: sample.label.endsWith('completed') ? 'proud' : null,
-            gatheringPlant: sample.world.character.gatherSource === 'tree' && sample.world.character.action === 'gather'
-              && !sample.world.character.carrying && sample.world.character.path.length === 0 };
-          const single = actor(options);
-          check(Boolean(single.calls.length) === ['leaf', 'twig'].includes(options.carrying), `${size}/${sample.label}: 実所持と束表示`);
-          // 北の作業では寝床が足元に前描きされる。寝床を外した独立画像で本体/束のRGBを検査し、
-          // 実画像には敷面が残ることを別の画素差分で確かめる。
-          let actorPixels = pixels;
-          if (['build-0', 'build-12', 'build-23', 'completed', 'aborted'].includes(sample.label)) {
-            const noNest = structuredClone(sample.world); noNest.nest = null;
-            actorPixels = render(noNest);
-            const groundWorld = structuredClone(noNest); groundWorld.character = null; const ground = render(groundWorld);
-            const bedWorld = structuredClone(sample.world); bedWorld.character = null; const bed = render(bedWorld);
-            let bedPixels = 0, visible = 0, bodyOutsideBed = 0;
-            for (let p = 0; p < pixels.length; p += 4) {
-              if (!samePixel(bed, ground, p)) {
-                bedPixels++; if (!samePixel(pixels, actorPixels, p)) visible++;
-              } else if (!samePixel(pixels, actorPixels, p)) bodyOutsideBed++;
-            }
-            check(bedPixels > 100 && visible / bedPixels >= .95 && bodyOutsideBed === 0,
-              `${size}/${sample.kind}/${sample.label}: 北1で敷面が見え、寝床外の描画が同じ (${visible}/${bedPixels}/${bodyOutsideBed})`);
-            beddingVisibility.push({ kind: sample.kind, label: sample.label, bedPixels, visible, bodyOutsideBed });
-          }
-          // 昼・晴天・植物なしの実工程を、rendererから独立した本体/束の実RGBへ照合する。
-          // 世界描画からcarryingやactionTicksの受渡しが抜けても、同じrenderer同士で見逃さない。
-          const footX = worldBounds.left + Math.round((options.x + .5) * tile);
-          const footY = worldBounds.top + Math.round((options.y + .8) * tile);
-          let wrong = 0, bundlePixels = 0;
-          for (let p = 3; p < single.pixels.length; p += 4) if (single.pixels[p] === 255) {
-            const x = (p - 3) / 4 % aw + footX - ax;
-            const y = Math.floor((p - 3) / 4 / aw) + footY - ay, q = (y * canvas.width + x) * 4;
-            if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height
-              || [0, 1, 2].some(k => single.pixels[p - 3 + k] !== actorPixels[q + k])) wrong++;
-            opaqueWorldChecks++;
-            if (!samePixel(single.pixels, single.body, p - 3)) bundlePixels++;
-          }
-          bundleWorldChecks += bundlePixels;
-          check(wrong === 0 && (options.carrying ? bundlePixels > 0 : bundlePixels === 0),
-            `${size}/${sample.kind}/${sample.label}: 世界内の本体/束が実所持・進捗と不一致 (${wrong}/${bundlePixels})`);
-          if (['gather-6', 'carrying', 'build-12', 'completed', 'center-12', 'center-completed'].includes(sample.label)) {
-            const label = sample.label;
-            frames.push({ pixels, label: `${sample.kind} ${label}`, point: sample.world.character });
-          }
+    const tile = 12, layers = new Set();
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas), originalCreate = document.createElement.bind(document);
+    let recording = false, draws = 0, invalid = 0, worldBounds, opaqueWorldChecks = 0, bundleWorldChecks = 0;
+    document.createElement = (...args) => { const c = originalCreate(...args); if (recording && args[0] === 'canvas') layers.add(c); return c; };
+    const rect = ctx.fillRect.bind(ctx);
+    ctx.fillRect = (...args) => { if (!args.every(Number.isInteger) || args[2] <= 0 || args[3] <= 0) invalid++; return rect(...args); };
+    const render = (world, time = 0, pose = null) => {
+      const raw = JSON.stringify(world), pr = JSON.stringify(pose), rng = world.rngState;
+      recording = true; try { ({ worldBounds } = renderer.render(world, time, pose)); draws++; } finally { recording = false; }
+      check(raw === JSON.stringify(world) && pr === JSON.stringify(pose) && rng === world.rngState, '世界/RNG/pose不変');
+      for (const c of [canvas, ...layers]) { const x = c.getContext('2d'); check(x.getTransform().isIdentity && x.globalAlpha === 1
+        && x.globalCompositeOperation === 'source-over' && !x.imageSmoothingEnabled, 'Canvas状態復元'); }
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const frames = [], visibility = [], beddingVisibility = [];
+    try {
+      for (let i = 0; i < 5; i++) render(samples[0].world);
+      for (const sample of samples) {
+        const pixels = render(sample.world); check(equal(pixels, render(sample.world)), `${sample.kind}/${sample.label}: 全画面再描画`);
+        if (sample.label === 'build-12') {
+          const loaded = restored(sample.world);
+          if (loaded) check(equal(pixels, render(loaded)), `${sample.kind}: JSONからの再開後の全画面一致`);
         }
-        for (const action of ['gather', 'build']) for (const edge of [false, true]) {
-          const w = fixture(edge ? 'twig' : 'leaf'), c = w.character;
-          Object.assign(c, { x: edge ? 0 : 15, y: edge ? 0 : 12, action, intent: action, actionTicks: action === 'gather' ? 6 : 12,
-            carrying: action === 'build' ? c.materialKind : null, facing: edge ? 'right' : 'front' }); w.nest = null;
-          const plants = { trees: [{ id: 0, x: c.x + 1, y: c.y + 1, growth: 1, vitality: 1, exhaustion: 0, shape: 5417, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }],
-            bushes: [{ id: 0, x: c.x, y: c.y + 1, shape: 8421, kind: 1, growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: .5 }] };
-          Object.assign(w, plants); for (let i = 0; i < 5; i++) render(w);
-          const combined = render(w), without = structuredClone(w); without.character = null;
-          const absent = render(without); without.trees = []; without.bushes = []; const ground = render(without);
-          const plain = structuredClone(w); plain.trees = []; plain.bushes = []; const actorOnly = render(plain);
-          const mask = actor({ ...c, moving: false, visualTime: 0 }).pixels;
-          const px = worldBounds.left + Math.round((c.x + .5) * tile), py = worldBounds.top + Math.round((c.y + .8) * tile);
-          const fullMask = new Uint8Array(canvas.width * canvas.height); let body = 0, overlap = 0, retained = 0, outside = 0;
-          for (let p = 3; p < mask.length; p += 4) if (mask[p]) {
-            const x = (p - 3) / 4 % aw + px - ax, y = Math.floor((p - 3) / 4 / aw) + py - ay;
-            check(x >= 0 && x < canvas.width && y >= 0 && y < canvas.height, `${size}/${action}: 端の本体/束の欠け`);
-            const q = (y * canvas.width + x) * 4; fullMask[q / 4] = 1; body++;
-            if (!samePixel(absent, ground, q)) overlap++;
-            if (mask[p] === 255) for (let k = 0; k < 3; k++) if (combined[q + k] < mask[p - 3 + k] * .68 - 3
-              || combined[q + k] > mask[p - 3 + k] * .68 + 255 * .32 + 3) retained++;
+        const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0,
+          emotion: sample.label.endsWith('completed') ? 'proud' : null,
+          gatheringPlant: sample.world.character.gatherSource === 'tree' && sample.world.character.action === 'gather'
+            && !sample.world.character.carrying && sample.world.character.path.length === 0 };
+        const single = actor(options);
+        check(Boolean(single.calls.length) === ['leaf', 'twig'].includes(options.carrying), `${sample.label}: 実所持と束表示`);
+        // 北の作業では寝床が足元に前描きされる。寝床を外した独立画像で本体/束のRGBを検査し、
+        // 実画像には敷面が残ることを別の画素差分で確かめる。
+        let actorPixels = pixels;
+        if (['build-0', 'build-12', 'build-23', 'completed', 'aborted'].includes(sample.label)) {
+          const noNest = structuredClone(sample.world); noNest.nest = null;
+          actorPixels = render(noNest);
+          const groundWorld = structuredClone(noNest); groundWorld.character = null; const ground = render(groundWorld);
+          const bedWorld = structuredClone(sample.world); bedWorld.character = null; const bed = render(bedWorld);
+          let bedPixels = 0, visible = 0, bodyOutsideBed = 0;
+          for (let p = 0; p < pixels.length; p += 4) {
+            if (!samePixel(bed, ground, p)) {
+              bedPixels++; if (!samePixel(pixels, actorPixels, p)) visible++;
+            } else if (!samePixel(pixels, actorPixels, p)) bodyOutsideBed++;
           }
-          for (let p = 0; p < fullMask.length; p++) if (!fullMask[p] && samePixel(actorOnly, ground, p * 4) && !samePixel(combined, absent, p * 4)) outside++;
-          check(body > 500 && overlap > 8 && retained === 0 && outside === 0, `${size}/${action}/${edge}: 実作業マスク・68%保持・領域外不変 (${overlap}/${retained}/${outside})`);
-          check(equal(combined, render(w)), `${size}/${action}/${edge}: 遮蔽解除後復元`);
-          const pose = { x: c.x + .25, y: c.y, moving: true }, moving = render(w, 480, pose);
-          const walking = structuredClone(w); walking.character.action = c.carrying ? 'carry' : 'walk';
-          check(equal(moving, render(walking, 480, pose)), `${size}/${action}: 補間中に作業姿勢が残る`);
-          frames.push({ pixels: combined, label: `${action} ${edge ? 'edge' : 'covered'}`, point: c });
-          visibility.push({ action, edge, body, overlap, retained, outside });
+          check(bedPixels > 100 && visible / bedPixels >= .95 && bodyOutsideBed === 0,
+            `${sample.kind}/${sample.label}: 北1で敷面が見え、寝床外の描画が同じ (${visible}/${bedPixels}/${bodyOutsideBed})`);
+          beddingVisibility.push({ kind: sample.kind, label: sample.label, bedPixels, visible, bodyOutsideBed });
         }
-        check(layers.size === 2 && invalid === 0, `${size}: Canvas2枚再利用/整数矩形`);
-        const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(frames.length / 4) * 188;
-        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
-        for (const [i, f] of frames.entries()) {
-          ctx.putImageData(new ImageData(f.pixels, canvas.width, canvas.height), 0, 0); const x = i % 4 * 192, y = Math.floor(i / 4) * 188;
-          g.fillStyle = '#39442c'; g.fillText(`${size} ${f.label}`, x + 3, y + 16);
-          const sx = Math.max(0, Math.min(canvas.width - 64, worldBounds.left + Math.round((f.point.x + .5) * tile) - 32));
-          const sy = Math.max(0, Math.min(canvas.height - 54, worldBounds.top + Math.round((f.point.y + .8) * tile) - 46));
-          g.drawImage(canvas, sx, sy, 64, 54, x, y + 24, 192, 162);
+        // 昼・晴天・植物なしの実工程を、rendererから独立した本体/束の実RGBへ照合する。
+        // 世界描画からcarryingやactionTicksの受渡しが抜けても、同じrenderer同士で見逃さない。
+        const footX = worldBounds.left + Math.round((options.x + .5) * tile);
+        const footY = worldBounds.top + Math.round((options.y + .8) * tile);
+        let wrong = 0, bundlePixels = 0;
+        for (let p = 3; p < single.pixels.length; p += 4) if (single.pixels[p] === 255) {
+          const x = (p - 3) / 4 % aw + footX - ax;
+          const y = Math.floor((p - 3) / 4 / aw) + footY - ay, q = (y * canvas.width + x) * 4;
+          if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height
+            || [0, 1, 2].some(k => single.pixels[p - 3 + k] !== actorPixels[q + k])) wrong++;
+          opaqueWorldChecks++;
+          if (!samePixel(single.pixels, single.body, p - 3)) bundlePixels++;
         }
-        scenes.push({ name: `nest-work-world-${size}`, data: gallery.toDataURL() });
-        renderChecks.push({ size, draws, layers: layers.size, opaqueWorldChecks, bundleWorldChecks, visibility, beddingVisibility });
-      } finally { document.createElement = originalCreate; }
-    }
+        bundleWorldChecks += bundlePixels;
+        check(wrong === 0 && (options.carrying ? bundlePixels > 0 : bundlePixels === 0),
+          `${sample.kind}/${sample.label}: 世界内の本体/束が実所持・進捗と不一致 (${wrong}/${bundlePixels})`);
+        if (['gather-6', 'carrying', 'build-12', 'completed', 'center-12', 'center-completed'].includes(sample.label)) {
+          const label = sample.label;
+          frames.push({ pixels, label: `${sample.kind} ${label}`, point: sample.world.character });
+        }
+      }
+      for (const action of ['gather', 'build']) for (const edge of [false, true]) {
+        const w = fixture(edge ? 'twig' : 'leaf'), c = w.character;
+        Object.assign(c, { x: edge ? 0 : 15, y: edge ? 0 : 12, action, intent: action, actionTicks: action === 'gather' ? 6 : 12,
+          carrying: action === 'build' ? c.materialKind : null, facing: edge ? 'right' : 'front' }); w.nest = null;
+        const plants = { trees: [{ id: 0, x: c.x + 1, y: c.y + 1, growth: 1, vitality: 1, exhaustion: 0, shape: 5417, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }],
+          bushes: [{ id: 0, x: c.x, y: c.y + 1, shape: 8421, kind: 1, growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: .5 }] };
+        Object.assign(w, plants); for (let i = 0; i < 5; i++) render(w);
+        const combined = render(w), without = structuredClone(w); without.character = null;
+        const absent = render(without); without.trees = []; without.bushes = []; const ground = render(without);
+        const plain = structuredClone(w); plain.trees = []; plain.bushes = []; const actorOnly = render(plain);
+        const mask = actor({ ...c, moving: false, visualTime: 0 }).pixels;
+        const px = worldBounds.left + Math.round((c.x + .5) * tile), py = worldBounds.top + Math.round((c.y + .8) * tile);
+        const fullMask = new Uint8Array(canvas.width * canvas.height); let body = 0, overlap = 0, retained = 0, outside = 0;
+        for (let p = 3; p < mask.length; p += 4) if (mask[p]) {
+          const x = (p - 3) / 4 % aw + px - ax, y = Math.floor((p - 3) / 4 / aw) + py - ay;
+          check(x >= 0 && x < canvas.width && y >= 0 && y < canvas.height, `${action}: 端の本体/束の欠け`);
+          const q = (y * canvas.width + x) * 4; fullMask[q / 4] = 1; body++;
+          if (!samePixel(absent, ground, q)) overlap++;
+          if (mask[p] === 255) for (let k = 0; k < 3; k++) if (combined[q + k] < mask[p - 3 + k] * .68 - 3
+            || combined[q + k] > mask[p - 3 + k] * .68 + 255 * .32 + 3) retained++;
+        }
+        for (let p = 0; p < fullMask.length; p++) if (!fullMask[p] && samePixel(actorOnly, ground, p * 4) && !samePixel(combined, absent, p * 4)) outside++;
+        check(body > 500 && overlap > 8 && retained === 0 && outside === 0, `${action}/${edge}: 実作業マスク・68%保持・領域外不変 (${overlap}/${retained}/${outside})`);
+        check(equal(combined, render(w)), `${action}/${edge}: 遮蔽解除後復元`);
+        const pose = { x: c.x + .25, y: c.y, moving: true }, moving = render(w, 480, pose);
+        const walking = structuredClone(w); walking.character.action = c.carrying ? 'carry' : 'walk';
+        check(equal(moving, render(walking, 480, pose)), `${action}: 補間中に作業姿勢が残る`);
+        frames.push({ pixels: combined, label: `${action} ${edge ? 'edge' : 'covered'}`, point: c });
+        visibility.push({ action, edge, body, overlap, retained, outside });
+      }
+      check(layers.size === 2 && invalid === 0, 'Canvas2枚再利用/整数矩形');
+      const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(frames.length / 4) * 188;
+      const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+      for (const [i, f] of frames.entries()) {
+        ctx.putImageData(new ImageData(f.pixels, canvas.width, canvas.height), 0, 0); const x = i % 4 * 192, y = Math.floor(i / 4) * 188;
+        g.fillStyle = '#39442c'; g.fillText(f.label, x + 3, y + 16);
+        const sx = Math.max(0, Math.min(canvas.width - 64, worldBounds.left + Math.round((f.point.x + .5) * tile) - 32));
+        const sy = Math.max(0, Math.min(canvas.height - 54, worldBounds.top + Math.round((f.point.y + .8) * tile) - 46));
+        g.drawImage(canvas, sx, sy, 64, 54, x, y + 24, 192, 162);
+      }
+      scenes.push({ name: 'nest-work-world-normal', data: gallery.toDataURL() });
+      renderChecks.push({ draws, layers: layers.size, opaqueWorldChecks, bundleWorldChecks, visibility, beddingVisibility });
+    } finally { document.createElement = originalCreate; }
     return { failures, poses, episodes, renderChecks, actorDraws, scenes,
-      scope: '制御配置・実stepWorldとJSONからの再開。全進捗の原形/束/時刻不変、通常compactの全画面再現と遮蔽。' };
+      scope: '制御配置・実stepWorldとJSONからの再開。全進捗の原形/束/時刻不変、全画面再現と遮蔽。' };
   });
   await mkdir(output, { recursive: true });
   for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));

@@ -167,35 +167,34 @@ test('登場・消灯時や雨・昼間、木の陰では、蛍を新しい観�
   assert.equal(nightHighlight({ ...world, tick: 400 }, {}), null);
 });
 
-test('通常幅と狭幅で蛍と同じ画面に仲間や寝床、岸を残し、地図端でも芯を見失わない', () => {
+test('蛍と同じ画面に仲間や寝床、岸を残し、地図端でも芯を見失わない', () => {
   const world = sleepingGarden();
   const fly = firefly(0, 23);
   fly.y = 14;
   world.fireflies = [fly];
   const shot = { key: 'firefly', fireflyId: fly.id, point: { x: fly.x, y: fly.y } };
-  for (const [width, height, compact] of [[1280, 800, false], [375, 812, true]]) {
-    const layout = gardenSceneLayout(world, { compact });
-    const before = structuredClone(world);
-    const center = highlightCenter(world, layout, shot, width, height);
-    assert.ok(center.x < fly.x && center.x > world.character.x);
-    const { visibleBounds: view } = gardenSceneViewport(layout, width, height, { center, watch: true });
-    const b = layout.characterBounds;
-    assert.ok(b.left >= view.left && b.left + b.width <= view.right);
-    assert.ok(b.top >= view.top && b.top + b.height <= view.bottom);
-    const away = { ...layout, figures: undefined };
-    assert.ok(highlightCenter(world, away, shot, width, height).x < fly.x);
-    const shore = { ...world, nests: [], tiles: world.tiles.map((_, i) => ({ shore: i === 14 * world.width + 27 })) };
-    assert.ok(highlightCenter(shore, away, shot, width, height).x > fly.x);
-    for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
-      const moving = { ...world, fireflies: [{ ...fly, x, y }] };
-      const center = highlightCenter(moving, layout, shot, width, height);
-      const { visibleBounds: bounds } = gardenSceneViewport(layout, width, height, { center, watch: true });
-      const point = fireflyPoint(moving.fireflies[0], layout.tile);
-      const px = point.x + layout.offsetX, py = point.y + layout.offsetY;
-      assert.ok(bounds.left < px && px < bounds.right && bounds.top < py && py < bounds.bottom);
-    }
-    assert.deepEqual(world, before);
+  const width = 1280, height = 800;
+  const layout = gardenSceneLayout(world);
+  const before = structuredClone(world);
+  const center = highlightCenter(world, layout, shot, width, height);
+  assert.ok(center.x < fly.x && center.x > world.character.x);
+  const { visibleBounds: view } = gardenSceneViewport(layout, width, height, { center, watch: true });
+  const b = layout.characterBounds;
+  assert.ok(b.left >= view.left && b.left + b.width <= view.right);
+  assert.ok(b.top >= view.top && b.top + b.height <= view.bottom);
+  const away = { ...layout, figures: undefined };
+  assert.ok(highlightCenter(world, away, shot, width, height).x < fly.x);
+  const shore = { ...world, nests: [], tiles: world.tiles.map((_, i) => ({ shore: i === 14 * world.width + 27 })) };
+  assert.ok(highlightCenter(shore, away, shot, width, height).x > fly.x);
+  for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
+    const moving = { ...world, fireflies: [{ ...fly, x, y }] };
+    const center = highlightCenter(moving, layout, shot, width, height);
+    const { visibleBounds: bounds } = gardenSceneViewport(layout, width, height, { center, watch: true });
+    const point = fireflyPoint(moving.fireflies[0], layout.tile);
+    const px = point.x + layout.offsetX, py = point.y + layout.offsetY;
+    assert.ok(bounds.left < px && px < bounds.right && bounds.top < py && py < bounds.bottom);
   }
+  assert.deepEqual(world, before);
 });
 
 test('注目した蛍の羽と光を明滅の谷でも残し、消灯に入ったら強調と追従を終える', () => {
@@ -203,18 +202,15 @@ test('注目した蛍の羽と光を明滅の谷でも残し、消灯に入っ�
   world.tick = 1624;
   const fly = firefly(0, 12);
   world.fireflies = [fly];
-  for (const tile of [8, 12]) {
-    const marks = focused => {
-      const rects = [];
-      drawFirefly({ save() {}, restore() {}, globalAlpha: 1,
-        fillRect(x, y, w, h) { rects.push([x, y, w, h, this.fillStyle]); } }, fly, world, tile, focused);
-      return rects;
-    };
-    const span = rects => Math.max(...rects.map(rect => rect[2]));
-    assert.ok(span(marks(true)) > span(marks(false)));
-    Object.assign(fly, { phase: 'fade', fadeTicks: 35 });
-    assert.deepEqual(marks(true), marks(false));
-    assert.equal(highlightCenter(world, {}, { key: 'firefly', fireflyId: fly.id }, 375, 812), undefined);
-    fly.phase = 'glow';
-  }
+  const marks = focused => {
+    const rects = [];
+    drawFirefly({ save() {}, restore() {}, globalAlpha: 1,
+      fillRect(x, y, w, h) { rects.push([x, y, w, h, this.fillStyle]); } }, fly, world, 12, focused);
+    return rects;
+  };
+  const span = rects => Math.max(...rects.map(rect => rect[2]));
+  assert.ok(span(marks(true)) > span(marks(false)));
+  Object.assign(fly, { phase: 'fade', fadeTicks: 35 });
+  assert.deepEqual(marks(true), marks(false));
+  assert.equal(highlightCenter(world, {}, { key: 'firefly', fireflyId: fly.id }, 1280, 800), undefined);
 });

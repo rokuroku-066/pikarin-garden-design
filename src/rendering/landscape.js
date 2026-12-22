@@ -13,7 +13,7 @@ function drawCreek(ctx, world, tile, time) {
     const x = i % width, y = Math.floor(i / width);
     const cx = x * tile + half, cy = y * tile + half;
     const wet = tiles[i].puddle > .05;
-    const r = wet && tile === 12 && channels[i] > .55 ? 2 : 1;
+    const r = wet && channels[i] > .55 ? 2 : 1;
     const links = [i - width, x + 1 < width ? i + 1 : -1, i + width, x ? i - 1 : -1];
     for (const bank of [true, false]) {
       const n = bank ? r + 1 : r, size = 2 * n + 1;

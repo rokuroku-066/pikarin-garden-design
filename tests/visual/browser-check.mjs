@@ -151,9 +151,9 @@ async function startServer() {
   }, '検証用サーバーの起動がタイムアウトしました。');
 }
 
-async function isolatedPage(viewport, { world, reducedMotion = 'no-preference', hasTouch = false } = {}) {
+async function isolatedPage(viewport, { world, reducedMotion = 'no-preference' } = {}) {
   const context = await browser.newContext({
-    viewport, screen: viewport, deviceScaleFactor: 1, reducedMotion, hasTouch,
+    viewport, screen: viewport, deviceScaleFactor: 1, reducedMotion,
   });
   try {
     const page = await context.newPage();
@@ -297,7 +297,7 @@ async function assertActorVisible(page, world) {
     const liveCanvas = document.getElementById('garden');
     const offscreen = document.createElement('canvas');
     const before = JSON.stringify(fixture);
-    const { characterBounds: bounds } = createRenderer(offscreen, { compact: (liveCanvas.width - 48) / fixture.width === 8 }).render(fixture, 0);
+    const { characterBounds: bounds } = createRenderer(offscreen).render(fixture, 0);
     const canvas = liveCanvas.getBoundingClientRect(), scale = canvas.width / liveCanvas.width;
     // 端でも押し戻さず、仕草用の範囲を含めた全身が入ることを要求する。
     return { actor: { left: canvas.left + bounds.left * scale,
@@ -322,9 +322,9 @@ async function uiCase(viewport) {
     assert.match(await page.locator('#world-time').textContent(), /秋/);
     const preview = await page.evaluate(() => {
       const canvas = document.getElementById('garden'), frame = document.getElementById('canvas-wrap');
-      const box = canvas.getBoundingClientRect(), viewport = frame.getBoundingClientRect(), compact = frame.clientWidth < 384;
-      const viewWidth = compact ? 256 : 384, viewHeight = compact ? 192 : 288;
-      return { internal: { width: canvas.width, height: canvas.height }, compact,
+      const box = canvas.getBoundingClientRect(), viewport = frame.getBoundingClientRect();
+      const viewWidth = 384, viewHeight = 288;
+      return { internal: { width: canvas.width, height: canvas.height },
         left: box.left - viewport.left, top: box.top - viewport.top,
         frameWidth: frame.clientWidth, frameHeight: frame.clientHeight,
         inlineHeight: Number.parseFloat(frame.style.height), minHeight: Number.parseFloat(getComputedStyle(frame).minHeight) || 0,
@@ -332,7 +332,7 @@ async function uiCase(viewport) {
         overflow: getComputedStyle(frame).overflow,
         scale: Math.max(1, Math.floor(frame.clientWidth / viewWidth), Math.ceil(frame.clientWidth / canvas.width)) };
     });
-    const tile = preview.compact ? 8 : 12;
+    const tile = 12;
     assert.equal(preview.internal.width, WIDTH * tile + 48, '設定画面も外縁を含む世界Canvas');
     assert.equal(preview.internal.height, HEIGHT * tile + 50);
     assert.equal(preview.displayedWidth, preview.internal.width * preview.scale, '設定画面の横幅を整数ドットで満たす');
@@ -341,7 +341,7 @@ async function uiCase(viewport) {
     assert.equal(preview.inlineHeight, preview.viewHeight * preview.scale, '設定画面の高さ指定は従来の表示基準');
     assert.equal(preview.frameHeight, Math.max(preview.minHeight, preview.viewHeight * preview.scale), '設定画面の表示範囲を保つ');
     assert.equal(preview.overflow, 'hidden', '広い庭のプレビューが枠外へはみ出さない');
-    const bounds = gardenSceneLayout(createWorld({ season: 'autumn' }), { compact: preview.compact }).characterBounds;
+    const bounds = gardenSceneLayout(createWorld({ season: 'autumn' })).characterBounds;
     for (const [start, frame, length, center] of [
       [preview.left, preview.frameWidth, preview.displayedWidth, bounds.left + bounds.width / 2],
       [preview.top, preview.frameHeight, preview.displayedHeight, bounds.top + bounds.height / 2],
@@ -444,10 +444,10 @@ async function startupGateCase(mode) {
 }
 
 async function uiToggleCase(width) {
-  const world = createWorld(), hasTouch = width === 375;
-  const { context, page } = await isolatedPage({ width, height: 800 }, { world, hasTouch });
+  const world = createWorld();
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => hasTouch ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     // 半透明色の丸めに依存せず、選択枠や色分けを描いた範囲を比較する。
     const overlayPixels = () => page.locator('#garden-overlay').evaluate(canvas => {
       const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
@@ -464,8 +464,7 @@ async function uiToggleCase(width) {
     const actor = await assertActorVisible(page, world);
     await screenshot(page, `ui-hidden-${width}`);
     const x = (actor.left + actor.right) / 2, y = (actor.top + actor.bottom) / 2;
-    if (hasTouch) await page.touchscreen.tap(x, y);
-    else await page.mouse.click(x, y);
+    await page.mouse.click(x, y);
     assertObservationLayout(await layoutFacts(page));
     assert.equal(await page.locator('#sheet').isVisible(), false, '復帰時にぴかりんの操作を開かない');
 
@@ -504,20 +503,19 @@ async function uiToggleCase(width) {
     await press('#overview');
 
     // 全景に収めた庭の四隅を実際に押し、拡張した土地まで同じマスを調べられるか確かめる。
-    const layout = gardenSceneLayout(world, { compact: width < 384 });
+    const layout = gardenSceneLayout(world);
     for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
       await press('#overview');
       const rect = await page.locator('#garden').boundingBox();
       const px = rect.x + (layout.offsetX + (x + .5) * layout.tile) * rect.width / layout.pixelWidth;
       const py = rect.y + (layout.offsetY + (y + .5) * layout.tile) * rect.height / layout.pixelHeight;
-      if (hasTouch) await page.touchscreen.tap(px, py);
-      else await page.mouse.click(px, py);
+      await page.mouse.click(px, py);
       assert.equal(await page.locator('#sheet-title').textContent(), `土地と植物（${x + 1}, ${y + 1}）`);
       await press('#close-sheet');
     }
     const saved = await saveOnLeave(page);
     assert.equal(JSON.stringify(saved), JSON.stringify(world), '停止中の世界・予約・乱数が一致');
-    return { width, hasTouch, actor, tick: saved.tick };
+    return { width, actor, tick: saved.tick };
   } finally { await context.close(); }
 }
 
@@ -535,8 +533,7 @@ async function sceneCase(name, world, viewport) {
 
 async function cameraResizeCase() {
   const cases = [];
-  const sizes = [{ width: 1440, height: 900 }, { width: 375, height: 900 },
-    { width: 900, height: 375 }, { width: 2560, height: 720 }, { width: 320, height: 568 }];
+  const sizes = [{ width: 1440, height: 900 }, { width: 1100, height: 900 }, { width: 2560, height: 720 }];
   const initial = createWorld({ seed: 'こもれび' });
   const right = initial.width - 1, bottom = initial.height - 1;
   for (const [x, y] of [[0, 0], [right, 0], [0, bottom], [right, bottom]]) {
@@ -553,17 +550,16 @@ async function cameraResizeCase() {
         await page.clock.runFor(32);
         // CDPのviewport変更とネイティブResizeObserverの配送は別タスク。
         // 仮想時計を進めず、実サイズに対応した整数倍率が反映されるまで待つ。
-        await waitUntil(() => page.evaluate(({ expected, worldWidth }) => {
+        await waitUntil(() => page.evaluate(expected => {
           const canvas = document.getElementById('garden');
           const wrap = document.getElementById('canvas-wrap').getBoundingClientRect();
           const box = canvas.getBoundingClientRect();
-          const compact = (canvas.width - 48) / worldWidth === 8;
-          const scale = Math.max(1, Math.ceil(Math.max(expected.width / (compact ? 256 : 384), expected.height / (compact ? 192 : 288))));
+          const scale = Math.max(1, Math.ceil(Math.max(expected.width / 384, expected.height / 288)));
           return innerWidth === expected.width && innerHeight === expected.height
             && Math.abs(wrap.width - expected.width) <= 1 && Math.abs(wrap.height - expected.height) <= 1
             && Math.abs(box.width - canvas.width * scale) <= 1
             && Math.abs(box.height - canvas.height * scale) <= 1;
-        }, { expected: viewport, worldWidth: world.width }), 'リサイズ後のCanvas倍率が表示領域へ追従しません。');
+        }, viewport), 'リサイズ後のCanvas倍率が表示領域へ追従しません。');
         const layout = await layoutFacts(page);
         assertObservationLayout(layout);
         const actor = await assertActorVisible(page, world);
@@ -606,7 +602,7 @@ async function widerMapCase() {
         Object.assign(world.bushes[0], { x: 16, y: 15, growth: 1, vitality: 1, phase: 'bloom' });
       }
       const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
-        { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }];
+        { width: 2560, height: 720 }];
       let recording = false, layers = [];
       const originalCreate = document.createElement.bind(document);
       document.createElement = (...args) => {
@@ -615,102 +611,100 @@ async function widerMapCase() {
         return element;
       };
       try {
-        for (const compact of [false, true]) {
-          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-          const renderer = createRenderer(canvas, { compact });
-          const reference = { width: compact ? 256 : 384, height: compact ? 192 : 288 };
-          require(renderer.viewWidth === reference.width && renderer.viewHeight === reference.height, `${size}: 表示基準が変化`);
-          layers = [];
-          const render = world => {
-            const before = JSON.stringify(world);
-            let result;
-            recording = true;
-            try { result = renderer.render(world, 520); } finally { recording = false; }
-            require(before === JSON.stringify(world), `${size}: 描画で世界・乱数が変化`);
-            require(canvas.width === world.width * tile + 48 && canvas.height === world.height * tile + 50
-              && renderer.width === canvas.width && renderer.height === canvas.height, `${size}: 世界Canvasの寸法`);
-            require(result.worldBounds.left === 24 && result.worldBounds.top === 44
-              && result.worldBounds.width === world.width * tile && result.worldBounds.height === world.height * tile,
-            `${size}: 世界原点と実地図の寸法`);
-            require(layers.length === 2, `${size}: 合成Canvasが${layers.length}枚`);
-            require(layers[0].width === layers[1].width && layers[0].height === layers[1].height
-              && layers[0].width * layers[0].height < canvas.width * canvas.height / 2,
-            `${size}: 主役周辺に合成範囲を限定`);
-            for (const layer of [canvas, ...layers]) {
-              const c = layer.getContext('2d');
-              require(!c.imageSmoothingEnabled
-                && c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over' && c.getTransform().isIdentity,
-              `${size}: サイズ切替後の合成Canvas状態`);
-            }
-            return { bounds: result.characterBounds, pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
-          };
-          const viewport = compact ? { width: 375, height: 900 } : viewports[0];
-          const ratio = compact ? 1 : 0.5;
-          const gallery = document.createElement('canvas');
-          gallery.width = viewport.width * ratio * 2; gallery.height = viewport.height * ratio + 24;
-          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
-          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
-          let oldPixels, oldBounds, newPixels, newBounds, reusedLayers;
-          const sizes = [];
-          for (const [index, world] of [initialWorld, wideWorld, initialWorld].entries()) {
-            let frame;
-            for (let pass = 0; pass < 5; pass++) frame = render(world);
-            sizes.push([renderer.width, renderer.height]);
-            if (index === 0) { oldPixels = frame.pixels; oldBounds = frame.bounds; reusedLayers = [...layers]; }
-            else require(layers.every((layer, i) => layer === reusedLayers[i]), `${size}: サイズ変更で合成Canvasを作り直す`);
-            if (index === 1) { newPixels = frame.pixels; newBounds = frame.bounds; }
-            if (index === 2) require(frame.pixels.every((value, p) => value === oldPixels[p]), `${size}: 初期領域へ戻した時に描画が変わる`);
-            if (index < 2) {
-              const placement = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
-              const image = document.createElement('canvas'); image.width = viewport.width; image.height = viewport.height;
-              const c = image.getContext('2d'); c.imageSmoothingEnabled = false;
-              c.drawImage(canvas, placement.left, placement.top, placement.width, placement.height);
-              g.fillStyle = '#39442c'; g.fillText(`${world.width} x ${world.height}: same dot scale / visible cells`, index * viewport.width * ratio + 4, 16);
-              g.drawImage(image, index * viewport.width * ratio, 24, viewport.width * ratio, viewport.height * ratio);
-            }
+        const tile = 12;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        const renderer = createRenderer(canvas);
+        const reference = { width: 384, height: 288 };
+        require(renderer.viewWidth === reference.width && renderer.viewHeight === reference.height, '表示基準が変化');
+        layers = [];
+        const render = world => {
+          const before = JSON.stringify(world);
+          let result;
+          recording = true;
+          try { result = renderer.render(world, 520); } finally { recording = false; }
+          require(before === JSON.stringify(world), '描画で世界・乱数が変化');
+          require(canvas.width === world.width * tile + 48 && canvas.height === world.height * tile + 50
+            && renderer.width === canvas.width && renderer.height === canvas.height, '世界Canvasの寸法');
+          require(result.worldBounds.left === 24 && result.worldBounds.top === 44
+            && result.worldBounds.width === world.width * tile && result.worldBounds.height === world.height * tile,
+          '世界原点と実地図の寸法');
+          require(layers.length === 2, `合成Canvasが${layers.length}枚`);
+          require(layers[0].width === layers[1].width && layers[0].height === layers[1].height
+            && layers[0].width * layers[0].height < canvas.width * canvas.height / 2,
+          '主役周辺に合成範囲を限定');
+          for (const layer of [canvas, ...layers]) {
+            const c = layer.getContext('2d');
+            require(!c.imageSmoothingEnabled
+              && c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over' && c.getTransform().isIdentity,
+            'サイズ切替後の合成Canvas状態');
           }
-          let changedInterior = 0;
-          const [[oldWidth, oldHeight], [newWidth, newHeight]] = sizes;
-          for (let y = tile; y < (initialWorld.height - 1) * tile; y++) for (let x = tile; x < (initialWorld.width - 1) * tile; x++) {
-            const a = ((y + 44) * oldWidth + x + 24) * 4;
-            const b = ((y + 44) * newWidth + x + 24) * 4;
-            if ([0, 1, 2, 3].some(channel => oldPixels[a + channel] !== newPixels[b + channel])) changedInterior++;
+          return { bounds: result.characterBounds, pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
+        };
+        const viewport = viewports[0];
+        const ratio = 0.5;
+        const gallery = document.createElement('canvas');
+        gallery.width = viewport.width * ratio * 2; gallery.height = viewport.height * ratio + 24;
+        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+        g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+        let oldPixels, oldBounds, newPixels, newBounds, reusedLayers;
+        const sizes = [];
+        for (const [index, world] of [initialWorld, wideWorld, initialWorld].entries()) {
+          let frame;
+          for (let pass = 0; pass < 5; pass++) frame = render(world);
+          sizes.push([renderer.width, renderer.height]);
+          if (index === 0) { oldPixels = frame.pixels; oldBounds = frame.bounds; reusedLayers = [...layers]; }
+          else require(layers.every((layer, i) => layer === reusedLayers[i]), 'サイズ変更で合成Canvasを作り直す');
+          if (index === 1) { newPixels = frame.pixels; newBounds = frame.bounds; }
+          if (index === 2) require(frame.pixels.every((value, p) => value === oldPixels[p]), '初期領域へ戻した時に描画が変わる');
+          if (index < 2) {
+            const placement = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
+            const image = document.createElement('canvas'); image.width = viewport.width; image.height = viewport.height;
+            const c = image.getContext('2d'); c.imageSmoothingEnabled = false;
+            c.drawImage(canvas, placement.left, placement.top, placement.width, placement.height);
+            g.fillStyle = '#39442c'; g.fillText(`${world.width} x ${world.height}: same dot scale / visible cells`, index * viewport.width * ratio + 4, 16);
+            g.drawImage(image, index * viewport.width * ratio, 24, viewport.width * ratio, viewport.height * ratio);
           }
-          require(changedInterior === 0, `${size}: 初期領域内の描画${changedInterior}画素が変化`);
-          const comparisons = [];
-          for (const viewport of viewports) {
-            const old = gardenViewport(oldWidth, oldHeight, viewport.width, viewport.height, oldBounds, reference);
-            const next = gardenViewport(newWidth, newHeight, viewport.width, viewport.height, newBounds, reference);
-            const oldScale = old.width / oldWidth, newScale = next.width / newWidth;
-            require(oldScale === newScale && Number.isInteger(newScale), `${size}: 同画面のドット倍率が変わる`);
-            require(viewport.width / (oldScale * tile) === viewport.width / (newScale * tile)
-              && viewport.height / (oldScale * tile) === viewport.height / (newScale * tile), `${size}: 表示セル範囲が変わる`);
-            comparisons.push({ viewport, scale: newScale, visibleCells: [viewport.width / (newScale * tile), viewport.height / (newScale * tile)] });
-          }
-          const corners = [];
-          const right = wideWorld.width - 1, bottom = wideWorld.height - 1;
-          for (const [x, y] of [[0, 0], [right, 0], [0, bottom], [right, bottom]]) {
-            const corner = structuredClone(wideWorld);
-            Object.assign(corner.character, { x, y, previousX: x, previousY: y });
-            const frame = render(corner);
-            for (const viewport of viewports) {
-              const p = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
-              const scale = p.width / canvas.width, b = frame.bounds;
-              require(p.left <= 0 && p.top <= 0 && p.left + p.width >= viewport.width && p.top + p.height >= viewport.height,
-                `${size}/${x},${y}: 四隅に余白`);
-              require(p.left + b.left * scale >= -1 && p.top + b.top * scale >= -1
-                && p.left + (b.left + b.width) * scale <= viewport.width + 1
-                && p.top + (b.top + b.height) * scale <= viewport.height + 1,
-              `${size}/${x},${y}: 主役が画面外`);
-              corners.push({ x, y, viewport, scale });
-            }
-            if (x === right && y === bottom) scenes.push({ name: `wider-map-southeast-${size}`, data: canvas.toDataURL() });
-          }
-          scenes.push({ name: `wider-map-comparison-${size}`, data: gallery.toDataURL() });
-          checks.push({ size, sizes, layers: layers.length, changedInterior, comparisons, corners: corners.length });
         }
+        let changedInterior = 0;
+        const [[oldWidth, oldHeight], [newWidth, newHeight]] = sizes;
+        for (let y = tile; y < (initialWorld.height - 1) * tile; y++) for (let x = tile; x < (initialWorld.width - 1) * tile; x++) {
+          const a = ((y + 44) * oldWidth + x + 24) * 4;
+          const b = ((y + 44) * newWidth + x + 24) * 4;
+          if ([0, 1, 2, 3].some(channel => oldPixels[a + channel] !== newPixels[b + channel])) changedInterior++;
+        }
+        require(changedInterior === 0, `初期領域内の描画${changedInterior}画素が変化`);
+        const comparisons = [];
+        for (const viewport of viewports) {
+          const old = gardenViewport(oldWidth, oldHeight, viewport.width, viewport.height, oldBounds, reference);
+          const next = gardenViewport(newWidth, newHeight, viewport.width, viewport.height, newBounds, reference);
+          const oldScale = old.width / oldWidth, newScale = next.width / newWidth;
+          require(oldScale === newScale && Number.isInteger(newScale), '同画面のドット倍率が変わる');
+          require(viewport.width / (oldScale * tile) === viewport.width / (newScale * tile)
+            && viewport.height / (oldScale * tile) === viewport.height / (newScale * tile), '表示セル範囲が変わる');
+          comparisons.push({ viewport, scale: newScale, visibleCells: [viewport.width / (newScale * tile), viewport.height / (newScale * tile)] });
+        }
+        const corners = [];
+        const right = wideWorld.width - 1, bottom = wideWorld.height - 1;
+        for (const [x, y] of [[0, 0], [right, 0], [0, bottom], [right, bottom]]) {
+          const corner = structuredClone(wideWorld);
+          Object.assign(corner.character, { x, y, previousX: x, previousY: y });
+          const frame = render(corner);
+          for (const viewport of viewports) {
+            const p = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
+            const scale = p.width / canvas.width, b = frame.bounds;
+            require(p.left <= 0 && p.top <= 0 && p.left + p.width >= viewport.width && p.top + p.height >= viewport.height,
+              `${x},${y}: 四隅に余白`);
+            require(p.left + b.left * scale >= -1 && p.top + b.top * scale >= -1
+              && p.left + (b.left + b.width) * scale <= viewport.width + 1
+              && p.top + (b.top + b.height) * scale <= viewport.height + 1,
+            `${x},${y}: 主役が画面外`);
+            corners.push({ x, y, viewport, scale });
+          }
+          if (x === right && y === bottom) scenes.push({ name: 'wider-map-southeast-normal', data: canvas.toDataURL() });
+        }
+        scenes.push({ name: 'wider-map-comparison-normal', data: gallery.toDataURL() });
+        checks.push({ sizes, layers: layers.length, changedInterior, comparisons, corners: corners.length });
       } finally { document.createElement = originalCreate; }
       return { failures, checks, scenes };
     });
@@ -735,31 +729,29 @@ async function rendererCase() {
       const original = JSON.stringify(world), random = world.rngState;
       const invalidCoordinates = [], alphas = new Set(), spriteAlphas = new Set();
       let draws = 0;
-      for (const compact of [false, true]) {
-        const canvas = document.createElement('canvas');
-        const renderer = createRenderer(canvas, { compact });
-        const ctx = canvas.getContext('2d');
-        for (const name of ['fillRect', 'drawImage', 'translate']) {
-          const originalMethod = ctx[name].bind(ctx);
-          ctx[name] = (...args) => {
-            const numbers = name === 'drawImage' ? args.slice(1) : args;
-            if (numbers.some(value => !Number.isInteger(value)) && invalidCoordinates.length < 10) invalidCoordinates.push({ name, numbers });
-            draws++;
-            return originalMethod(...args);
-          };
-        }
-        for (const time of [0, 520, 1900, 4630]) renderer.render(world, time);
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        for (let i = 3; i < pixels.length; i += 4) alphas.add(pixels[i]);
-        if (ctx.imageSmoothingEnabled) throw new Error('Canvas補間が有効');
+      const canvas = document.createElement('canvas');
+      const renderer = createRenderer(canvas);
+      const ctx = canvas.getContext('2d');
+      for (const name of ['fillRect', 'drawImage', 'translate']) {
+        const originalMethod = ctx[name].bind(ctx);
+        ctx[name] = (...args) => {
+          const numbers = name === 'drawImage' ? args.slice(1) : args;
+          if (numbers.some(value => !Number.isInteger(value)) && invalidCoordinates.length < 10) invalidCoordinates.push({ name, numbers });
+          draws++;
+          return originalMethod(...args);
+        };
       }
+      for (const time of [0, 520, 1900, 4630]) renderer.render(world, time);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 3; i < pixels.length; i += 4) alphas.add(pixels[i]);
+      if (ctx.imageSmoothingEnabled) throw new Error('Canvas補間が有効');
       const sprite = document.createElement('canvas'); sprite.width = 44; sprite.height = 44;
-      const ctx = sprite.getContext('2d'); ctx.imageSmoothingEnabled = false;
+      const spriteCtx = sprite.getContext('2d'); spriteCtx.imageSmoothingEnabled = false;
       for (const facing of ['front', 'back', 'left', 'right']) {
         for (const [action, visualTime] of [['explore', 0], ['explore', 4600], ['sleep', 0], ['eat', 0]]) {
-          ctx.clearRect(0, 0, 44, 44);
-          drawPikarin(ctx, 22, 42, { facing, action, visualTime, moving: false });
-          const pixels = ctx.getImageData(0, 0, 44, 44).data;
+          spriteCtx.clearRect(0, 0, 44, 44);
+          drawPikarin(spriteCtx, 22, 42, { facing, action, visualTime, moving: false });
+          const pixels = spriteCtx.getImageData(0, 0, 44, 44).data;
           for (let i = 3; i < pixels.length; i += 4) spriteAlphas.add(pixels[i]);
         }
       }
@@ -793,64 +785,62 @@ async function gardenFeaturesCase() {
         for (const byte of ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height).data) value = Math.imul(value ^ byte, 16777619);
         return value >>> 0;
       };
-      for (const compact of [false, true]) {
-        const canvas = document.createElement('canvas');
-        const renderer = createRenderer(canvas, { compact });
-        const ctx = canvas.getContext('2d');
-        for (const name of ['fillRect', 'drawImage', 'translate']) {
-          const original = ctx[name].bind(ctx);
-          ctx[name] = (...args) => {
-            const values = name === 'drawImage' ? args.slice(1) : args;
-            if (values.some(value => !Number.isInteger(value))) invalid.push({ name, values });
-            if (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0)) invalid.push({ name, values });
-            return original(...args);
-          };
-        }
-        const render = world => {
-          const before = JSON.stringify(world);
-          renderer.render(world, 520);
-          if (before !== JSON.stringify(world)) throw new Error('新機能の描画で世界が変化した');
-          checks++;
-          return hash(ctx);
+      const canvas = document.createElement('canvas');
+      const renderer = createRenderer(canvas);
+      const ctx = canvas.getContext('2d');
+      for (const name of ['fillRect', 'drawImage', 'translate']) {
+        const original = ctx[name].bind(ctx);
+        ctx[name] = (...args) => {
+          const values = name === 'drawImage' ? args.slice(1) : args;
+          if (values.some(value => !Number.isInteger(value))) invalid.push({ name, values });
+          if (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0)) invalid.push({ name, values });
+          return original(...args);
         };
-        for (const season of ['spring', 'summer', 'autumn', 'winter']) {
-          const world = createWorld({ seed: '季節の比較', season });
-          world.tick = 600;
-          const value = render(world);
-          if (!compact) seasons.push(value);
-          scenes.push({ name: `season-${season}-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
-        }
-        const world = createWorld({ seed: '変化の比較' });
-        world.tick = 600;
-        world.trees = [];
-        world.flowers = [{ id: 0, x: 5, y: 5, kind: 0, phase: 'sprout', progress: 0.6, vitality: 0.8, lightReserve: 0 }];
-        world.nextFlowerId = 1;
-        for (const phase of ['sprout', 'bud', 'bloom', 'seed', 'dormant']) {
-          world.flowers[0].phase = phase;
-          const value = render(world);
-          if (!compact) stages.push(value);
-        }
-        for (const amount of [0, 0.5, 1]) {
-          Object.assign(world.nest, { leaves: amount, twigs: amount, comfort: amount });
-          const value = render(world);
-          if (!compact) nests.push(value);
-        }
-        const dry = render(world);
-        for (let index = 0; index < world.tiles.length; index++) {
-          if (world.tiles[index].terrain === 'land') Object.assign(world.tiles[index],
-            { puddle: index % 5 === 0 ? 0.75 : 0, footprints: index % 5 === 1 ? 0.8 : 0,
-              twigs: index % 7 === 1 ? 0.5 : 0 });
-        }
-        if (render(world) === dry) throw new Error('雨の痕跡と材料が描画に反映されない');
-        scenes.push({ name: `rain-traces-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
       }
+      const render = world => {
+        const before = JSON.stringify(world);
+        renderer.render(world, 520);
+        if (before !== JSON.stringify(world)) throw new Error('新機能の描画で世界が変化した');
+        checks++;
+        return hash(ctx);
+      };
+      for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+        const world = createWorld({ seed: '季節の比較', season });
+        world.tick = 600;
+        const value = render(world);
+        seasons.push(value);
+        scenes.push({ name: `season-${season}-normal`, data: canvas.toDataURL() });
+      }
+      const world = createWorld({ seed: '変化の比較' });
+      world.tick = 600;
+      world.trees = [];
+      world.flowers = [{ id: 0, x: 5, y: 5, kind: 0, phase: 'sprout', progress: 0.6, vitality: 0.8, lightReserve: 0 }];
+      world.nextFlowerId = 1;
+      for (const phase of ['sprout', 'bud', 'bloom', 'seed', 'dormant']) {
+        world.flowers[0].phase = phase;
+        const value = render(world);
+        stages.push(value);
+      }
+      for (const amount of [0, 0.5, 1]) {
+        Object.assign(world.nest, { leaves: amount, twigs: amount, comfort: amount });
+        const value = render(world);
+        nests.push(value);
+      }
+      const dry = render(world);
+      for (let index = 0; index < world.tiles.length; index++) {
+        if (world.tiles[index].terrain === 'land') Object.assign(world.tiles[index],
+          { puddle: index % 5 === 0 ? 0.75 : 0, footprints: index % 5 === 1 ? 0.8 : 0,
+            twigs: index % 7 === 1 ? 0.5 : 0 });
+      }
+      if (render(world) === dry) throw new Error('雨の痕跡と材料が描画に反映されない');
+      scenes.push({ name: 'rain-traces-normal', data: canvas.toDataURL() });
       const gallery = document.createElement('canvas'); gallery.width = 440; gallery.height = 240;
-      const ctx = gallery.getContext('2d'); ctx.fillStyle = '#dbe5cd'; ctx.fillRect(0, 0, 440, 240);
+      const galleryCtx = gallery.getContext('2d'); galleryCtx.fillStyle = '#dbe5cd'; galleryCtx.fillRect(0, 0, 440, 240);
       const actions = ['inspect', 'shake', 'gather', 'build'];
       for (let row = 0; row < 4; row++) {
-        ctx.fillStyle = '#39442c'; ctx.font = '12px sans-serif'; ctx.fillText(actions[row], 2, row * 60 + 13);
+        galleryCtx.fillStyle = '#39442c'; galleryCtx.font = '12px sans-serif'; galleryCtx.fillText(actions[row], 2, row * 60 + 13);
         for (let col = 0; col < 4; col++) {
-          drawPikarin(ctx, 100 + col * 80, row * 60 + 55, { action: actions[row],
+          drawPikarin(galleryCtx, 100 + col * 80, row * 60 + 55, { action: actions[row],
             facing: ['front', 'right', 'left', 'back'][col], visualTime: 520, moving: false,
             carrying: row === 3 ? (col % 2 ? 'twig' : 'leaf') : null, inspectKind: 'flower', wetness: 0.8 });
         }
@@ -888,15 +878,13 @@ async function flowerRenewalCase() {
     const facts = await page.evaluate(async samples => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const images = [];
-      for (const compact of [false, true]) {
-        const canvas = document.createElement('canvas');
-        const renderer = createRenderer(canvas, { compact });
-        for (const { day, world } of samples) {
-          const before = JSON.stringify(world);
-          renderer.render(world, 520);
-          if (JSON.stringify(world) !== before) throw new Error('花の長期描画で世界が変化');
-          images.push({ name: `flower-renewal-${day}-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
-        }
+      const canvas = document.createElement('canvas');
+      const renderer = createRenderer(canvas);
+      for (const { day, world } of samples) {
+        const before = JSON.stringify(world);
+        renderer.render(world, 520);
+        if (JSON.stringify(world) !== before) throw new Error('花の長期描画で世界が変化');
+        images.push({ name: `flower-renewal-${day}-normal`, data: canvas.toDataURL() });
       }
       return images;
     }, samples);
@@ -990,124 +978,122 @@ async function rainShelterCase() {
         };
       }
       try {
-        for (const compact of [false, true]) {
-          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-          const canvas = document.createElement('canvas');
-          const renderer = createRenderer(canvas, { compact });
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          const render = (world, time = 700, pose = null) => {
-            const before = JSON.stringify(world);
-            recording = true;
-            try { renderer.render(world, time, pose); } finally { recording = false; }
-            require(before === JSON.stringify(world), `${size}: 描画で世界・乱数を変更`);
-            for (const c of contexts) require(c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over'
-              && c.getTransform().isIdentity, `${size}: 合成状態の漏れ`);
-            return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-          };
-          for (let pass = 0; pass < 5; pass++) render(base);
-          const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(fixtures.length / 4) * 192;
-          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
-          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
-          const moments = [];
-          for (const [index, fixture] of fixtures.entries()) {
-            const world = structuredClone(base);
-            setSources(world, fixture.subject);
-            if (fixture.ranked) setRankedSources(world, fixture.subject);
-            world.tick = 600 + fixture.elapsed; world.character.actionTicks = fixture.elapsed;
-            world.character.wetness = fixture.wetness ?? 0.8;
-            const beforeSelection = JSON.stringify(world);
-            const moment = shelterPose(world), text = describeAction(world), time = fixture.time ?? 700;
-            require(beforeSelection === JSON.stringify(world), `${size}/${fixture.name}: 注視選択と文言で世界・乱数を変更`);
-            const pixels = render(world, time), repeated = render(world, time);
-            require(pixels.every((value, p) => value === repeated[p]), `${size}/${fixture.name}: 再描画不一致`);
-            const reference = structuredClone(world);
-            Object.assign(reference.character, { action: moment.kind === 'look' ? 'inspect' : moment.kind === 'shake' ? 'shake' : 'rest',
-              facing: moment.facing, inspectKind: moment.subject });
-            const expected = render(reference, time);
-            require(pixels.every((value, p) => value === expected[p]), `${size}/${fixture.name}: 姿勢が共有導出と違う`);
-            const restored = JSON.parse(JSON.stringify(world));
-            require(JSON.stringify(shelterPose(restored)) === JSON.stringify(moment)
-              && describeAction(restored) === text, `${size}/${fixture.name}: 保存再開で姿勢・文言が変化`);
-            let subjectVisibility;
-            if (fixture.ranked) {
-              require(moment.kind === 'look' && moment.subject === fixture.subject && moment.facing === 'front'
-                && moment.target?.x === visibleSubject.x && moment.target?.y === visibleSubject.y,
-              `${size}/${fixture.name}: 近い北側より本体から離れた同種を見る`);
-              // 位置・対象・時刻を補正せず、同じ姿勢から対象だけを除いて実画素の寄与を調べる。
-              const absentSubject = structuredClone(reference); removeVisibleSubject(absentSubject, fixture.subject);
-              const absentPixels = render(absentSubject, time);
-              const subjectMask = document.createElement('canvas'); subjectMask.width = canvas.width; subjectMask.height = canvas.height;
-              const maskContext = subjectMask.getContext('2d');
-              drawPikarin(maskContext, 24 + Math.round(15.5 * tile), 44 + Math.round(13.8 * tile), { ...reference.character, visualTime: time });
-              const actorPixels = maskContext.getImageData(0, 0, canvas.width, canvas.height).data;
-              let visiblePixels = 0;
-              for (let p = 0; p < pixels.length; p += 4) if (actorPixels[p + 3] === 0
-                && Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - absentPixels[p + c]))) > 1) visiblePixels++;
-              require(visiblePixels > 4, `${size}/${fixture.name}: 注視対象の実画素が本体外に残る (${visiblePixels})`);
-              const fallback = structuredClone(world); removeVisibleSubject(fallback, fixture.subject);
-              const rawFallback = JSON.stringify(fallback), fallbackPose = shelterPose(fallback);
-              require(fallbackPose.kind === 'look' && fallbackPose.subject === fixture.subject && fallbackPose.facing === 'back'
-                && fallbackPose.target?.x === nearSubject.x && fallbackPose.target?.y === nearSubject.y
-                && rawFallback === JSON.stringify(fallback), `${size}/${fixture.name}: 見える側がなければ元の対象を保ち世界不変`);
-              subjectVisibility = { visiblePixels, fallbackPose };
-            }
-            render(world, time);
-            const x = index % 4 * 192, y = Math.floor(index / 4) * 192;
-            g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${moment.kind}/${moment.facing}`, x + 4, y + 16);
-            g.fillText(text, x + 4, y + 32, 184);
-            g.drawImage(canvas, 24 + Math.round(15.5 * tile) - 48, 44 + Math.round(13.8 * tile) - 58, 96, 76, x, y + 38, 192, 152);
-            moments.push({ name: fixture.name, moment, text, ...(subjectVisibility ? { subjectVisibility } : {}) });
-            // 遮蔽の基準にも、描画専用の向き・仕草を使う。実際の世界は変えない。
-            if (['look', 'shake'].includes(moment.kind)) {
-              const absent = structuredClone(world); absent.character = null;
-              render(absent, time); const backdrop = render(absent, time);
-              // 候補の茂みを除いても注視先を再選択させない、同じ姿勢の比較画像。
-              const plain = structuredClone(reference); plain.trees = []; plain.bushes = [];
-              const actorOnly = render(plain, time);
-              plain.character = null; const ground = render(plain, time);
-              const withoutNest = structuredClone(plain); withoutNest.nest = null;
-              const bareGround = render(withoutNest, time);
-              const nearNest = world.nest && Math.abs(world.character.x - world.nest.x)
-                + Math.abs(world.character.y - world.nest.y) < 3;
-              const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
-              const m = maskCanvas.getContext('2d');
-              drawPikarin(m, 24 + Math.round(15.5 * tile), 44 + Math.round(13.8 * tile), { ...reference.character, visualTime: time });
-              const mask = m.getImageData(0, 0, canvas.width, canvas.height).data;
-              let outsideChanged = 0, retentionFailures = 0, outsideRounding = 0;
-              for (let p = 0; p < pixels.length; p += 4) {
-                // 近くの現役寝床にも遮蔽補助がある。実際の寝床画素以外は従来どおり厳密に保つ。
-                if (mask[p + 3] === 0 && same(actorOnly, ground, p) && (!nearNest || same(ground, bareGround, p))
-                  && !same(pixels, backdrop, p)) {
-                  // 雨の半透明色を直接/別Canvasへ重ねる際のRGB丸めは1階調まで許す。
-                  const delta = Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - backdrop[p + c])));
-                  if (delta > 1) outsideChanged++;
-                  else outsideRounding++;
-                }
-                if (mask[p + 3] === 255) for (let c = 0; c < 3; c++) {
-                  if (pixels[p + c] < actorOnly[p + c] * 0.68 - 3
-                    || pixels[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
-                }
-              }
-              require(outsideChanged === 0 && retentionFailures === 0,
-                `${size}/${fixture.name}: 仕草中の遮蔽 外側${outsideChanged}/保持${retentionFailures}`);
-              moments.at(-1).occlusion = { outsideChanged, retentionFailures, outsideRounding };
-            }
+        const tile = 12;
+        const canvas = document.createElement('canvas');
+        const renderer = createRenderer(canvas);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const render = (world, time = 700, pose = null) => {
+          const before = JSON.stringify(world);
+          recording = true;
+          try { renderer.render(world, time, pose); } finally { recording = false; }
+          require(before === JSON.stringify(world), '描画で世界・乱数を変更');
+          for (const c of contexts) require(c.globalAlpha === 1 && c.globalCompositeOperation === 'source-over'
+            && c.getTransform().isIdentity, '合成状態の漏れ');
+          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        for (let pass = 0; pass < 5; pass++) render(base);
+        const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(fixtures.length / 4) * 192;
+        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+        g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+        const moments = [];
+        for (const [index, fixture] of fixtures.entries()) {
+          const world = structuredClone(base);
+          setSources(world, fixture.subject);
+          if (fixture.ranked) setRankedSources(world, fixture.subject);
+          world.tick = 600 + fixture.elapsed; world.character.actionTicks = fixture.elapsed;
+          world.character.wetness = fixture.wetness ?? 0.8;
+          const beforeSelection = JSON.stringify(world);
+          const moment = shelterPose(world), text = describeAction(world), time = fixture.time ?? 700;
+          require(beforeSelection === JSON.stringify(world), `${fixture.name}: 注視選択と文言で世界・乱数を変更`);
+          const pixels = render(world, time), repeated = render(world, time);
+          require(pixels.every((value, p) => value === repeated[p]), `${fixture.name}: 再描画不一致`);
+          const reference = structuredClone(world);
+          Object.assign(reference.character, { action: moment.kind === 'look' ? 'inspect' : moment.kind === 'shake' ? 'shake' : 'rest',
+            facing: moment.facing, inspectKind: moment.subject });
+          const expected = render(reference, time);
+          require(pixels.every((value, p) => value === expected[p]), `${fixture.name}: 姿勢が共有導出と違う`);
+          const restored = JSON.parse(JSON.stringify(world));
+          require(JSON.stringify(shelterPose(restored)) === JSON.stringify(moment)
+            && describeAction(restored) === text, `${fixture.name}: 保存再開で姿勢・文言が変化`);
+          let subjectVisibility;
+          if (fixture.ranked) {
+            require(moment.kind === 'look' && moment.subject === fixture.subject && moment.facing === 'front'
+              && moment.target?.x === visibleSubject.x && moment.target?.y === visibleSubject.y,
+            `${fixture.name}: 近い北側より本体から離れた同種を見る`);
+            // 位置・対象・時刻を補正せず、同じ姿勢から対象だけを除いて実画素の寄与を調べる。
+            const absentSubject = structuredClone(reference); removeVisibleSubject(absentSubject, fixture.subject);
+            const absentPixels = render(absentSubject, time);
+            const subjectMask = document.createElement('canvas'); subjectMask.width = canvas.width; subjectMask.height = canvas.height;
+            const maskContext = subjectMask.getContext('2d');
+            drawPikarin(maskContext, 24 + Math.round(15.5 * tile), 44 + Math.round(13.8 * tile), { ...reference.character, visualTime: time });
+            const actorPixels = maskContext.getImageData(0, 0, canvas.width, canvas.height).data;
+            let visiblePixels = 0;
+            for (let p = 0; p < pixels.length; p += 4) if (actorPixels[p + 3] === 0
+              && Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - absentPixels[p + c]))) > 1) visiblePixels++;
+            require(visiblePixels > 4, `${fixture.name}: 注視対象の実画素が本体外に残る (${visiblePixels})`);
+            const fallback = structuredClone(world); removeVisibleSubject(fallback, fixture.subject);
+            const rawFallback = JSON.stringify(fallback), fallbackPose = shelterPose(fallback);
+            require(fallbackPose.kind === 'look' && fallbackPose.subject === fixture.subject && fallbackPose.facing === 'back'
+              && fallbackPose.target?.x === nearSubject.x && fallbackPose.target?.y === nearSubject.y
+              && rawFallback === JSON.stringify(fallback), `${fixture.name}: 見える側がなければ元の対象を保ち世界不変`);
+            subjectVisibility = { visiblePixels, fallbackPose };
           }
-          const moving = structuredClone(base); moving.tick = 620; moving.character.actionTicks = 20;
-          const pose = { x: 15.25, y: 13, moving: true };
-          const motionPixels = render(moving, 700, pose);
-          const walking = structuredClone(moving); walking.character.action = 'walk';
-          const walkingPixels = render(walking, 700, pose);
-          require(motionPixels.every((value, p) => value === walkingPixels[p]), `${size}: 歩行補間中も仕草を表示`);
-          const reduced = structuredClone(base); setSources(reduced, 'flower');
-          reduced.character.actionTicks = 20;
-          const reducedLook = render(reduced, 0), fixedAgain = render(reduced, 0);
-          require(reducedLook.every((value, p) => value === fixedAgain[p]), `${size}: 動き低減で微動が変わる`);
-          reduced.character.actionTicks = 66;
-          require(render(reduced, 0).some((value, p) => value !== reducedLook[p]), `${size}: 動き低減で実tickの切替まで消える`);
-          scenes.push({ name: `rain-shelter-sequence-${size}`, data: gallery.toDataURL() });
-          checks.push({ size, moments });
+          render(world, time);
+          const x = index % 4 * 192, y = Math.floor(index / 4) * 192;
+          g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${moment.kind}/${moment.facing}`, x + 4, y + 16);
+          g.fillText(text, x + 4, y + 32, 184);
+          g.drawImage(canvas, 24 + Math.round(15.5 * tile) - 48, 44 + Math.round(13.8 * tile) - 58, 96, 76, x, y + 38, 192, 152);
+          moments.push({ name: fixture.name, moment, text, ...(subjectVisibility ? { subjectVisibility } : {}) });
+          // 遮蔽の基準にも、描画専用の向き・仕草を使う。実際の世界は変えない。
+          if (['look', 'shake'].includes(moment.kind)) {
+            const absent = structuredClone(world); absent.character = null;
+            render(absent, time); const backdrop = render(absent, time);
+            // 候補の茂みを除いても注視先を再選択させない、同じ姿勢の比較画像。
+            const plain = structuredClone(reference); plain.trees = []; plain.bushes = [];
+            const actorOnly = render(plain, time);
+            plain.character = null; const ground = render(plain, time);
+            const withoutNest = structuredClone(plain); withoutNest.nest = null;
+            const bareGround = render(withoutNest, time);
+            const nearNest = world.nest && Math.abs(world.character.x - world.nest.x)
+              + Math.abs(world.character.y - world.nest.y) < 3;
+            const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
+            const m = maskCanvas.getContext('2d');
+            drawPikarin(m, 24 + Math.round(15.5 * tile), 44 + Math.round(13.8 * tile), { ...reference.character, visualTime: time });
+            const mask = m.getImageData(0, 0, canvas.width, canvas.height).data;
+            let outsideChanged = 0, retentionFailures = 0, outsideRounding = 0;
+            for (let p = 0; p < pixels.length; p += 4) {
+              // 近くの現役寝床にも遮蔽補助がある。実際の寝床画素以外は従来どおり厳密に保つ。
+              if (mask[p + 3] === 0 && same(actorOnly, ground, p) && (!nearNest || same(ground, bareGround, p))
+                && !same(pixels, backdrop, p)) {
+                // 雨の半透明色を直接/別Canvasへ重ねる際のRGB丸めは1階調まで許す。
+                const delta = Math.max(...[0, 1, 2].map(c => Math.abs(pixels[p + c] - backdrop[p + c])));
+                if (delta > 1) outsideChanged++;
+                else outsideRounding++;
+              }
+              if (mask[p + 3] === 255) for (let c = 0; c < 3; c++) {
+                if (pixels[p + c] < actorOnly[p + c] * 0.68 - 3
+                  || pixels[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
+              }
+            }
+            require(outsideChanged === 0 && retentionFailures === 0,
+              `${fixture.name}: 仕草中の遮蔽 外側${outsideChanged}/保持${retentionFailures}`);
+            moments.at(-1).occlusion = { outsideChanged, retentionFailures, outsideRounding };
+          }
         }
+        const moving = structuredClone(base); moving.tick = 620; moving.character.actionTicks = 20;
+        const pose = { x: 15.25, y: 13, moving: true };
+        const motionPixels = render(moving, 700, pose);
+        const walking = structuredClone(moving); walking.character.action = 'walk';
+        const walkingPixels = render(walking, 700, pose);
+        require(motionPixels.every((value, p) => value === walkingPixels[p]), '歩行補間中も仕草を表示');
+        const reduced = structuredClone(base); setSources(reduced, 'flower');
+        reduced.character.actionTicks = 20;
+        const reducedLook = render(reduced, 0), fixedAgain = render(reduced, 0);
+        require(reducedLook.every((value, p) => value === fixedAgain[p]), '動き低減で微動が変わる');
+        reduced.character.actionTicks = 66;
+        require(render(reduced, 0).some((value, p) => value !== reducedLook[p]), '動き低減で実tickの切替まで消える');
+        scenes.push({ name: 'rain-shelter-sequence-normal', data: gallery.toDataURL() });
+        checks.push({ moments });
       } finally { for (const [name, method] of Object.entries(originals)) prototype[name] = method; }
       const resumeWorld = structuredClone(base); setSources(resumeWorld, 'flower');
       resumeWorld.tick = 620; resumeWorld.character.actionTicks = 20;
@@ -1118,31 +1104,30 @@ async function rainShelterCase() {
     assert.deepEqual(facts.failures, [], '雨宿りの姿勢・文言・世界不変・動き低減・遮蔽');
   } finally { await context.close(); }
   const resumes = [];
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 900 }]) {
-    const session = await isolatedPage(viewport, { world: facts.resumeWorld, reducedMotion: 'reduce' });
-    try {
-      const before = await session.page.evaluate(async world => {
-        const { shelterPose } = await import('/src/character/shelter-pose.js');
-        const { describeAction } = await import('/src/ui/narrative.js');
-        return { world, moment: shelterPose(world), expectedText: describeAction(world), text: document.getElementById('current-action').textContent };
-      }, await savedWorld(session.page));
-      assert.equal(before.text, before.expectedText, '実ブラウザの行動文が同じ姿勢から導かれる');
-      assert.deepEqual(before.world, facts.resumeWorld, '再開直後の保存を変更しない');
-      const initialHash = await pixelHash(session.page);
-      await session.page.reload({ waitUntil: 'load' });
-      await waitUntil(() => session.page.evaluate(() => document.body.classList.contains('observing')), '雨宿り再開待ち');
-      await session.page.clock.runFor(32);
-      assert.equal(await pixelHash(session.page), initialHash, '雨宿り再読込後の静止姿勢が一致');
-      assert.equal(await session.page.locator('#current-action').textContent(), before.expectedText, '再開後の行動文が一致');
-      await session.page.clock.runFor(200);
-      assert.equal(await pixelHash(session.page), initialHash, '実tickの間は動き低減で静止');
-      await screenshot(session.page, `rain-shelter-resumed-${viewport.width}`);
-      await session.page.clock.runFor(12500);
-      const restingText = await session.page.locator('#current-action').textContent();
-      assert.equal(restingText, '雨宿りしながらひと休みしています', '動き低減でも実tickに従って注視から休息へ戻る');
-      resumes.push({ viewport, moment: before.moment, text: before.text, restingText });
-    } finally { await session.context.close(); }
-  }
+  const viewport = { width: 1440, height: 900 };
+  const session = await isolatedPage(viewport, { world: facts.resumeWorld, reducedMotion: 'reduce' });
+  try {
+    const before = await session.page.evaluate(async world => {
+      const { shelterPose } = await import('/src/character/shelter-pose.js');
+      const { describeAction } = await import('/src/ui/narrative.js');
+      return { world, moment: shelterPose(world), expectedText: describeAction(world), text: document.getElementById('current-action').textContent };
+    }, await savedWorld(session.page));
+    assert.equal(before.text, before.expectedText, '実ブラウザの行動文が同じ姿勢から導かれる');
+    assert.deepEqual(before.world, facts.resumeWorld, '再開直後の保存を変更しない');
+    const initialHash = await pixelHash(session.page);
+    await session.page.reload({ waitUntil: 'load' });
+    await waitUntil(() => session.page.evaluate(() => document.body.classList.contains('observing')), '雨宿り再開待ち');
+    await session.page.clock.runFor(32);
+    assert.equal(await pixelHash(session.page), initialHash, '雨宿り再読込後の静止姿勢が一致');
+    assert.equal(await session.page.locator('#current-action').textContent(), before.expectedText, '再開後の行動文が一致');
+    await session.page.clock.runFor(200);
+    assert.equal(await pixelHash(session.page), initialHash, '実tickの間は動き低減で静止');
+    await screenshot(session.page, `rain-shelter-resumed-${viewport.width}`);
+    await session.page.clock.runFor(12500);
+    const restingText = await session.page.locator('#current-action').textContent();
+    assert.equal(restingText, '雨宿りしながらひと休みしています', '動き低減でも実tickに従って注視から休息へ戻る');
+    resumes.push({ viewport, moment: before.moment, text: before.text, restingText });
+  } finally { await session.context.close(); }
   const report = { checks: facts.checks, resumes, images: facts.scenes.map(scene => scene.name), failures: facts.failures, invalid: facts.invalid };
   await writeFile(resolve(output, 'rain-shelter-results.json'), JSON.stringify(report, null, 2));
   return report;
@@ -1177,164 +1162,162 @@ async function bushesCase() {
         };
       }
       try {
-        for (const compact of [false, true]) {
-          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-          const renderer = createRenderer(canvas, { compact });
-          const world = createWorld({ seed: '大きな花の茂み' });
-          world.tick = 600; world.weather = 'sunny'; world.trees = []; world.bushes = [];
-          world.flowers = []; world.seeds = []; world.nest = null;
-          const actor = world.character; world.character = null;
-          for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
-            moisture: 0.55, shade: 0, grass: 0.6, fertility: 0.6, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
-          const bush = { id: 0, x: 15, y: 13, shape: 5417, kind: 1,
-            growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: 0.5 };
-          const render = () => {
-            const before = JSON.stringify(world);
-            recording = true;
-            try { renderer.render(world, 520); } finally { recording = false; }
-            require(before === JSON.stringify(world), `${size}: 描画で世界・乱数が変化`);
-            for (const context of contexts) require(context.globalAlpha === 1
-              && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
-            `${size}: 合成状態が漏れる`);
-            return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-          };
-          layerCount = 0;
-          for (let pass = 0; pass < 5; pass++) render();
-          const ground = render();
-          const fixtures = [
-            { name: 'young', growth: 0.05, phase: 'sprout' },
-            { name: 'growing', growth: 0.35, phase: 'bud' },
-            { name: 'bud', phase: 'bud', progress: 0.8 },
-            { name: 'bloom', phase: 'bloom' },
-            { name: 'seed', phase: 'seed' },
-            { name: 'dormant', phase: 'dormant' },
-            { name: 'weak', vitality: 0.18, phase: 'dormant' },
-            { name: 'recovering', growth: 0.65, vitality: 0.7, phase: 'sprout' },
-            ...['spring', 'summer', 'autumn', 'winter'].map(season => ({ name: season, season })),
-            { name: 'exhausted', growth: 0, vitality: 0.001, reserve: 0.04, phase: 'dormant' },
-            { name: 'cream', kind: 0 },
-            { name: 'lavender', kind: 2 },
-            { name: 'other-shape', shape: 1187 },
-            { name: 'bloom-opening', phase: 'bloom', progress: 0 },
-            { name: 'bloom-fading', phase: 'bloom', progress: 0.82 },
-            { name: 'bloom-spent', phase: 'bloom', progress: 1 },
-            { name: 'seed-green', phase: 'seed', progress: 0 },
-            { name: 'seed-ripe', phase: 'seed', progress: 1 },
-            ...['bud', 'bloom', 'seed'].map(phase => ({ name: `single-${phase}`, phase, vitality: 0.17 })),
-          ];
-          const gallery = document.createElement('canvas'); gallery.width = 640; gallery.height = Math.ceil(fixtures.length / 4) * 144;
-          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
-          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
-          const areas = {}, stages = [], seasonal = [], bloomProgress = [], seedProgress = [], singleStages = [];
-          let exhaustedRoot = null;
-          for (const [index, fixture] of fixtures.entries()) {
-            world.config.season = fixture.season ?? 'spring';
-            world.bushes = [{ ...bush, ...fixture }];
-            const pixels = render(), repeated = render();
-            require(pixels.every((value, p) => value === repeated[p]), `${size}/${fixture.name}: 再描画不一致`);
-            const value = hash(pixels);
-            if (!fixture.season) {
-              let area = 0;
-              for (let p = 0; p < pixels.length; p += 4) if (!same(pixels, ground, p)) area++;
-              areas[fixture.name] = area;
-              if (fixture.name === 'exhausted') {
-                const rootX = 24 + Math.round((bush.x + 0.5) * tile), rootY = 44 + Math.round((bush.y + 0.7) * tile);
-                const points = [];
-                for (let p = 0; p < pixels.length; p += 4) if (!same(pixels, ground, p)) points.push(p / 4);
-                exhaustedRoot = { area, atRoot: !same(pixels, ground, (rootY * canvas.width + rootX) * 4),
-                  left: Math.min(...points.map(p => p % canvas.width)) - rootX,
-                  right: Math.max(...points.map(p => p % canvas.width)) - rootX,
-                  top: Math.min(...points.map(p => Math.floor(p / canvas.width))) - rootY,
-                  bottom: Math.max(...points.map(p => Math.floor(p / canvas.width))) - rootY };
-              }
+        const tile = 12;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        const renderer = createRenderer(canvas);
+        const world = createWorld({ seed: '大きな花の茂み' });
+        world.tick = 600; world.weather = 'sunny'; world.trees = []; world.bushes = [];
+        world.flowers = []; world.seeds = []; world.nest = null;
+        const actor = world.character; world.character = null;
+        for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
+          moisture: 0.55, shade: 0, grass: 0.6, fertility: 0.6, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
+        const bush = { id: 0, x: 15, y: 13, shape: 5417, kind: 1,
+          growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: 0.5 };
+        const render = () => {
+          const before = JSON.stringify(world);
+          recording = true;
+          try { renderer.render(world, 520); } finally { recording = false; }
+          require(before === JSON.stringify(world), '描画で世界・乱数が変化');
+          for (const context of contexts) require(context.globalAlpha === 1
+            && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
+          '合成状態が漏れる');
+          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        layerCount = 0;
+        for (let pass = 0; pass < 5; pass++) render();
+        const ground = render();
+        const fixtures = [
+          { name: 'young', growth: 0.05, phase: 'sprout' },
+          { name: 'growing', growth: 0.35, phase: 'bud' },
+          { name: 'bud', phase: 'bud', progress: 0.8 },
+          { name: 'bloom', phase: 'bloom' },
+          { name: 'seed', phase: 'seed' },
+          { name: 'dormant', phase: 'dormant' },
+          { name: 'weak', vitality: 0.18, phase: 'dormant' },
+          { name: 'recovering', growth: 0.65, vitality: 0.7, phase: 'sprout' },
+          ...['spring', 'summer', 'autumn', 'winter'].map(season => ({ name: season, season })),
+          { name: 'exhausted', growth: 0, vitality: 0.001, reserve: 0.04, phase: 'dormant' },
+          { name: 'cream', kind: 0 },
+          { name: 'lavender', kind: 2 },
+          { name: 'other-shape', shape: 1187 },
+          { name: 'bloom-opening', phase: 'bloom', progress: 0 },
+          { name: 'bloom-fading', phase: 'bloom', progress: 0.82 },
+          { name: 'bloom-spent', phase: 'bloom', progress: 1 },
+          { name: 'seed-green', phase: 'seed', progress: 0 },
+          { name: 'seed-ripe', phase: 'seed', progress: 1 },
+          ...['bud', 'bloom', 'seed'].map(phase => ({ name: `single-${phase}`, phase, vitality: 0.17 })),
+        ];
+        const gallery = document.createElement('canvas'); gallery.width = 640; gallery.height = Math.ceil(fixtures.length / 4) * 144;
+        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+        g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+        const areas = {}, stages = [], seasonal = [], bloomProgress = [], seedProgress = [], singleStages = [];
+        let exhaustedRoot = null;
+        for (const [index, fixture] of fixtures.entries()) {
+          world.config.season = fixture.season ?? 'spring';
+          world.bushes = [{ ...bush, ...fixture }];
+          const pixels = render(), repeated = render();
+          require(pixels.every((value, p) => value === repeated[p]), `${fixture.name}: 再描画不一致`);
+          const value = hash(pixels);
+          if (!fixture.season) {
+            let area = 0;
+            for (let p = 0; p < pixels.length; p += 4) if (!same(pixels, ground, p)) area++;
+            areas[fixture.name] = area;
+            if (fixture.name === 'exhausted') {
+              const rootX = 24 + Math.round((bush.x + 0.5) * tile), rootY = 44 + Math.round((bush.y + 0.7) * tile);
+              const points = [];
+              for (let p = 0; p < pixels.length; p += 4) if (!same(pixels, ground, p)) points.push(p / 4);
+              exhaustedRoot = { area, atRoot: !same(pixels, ground, (rootY * canvas.width + rootX) * 4),
+                left: Math.min(...points.map(p => p % canvas.width)) - rootX,
+                right: Math.max(...points.map(p => p % canvas.width)) - rootX,
+                top: Math.min(...points.map(p => Math.floor(p / canvas.width))) - rootY,
+                bottom: Math.max(...points.map(p => Math.floor(p / canvas.width))) - rootY };
             }
-            if (['bud', 'bloom', 'seed', 'dormant', 'young'].includes(fixture.name)) stages.push(value);
-            if (fixture.name === 'bloom' || fixture.name.startsWith('bloom-')) bloomProgress.push(value);
-            if (fixture.name.startsWith('seed-')) seedProgress.push(value);
-            if (fixture.name.startsWith('single-')) singleStages.push(value);
-            if (fixture.season) seasonal.push(value);
-            const x = index % 4 * 160, y = Math.floor(index / 4) * 144;
-            g.fillStyle = '#39442c'; g.fillText(`${size}: ${fixture.name}`, x + 4, y + 16);
-            g.drawImage(canvas, 24 + Math.round((bush.x + 0.5) * tile) - 40, 44 + Math.round((bush.y + 0.7) * tile) - 48,
-              80, 60, x, y + 22, 160, 120);
           }
-          require(areas.young < areas.bloom * 0.5 && areas.growing < areas.bloom, `${size}: 成長の大きさが区別できない`);
-          require(areas.weak < areas.bloom * 0.7, `${size}: 衰弱で葉量が減らない`);
-          // 若株も根元だけの段階を持つため、その面積比では葉塊の有無を判定できない。
-          // 地面との差から、影を含めても半セル内の低い根元だけが実在することを確認する。
-          require(exhaustedRoot?.atRoot && exhaustedRoot.area <= 24
-            && exhaustedRoot.right - exhaustedRoot.left + 1 <= Math.ceil(tile / 2)
-            && exhaustedRoot.bottom - exhaustedRoot.top + 1 <= Math.ceil(tile / 2)
-            && exhaustedRoot.top >= -2 && exhaustedRoot.bottom <= 3,
-          `${size}: 極弱の休眠株が低い根元にならない`);
-          require(new Set(stages).size === 5 && new Set(seasonal).size === 4, `${size}: 段階・季節の描き分け不足`);
-          require(new Set(bloomProgress).size === 4, `${size}: 開きかけ・満開・咲き終わり・花後の形が区別できない`);
-          require(new Set(seedProgress).size === 2, `${size}: 種房の成熟が読めない`);
-          require(new Set(singleStages).size === 3, `${size}: 1輪でもつぼみ・花・種房を区別できる`);
-          scenes.push({ name: `bushes-stages-${size}`, data: gallery.toDataURL() });
-          world.config.season = 'spring';
-          const overlappingBushes = [bush, { ...bush, id: 1, x: 16, shape: 1187, kind: 0 }];
-          const tree = { id: 0, x: 14, y: 13, growth: 1, vitality: 1, shape: 5387, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
-          const overlapGallery = document.createElement('canvas'); overlapGallery.width = 640; overlapGallery.height = 180;
-          const og = overlapGallery.getContext('2d'); og.imageSmoothingEnabled = false;
-          og.fillStyle = '#eef0e4'; og.fillRect(0, 0, 640, 180); og.font = '12px sans-serif';
-          for (const [index, facing] of ['front', 'right', 'left', 'back'].entries()) {
-            Object.assign(actor, { x: 15, y: 12, facing, action: 'explore', carrying: null, wetness: 0 });
-            const point = { x: 24 + Math.round(15.5 * tile), y: 44 + Math.round(12.8 * tile) };
-            const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
-            const m = maskCanvas.getContext('2d'); drawPikarin(m, point.x, point.y, { ...actor, visualTime: 520 });
-            const mask = m.getImageData(0, 0, canvas.width, canvas.height).data;
-            world.character = null; world.bushes = []; world.trees = [];
-            const plain = render();
-            world.character = actor;
-            const actorOnly = render();
-            world.character = null; world.bushes = overlappingBushes; world.trees = [tree];
-            render(); const absent = render();
-            world.character = actor;
-            const combined = render(), repeated = render();
-            require(combined.every((value, p) => value === repeated[p]), `${size}/${facing}: 遮蔽再描画不一致`);
-            let outsideChanged = 0, bodyChanged = 0, retentionFailures = 0;
-            for (let p = 0; p < combined.length; p += 4) {
-              if (mask[p + 3] === 0 && same(actorOnly, plain, p) && !same(combined, absent, p)) outsideChanged++;
-              if (mask[p + 3] === 255) {
-                if (!same(combined, actorOnly, p)) bodyChanged++;
-                for (let c = 0; c < 3; c++) if (combined[p + c] < actorOnly[p + c] * 0.68 - 3
-                  || combined[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
-              }
-            }
-            require(outsideChanged === 0 && retentionFailures === 0 && bodyChanged >= 8,
-              `${size}/${facing}: 木と茂みの多重遮蔽 外側${outsideChanged}/保持${retentionFailures}/重なり${bodyChanged}`);
-            og.fillStyle = '#39442c'; og.fillText(`${size}: ${facing}`, index * 160 + 4, 16);
-            og.drawImage(canvas, point.x - 40, point.y - 55, 80, 76, index * 160, 24, 160, 152);
-            world.character = null;
-            require(render().every((value, p) => value === absent[p]), `${size}/${facing}: 主役消失後に透過が残る`);
-          }
-          Object.assign(actor, { x: 15, y: 14, facing: 'front' });
-          world.character = actor; world.bushes = overlappingBushes; world.trees = [tree];
-          const behindObjects = render();
-          world.bushes = []; world.trees = [];
-          const actorInFront = render();
-          const frontMaskCanvas = document.createElement('canvas');
-          frontMaskCanvas.width = canvas.width; frontMaskCanvas.height = canvas.height;
-          const fm = frontMaskCanvas.getContext('2d');
-          drawPikarin(fm, 24 + Math.round(15.5 * tile), 44 + Math.round(14.8 * tile), { ...actor, visualTime: 520 });
-          const frontMask = fm.getImageData(0, 0, canvas.width, canvas.height).data;
-          let behindChangedBody = 0;
-          for (let p = 0; p < frontMask.length; p += 4) {
-            if (frontMask[p + 3] === 255 && !same(behindObjects, actorInFront, p)) behindChangedBody++;
-          }
-          require(behindChangedBody === 0, `${size}: 背後の木と茂みが本体を覆う`);
-          require(layerCount <= 2, `${size}: 合成Canvasが${layerCount}枚に増殖`);
-          scenes.push({ name: `bushes-overlap-${size}`, data: overlapGallery.toDataURL() });
-          world.character = { ...actor, x: 16, y: 13, facing: 'front' };
-          world.trees = [{ ...tree, x: 22, y: 13 }];
-          world.bushes = [{ ...bush, x: 10 }, { ...bush, id: 1, x: 5, y: 10, kind: 2, shape: 2157, growth: 0.3, phase: 'bud' }];
-          world.flowers = [{ id: 0, x: 14, y: 14, kind: 1, phase: 'bloom', progress: 0.5, vitality: 1, lightReserve: 0 }];
-          render(); scenes.push({ name: `bushes-comparison-${size}`, data: canvas.toDataURL() });
-          checks.push({ size, areas, exhaustedRoot, stages, seasonal, layerCount });
+          if (['bud', 'bloom', 'seed', 'dormant', 'young'].includes(fixture.name)) stages.push(value);
+          if (fixture.name === 'bloom' || fixture.name.startsWith('bloom-')) bloomProgress.push(value);
+          if (fixture.name.startsWith('seed-')) seedProgress.push(value);
+          if (fixture.name.startsWith('single-')) singleStages.push(value);
+          if (fixture.season) seasonal.push(value);
+          const x = index % 4 * 160, y = Math.floor(index / 4) * 144;
+          g.fillStyle = '#39442c'; g.fillText(fixture.name, x + 4, y + 16);
+          g.drawImage(canvas, 24 + Math.round((bush.x + 0.5) * tile) - 40, 44 + Math.round((bush.y + 0.7) * tile) - 48,
+            80, 60, x, y + 22, 160, 120);
         }
+        require(areas.young < areas.bloom * 0.5 && areas.growing < areas.bloom, '成長の大きさが区別できない');
+        require(areas.weak < areas.bloom * 0.7, '衰弱で葉量が減らない');
+        // 若株も根元だけの段階を持つため、その面積比では葉塊の有無を判定できない。
+        // 地面との差から、影を含めても半セル内の低い根元だけが実在することを確認する。
+        require(exhaustedRoot?.atRoot && exhaustedRoot.area <= 24
+          && exhaustedRoot.right - exhaustedRoot.left + 1 <= Math.ceil(tile / 2)
+          && exhaustedRoot.bottom - exhaustedRoot.top + 1 <= Math.ceil(tile / 2)
+          && exhaustedRoot.top >= -2 && exhaustedRoot.bottom <= 3,
+        '極弱の休眠株が低い根元にならない');
+        require(new Set(stages).size === 5 && new Set(seasonal).size === 4, '段階・季節の描き分け不足');
+        require(new Set(bloomProgress).size === 4, '開きかけ・満開・咲き終わり・花後の形が区別できない');
+        require(new Set(seedProgress).size === 2, '種房の成熟が読めない');
+        require(new Set(singleStages).size === 3, '1輪でもつぼみ・花・種房を区別できる');
+        scenes.push({ name: 'bushes-stages-normal', data: gallery.toDataURL() });
+        world.config.season = 'spring';
+        const overlappingBushes = [bush, { ...bush, id: 1, x: 16, shape: 1187, kind: 0 }];
+        const tree = { id: 0, x: 14, y: 13, growth: 1, vitality: 1, shape: 5387, fruit: 2, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
+        const overlapGallery = document.createElement('canvas'); overlapGallery.width = 640; overlapGallery.height = 180;
+        const og = overlapGallery.getContext('2d'); og.imageSmoothingEnabled = false;
+        og.fillStyle = '#eef0e4'; og.fillRect(0, 0, 640, 180); og.font = '12px sans-serif';
+        for (const [index, facing] of ['front', 'right', 'left', 'back'].entries()) {
+          Object.assign(actor, { x: 15, y: 12, facing, action: 'explore', carrying: null, wetness: 0 });
+          const point = { x: 24 + Math.round(15.5 * tile), y: 44 + Math.round(12.8 * tile) };
+          const maskCanvas = document.createElement('canvas'); maskCanvas.width = canvas.width; maskCanvas.height = canvas.height;
+          const m = maskCanvas.getContext('2d'); drawPikarin(m, point.x, point.y, { ...actor, visualTime: 520 });
+          const mask = m.getImageData(0, 0, canvas.width, canvas.height).data;
+          world.character = null; world.bushes = []; world.trees = [];
+          const plain = render();
+          world.character = actor;
+          const actorOnly = render();
+          world.character = null; world.bushes = overlappingBushes; world.trees = [tree];
+          render(); const absent = render();
+          world.character = actor;
+          const combined = render(), repeated = render();
+          require(combined.every((value, p) => value === repeated[p]), `${facing}: 遮蔽再描画不一致`);
+          let outsideChanged = 0, bodyChanged = 0, retentionFailures = 0;
+          for (let p = 0; p < combined.length; p += 4) {
+            if (mask[p + 3] === 0 && same(actorOnly, plain, p) && !same(combined, absent, p)) outsideChanged++;
+            if (mask[p + 3] === 255) {
+              if (!same(combined, actorOnly, p)) bodyChanged++;
+              for (let c = 0; c < 3; c++) if (combined[p + c] < actorOnly[p + c] * 0.68 - 3
+                || combined[p + c] > actorOnly[p + c] * 0.68 + 255 * 0.32 + 3) retentionFailures++;
+            }
+          }
+          require(outsideChanged === 0 && retentionFailures === 0 && bodyChanged >= 8,
+            `${facing}: 木と茂みの多重遮蔽 外側${outsideChanged}/保持${retentionFailures}/重なり${bodyChanged}`);
+          og.fillStyle = '#39442c'; og.fillText(facing, index * 160 + 4, 16);
+          og.drawImage(canvas, point.x - 40, point.y - 55, 80, 76, index * 160, 24, 160, 152);
+          world.character = null;
+          require(render().every((value, p) => value === absent[p]), `${facing}: 主役消失後に透過が残る`);
+        }
+        Object.assign(actor, { x: 15, y: 14, facing: 'front' });
+        world.character = actor; world.bushes = overlappingBushes; world.trees = [tree];
+        const behindObjects = render();
+        world.bushes = []; world.trees = [];
+        const actorInFront = render();
+        const frontMaskCanvas = document.createElement('canvas');
+        frontMaskCanvas.width = canvas.width; frontMaskCanvas.height = canvas.height;
+        const fm = frontMaskCanvas.getContext('2d');
+        drawPikarin(fm, 24 + Math.round(15.5 * tile), 44 + Math.round(14.8 * tile), { ...actor, visualTime: 520 });
+        const frontMask = fm.getImageData(0, 0, canvas.width, canvas.height).data;
+        let behindChangedBody = 0;
+        for (let p = 0; p < frontMask.length; p += 4) {
+          if (frontMask[p + 3] === 255 && !same(behindObjects, actorInFront, p)) behindChangedBody++;
+        }
+        require(behindChangedBody === 0, '背後の木と茂みが本体を覆う');
+        require(layerCount <= 2, `合成Canvasが${layerCount}枚に増殖`);
+        scenes.push({ name: 'bushes-overlap-normal', data: overlapGallery.toDataURL() });
+        world.character = { ...actor, x: 16, y: 13, facing: 'front' };
+        world.trees = [{ ...tree, x: 22, y: 13 }];
+        world.bushes = [{ ...bush, x: 10 }, { ...bush, id: 1, x: 5, y: 10, kind: 2, shape: 2157, growth: 0.3, phase: 'bud' }];
+        world.flowers = [{ id: 0, x: 14, y: 14, kind: 1, phase: 'bloom', progress: 0.5, vitality: 1, lightReserve: 0 }];
+        render(); scenes.push({ name: 'bushes-comparison-normal', data: canvas.toDataURL() });
+        checks.push({ areas, exhaustedRoot, stages, seasonal, layerCount });
       } finally {
         for (const [name, method] of Object.entries(originals)) prototype[name] = method;
         document.createElement = originalCreate;
@@ -1399,131 +1382,129 @@ async function canopyVisibilityCase() {
         try { return operation(); } finally { recording = false; }
       };
       try {
-        for (const compact of [false, true]) {
-          const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-          layerCount = 0;
-          const renderer = recorded(() => createRenderer(canvas, { compact }));
-          const gallery = document.createElement('canvas'); gallery.width = 576; gallery.height = cases.length * 190;
-          const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
-          g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
-          g.font = '11px sans-serif';
-          for (const [index, fixture] of cases.entries()) {
-            const label = `${size}/${fixture.name}`;
-            const world = createWorld({ seed: '樹冠の画素保持', season: fixture.season });
-            world.tick = 600; world.weather = 'sunny'; world.flowers = []; world.seeds = []; world.nest = null; world.bushes = [];
-            for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, shade: 0,
-              grass: 0.5, moisture: 0.55, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
-            Object.assign(world.character, { x: 15, y: 12, facing: fixture.facing,
-              action: fixture.action ?? 'explore', carrying: fixture.carrying ?? null,
-              wetness: fixture.wetness ?? 0, materialKind: null });
-            world.trees = Array.from({ length: fixture.count ?? 1 }, (_, i) => ({ id: i,
-              // 幅44pxの主役に全樹冠が隠れないよう、単木の外側保持ケースは2セルずらす。
-              x: fixture.count ? 14 + i : 15 + (fixture.offsetX ?? 0), y: fixture.behind ? 11 : 13,
-              growth: fixture.growth ?? 1, vitality: fixture.vitality ?? 1, exhaustion: 0,
-              shape: 5417 + i * 881, fruit: 3, branches: [4, 0].map(direction => ({ parent: -1, direction, length: fixture.growth ?? 1 })) }));
-            const character = world.character, trees = world.trees, time = fixture.time ?? 520;
-            const position = fixture.pose ?? character;
-            const point = { x: 24 + Math.round((position.x + 0.5) * tile), y: 44 + Math.round((position.y + 0.8) * tile) };
-            const maskCanvas = document.createElement('canvas');
-            maskCanvas.width = world.width * tile + 48; maskCanvas.height = world.height * tile + 50;
-            // 寝息で肩を1px縮めるときも、比較先と同じ描画条件で輪郭を取る。
-            const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
-            drawPikarin(maskCtx, point.x, point.y, { ...character, visualTime: time, moving: fixture.pose?.moving });
-            const mask = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data;
-            const render = (actor, forest) => {
-              world.character = actor; world.trees = forest;
-              const before = JSON.stringify(world), poseBefore = JSON.stringify(fixture.pose);
-              const result = recorded(() => renderer.render(world, time, actor ? fixture.pose ?? null : null));
-              require(before === JSON.stringify(world) && poseBefore === JSON.stringify(fixture.pose), `${label}: 世界・乱数・poseが変化`);
-              require(Boolean(result.characterBounds) === Boolean(actor), `${label}: 主役不在の境界情報`);
-              for (const context of contexts) require(context.globalAlpha === 1
-                && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
-              `${label}: Canvas合成状態が漏れる`);
-              return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-            };
-            if (index === 0) {
-              // Chromeは最初の読取数回で影の丸めが切り替わることがある。
-              // マスク未使用の不在画面だけを反復し、比較用のCanvasを先に安定させる。
-              let previous = render(null, trees);
-              const changes = [];
-              for (let pass = 0; pass < 5; pass++) {
-                const next = render(null, trees);
-                let changed = 0;
-                for (let p = 0; p < next.length; p += 4) if (!samePixel(previous, next, p)) changed++;
-                changes.push(changed); previous = next;
-              }
-              require(changes.at(-1) === 0, `${label}: 主役不在の連続描画が安定しない`);
-              render(character, []);
-              const afterPlainActor = render(null, trees);
-              let afterActorChanges = 0, maximumChannelChange = 0;
-              for (let p = 0; p < previous.length; p += 4) if (!samePixel(previous, afterPlainActor, p)) {
-                afterActorChanges++;
-                for (let c = 0; c < 3; c++) maximumChannelChange = Math.max(maximumChannelChange,
-                  Math.abs(previous[p + c] - afterPlainActor[p + c]));
-              }
-              warmupChanges.push({ size, changes, afterActorChanges, maximumChannelChange });
+        const tile = 12;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        layerCount = 0;
+        const renderer = recorded(() => createRenderer(canvas));
+        const gallery = document.createElement('canvas'); gallery.width = 576; gallery.height = cases.length * 190;
+        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+        g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
+        g.font = '11px sans-serif';
+        for (const [index, fixture] of cases.entries()) {
+          const label = fixture.name;
+          const world = createWorld({ seed: '樹冠の画素保持', season: fixture.season });
+          world.tick = 600; world.weather = 'sunny'; world.flowers = []; world.seeds = []; world.nest = null; world.bushes = [];
+          for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, shade: 0,
+            grass: 0.5, moisture: 0.55, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
+          Object.assign(world.character, { x: 15, y: 12, facing: fixture.facing,
+            action: fixture.action ?? 'explore', carrying: fixture.carrying ?? null,
+            wetness: fixture.wetness ?? 0, materialKind: null });
+          world.trees = Array.from({ length: fixture.count ?? 1 }, (_, i) => ({ id: i,
+            // 幅44pxの主役に全樹冠が隠れないよう、単木の外側保持ケースは2セルずらす。
+            x: fixture.count ? 14 + i : 15 + (fixture.offsetX ?? 0), y: fixture.behind ? 11 : 13,
+            growth: fixture.growth ?? 1, vitality: fixture.vitality ?? 1, exhaustion: 0,
+            shape: 5417 + i * 881, fruit: 3, branches: [4, 0].map(direction => ({ parent: -1, direction, length: fixture.growth ?? 1 })) }));
+          const character = world.character, trees = world.trees, time = fixture.time ?? 520;
+          const position = fixture.pose ?? character;
+          const point = { x: 24 + Math.round((position.x + 0.5) * tile), y: 44 + Math.round((position.y + 0.8) * tile) };
+          const maskCanvas = document.createElement('canvas');
+          maskCanvas.width = world.width * tile + 48; maskCanvas.height = world.height * tile + 50;
+          // 寝息で肩を1px縮めるときも、比較先と同じ描画条件で輪郭を取る。
+          const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+          drawPikarin(maskCtx, point.x, point.y, { ...character, visualTime: time, moving: fixture.pose?.moving });
+          const mask = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data;
+          const render = (actor, forest) => {
+            world.character = actor; world.trees = forest;
+            const before = JSON.stringify(world), poseBefore = JSON.stringify(fixture.pose);
+            const result = recorded(() => renderer.render(world, time, actor ? fixture.pose ?? null : null));
+            require(before === JSON.stringify(world) && poseBefore === JSON.stringify(fixture.pose), `${label}: 世界・乱数・poseが変化`);
+            require(Boolean(result.characterBounds) === Boolean(actor), `${label}: 主役不在の境界情報`);
+            for (const context of contexts) require(context.globalAlpha === 1
+              && context.globalCompositeOperation === 'source-over' && context.getTransform().isIdentity,
+            `${label}: Canvas合成状態が漏れる`);
+            return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          };
+          if (index === 0) {
+            // Chromeは最初の読取数回で影の丸めが切り替わることがある。
+            // マスク未使用の不在画面だけを反復し、比較用のCanvasを先に安定させる。
+            let previous = render(null, trees);
+            const changes = [];
+            for (let pass = 0; pass < 5; pass++) {
+              const next = render(null, trees);
+              let changed = 0;
+              for (let p = 0; p < next.length; p += 4) if (!samePixel(previous, next, p)) changed++;
+              changes.push(changed); previous = next;
             }
-            const ground = render(null, []), absent = render(null, trees);
-            const crop = column => {
-              const x = column * 192, y = index * 190;
-              g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${['tree', 'actor', 'together'][column]}`, x + 3, y + 14);
-              g.drawImage(canvas, point.x - 48, point.y - 65, 96, 84, x, y + 20, 192, 168);
-            };
-            crop(0);
-            const actorOnly = render(character, []); crop(1);
-            const combined = render(character, trees); crop(2);
-            const repeated = render(character, trees);
-            require(combined.every((value, p) => value === repeated[p]), `${label}: 再描画不一致`);
-            const absentAfter = render(null, trees);
-            const sampleDifferences = [];
-            for (let p = 0; p < absent.length && sampleDifferences.length < 4; p += 4) {
-              if (!samePixel(absent, absentAfter, p)) sampleDifferences.push({
-                x: p / 4 % canvas.width, y: Math.floor(p / 4 / canvas.width),
-                before: [...absent.slice(p, p + 4)], after: [...absentAfter.slice(p, p + 4)],
-              });
+            require(changes.at(-1) === 0, `${label}: 主役不在の連続描画が安定しない`);
+            render(character, []);
+            const afterPlainActor = render(null, trees);
+            let afterActorChanges = 0, maximumChannelChange = 0;
+            for (let p = 0; p < previous.length; p += 4) if (!samePixel(previous, afterPlainActor, p)) {
+              afterActorChanges++;
+              for (let c = 0; c < 3; c++) maximumChannelChange = Math.max(maximumChannelChange,
+                Math.abs(previous[p + c] - afterPlainActor[p + c]));
             }
-            require(sampleDifferences.length === 0, `${label}: 主役消失後の差分${JSON.stringify(sampleDifferences)}`);
-            let outsideTreePixels = 0, outsideChanged = 0, overlappingPixels = 0, bodyChanged = 0;
-            let retentionFailures = 0, darkFacePixels = 0;
-            for (let p = 0; p < canvas.width * canvas.height; p++) {
-              const offset = p * 4, y = Math.floor(p / canvas.width);
-              const onTree = !samePixel(absent, ground, offset);
-              if (mask[offset + 3] === 0) {
-                // 主役の地面影は変わるため、同背景の対照でその差分だけを除く。
-                if (samePixel(actorOnly, ground, offset)) {
-                  if (onTree && y < point.y - 5) outsideTreePixels++;
-                  if (!samePixel(combined, absent, offset)) outsideChanged++;
-                }
-                continue;
-              }
-              require(mask[offset + 3] === 255, `${label}: 主役マスクの中間alpha`);
-              if (onTree) overlappingPixels++;
-              if (!samePixel(combined, actorOnly, offset)) bodyChanged++;
-              if (fixture.behind) {
-                if (!samePixel(combined, actorOnly, offset)) retentionFailures++;
-              } else {
-                // 木の色に依存せず、一本では68%、三本重なる時も少なくとも78%本人の色を保つ。
-                const minimum = fixture.name === 'right-summer-three' ? .78 : .68;
-                for (let c = 0; c < 3; c++) if (combined[offset + c] < actorOnly[offset + c] * minimum - 3
-                  || combined[offset + c] > actorOnly[offset + c] * minimum + 255 * (1 - minimum) + 3) retentionFailures++;
-              }
-              if (fixture.facing !== 'back' && y > point.y - 34 && y < point.y - 16
-                && mask[offset] < 130 && mask[offset + 1] < 100 && combined[offset + 1] < 155) darkFacePixels++;
-            }
-            require(outsideChanged === 0, `${label}: 本体外${outsideChanged}画素まで木が薄くなった`);
-            require(retentionFailures === 0, `${label}: 前後/本体色の保持違反${retentionFailures}画素`);
-            require(overlappingPixels >= 8, `${label}: 主役と木が重ならず検証が空振り`);
-            if (!fixture.behind) require(bodyChanged >= 8, `${label}: 主役の前の木が完全に消えた`);
-            if (['front-spring', 'right-summer-three', 'left-autumn-walk'].includes(fixture.name)) require(outsideTreePixels >= 8,
-              `${label}: 主役外の樹冠保持を検証できない`);
-            if (fixture.facing !== 'back') require(darkFacePixels >= 4, `${label}: 顔の暗い輪郭を読み取れない`);
-            checks.push({ size, fixture: fixture.name, outsideTreePixels, overlappingPixels, bodyChanged, darkFacePixels });
+            warmupChanges.push({ changes, afterActorChanges, maximumChannelChange });
           }
-          require(layerCount <= 2, `${size}: 再利用用Canvasが${layerCount}枚に増殖`);
-          scenes.push({ name: `canopy-visibility-${size}`, data: gallery.toDataURL() });
+          const ground = render(null, []), absent = render(null, trees);
+          const crop = column => {
+            const x = column * 192, y = index * 190;
+            g.fillStyle = '#39442c'; g.fillText(`${fixture.name}: ${['tree', 'actor', 'together'][column]}`, x + 3, y + 14);
+            g.drawImage(canvas, point.x - 48, point.y - 65, 96, 84, x, y + 20, 192, 168);
+          };
+          crop(0);
+          const actorOnly = render(character, []); crop(1);
+          const combined = render(character, trees); crop(2);
+          const repeated = render(character, trees);
+          require(combined.every((value, p) => value === repeated[p]), `${label}: 再描画不一致`);
+          const absentAfter = render(null, trees);
+          const sampleDifferences = [];
+          for (let p = 0; p < absent.length && sampleDifferences.length < 4; p += 4) {
+            if (!samePixel(absent, absentAfter, p)) sampleDifferences.push({
+              x: p / 4 % canvas.width, y: Math.floor(p / 4 / canvas.width),
+              before: [...absent.slice(p, p + 4)], after: [...absentAfter.slice(p, p + 4)],
+            });
+          }
+          require(sampleDifferences.length === 0, `${label}: 主役消失後の差分${JSON.stringify(sampleDifferences)}`);
+          let outsideTreePixels = 0, outsideChanged = 0, overlappingPixels = 0, bodyChanged = 0;
+          let retentionFailures = 0, darkFacePixels = 0;
+          for (let p = 0; p < canvas.width * canvas.height; p++) {
+            const offset = p * 4, y = Math.floor(p / canvas.width);
+            const onTree = !samePixel(absent, ground, offset);
+            if (mask[offset + 3] === 0) {
+              // 主役の地面影は変わるため、同背景の対照でその差分だけを除く。
+              if (samePixel(actorOnly, ground, offset)) {
+                if (onTree && y < point.y - 5) outsideTreePixels++;
+                if (!samePixel(combined, absent, offset)) outsideChanged++;
+              }
+              continue;
+            }
+            require(mask[offset + 3] === 255, `${label}: 主役マスクの中間alpha`);
+            if (onTree) overlappingPixels++;
+            if (!samePixel(combined, actorOnly, offset)) bodyChanged++;
+            if (fixture.behind) {
+              if (!samePixel(combined, actorOnly, offset)) retentionFailures++;
+            } else {
+              // 木の色に依存せず、一本では68%、三本重なる時も少なくとも78%本人の色を保つ。
+              const minimum = fixture.name === 'right-summer-three' ? .78 : .68;
+              for (let c = 0; c < 3; c++) if (combined[offset + c] < actorOnly[offset + c] * minimum - 3
+                || combined[offset + c] > actorOnly[offset + c] * minimum + 255 * (1 - minimum) + 3) retentionFailures++;
+            }
+            if (fixture.facing !== 'back' && y > point.y - 34 && y < point.y - 16
+              && mask[offset] < 130 && mask[offset + 1] < 100 && combined[offset + 1] < 155) darkFacePixels++;
+          }
+          require(outsideChanged === 0, `${label}: 本体外${outsideChanged}画素まで木が薄くなった`);
+          require(retentionFailures === 0, `${label}: 前後/本体色の保持違反${retentionFailures}画素`);
+          require(overlappingPixels >= 8, `${label}: 主役と木が重ならず検証が空振り`);
+          if (!fixture.behind) require(bodyChanged >= 8, `${label}: 主役の前の木が完全に消えた`);
+          if (['front-spring', 'right-summer-three', 'left-autumn-walk'].includes(fixture.name)) require(outsideTreePixels >= 8,
+            `${label}: 主役外の樹冠保持を検証できない`);
+          if (fixture.facing !== 'back') require(darkFacePixels >= 4, `${label}: 顔の暗い輪郭を読み取れない`);
+          checks.push({ fixture: fixture.name, outsideTreePixels, overlappingPixels, bodyChanged, darkFacePixels });
         }
+        require(layerCount <= 2, `再利用用Canvasが${layerCount}枚に増殖`);
+        scenes.push({ name: 'canopy-visibility-normal', data: gallery.toDataURL() });
       } finally {
         for (const [name, method] of Object.entries(originals)) prototype[name] = method;
         document.createElement = originalCreate;
@@ -1546,95 +1527,93 @@ async function groundMaterialsCase() {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const scenes = [], checks = [], invalid = [];
       const amounts = [0, 0.03, 0.08, 0.16, 0.4, 0.7, 1];
-      for (const compact of [false, true]) {
-        const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-        const renderer = createRenderer(canvas, { compact });
-        for (const name of ['fillRect', 'drawImage', 'translate']) {
-          const original = ctx[name].bind(ctx);
-          ctx[name] = (...args) => {
-            const values = name === 'drawImage' ? args.slice(1) : args;
-            if (values.some(value => !Number.isInteger(value))
-              || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) invalid.push({ name, values });
-            return original(...args);
-          };
-        }
-        const world = createWorld({ seed: '落材の読み取り' });
-        world.tick = 600; world.weather = 'cloudy';
-        world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
-        for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
-          moisture: 0.55, fertility: 0.6, shade: 0, grass: 0.6, wear: 0,
-          puddle: 0, footprints: 0, twigs: 0 });
-        const render = () => {
-          const before = JSON.stringify(world);
-          renderer.render(world, 520);
-          if (before !== JSON.stringify(world)) throw new Error('落材の描画で世界または乱数が変化');
-          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const tile = 12;
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+      const renderer = createRenderer(canvas);
+      for (const name of ['fillRect', 'drawImage', 'translate']) {
+        const original = ctx[name].bind(ctx);
+        ctx[name] = (...args) => {
+          const values = name === 'drawImage' ? args.slice(1) : args;
+          if (values.some(value => !Number.isInteger(value))
+            || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) invalid.push({ name, values });
+          return original(...args);
         };
-        render();
-        for (const season of ['spring', 'summer', 'autumn', 'winter']) {
-          world.config.season = season;
-          for (const cell of world.tiles) cell.twigs = 0;
-          const baseline = render();
-          let fullMask, lightMask, lightPixels;
-          const totals = [], frames = [];
-          for (const amount of amounts) {
-            for (const cell of world.tiles) cell.twigs = amount;
-            const pixels = render(), repeated = render();
-            if (pixels.some((value, index) => value !== repeated[index])) throw new Error('落材の再描画が不一致');
-            const mask = new Uint8Array(canvas.width * canvas.height);
-            const perCell = new Uint16Array(world.width * world.height);
-            for (let p = 0; p < mask.length; p++) {
-              const offset = p * 4;
-              if (pixels[offset] === baseline[offset] && pixels[offset + 1] === baseline[offset + 1]
-                && pixels[offset + 2] === baseline[offset + 2]) continue;
-              mask[p] = 1;
-              const x = Math.floor(((p % canvas.width) - 24) / tile);
-              const y = Math.floor((Math.floor(p / canvas.width) - 44) / tile);
-              if (x < 0 || y < 0 || x >= world.width || y >= world.height) throw new Error('外縁へ採集材料が描かれた');
-              perCell[y * world.width + x]++;
-            }
-            const total = perCell.reduce((sum, count) => sum + count, 0);
-            if (amount === 0 && total !== 0) throw new Error('材料ゼロなのに描画が残る');
-            if (amount >= 0.16 && perCell.some(count => count === 0)) throw new Error('採集できる材料が地面に表示されない');
-            if (Math.max(...perCell) > tile * tile / 3) throw new Error('落材がセルの三分の一以上を覆う');
-            totals.push(total);
-            if (amount === 0.16) { lightMask = mask; lightPixels = pixels; }
-            if (amount === 1) fullMask = mask;
-            if (season === 'spring') {
-              const frame = document.createElement('canvas'); frame.width = canvas.width; frame.height = canvas.height;
-              frame.getContext('2d').drawImage(canvas, 0, 0); frames.push(frame);
-            }
+      }
+      const world = createWorld({ seed: '落材の読み取り' });
+      world.tick = 600; world.weather = 'cloudy';
+      world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
+      for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
+        moisture: 0.55, fertility: 0.6, shade: 0, grass: 0.6, wear: 0,
+        puddle: 0, footprints: 0, twigs: 0 });
+      const render = () => {
+        const before = JSON.stringify(world);
+        renderer.render(world, 520);
+        if (before !== JSON.stringify(world)) throw new Error('落材の描画で世界または乱数が変化');
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      render();
+      for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+        world.config.season = season;
+        for (const cell of world.tiles) cell.twigs = 0;
+        const baseline = render();
+        let fullMask, lightMask, lightPixels;
+        const totals = [], frames = [];
+        for (const amount of amounts) {
+          for (const cell of world.tiles) cell.twigs = amount;
+          const pixels = render(), repeated = render();
+          if (pixels.some((value, index) => value !== repeated[index])) throw new Error('落材の再描画が不一致');
+          const mask = new Uint8Array(canvas.width * canvas.height);
+          const perCell = new Uint16Array(world.width * world.height);
+          for (let p = 0; p < mask.length; p++) {
+            const offset = p * 4;
+            if (pixels[offset] === baseline[offset] && pixels[offset + 1] === baseline[offset + 1]
+              && pixels[offset + 2] === baseline[offset + 2]) continue;
+            mask[p] = 1;
+            const x = Math.floor(((p % canvas.width) - 24) / tile);
+            const y = Math.floor((Math.floor(p / canvas.width) - 44) / tile);
+            if (x < 0 || y < 0 || x >= world.width || y >= world.height) throw new Error('外縁へ採集材料が描かれた');
+            perCell[y * world.width + x]++;
           }
-          if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
-          if (totals.at(-1) <= totals[amounts.indexOf(0.4)]) throw new Error('積もった小枝の量が形に現れない');
-          if (lightMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で小枝の位置が変化した');
-          for (const cell of world.tiles) cell.twigs = 0.16;
-          if (render().some((value, index) => value !== lightPixels[index])) throw new Error('量を戻しても同じ材料配置に戻らない');
-          for (const cell of world.tiles) cell.twigs = 0;
-          if (render().some((value, index) => value !== baseline[index])) throw new Error('材料消失後の地面が復元しない');
-          checks.push({ size, season, kind: 'twigs', totals });
+          const total = perCell.reduce((sum, count) => sum + count, 0);
+          if (amount === 0 && total !== 0) throw new Error('材料ゼロなのに描画が残る');
+          if (amount >= 0.16 && perCell.some(count => count === 0)) throw new Error('採集できる材料が地面に表示されない');
+          if (Math.max(...perCell) > tile * tile / 3) throw new Error('落材がセルの三分の一以上を覆う');
+          totals.push(total);
+          if (amount === 0.16) { lightMask = mask; lightPixels = pixels; }
+          if (amount === 1) fullMask = mask;
           if (season === 'spring') {
-            const gallery = document.createElement('canvas'); gallery.width = canvas.width * 4; gallery.height = (canvas.height + 22) * 2;
-            const g = gallery.getContext('2d'); g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
-            g.font = '12px sans-serif'; g.fillStyle = '#39442c';
-            frames.forEach((frame, index) => {
-              const x = index % 4 * canvas.width, y = Math.floor(index / 4) * (canvas.height + 22);
-              g.fillText(`twigs ${amounts[index]}`, x + 4, y + 15); g.drawImage(frame, x, y + 22);
-            });
-            scenes.push({ name: `ground-material-twigs-${size}`, data: gallery.toDataURL() });
+            const frame = document.createElement('canvas'); frame.width = canvas.width; frame.height = canvas.height;
+            frame.getContext('2d').drawImage(canvas, 0, 0); frames.push(frame);
           }
-
-          for (const cell of world.tiles) cell.twigs = 0.7;
-          render(); scenes.push({ name: `ground-material-${season}-${size}`, data: canvas.toDataURL() });
         }
+        if (totals.some((count, index) => index && count < totals[index - 1])) throw new Error('量の増加で材料の表示面積が減る');
+        if (totals.at(-1) <= totals[amounts.indexOf(0.4)]) throw new Error('積もった小枝の量が形に現れない');
+        if (lightMask.some((value, index) => value && !fullMask[index])) throw new Error('蓄積で小枝の位置が変化した');
+        for (const cell of world.tiles) cell.twigs = 0.16;
+        if (render().some((value, index) => value !== lightPixels[index])) throw new Error('量を戻しても同じ材料配置に戻らない');
+        for (const cell of world.tiles) cell.twigs = 0;
+        if (render().some((value, index) => value !== baseline[index])) throw new Error('材料消失後の地面が復元しない');
+        checks.push({ season, kind: 'twigs', totals });
+        if (season === 'spring') {
+          const gallery = document.createElement('canvas'); gallery.width = canvas.width * 4; gallery.height = (canvas.height + 22) * 2;
+          const g = gallery.getContext('2d'); g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height);
+          g.font = '12px sans-serif'; g.fillStyle = '#39442c';
+          frames.forEach((frame, index) => {
+            const x = index % 4 * canvas.width, y = Math.floor(index / 4) * (canvas.height + 22);
+            g.fillText(`twigs ${amounts[index]}`, x + 4, y + 15); g.drawImage(frame, x, y + 22);
+          });
+          scenes.push({ name: 'ground-material-twigs-normal', data: gallery.toDataURL() });
+        }
+
+        for (const cell of world.tiles) cell.twigs = 0.7;
+        render(); scenes.push({ name: `ground-material-${season}-normal`, data: canvas.toDataURL() });
       }
       return { scenes, checks, invalid: invalid.slice(0, 10) };
     });
     for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
     assert.deepEqual(facts.invalid, [], '落材は整数座標と正の矩形で描く');
-    assert.equal(facts.checks.length, 8);
+    assert.equal(facts.checks.length, 4);
     return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
   } finally { await context.close(); }
 }
@@ -1659,129 +1638,126 @@ async function rainGroundCase(naturalWorld) {
         for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
         return [...counts].sort((a, b) => b[1] - a[1])[0][0];
       };
-      for (const compact of [false, true]) {
-        const size = compact ? 'compact' : 'normal';
-        const canvas = document.createElement('canvas');
-        // 繰り返す画素読取の途中でChromeがGPU→CPU描画へ切り替えると、
-        // 同じ半透明合成でもRGBが1段階変わる。比較用Canvasは最初から読取向けに固定する。
-        const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-        const renderer = createRenderer(canvas, { compact });
-        for (const name of ['fillRect', 'drawImage', 'translate']) {
-          const original = ctx[name].bind(ctx);
-          ctx[name] = (...args) => {
-            const values = name === 'drawImage' ? args.slice(1) : args;
-            if (values.some(value => !Number.isInteger(value))
-              || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) {
-              if (invalid.length < 10) invalid.push({ size, name, values });
-            }
-            return original(...args);
-          };
-        }
-        const render = (world, time = 520) => {
-          const before = JSON.stringify(world), random = world.rngState;
-          renderer.render(world, time);
-          if (before !== JSON.stringify(world) || random !== world.rngState) {
-            throw new Error('雨の地面描画で世界JSON・乱数が変化した');
+      const canvas = document.createElement('canvas');
+      // 繰り返す画素読取の途中でChromeがGPU→CPU描画へ切り替えると、
+      // 同じ半透明合成でもRGBが1段階変わる。比較用Canvasは最初から読取向けに固定する。
+      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+      const renderer = createRenderer(canvas);
+      for (const name of ['fillRect', 'drawImage', 'translate']) {
+        const original = ctx[name].bind(ctx);
+        ctx[name] = (...args) => {
+          const values = name === 'drawImage' ? args.slice(1) : args;
+          if (values.some(value => !Number.isInteger(value))
+            || (name === 'fillRect' && (values[2] <= 0 || values[3] <= 0))) {
+            if (invalid.length < 10) invalid.push({ name, values });
           }
-          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          return original(...args);
         };
-        // 画像を含む合成経路も先に初期化し、以降は同じCanvasの条件で厳密比較する。
-        render(natural, 0);
-        const capture = name => {
-          const image = document.createElement('canvas'); image.width = canvas.width; image.height = canvas.height;
-          image.getContext('2d').drawImage(canvas, 0, 0);
-          scenes.push({ name: `rain-ground-${name}-${size}`, data: canvas.toDataURL() });
-          return image;
-        };
-        const world = createWorld({ seed: '雨の地面比較', season: 'spring' });
-        // 地面だけを比較するfixture。雨粒・波紋・時刻変化を除き、保存puddle量だけを変える。
-        world.tick = 600; world.weather = 'cloudy';
-        world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
-        for (let index = 0; index < world.tiles.length; index++) {
-          const x = index % world.width, y = Math.floor(index / world.width);
-          Object.assign(world.tiles[index], { terrain: 'land', moisture: 0.55, fertility: 0.6, shade: 0,
-            grass: y < 9 ? 0.18 : 0.75, wear: y === 11 || (x === 18 && y > 11) ? 0.85 : 0.1,
-            puddle: 0, footprints: 0, twigs: 0 });
-        }
-        const frames = [];
-        for (const [name, amount] of [['dry', 0], ['light', 0.08], ['middle', 0.45], ['long', 1],
-          ['receding', 0.2], ['dried', 0]]) {
-          for (const cell of world.tiles) cell.puddle = amount;
-          const pixels = render(world), value = hash(pixels);
-          const repeat = hash(render(world));
-          if (repeat !== value) throw new Error(`${size}/${name}: 同じ世界と時刻の再描画が一致しない`);
-          frames.push({ name, amount, pixels, hash: value, image: capture(name) });
-        }
-        const [dry, light, middle, long, receding, dried] = frames;
-        let longChanges = 0, recedingChanges = 0, driftPixels = 0;
-        for (let offset = 0; offset < dry.pixels.length; offset += 4) {
-          const wet = differs(dry.pixels, long.pixels, offset), fading = differs(dry.pixels, receding.pixels, offset);
-          if (wet) longChanges++;
-          if (fading) recedingChanges++;
-          if (fading && !wet) driftPixels++;
-        }
-        // 色コードを固定せず、均一な草地でセル内の模様を比較する。
-        // 全セル中央へ同じ水玉を置くと、ほぼ全パターンが一致する。
-        const tile = (canvas.width - 48) / world.width, patterns = new Map();
-        let patternedCells = 0;
-        for (let y = 1; y < 8; y++) {
-          for (let x = 1; x < world.width - 1; x++) {
-            const offsets = [];
-            for (let sy = 0; sy < tile; sy++) for (let sx = 0; sx < tile; sx++) {
-              offsets.push(((44 + y * tile + sy) * canvas.width + 24 + x * tile + sx) * 4);
-            }
-            const base = mode(offsets.map(offset => colorAt(dry.pixels, offset)));
-            const wetBase = mode(offsets.map(offset => colorAt(long.pixels, offset)));
-            const pattern = offsets.map(offset => colorAt(dry.pixels, offset) === base
-              && colorAt(long.pixels, offset) !== wetBase ? '1' : '0').join('');
-            if (!pattern.includes('1')) continue;
-            patternedCells++;
-            patterns.set(pattern, (patterns.get(pattern) ?? 0) + 1);
-          }
-        }
-        const mostRepeated = Math.max(0, ...patterns.values());
-        const gallery = document.createElement('canvas');
-        gallery.width = canvas.width * 3; gallery.height = (canvas.height + 22) * 2;
-        const galleryCtx = gallery.getContext('2d');
-        galleryCtx.fillStyle = '#f0f0e6'; galleryCtx.fillRect(0, 0, gallery.width, gallery.height);
-        galleryCtx.font = '12px sans-serif'; galleryCtx.fillStyle = '#39442c';
-        for (const [index, frame] of frames.entries()) {
-          const x = index % 3 * canvas.width, y = Math.floor(index / 3) * (canvas.height + 22);
-          galleryCtx.fillText(`${frame.name} / puddle ${frame.amount}`, x + 4, y + 15);
-          galleryCtx.drawImage(frame.image, x, y + 22);
-        }
-        scenes.push({ name: `rain-ground-comparison-${size}`, data: gallery.toDataURL() });
-        for (const cell of world.tiles) cell.puddle = 0.8;
-        for (const season of ['spring', 'summer', 'autumn', 'winter']) {
-          world.config.season = season;
-          render(world);
-          capture(`season-${season}`);
-        }
-        // 実際に進めた既存の雨世界は地形・草木・足跡を保持して確認する。
-        for (const time of [0, 800, 1600]) {
-          const pixels = render(natural, time);
-          const repeated = render(natural, time);
-          if (hash(repeated) !== hash(pixels)) throw new Error(`${size}/${time}: 自然な雨世界の再描画が一致しない`);
-          capture(`natural-${time}`);
-        }
-        checks.push({ size, hashes: frames.map(({ name, hash }) => ({ name, hash })),
-          lightChanged: light.hash !== dry.hash, amountsDiffer: new Set([light.hash, middle.hash, long.hash]).size === 3,
-          driedRestored: dried.hash === dry.hash, longChanges, recedingChanges, driftPixels,
-          patternedCells, uniquePatterns: patterns.size, mostRepeated });
       }
+      const render = (world, time = 520) => {
+        const before = JSON.stringify(world), random = world.rngState;
+        renderer.render(world, time);
+        if (before !== JSON.stringify(world) || random !== world.rngState) {
+          throw new Error('雨の地面描画で世界JSON・乱数が変化した');
+        }
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      // 画像を含む合成経路も先に初期化し、以降は同じCanvasの条件で厳密比較する。
+      render(natural, 0);
+      const capture = name => {
+        const image = document.createElement('canvas'); image.width = canvas.width; image.height = canvas.height;
+        image.getContext('2d').drawImage(canvas, 0, 0);
+        scenes.push({ name: `rain-ground-${name}-normal`, data: canvas.toDataURL() });
+        return image;
+      };
+      const world = createWorld({ seed: '雨の地面比較', season: 'spring' });
+      // 地面だけを比較するfixture。雨粒・波紋・時刻変化を除き、保存puddle量だけを変える。
+      world.tick = 600; world.weather = 'cloudy';
+      world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
+      for (let index = 0; index < world.tiles.length; index++) {
+        const x = index % world.width, y = Math.floor(index / world.width);
+        Object.assign(world.tiles[index], { terrain: 'land', moisture: 0.55, fertility: 0.6, shade: 0,
+          grass: y < 9 ? 0.18 : 0.75, wear: y === 11 || (x === 18 && y > 11) ? 0.85 : 0.1,
+          puddle: 0, footprints: 0, twigs: 0 });
+      }
+      const frames = [];
+      for (const [name, amount] of [['dry', 0], ['light', 0.08], ['middle', 0.45], ['long', 1],
+        ['receding', 0.2], ['dried', 0]]) {
+        for (const cell of world.tiles) cell.puddle = amount;
+        const pixels = render(world), value = hash(pixels);
+        const repeat = hash(render(world));
+        if (repeat !== value) throw new Error(`${name}: 同じ世界と時刻の再描画が一致しない`);
+        frames.push({ name, amount, pixels, hash: value, image: capture(name) });
+      }
+      const [dry, light, middle, long, receding, dried] = frames;
+      let longChanges = 0, recedingChanges = 0, driftPixels = 0;
+      for (let offset = 0; offset < dry.pixels.length; offset += 4) {
+        const wet = differs(dry.pixels, long.pixels, offset), fading = differs(dry.pixels, receding.pixels, offset);
+        if (wet) longChanges++;
+        if (fading) recedingChanges++;
+        if (fading && !wet) driftPixels++;
+      }
+      // 色コードを固定せず、均一な草地でセル内の模様を比較する。
+      // 全セル中央へ同じ水玉を置くと、ほぼ全パターンが一致する。
+      const tile = (canvas.width - 48) / world.width, patterns = new Map();
+      let patternedCells = 0;
+      for (let y = 1; y < 8; y++) {
+        for (let x = 1; x < world.width - 1; x++) {
+          const offsets = [];
+          for (let sy = 0; sy < tile; sy++) for (let sx = 0; sx < tile; sx++) {
+            offsets.push(((44 + y * tile + sy) * canvas.width + 24 + x * tile + sx) * 4);
+          }
+          const base = mode(offsets.map(offset => colorAt(dry.pixels, offset)));
+          const wetBase = mode(offsets.map(offset => colorAt(long.pixels, offset)));
+          const pattern = offsets.map(offset => colorAt(dry.pixels, offset) === base
+            && colorAt(long.pixels, offset) !== wetBase ? '1' : '0').join('');
+          if (!pattern.includes('1')) continue;
+          patternedCells++;
+          patterns.set(pattern, (patterns.get(pattern) ?? 0) + 1);
+        }
+      }
+      const mostRepeated = Math.max(0, ...patterns.values());
+      const gallery = document.createElement('canvas');
+      gallery.width = canvas.width * 3; gallery.height = (canvas.height + 22) * 2;
+      const galleryCtx = gallery.getContext('2d');
+      galleryCtx.fillStyle = '#f0f0e6'; galleryCtx.fillRect(0, 0, gallery.width, gallery.height);
+      galleryCtx.font = '12px sans-serif'; galleryCtx.fillStyle = '#39442c';
+      for (const [index, frame] of frames.entries()) {
+        const x = index % 3 * canvas.width, y = Math.floor(index / 3) * (canvas.height + 22);
+        galleryCtx.fillText(`${frame.name} / puddle ${frame.amount}`, x + 4, y + 15);
+        galleryCtx.drawImage(frame.image, x, y + 22);
+      }
+      scenes.push({ name: 'rain-ground-comparison-normal', data: gallery.toDataURL() });
+      for (const cell of world.tiles) cell.puddle = 0.8;
+      for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+        world.config.season = season;
+        render(world);
+        capture(`season-${season}`);
+      }
+      // 実際に進めた既存の雨世界は地形・草木・足跡を保持して確認する。
+      for (const time of [0, 800, 1600]) {
+        const pixels = render(natural, time);
+        const repeated = render(natural, time);
+        if (hash(repeated) !== hash(pixels)) throw new Error(`${time}: 自然な雨世界の再描画が一致しない`);
+        capture(`natural-${time}`);
+      }
+      checks.push({ hashes: frames.map(({ name, hash }) => ({ name, hash })),
+        lightChanged: light.hash !== dry.hash, amountsDiffer: new Set([light.hash, middle.hash, long.hash]).size === 3,
+        driedRestored: dried.hash === dry.hash, longChanges, recedingChanges, driftPixels,
+        patternedCells, uniquePatterns: patterns.size, mostRepeated });
       return { scenes, checks, invalid };
     }, naturalWorld);
     for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
     assert.deepEqual(facts.invalid, [], '雨地面も有限な整数座標・正の矩形で描く');
     for (const check of facts.checks) {
-      assert.equal(check.lightChanged, true, `${check.size}: 少量の雨でも濡れた地面が見える`);
-      assert.equal(check.amountsDiffer, true, `${check.size}: 小雨・中程度・長雨の蓄積を描き分ける`);
-      assert.equal(check.driedRestored, true, `${check.size}: 水がなくなると元の地面へ戻る`);
-      assert(check.longChanges > 0 && check.recedingChanges > 0, `${check.size}: 雨上がりにも濡れが残る`);
-      assert.equal(check.driftPixels, 0, `${check.size}: 乾燥で濡れた場所を再抽選しない`);
+      assert.equal(check.lightChanged, true, '少量の雨でも濡れた地面が見える');
+      assert.equal(check.amountsDiffer, true, '小雨・中程度・長雨の蓄積を描き分ける');
+      assert.equal(check.driedRestored, true, '水がなくなると元の地面へ戻る');
+      assert(check.longChanges > 0 && check.recedingChanges > 0, '雨上がりにも濡れが残る');
+      assert.equal(check.driftPixels, 0, '乾燥で濡れた場所を再抽選しない');
       assert(check.patternedCells > 0 && check.uniquePatterns > 1
         && check.mostRepeated / check.patternedCells < 0.8,
-      `${check.size}: 全セル中央の同じ水玉を繰り返さない: ${JSON.stringify(check)}`);
+      `全セル中央の同じ水玉を繰り返さない: ${JSON.stringify(check)}`);
     }
     return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
   } finally { await context.close(); }
@@ -1827,7 +1803,7 @@ async function changeMotionPreference(page, reducedMotion) {
 }
 
 async function unavailableServicesCase() {
-  const { context, page } = await isolatedPage({ width: 375, height: 900 });
+  const { context, page } = await isolatedPage({ width: 1440, height: 900 });
   try {
     await page.evaluate(() => {
       document.documentElement.requestFullscreen = () => Promise.reject(new Error('検証用の全画面拒否'));
@@ -1847,7 +1823,7 @@ async function unavailableServicesCase() {
     assert.equal(await page.locator('#save-warning').isVisible(), true, 'UI非表示でも保存失敗を伝える');
     await page.keyboard.press('h');
     assert.notEqual(await page.locator('#world-time').textContent(), before, '保存失敗しても観察は継続');
-    await screenshot(page, 'save-failure-375');
+    await screenshot(page, 'save-failure-1440');
     return { layout, warning: await page.locator('#save-warning').textContent() };
   } finally { await context.close(); }
 }
@@ -1869,68 +1845,61 @@ try {
   await mkdir(output, { recursive: true });
   browser = await loadBrowser();
   await startServer();
-  for (const width of [1280, 375]) {
-    await check('休息から地図端の水たまりへの寄り道 ' + width, () => restVarietyCase(isolatedPage, screenshot, width));
-    await check('初夜の眠りから等速で採食へ ' + width, () => nightMealCase(isolatedPage, screenshot, width));
-    await check('自動観察で雨の池から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width));
-    await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));
-    await check('建物の完成と親子のしぐさの小窓 ' + width, () => storyPictureCase(isolatedPage, screenshot, width));
-    await check('家族の物語・前年と今年の写真 ' + width, () => familyStoryCase(isolatedPage, screenshot, width));
-    await check('仲間の記録とふたりの花飾り ' + width, () => friendshipsCase(isolatedPage, screenshot, width));
-    await check('見守る子の花飾りの小窓 ' + width, () => garlandCase(isolatedPage, screenshot, width));
-    await check('散歩の地図と月の満ち欠け ' + width, () => strollMoonCase(isolatedPage, screenshot, width));
-    await check('花色の帯と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
-    await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
-    await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
-    await check('みんなの宝物台と見守る子の切替 ' + width, () => treasureShelfCase(isolatedPage, output, width));
-    await check('群れの見比べと地図の印 ' + width, () => groupMapCase(isolatedPage, screenshot, width));
-    await check('宝物を拾った日と眺めた日 ' + width, () => treasureAlbumCase(isolatedPage, screenshot, width));
-    await check('親のそばで、ばんざい ' + width, () => parentApproachCase(isolatedPage, screenshot, width));
-    await check('時刻欄と夢の雲 ' + width, () => clockVisibilityCase(isolatedPage, screenshot, width));
-    await check('家系図・しぐさが伝わった日 ' + width, () => habitRelayCase(isolatedPage, screenshot, width));
-    await check('仲間と手を振り合う ' + width, () => greetingCase(isolatedPage, screenshot, width));
-    await check('親子のひなたぼっこ ' + width, () => familySunbathCase(isolatedPage, screenshot, width));
-    await check('家系図・親子の背くらべ ' + width, () => familyHeightCase(isolatedPage, screenshot, width));
-    await check('家系図・同じ花を眺めた日 ' + width, () => flowerAlbumCase(isolatedPage, screenshot, width));
-    await check('となりの夢・二人の雲と字幕と保存再開 ' + width, () => dreamPairCase(isolatedPage, screenshot, width));
-    await check('花あかり・花との再会・思い出帳と家系図 ' + width, () => flowerMemoryCase(isolatedPage, screenshot, width));
-    await check('旅した種・毛の綿毛と開花の案内と二つの場所 ' + width, () => seedJourneyCase(isolatedPage, screenshot, width));
-    await check('花の地図・運んだ株と開花後の選択と世界の保持 ' + width, () => flowerMapCase(isolatedPage, screenshot, width));
-    await check('雨宿り・ふたりの花と追従の切替 ' + width, () => shelterFlowerCase(isolatedPage, screenshot, width));
-    await check('シロツメクサ・道と草地の移り変わり ' + width, () => pathCloverCase(isolatedPage, screenshot, width));
-    await check('池の浮き葉と蝶が運ぶ花色 ' + width, () => pondAndPollenCase(isolatedPage, output, width));
-    await check('池に映るぴかりん ' + width, () => reflectionCase(isolatedPage, screenshot, width));
-    await check('屋根の花色・光に還った子の家系図 ' + width, () => roofFlowersCase(isolatedPage, screenshot, width));
-    await check('果樹の親子・訪問と消失 ' + width, () => treeFamilyCase(isolatedPage, screenshot, width));
-    await check('花粉の届け先・花粉親の訪問と消失 ' + width, () => pollenCase(isolatedPage, screenshot, width));
-    await check('親を見て覚える癖・仲間の続柄と家系図 ' + width, () => familyHabitsCase(isolatedPage, screenshot, width));
-    await check('体内光と小さな癖・覚えた日の一場面 ' + width, () => habitMomentsCase(isolatedPage, screenshot, width));
-    await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
-    await check('庭の調査と交流 ' + width, () => playerGardenCase(isolatedPage, screenshot, width));
-    await check('散歩と小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
-  }
-  await check('宝物を拾った日と眺めた日 320', () => treasureAlbumCase(isolatedPage, screenshot, 320));
-  await check('花の地図・親株と子株の往復・形質なし・横向き', () => flowerRelativesCase(isolatedPage));
+  const width = 1280;
+  await check('休息から地図端の水たまりへの寄り道 ' + width, () => restVarietyCase(isolatedPage, screenshot, width));
+  await check('初夜の眠りから等速で採食へ ' + width, () => nightMealCase(isolatedPage, screenshot, width));
+  await check('自動観察で雨の池から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width));
+  await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));
+  await check('建物の完成と親子のしぐさの小窓 ' + width, () => storyPictureCase(isolatedPage, screenshot, width));
+  await check('家族の物語・前年と今年の写真 ' + width, () => familyStoryCase(isolatedPage, screenshot, width));
+  await check('仲間の記録とふたりの花飾り ' + width, () => friendshipsCase(isolatedPage, screenshot, width));
+  await check('見守る子の花飾りの小窓 ' + width, () => garlandCase(isolatedPage, screenshot, width));
+  await check('散歩の地図と月の満ち欠け ' + width, () => strollMoonCase(isolatedPage, screenshot, width));
+  await check('花色の帯と観察の倍率 ' + width, () => gardenColorsCase(isolatedPage, screenshot, width));
+  await check('癖・表情・宝物・夢 ' + width, () => personalityCase(isolatedPage, output, width));
+  await check('なでたときに頬に手を寄せる ' + width, () => pettingCase(isolatedPage, output, width));
+  await check('みんなの宝物台と見守る子の切替 ' + width, () => treasureShelfCase(isolatedPage, output, width));
+  await check('群れの見比べと地図の印 ' + width, () => groupMapCase(isolatedPage, screenshot, width));
+  await check('宝物を拾った日と眺めた日 ' + width, () => treasureAlbumCase(isolatedPage, screenshot, width));
+  await check('親のそばで、ばんざい ' + width, () => parentApproachCase(isolatedPage, screenshot, width));
+  await check('時刻欄と夢の雲 ' + width, () => clockVisibilityCase(isolatedPage, screenshot, width));
+  await check('家系図・しぐさが伝わった日 ' + width, () => habitRelayCase(isolatedPage, screenshot, width));
+  await check('仲間と手を振り合う ' + width, () => greetingCase(isolatedPage, screenshot, width));
+  await check('親子のひなたぼっこ ' + width, () => familySunbathCase(isolatedPage, screenshot, width));
+  await check('家系図・親子の背くらべ ' + width, () => familyHeightCase(isolatedPage, screenshot, width));
+  await check('家系図・同じ花を眺めた日 ' + width, () => flowerAlbumCase(isolatedPage, screenshot, width));
+  await check('となりの夢・二人の雲と字幕と保存再開 ' + width, () => dreamPairCase(isolatedPage, screenshot, width));
+  await check('花あかり・花との再会・思い出帳と家系図 ' + width, () => flowerMemoryCase(isolatedPage, screenshot, width));
+  await check('旅した種・毛の綿毛と開花の案内と二つの場所 ' + width, () => seedJourneyCase(isolatedPage, screenshot, width));
+  await check('花の地図・運んだ株と開花後の選択と世界の保持 ' + width, () => flowerMapCase(isolatedPage, screenshot, width));
+  await check('雨宿り・ふたりの花と追従の切替 ' + width, () => shelterFlowerCase(isolatedPage, screenshot, width));
+  await check('シロツメクサ・道と草地の移り変わり ' + width, () => pathCloverCase(isolatedPage, screenshot, width));
+  await check('池の浮き葉と蝶が運ぶ花色 ' + width, () => pondAndPollenCase(isolatedPage, output, width));
+  await check('池に映るぴかりん ' + width, () => reflectionCase(isolatedPage, screenshot, width));
+  await check('屋根の花色・光に還った子の家系図 ' + width, () => roofFlowersCase(isolatedPage, screenshot, width));
+  await check('果樹の親子・訪問と消失 ' + width, () => treeFamilyCase(isolatedPage, screenshot, width));
+  await check('花粉の届け先・花粉親の訪問と消失 ' + width, () => pollenCase(isolatedPage, screenshot, width));
+  await check('親を見て覚える癖・仲間の続柄と家系図 ' + width, () => familyHabitsCase(isolatedPage, screenshot, width));
+  await check('体内光と小さな癖・覚えた日の一場面 ' + width, () => habitMomentsCase(isolatedPage, screenshot, width));
+  await check('UIの表示切替・復帰操作と世界の保持 ' + width, () => uiToggleCase(width));
+  await check('庭の調査と交流 ' + width, () => playerGardenCase(isolatedPage, screenshot, width));
+  await check('散歩と小鳥 ' + width, () => gardenWalksCase(browser, origin, output, width));
+  await check('花の地図・親株と子株の往復・形質なし', () => flowerRelativesCase(isolatedPage));
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 },
-    { width: 375, height: 900 }, { width: 900, height: 375 }, { width: 2560, height: 720 }]) {
+    { width: 2560, height: 720 }]) {
     await check(`初期設定→余白なし観察→全画面解除→保存再開 ${viewport.width}×${viewport.height}`, () => uiCase(viewport));
   }
-  // 絞り込み時は必要な庭だけを進める。60日分の世代交代は通常幅と狭幅で共有する。
-  const scenes = new Map();
+  // 絞り込み時は必要な庭だけを進める。
   function sceneWorld(name) {
-    if (!scenes.has(name)) {
-      const world = createWorld(name === 'rain'
-        ? { seed: '水の庭', terrain: 'waterside', climate: 'wet' } : { seed: 'こもれび' });
-      stepWorld(world, { day: 5000, night: 1600, rain: 5000, grown60: 2400 * 60 + 400 }[name]);
-      if (name !== 'grown60') world.weather = name === 'rain' ? 'rain' : 'sunny';
-      scenes.set(name, world);
-    }
-    return scenes.get(name);
+    const world = createWorld(name === 'rain'
+      ? { seed: '水の庭', terrain: 'waterside', climate: 'wet' } : { seed: 'こもれび' });
+    stepWorld(world, { day: 5000, night: 1600, rain: 5000, grown60: 2400 * 60 + 400 }[name]);
+    if (name !== 'grown60') world.weather = name === 'rain' ? 'rain' : 'sunny';
+    return world;
   }
   for (const name of ['day', 'night', 'rain', 'grown60']) {
     await check(`${name}の実描画と時刻・行動だけの薄い表示`, () => sceneCase(name, sceneWorld(name), { width: 1440, height: 900 }));
   }
-  await check('成長庭の狭幅表示', () => sceneCase('grown60', sceneWorld('grown60'), { width: 375, height: 900 }));
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
   await check('マップ拡張の倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
@@ -2105,7 +2074,7 @@ try {
   });
   await check('親子の黄色・頬・体格・初代の姿・幼体と寝姿', () => appearanceCase(isolatedPage, output));
   await check('体格の突然変異と孫への継承', () => sizeInheritanceCase(isolatedPage, output));
-  await check('仲間の重なり・地図端と親子の描画とタップ', () => overlapCase(isolatedPage, output));
+  await check('仲間の重なり・地図端と親子の描画とクリック', () => overlapCase(isolatedPage, output));
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
   await check('広場と光る道・地図端での描画と調査', () => livingGardenCase(browser, origin, output));
