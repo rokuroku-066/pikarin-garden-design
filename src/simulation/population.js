@@ -6,6 +6,7 @@ import { initializeWalks } from '../character/walks.js';
 import { initializePersonality } from '../character/personality.js';
 import { initializeTreasures } from '../character/treasures.js';
 import { favoriteFlower, validVisit } from '../character/flower-memory.js';
+import { leaveLegacy } from './living-light.js';
 import { learnedFamilyHabits, validFamilyHabits } from '../character/family-habits.js';
 import { learnedMoments } from '../character/habit-moments.js';
 import { actorName, actorView, bindPrimary, stageOf, ADULT_AGE, NEARBY_RADIUS } from './actors.js';
@@ -291,6 +292,7 @@ function farewell(world, actor, cause) {
   if (social.seed) world.flowerSeeds.push({ ...social.seed, ...position(c) });
   dropTravellingSeed(world, actor);
   const flower = favoriteFlower(actor);
+  leaveLegacy(world, actor, flower);
   const familyHabits = learnedFamilyHabits(actor);
   const habitMoments = learnedMoments(actor);
   world.population.history.push({ id, parents, generation, origin, bornTick, ageTicks, groupId, traits,

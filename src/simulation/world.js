@@ -29,6 +29,11 @@ import { initializeFriends, planFriends, updateFriends } from './friends.js';
 import { initializeOutings, updateGuest, finishOutings } from './outings.js';
 import { initializeSettlements, updateSettlements } from './settlements.js';
 import { initialBody, initializePopulation, updatePopulation } from './population.js';
+import { initializeLandscape, updateLandscape } from './landscape.js';
+import { initializeCoevolution, updateCoevolution } from './coevolution.js';
+import { initializeInvention, updateInvention } from '../character/invention.js';
+import { noteArrival, updateGatherings } from './gatherings.js';
+import { growTrail, fadeLivingLight } from './living-light.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 export function createWorld(input = {}) {
@@ -117,7 +122,15 @@ export function createWorld(input = {}) {
   initializeFriends(world);
   initializeOutings(world);
   initializeSettlements(world);
+  initializeEmergence(world);
   return world;
+}
+
+export function initializeEmergence(world) {
+  world.squares = [];
+  initializeLandscape(world);
+  initializeCoevolution(world);
+  initializeInvention(world);
 }
 
 export function stepWorld(world, count = 1) {
@@ -128,8 +141,13 @@ export function stepWorld(world, count = 1) {
     if (world.tick % 400 === 0) changeWeather(world);
     updateSeasons(world);
     if (world.tick % ENVIRONMENT_INTERVAL === 0) {
+      if (world.simulationVersion >= 64) {
+        updateLandscape(world);
+        fadeLivingLight(world);
+      }
       updateEnvironment(world);
       updateFoodCaches(world);
+      if (world.simulationVersion >= 64) updateCoevolution(world);
     }
     updatePollinators(world);
     updateFireflies(world);
@@ -147,7 +165,9 @@ export function stepWorld(world, count = 1) {
       updateTreasures(view);
       const moved = world.stats.steps !== steps;
       if (moved && world.simulationVersion >= 57) stepOnSeasonGround(world, actor.character);
+      if (moved && world.simulationVersion >= 64) noteArrival(world, actor);
       updatePersonality(view, moved);
+      if (moved && world.simulationVersion >= 64) growTrail(world, actor.character);
       updateTravellingSeed(world, actor, moved);
     }
     observeFamilyHabits(world);
@@ -156,6 +176,10 @@ export function stepWorld(world, count = 1) {
       updateFriends(world);
       updateSettlements(world);
       finishOutings(world);
+    }
+    if (world.simulationVersion >= 64) {
+      updateGatherings(world);
+      updateInvention(world);
     }
     settleEvents(world);
   }

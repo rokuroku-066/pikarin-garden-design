@@ -126,6 +126,27 @@ test('両端に離れた実を一軒分にまとめず、近くに実りが集�
   assert.deepEqual(separated, before);
 });
 
+test('満員での同居は食料だけでなく世代交代の余裕に応じて変わり、空いた縁は使える', () => {
+  const w = createWorld();
+  w.nests.push({ ...w.nest, id: 2, x: w.nest.x + 1 });
+  w.groups.push({ id: 2, nestId: 2, split: null });
+  while (w.characters.length < 10) w.characters.push(structuredClone(w.characters[0]));
+  w.population.samples = [{ stock: 100 }];
+  const sources = [{ point: w.nest, stock: 20 }, { point: { x: 45, y: 33 }, stock: 80 }];
+  const grounds = days => {
+    for (const actor of w.characters) actor.lifespan = days * DAY;
+    return foragingGrounds(w, sources);
+  };
+  assert.equal(grounds(13).expansion, 1);
+  assert.ok(grounds(12).expansion > 0 && grounds(12).expansion < 1);
+  const busy = grounds(11);
+  assert.equal(busy.expansion, 0);
+  Object.assign(w.nest, { leaves: 1, twigs: 1, comfort: 1 });
+  assert.ok(nursery(w, w.nest, w.characters.slice(0, 3), busy).support > 0);
+  w.simulationVersion = 63;
+  assert.equal(grounds(11).expansion, 1);
+});
+
 test('縁が水浸しなら材料のある寝床の中央で子を迎え、敷面まで濡れたら見送る', () => {
   const w = createWorld(), nest = w.nest;
   const members = [w.characters[0], structuredClone(w.characters[0])];

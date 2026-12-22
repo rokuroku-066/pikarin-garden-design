@@ -1,6 +1,7 @@
 import { clamp, NEST_MATERIAL_CAPACITY, MAX_MEMORY, MAX_SEEDS, FOOTSTEP_WEAR, FOOTSTEP_GRASS_LOSS,
   LOOK_AROUND_TICKS } from '../core/config.js';
 import { nextRandom, randomInt } from '../core/random.js';
+import { crowdAt, nearbyBuilding, rainRefuge, visitGathering } from '../simulation/gatherings.js';
 import { recordEventAt } from '../simulation/events.js';
 import { isClaimed, stageOf } from '../simulation/actors.js';
 import { beginSplitWork, deliverSplitMaterial, sharedFood } from '../simulation/groups.js';
@@ -25,6 +26,7 @@ import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
 import { surfaceWater } from '../simulation/hydrology.js';
 import { watchBird } from '../simulation/birds.js';
 import { flowerViewingPoints } from './flower-memory.js';
+import { flowerPreference } from '../simulation/coevolution.js';
 import { CACHE_WORK_TICKS, foodStockPlan, foodRetrievalPlan,
   canStoreFruitAt, foodCacheAt, storeCarriedFruit, retrieveCachedFruit } from './food-cache.js';
 import { rememberChoice, tickSocial } from './social.js';
@@ -32,6 +34,7 @@ import { socialCandidates, startMove, startSocial, stepSocialTask } from './soci
 import { rememberLeisure, repetitionCost, stepFriend } from '../simulation/friends.js';
 import { tryOuting } from './outings.js';
 import { deliverConstruction } from '../simulation/settlements.js';
+import { inventionPlaceScore, stepInvention, tryInvention } from './invention.js';
 
 const LEISURE_INTERVAL = 120;
 const BUILD_INTERVAL = 120;
@@ -229,6 +232,31 @@ function nestHasRoom(world, kind) {
   return world.nest[nestField(kind)] <= capacity - MATERIAL_BUNDLE + rounding;
 }
 
+function repairHome(world) {
+  const { character } = world;
+  if (!isMaterial(character.carrying) || !isNestBuildingPoint(world, character)) return false;
+  const kind = character.carrying, field = nestField(kind);
+  if (!nestHasRoom(world, kind)) {
+    returnMaterial(world);
+    return false;
+  }
+  const accepted = Math.min(MATERIAL_BUNDLE, NEST_MATERIAL_CAPACITY - world.nest[field]);
+  mixMaterial(world.nest, kind, accepted, world.nest[field], character.carriedTraits);
+  recordNestRepair(world, kind, character.carriedTraits, accepted);
+  world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE, 0, NEST_MATERIAL_CAPACITY);
+  world.nest.repairs += 1;
+  world.stats.nestBuilds += 1;
+  rememberChoice(world, kind, character.carryingFrom ?? character);
+  character.lastBuildTick = world.tick;
+  updateNestComfort(world);
+  recordEventAt(world, 'nest-build', `${kind === 'leaf' ? '葉' : '小枝'}を運び、寝床を整えた。`, world.nest);
+  character.carrying = null;
+  character.carryingFrom = null;
+  character.carriedTraits = null;
+  character.materialKind = null;
+  return true;
+}
+
 function materialStock(world, point, kind, source = null) {
   if (!isMaterial(kind) || !point || !isWalkable(world, point.x, point.y)) return null;
   if (source === 'abandonedNest') {
@@ -418,7 +446,7 @@ function leisure(world, rain = false) {
       && !world.flowers.some(other => distance(point, other) === 0)
       && (!rain || rainPath(point)?.length));
     if (!points.length) continue;
-    const interest = nextRandom(world) * 2;
+    const interest = nextRandom(world) * 2 + flowerPreference(world, flower);
     // 同株の観察と世話を二重登録せず、実経路のある世話だけを同じ興味値で選ぶ。
     for (const point of points) candidates.push({ ...point, kind: sharing.length ? 'shareLight' : 'flower',
       flowerId: flower.id, flowerX: flower.x, flowerY: flower.y,
@@ -518,6 +546,7 @@ function findSun(world, requireGain = false) {
 
 function explore(world) {
   if (world.simulationVersion >= 57 && tryOuting(world, start)) return;
+  if (visitGathering(world, start)) return;
   const character = world.character;
   const activity = world.actor?.traits.activity ?? 0.5;
   const range = { curious: 12, balanced: 9, cautious: 6 }[world.config.personality];
@@ -533,7 +562,8 @@ function explore(world) {
     const caution = world.config.personality === 'cautious' ? distance(point, world.nest) * 0.055 : 0;
     const crowd = world.actor?.stress > 0.2 ? world.characters.filter(a => distance(a.character, point) <= 3).length : 0;
     candidates.push({ ...point, score: 2 / (1 + tile.visits) + unfamiliar * 0.35
-      + nextRandom(world) * 1.4 - distance(character, point) * 0.055 - caution - crowd * 0.7 });
+      + nextRandom(world) * 1.4 - distance(character, point) * 0.055 - caution - crowd * 0.7
+      + inventionPlaceScore(world, point, tile) });
   }
   candidates.sort((a, b) => b.score - a.score);
   for (const point of candidates) if (start(world, 'explore', point)) return;
@@ -622,6 +652,8 @@ function decide(world) {
     return;
   }
   if (world.weather === 'rain') {
+    const refuge = rainRefuge(world);
+    if (refuge && start(world, 'shelter', refuge)) return;
     if (nestRoofProtection(world) >= 0.3 && distance(character, world.nest) <= 6
       && start(world, 'shelter', world.nest)) return;
     const shelter = world.trees.filter(tree => tree.growth >= 0.8 && tree.vitality >= 0.35
@@ -649,6 +681,7 @@ function decide(world) {
   const needsRepairs = world.social && world.nest.comfort < 0.12;
   const gather = () => (stage === 'adult' && beginWoodcutting(world)) || gatherMaterials(world);
   if (needsRepairs && gather()) return;
+  if (world.simulationVersion >= 64 && tryInvention(world, start)) return;
   if (leisure(world) || followCompanion(world, false) || (!needsRepairs && gather())) return;
   const stockPlan = foodStockPlan(world);
   if (stockPlan && start(world, 'stockForage', stockPlan.tree, stockPlan.path)) {
@@ -679,6 +712,9 @@ function move(world) {
   character.x = next.x;
   character.y = next.y;
   character.moveCooldown = character.energy < 10 || character.hunger > 90 ? 5 : 2;
+  if (world.simulationVersion >= 64 && character.carrying && tile.wear >= 0.25 && crowdAt(world, next) >= 2) {
+    character.moveCooldown++;
+  }
   tile.visits += 1;
   tile.wear = clamp(tile.wear + FOOTSTEP_WEAR);
   tile.grass = clamp(tile.grass - FOOTSTEP_GRASS_LOSS);
@@ -713,7 +749,8 @@ function updateBody(world) {
   const beforeLight = character.light;
   character.light = clamp(character.light + (sunbathing ? sunlight * 0.32 - 0.008
     : sleeping ? -0.005 : sunlight * 0.012 - 0.018), 0, 100);
-  const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world) : 0;
+  const roofProtection = distance(character, world.nest) === 0 ? nestRoofProtection(world)
+    : sheltering && nearbyBuilding(world, character, 0)?.usage?.kind === 'shelter' ? 0.8 : 0;
   character.wetness = clamp(character.wetness + (world.weather === 'rain'
     ? (sheltering || sleeping ? 0.0003 : 0.003) * (1 - roofProtection) : -0.0015));
   character.wetness = clamp(character.wetness
@@ -760,6 +797,8 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  if (world.simulationVersion >= 64 && (character.intent === 'invent' || character.intent === 'shareLight' || character.intent === 'sunbathe')
+    && stepInvention(world, { start, move, finish, returnMaterial, repairHome })) return;
   if (stepFriend(world, start, move)) return;
   if (watchBird(world, needsCare)) return;
   if (character.intent === 'social') {
@@ -894,26 +933,7 @@ export function stepCharacter(world) {
         decide(world);
         return;
       }
-      if (isMaterial(character.carrying) && isNestBuildingPoint(world, character)) {
-        const kind = character.carrying, field = nestField(kind);
-        if (!nestHasRoom(world, kind)) {
-          returnMaterial(world);
-        } else {
-          const accepted = Math.min(MATERIAL_BUNDLE, NEST_MATERIAL_CAPACITY - world.nest[field]);
-          mixMaterial(world.nest, kind, accepted, world.nest[field], character.carriedTraits);
-          recordNestRepair(world, kind, character.carriedTraits, accepted);
-          world.nest[field] = clamp(world.nest[field] + MATERIAL_BUNDLE, 0, NEST_MATERIAL_CAPACITY);
-          world.nest.repairs += 1;
-          world.stats.nestBuilds += 1;
-          rememberChoice(world, kind, character.carryingFrom ?? character);
-          character.lastBuildTick = world.tick;
-          updateNestComfort(world);
-          recordEventAt(world, 'nest-build', `${kind === 'leaf' ? '葉' : '小枝'}を運び、寝床を整えた。`, world.nest);
-          character.carrying = null;
-          character.carryingFrom = null;
-          character.carriedTraits = null;
-        }
-      }
+      repairHome(world);
       finish(character);
     } else if (character.intent === 'inspect') {
       const subject = inspectionSubject(world, character, character.inspectKind);

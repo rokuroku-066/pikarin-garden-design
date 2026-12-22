@@ -136,7 +136,8 @@ export function tickSocial(world) {
   const row = today(world);
   if (c.action !== 'sleep') {
     row.awake += 1;
-    if (c.intent === 'inspect' || c.intent === 'shareLight' || (c.intent === 'social' && s.task?.kind !== 'pack')) {
+    if (c.intent === 'inspect' || c.intent === 'shareLight' || c.intent === 'invent'
+      || (c.intent === 'social' && s.task?.kind !== 'pack')) {
       row.leisure += 1;
     }
     if (c.intent === 'forage' && c.path.length && c.moveCooldown === 0) row.forageSteps += 1;

@@ -2,6 +2,8 @@ import { friendScene } from '../simulation/friends.js';
 import { isSnowing } from '../simulation/seasons.js';
 import { outingScene } from '../simulation/outings.js';
 import { BUILDINGS, completedBuilding, constructionCaption } from '../simulation/settlements.js';
+import { inventionCaption } from '../character/invention.js';
+import { nearbyBuilding, USES } from '../simulation/gatherings.js';
 import { distance, tileAt } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
@@ -135,6 +137,14 @@ export function describeAction(world, pose) {
   if (finished) return BUILDINGS[finished.site.kind] + 'が完成したよ！';
   const company = actor && friendScene(world, actor.id);
   if (company) return company.caption;
+  const idea = inventionCaption(world, actor);
+  if (idea) return idea;
+  if (world.simulationVersion >= 64 && c.target) {
+    const refuge = c.intent === 'shelter' && nearbyBuilding(world, c.target, 0);
+    if (refuge) return (USES[refuge.usage?.kind] ?? BUILDINGS[refuge.kind]) + (walking ? 'へ雨宿りに' : 'で雨宿り中');
+    const square = c.intent === 'explore' && world.squares.find(p => !distance(c.target, p));
+    if (square) return (square.open ? 'みんなの広場' : '仲間の待ち合わせ場所') + (walking ? 'へお出かけ' : 'でひと休み');
+  }
   if (actor?.travellingSeed) return 'ふわふわの毛に、小さな種がくっついています';
   if (!walking && actor && c.action === 'explore') {
     const wave = greetings(world).get(actor.id);

@@ -4,6 +4,8 @@ import { dayInfo, seasonInfo } from './time.js';
 import { actorView } from './actors.js';
 import { distance, isWalkable, neighbors, tileAt } from './spatial.js';
 import { recordEventAt } from './events.js';
+import { frogHabitat } from './coevolution.js';
+import { returnSite, startSquirrelTrip, squirrelStep } from './squirrels.js';
 
 export const guests = { frog: 'カエル', snail: 'カタツムリ', squirrel: 'リス' };
 const mishaps = { slip: 'おっと、つるん！', roll: 'ころころ転がる実を追いかけています', snag: '枝が引っかかったよ。よいしょ！' };
@@ -18,14 +20,20 @@ function arrive(world) {
   const rain = world.weather === 'rain';
   if (season.key === 'winter' || (dayInfo(world).phase === '夜' && !rain)) return null;
   const h = hashString(world.config.seed + ':guest:' + world.tick);
-  const kind = rain ? 'snail' : season.temperature >= 13 && h % 2 ? 'frog' : 'squirrel';
+  const richShore = world.simulationVersion >= 64 && !rain && h % 4 === 0
+    && world.tiles.some((cell, i) => cell.shore && frogHabitat(world, { x: i % world.width, y: Math.floor(i / world.width) }) >= 4);
+  const kind = rain ? 'snail' : season.temperature >= 13 && (h % 2 || richShore) ? 'frog' : 'squirrel';
   const sites = [];
   if (kind === 'squirrel') {
-    for (const t of world.trees) if (t.fruit >= 1) sites.push(...neighbors(world, t.x, t.y));
+    const cache = returnSite(world);
+    if (cache) sites.push(...neighbors(world, cache.x, cache.y));
+    else for (const t of world.trees) if (t.fruit >= 1) sites.push(...neighbors(world, t.x, t.y));
   } else {
     for (const [i, cell] of world.tiles.entries()) {
       if (cell.terrain === 'land' && (kind === 'frog' ? cell.shore : cell.moisture > .48 && cell.grass > .25)) {
-        sites.push({ x: i % world.width, y: Math.floor(i / world.width) });
+        const p = { x: i % world.width, y: Math.floor(i / world.width) };
+        const weight = kind === 'frog' && world.simulationVersion >= 64 ? frogHabitat(world, p) : 1;
+        for (let j = 0; j < weight; j++) sites.push(p);
       }
     }
   }
@@ -41,10 +49,12 @@ export function updateGuest(world) {
   const g = state.guest;
   if (!g) {
     if (world.tick % 400 === 68) state.guest = arrive(world);
+    if (state.guest?.kind === 'squirrel' && world.simulationVersion >= 64) startSquirrelTrip(world, state.guest);
     return;
   }
   const age = world.tick - g.since;
   if (age >= 248) {
+    if (world.simulationVersion >= 64) world.landscape.carry = null;
     state.guest = null;
     return;
   }
@@ -52,7 +62,8 @@ export function updateGuest(world) {
   if (age % (g.kind === 'snail' ? 52 : 28) || state.trips.some(t => t.kind === g.kind)) return;
   const choices = neighbors(world, g.x, g.y).filter(p => g.kind !== 'frog' || tileAt(world, p.x, p.y).shore);
   if (!choices.length) return;
-  const next = choices[hashString(world.config.seed + ':hop:' + world.tick) % choices.length];
+  const planned = world.simulationVersion >= 64 && g.kind === 'squirrel' ? squirrelStep(world, g) : null;
+  const next = planned ?? choices[hashString(world.config.seed + ':hop:' + world.tick) % choices.length];
   Object.assign(g, { from: pos(g), ...next, moved: world.tick });
 }
 

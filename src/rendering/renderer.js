@@ -43,6 +43,9 @@ import { isSnowing } from '../simulation/seasons.js';
 import { drawSeasonGround, drawSeasonLife, drawRainbow, drawSnowfall, drawTreeSnow, drawRoofSnow,
   drawBloomWave, seasonBlend, summerPalette } from './seasons.js';
 import { addSettlements } from './settlements.js';
+import { drawLandscape } from './landscape.js';
+import { addCoevolution } from './coevolution.js';
+import { drawLivingLight, drawPlaces } from './living-light.js';
 import { villageGround } from './village.js';
 import { addVisitors, characterScene, leafUmbrellas, drawUmbrella, drawOuting, nestDecoration } from './outings.js';
 
@@ -667,6 +670,9 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       const flurry = drawSeasonGround(ctx, world, cell, x, y, tile, h, visualTime);
       if (flurry) airborne.push(flurry);
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor);
+      if (world.simulationVersion >= 64 && (cell.legacyGlow || cell.lightGrass)) {
+        drawLivingLight(ctx, cell, centerX, centerY, tile, visualTime, night);
+      }
       if (cell.flowerGlow) drawTrail(ctx, cell.flowerGlow, centerX, centerY, tile, h, visualTime, night);
     }
   }
@@ -1770,6 +1776,10 @@ export function createRenderer(canvas, { compact = false } = {}) {
       return characterLayer.ctx;
     }, light.moon, seed);
     drawGround(ctx, world, tile, width, height, seed, time, palette, wetPattern, visibleRange, foliage, wind, reflected, light.moon);
+    if (world.simulationVersion >= 64) {
+      drawLandscape(ctx, source, tile, time);
+      drawPlaces(ctx, source, tile, time);
+    }
     drawSeasonLife(ctx, source, scene, season, time, drawings);
     const paintTreeShape = treeShapesForFrame(scene, foliage, time, world.weather === 'rain');
     // 粗い遮蔽範囲は従来の時刻0/雨なしを保つ。揺れる葉の形と混ぜない。
@@ -1832,6 +1842,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
       ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
     const objects = [];
     addSettlements(objects, source, tile, time, figures);
+    if (world.simulationVersion >= 64) addCoevolution(objects, source, tile, time);
     const landmarks = objects.filter(o => o.kind === 'settlement' && (!validBounds
       || o.bounds.right + offsetX > visibleBounds.left && o.bounds.left + offsetX < visibleBounds.right
       && o.bounds.bottom + offsetY > visibleBounds.top && o.bounds.top + offsetY < visibleBounds.bottom));

@@ -12,6 +12,7 @@ import { distanceToHome, residents } from './actors.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
 import { prepareTreeSpace, treeGrowthSpace, seedHasTreeSpace } from './tree-spacing.js';
 import { updateHydrology } from './hydrology.js';
+import { forestEdge, rootDeficit, TREE_ROOTS } from './landscape.js';
 
 export function updateShade(world) {
   const seasonalFoliage = seasonInfo(world).foliage;
@@ -47,14 +48,16 @@ function dropRemainingFruit(world, tree) {
 function dropSurplusFruit(world, tree) {
   if (nextRandom(world) >= 0.003 * (world.weather === 'rain' ? 2 : 1)) return;
   tree.fruit -= 1;
-  const point = { x: tree.x + randomInt(world, 7) - 3, y: tree.y + randomInt(world, 7) - 3 };
+  const fall = { x: tree.x + randomInt(world, 7) - 3, y: tree.y + randomInt(world, 7) - 3 };
+  const point = forestEdge(world, tree, fall);
   const tile = tileAt(world, point.x, point.y);
   const retained = tile?.terrain === 'land' && world.seeds.length < MAX_SEEDS / 2
     && !world.seeds.some(seed => seed.x === point.x && seed.y === point.y);
   if (retained) world.seeds.push({ x: point.x, y: point.y, age: 0,
       fruit: true, parents: [tree.id],
       ...(tree.heritage ? { heritage: inheritHeritage(world, tree) } : {}) });
-  if (retained) recordEventAt(world, 'fruit-fall', `熟した実が木から落ちた（${tree.x + 1}, ${tree.y + 1}）。`
+  if (retained && point !== fall) recordEventAt(world, 'forest', '熟した実が林の縁まで転がり、種が残った。', point, { treeId: tree.id });
+  else if (retained) recordEventAt(world, 'fruit-fall', `熟した実が木から落ちた（${tree.x + 1}, ${tree.y + 1}）。`
     + `種が残った（${point.x + 1}, ${point.y + 1}）。`, point, { treeId: tree.id });
 }
 
@@ -130,7 +133,8 @@ export function updateEnvironment(world) {
       : sum + Math.max(0, 1 - distance(tree, other) / 5) * other.growth * other.vitality, 0);
     const water = heritageWater(tree.heritage, tile.moisture, 0.58, 1.6, 0.1);
     const leaf = traitValue(tree.heritage, 'leafWidth') - 0.5;
-    const room = 1 / (1 + competition * 0.75);
+    const deficit = rootDeficit(world, tree, TREE_ROOTS);
+    const room = (1 - deficit * .18) / (1 + competition * 0.75);
     const assimilation = light * water * (0.45 + tile.fertility * 0.7) * room * (1 + leaf * 0.12);
     // 完全消耗時は光・水・土が最大でも回復目標を0にし、古木の更新余地を残す。
     const capacity = clamp(0.3 + water * 0.45 + tile.fertility * 0.3 + assimilation * 0.5
@@ -138,6 +142,8 @@ export function updateEnvironment(world) {
     tree.vitality = clamp(tree.vitality + (capacity - tree.vitality) * 0.003);
     const before = tree.growth;
     const space = treeGrowthSpace(tree, treeSpace);
+    // 隣木が少ない林縁では養分だけで古木を消耗させない。
+    const stress = deficit * clamp(space.pressure) * tree.growth;
     const growth = 0.0016 * water * (0.4 + tile.fertility) * room
       * (0.25 + light) * tree.vitality * season.growthFactor
       * (1 - tile.shallow * 0.8);
@@ -158,7 +164,7 @@ export function updateEnvironment(world) {
     }
     // 消耗は成長・結実・代謝の積算。日付に達しただけでは枯れない。
     tree.exhaustion = clamp(tree.exhaustion + 0.00011 * tree.growth * (0.2 + assimilation)
-      + (tree.growth - before) * 0.015 * (1 + leaf * 0.2));
+      + (tree.growth - before) * 0.015 * (1 + leaf * 0.2) + stress * .00008);
     growTreeBranches(world, tree,
       { assimilation: assimilation * space.branchRate, season, canopies: branchCanopies });
     if (tree.vitality < 0.035) withered.push(tree);
@@ -198,7 +204,7 @@ export function updateEnvironment(world) {
       && world.trees.every(tree => distance(tree, seed) >= 4)
       && seedHasTreeSpace(seed, tile, seedSpace);
     if (seed.age >= 240 && suitable && world.trees.length < MAX_TREES
-      && nextRandom(world) < 0.06 * season.growthFactor) {
+      && nextRandom(world) < 0.06 * season.growthFactor * (1 - rootDeficit(world, seed, TREE_ROOTS) * .65)) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
         parents: seed.parents ?? [], plantedBy: 'wild',
         shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0,
@@ -207,7 +213,9 @@ export function updateEnvironment(world) {
       seedSpace = prepareTreeSpace(world.trees);
       world.stats.germinations += 1;
       tile.fertility = clamp(tile.fertility - 0.02);
-      recordEventAt(world, 'sprout', `種から芽が出た（${seed.x + 1}, ${seed.y + 1}）。`, seed, { treeId: world.trees.at(-1).id });
+      const hidden = world.simulationVersion >= 64 && seed.buriedAt !== undefined;
+      recordEventAt(world, hidden ? 'squirrel-sprout' : 'sprout', hidden ? 'リスが隠した場所から果樹の芽が出た。'
+        : `種から芽が出た（${seed.x + 1}, ${seed.y + 1}）。`, seed, { treeId: world.trees.at(-1).id });
     } else if (seed.age < TICKS_PER_DAY * 12) {
       survivors.push(seed);
     }

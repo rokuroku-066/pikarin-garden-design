@@ -234,6 +234,29 @@ function drawBuilding(ctx, site, x, y, flag, time, [porch, shade, crest]) {
       paintPixels(ctx, crests[crest.pattern], crest.colors, x + side * 17 + sway - 3, y - 11);
     }
   }
+  const usage = site.usage;
+  if (usage?.kind) {
+    if (usage.kind === 'shelter') {
+      for (let i = -4; i <= 4; i++) {
+        const dx = i * 3, dy = -13 + Math.abs(i);
+        box(ink, dx - 2, dy, 5, 4);
+        box(i % 2 ? '#52aab2' : '#90ebd1', dx - 1, dy, 3, 3);
+      }
+    } else if (usage.kind === 'store') {
+      box(ink, -8, -10, 16, 9);
+      for (let i = 0; i < 3; i++) box(i % 2 ? grain : wood, -7, -9 + 2 * i, 14, 2);
+      box(gold, -1, -8, 3, 4);
+    } else {
+      for (const dx of [-9, 4]) {
+        box(ink, dx, -12, 6, 7);
+        box(gold, dx + 1, -11, 4, 5);
+        box('#fffdcc', dx + 2, -10, 2, 3);
+      }
+    }
+    // 古い用途は梁の左端に色糸で残す。
+    const colors = { shelter: '#90ebd1', store: '#ffa367', meeting: '#fff698' };
+    for (const [i, item] of usage.history.slice(0, -1).entries()) box(colors[item.kind], -13 + i * 3, -17, 2, 4);
+  }
 }
 
 // まだない部材は描かず、その取り付け位置に一対の光を置く。

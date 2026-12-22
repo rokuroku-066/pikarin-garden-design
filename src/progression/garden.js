@@ -41,9 +41,15 @@ const color = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value
 const listOfText = items => Array.isArray(items) && items.every(value => typeof value === 'string');
 const generation = value => count(value) || (decimal(value) && BigInt(value) > Number.MAX_SAFE_INTEGER);
 
-function validHeritage(heritage) {
+function validOptionalTraits(traits) {
+  return (traits?.color === undefined || color(traits.color))
+    && (traits?.bloomTime === undefined || ['any', 'day', 'night'].includes(traits.bloomTime))
+    && (traits?.retention === undefined || fraction(traits.retention));
+}
+
+export function validHeritage(heritage) {
   return count(heritage?.family) && heritage.family <= 0xffffffff && generation(heritage.generation)
-    && HERITAGE_FIELDS.every(key => fraction(heritage[key]));
+    && HERITAGE_FIELDS.every(key => fraction(heritage[key])) && validOptionalTraits(heritage);
 }
 
 function validPlants(world) {
@@ -52,11 +58,7 @@ function validPlants(world) {
     if (plant.parents !== undefined && !parents(plant.parents)) return false;
     if (plant.plantedBy !== undefined && !['wild', 'pikarin'].includes(plant.plantedBy)) return false;
     if (plant.bloomed !== undefined && typeof plant.bloomed !== 'boolean') return false;
-    for (const traits of [plant.heritage, plant.pollen?.heritage]) {
-      if (traits?.color !== undefined && !color(traits.color)) return false;
-      if (traits?.bloomTime !== undefined && !['any', 'day', 'night'].includes(traits.bloomTime)) return false;
-      if (traits?.retention !== undefined && !fraction(traits.retention)) return false;
-    }
+    if (!validOptionalTraits(plant.heritage)) return false;
     if (plant.pollen !== undefined && (!count(plant.pollen?.id) || plant.pollen.id === plant.id
       || !validHeritage(plant.pollen.heritage))) return false;
     if (plant.lightGifts !== undefined && !count(plant.lightGifts)) return false;

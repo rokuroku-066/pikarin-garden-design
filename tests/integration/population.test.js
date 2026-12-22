@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { TICKS_PER_DAY as DAY, ENVIRONMENT_INTERVAL } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorView, stageOf } from '../../src/simulation/actors.js';
+import { tileAt } from '../../src/simulation/spatial.js';
+import { LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
 import { watchBird } from '../../src/simulation/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/simulation/population.js';
@@ -78,8 +80,7 @@ test('計算版61で小鳥が飛来する前に再開しても、独立後まで
   assert.equal(w.rngState, 429497821);
 });
 
-test('標準の庭では4匹のうちに独立し、運搬途中から再開しても同じ場所に二人が住む', () => {
-  const w = stepWorld(createWorld(), 4 * DAY);
+function resumeSplit(w) {
   const group = w.groups[0];
   while (!group.split && w.tick < 6 * DAY) stepWorld(w);
   assert.ok(group.split);
@@ -94,6 +95,22 @@ test('標準の庭では4匹のうちに独立し、運搬途中から再開し�
   stepWorld(restored, w.tick - restored.tick);
   assert.deepEqual(restored, w);
   assert.equal(w.characters.length, 4);
+  return { builders, x, y };
+}
+
+for (const version of [63, 64]) test(`計算版${version}の標準の庭では4匹のうちに独立し、運搬途中から再開しても同じ場所に二人が住む`, () => {
+  const w = createWorld();
+  w.simulationVersion = version;
+  stepWorld(w, 4 * DAY);
+  if (version === 64) {
+    // 最初の候補には運搬中に雨水が流れ込む。運び終えた小枝を残し、別の土地を探し直す。
+    const failed = resumeSplit(w);
+    const tile = tileAt(w, failed.x, failed.y);
+    assert.equal(w.groups.length, 1);
+    assert.ok(tile.puddle > .22);
+    assert.ok(tile.twigs >= LEAF_BUNDLE);
+  }
+  const { builders, x, y } = resumeSplit(w);
   assert.equal(w.groups.length, 2);
   assert.deepEqual([w.nests[1].x, w.nests[1].y], [x, y]);
   assert.deepEqual(w.characters.filter(a => a.groupId === w.groups[1].id).map(a => a.id), builders.toSorted());
@@ -144,12 +161,21 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 4253302507);
+  assert.equal(world.rngState, 1470781718);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);
   assert.equal(child.personality.dream, null);
   assert.deepEqual(validateWorld(world), { ok: true });
+});
+
+test('計算版63の初産では以前の庭と同じ乱数列を保つ', () => {
+  const w = createWorld();
+  w.simulationVersion = 63;
+  for (const key of ['landscape', 'squares', 'invention', 'coevolution']) delete w[key];
+  stepWorld(w, 2 * DAY);
+  assert.equal(w.rngState, 4253302507);
+  assert.equal(w.population.rngState, 4246276591);
 });
 
 test('同じ黄色の親からも大きめの変異で違う濃さの子が生まれ、再開後も色を保つ', () => {

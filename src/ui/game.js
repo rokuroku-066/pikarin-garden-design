@@ -5,6 +5,7 @@ import { byId, button, el, row, here, pos } from './elements.js';
 import { home, inspect } from './inspection.js';
 import { memories } from './records.js';
 import { exportGarden } from './backup.js';
+import { canUpgrade, upgradeGarden } from '../persistence/upgrade.js';
 import { paintFlower, paintIcons } from './icons.js';
 import { actorName, actorView } from '../simulation/actors.js';
 import { companions, friend, createGroupKey } from './companions.js';
@@ -304,6 +305,23 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
         button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
         manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
         el('p', '「UIを隠す」で庭だけを表示し、庭を押すと元に戻ります。H キーでも切り替えられます。'));
+      if (!session.readOnly && canUpgrade(world)) {
+        const upgrade = el('article');
+        const preview = button('今の庭に新しい暮らしを取り入れる', () => {
+          preview.hidden = true;
+          upgrade.append(el('p', '庭と住人を引き継ぎ、発明や広場、小川などの変化が始まります。'
+            + '以前の暮らし方に戻すには更新前のバックアップが必要です。'),
+          button('計算版64に更新する', () => {
+            if (session.readOnly) return announce('このタブは閲覧専用です。');
+            if (!upgradeGarden(getWorld())) return announce('庭の記録を確認できず、更新を見送りました。');
+            upgrade.replaceChildren(el('p', '新しい暮らしが始まりました。'));
+            persist();
+            redraw();
+          }, 'primary'));
+        });
+        upgrade.append(preview);
+        content.append(upgrade);
+      }
       if (document.fullscreenEnabled) {
         content.append(button('全画面を切り替える', () => {
           const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
