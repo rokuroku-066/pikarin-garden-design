@@ -102,17 +102,16 @@ export function drawSeasonLife(ctx, world, scene, season, time, drawings) {
   }
 }
 
-/** 庭の最前面に、Canvas上の表示範囲に合わせて虹を描く。 */
-export function drawRainbow(ctx, world, scene, bounds) {
+/** 視点を動かしても同じ場所に架かるよう、庭全体を基準に最前面に描く。 */
+export function drawRainbow(ctx, world, scene) {
   if (world.seasons.rainbow == null) return;
   const age = world.tick - world.seasons.rainbow;
   const fade = clamp(Math.min(age / 12, (RAINBOW_TICKS - age) / 45));
   if (fade <= 0) return;
-  const { left, top, right, bottom } = bounds ?? { left: 0, top: 0, right: scene.pixelWidth, bottom: scene.pixelHeight };
-  const width = right - left, height = bottom - top;
+  const { left, top, width, height } = scene.worldBounds;
   const radius = Math.round(width * .47), rise = Math.min(radius, Math.round(height * .5));
-  const cx = Math.round((right + left) / 2), cy = Math.round(top + height * .22 + rise);
-  const band = Math.max(1, Math.round(Math.min(width, height) / 90));
+  const cx = Math.round(left + width / 2), cy = Math.round(top + height * .22 + rise);
+  const band = scene.tile / 4;
   // 横一列ずつ外の弧から内の弧へ。隣り合う色の境界を共有して隙間を作らない。
   ctx.save();
   for (let dy = rise; dy > 0; dy--) {

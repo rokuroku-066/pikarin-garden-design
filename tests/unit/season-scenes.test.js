@@ -258,7 +258,7 @@ test('踏んだ落ち葉、積雪、足跡、虹、開花を両画面幅で描�
       ctx => drawSnowfall(ctx, snow, tile * 20, tile * 12, { left: 5, top: 3, right: 5, bottom: 8 }, 1, 23),
       ctx => drawTreeSnow(ctx, snow, { clusters: [{ x: 50, y: 55, rx: tile, ry: tile }] }),
       ctx => drawRoofSnow(ctx, snow, 50, 70, 33),
-      ctx => drawRainbow(ctx, sun, { offsetX: 24, offsetY: 44, pixelWidth: tile * 24, pixelHeight: tile * 20 }),
+      ctx => drawRainbow(ctx, sun, gardenSceneLayout(sun, { compact: tile === 8 })),
       ctx => drawBloomWave(ctx, patch, patch.flowers[2], tile, 1540),
     ]) {
       const a = pixels(draw);

@@ -2051,7 +2051,7 @@ export function createRenderer(canvas, { compact = false } = {}) {
         characterPoint.y + offsetY + Math.round(40 * (1 - (focus?.scale ?? 1))), time, visibleBounds,
         world.personality.flowerDreamColor, (world.actor ?? world.characters?.[0])?.traits, world.character.actionTicks);
     }
-    drawRainbow(ctx, world, scene, visibleBounds);
+    drawRainbow(ctx, world, scene);
     for (const layer of [characterLayer, objectLayer]) if (layer) layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { worldBounds: scene.worldBounds, characterBounds: scene.characterBounds, dreamBounds };
   }
