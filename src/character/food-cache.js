@@ -4,6 +4,7 @@ import { distance, findPath, fixtureAt, tileAt } from '../simulation/spatial.js'
 import { inheritHeritage, neutralHeritage } from '../simulation/heritage.js';
 import { recordEventAt } from '../simulation/events.js';
 import { distanceToHome, isClaimed } from '../simulation/actors.js';
+import { nearbyBuilding, stockCost, useBuilding } from '../simulation/gatherings.js';
 
 export const MAX_FOOD_CACHES = 2;
 export const CACHE_FRUIT_CAPACITY = 3;
@@ -50,7 +51,7 @@ export function foodStockPlan(world) {
     if (Math.abs(dx) + Math.abs(dy) > 5 || distance(c, point) > 8 || !canStoreFruitAt(world, point)) continue;
     const tile = tileAt(world, point.x, point.y), existing = foodCacheAt(world, point);
     places.push({ ...point, score: (existing ? -4 : 0) + tile.moisture * 2 + tile.puddle * 4
-      + tile.wear * 0.6 + distance(world.nest, point) * 0.15 });
+      + tile.wear * 0.6 + distance(world.nest, point) * 0.15 + stockCost(world, point) });
   }
   places.sort((a, b) => a.score - b.score || a.y - b.y || a.x - b.x);
   const trees = world.trees.filter(tree => tree.fruit >= 2 && distance(c, tree) <= 6)
@@ -100,6 +101,7 @@ export function storeCarriedFruit(world) {
   c.carryingFrom = null;
   c.fruitHeritage = null;
   world.stats.fruitStored += 1;
+  useBuilding(world, nearbyBuilding(world, cache), 'store');
   recordEventAt(world, 'food-store', `実を一つ置き、食料を蓄えた（${c.x + 1}, ${c.y + 1}）。`, cache);
   return true;
 }
@@ -125,8 +127,9 @@ export function updateFoodCaches(world) {
   const remaining = [];
   for (const cache of world.foodCaches) {
     const tile = tileAt(world, cache.x, cache.y), fruits = [];
+    const exposure = nearbyBuilding(world, cache)?.usage?.kind === 'store' ? 0.55 : 1;
     for (const fruit of cache.fruits) {
-      fruit.freshness = clamp(fruit.freshness - (0.00065 + tile.moisture * 0.0006
+      fruit.freshness = clamp(fruit.freshness - exposure * (0.00065 + tile.moisture * 0.0006
         + tile.puddle * 0.0015 + (tile.shallow ?? 0) * 0.002));
       if (fruit.freshness > 0) { fruits.push(fruit); continue; }
       tile.fertility = clamp(tile.fertility + 0.015);

@@ -157,9 +157,11 @@ function searchPath(world, start, goal, waterPenalty, search) {
       const groundCost = 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
       const visible = Math.abs(start.x - nx) + Math.abs(start.y - ny) <= radius;
       const waterCost = visible ? Math.max(0, surfaceWater(tile) - puddleFloor) * waterPenalty : 0;
+      const channel = visible && world.simulationVersion >= 64 ? world.landscape?.channels[index] : 0;
+      const crossing = channel && tile.puddle > .05 ? channel * Math.min(1, tile.puddle * 4) * waterPenalty * 3 : 0;
       // 水量差がない場合は演算順を保ち、丸め誤差で同点経路を入れ替えない。
       const cost = currentCost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost
-        + (fragile.has(index) ? 2 : 0);
+        + (fragile.has(index) ? 2 : 0) + crossing;
       if (cost >= costs[index]) continue;
       costs[index] = cost;
       previous[index] = current;

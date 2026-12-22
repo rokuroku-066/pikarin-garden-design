@@ -17,6 +17,11 @@ import { validateFriends } from '../simulation/friends.js';
 import { validateSeasons } from '../simulation/seasons.js';
 import { validateOutings } from '../simulation/outings.js';
 import { validateSettlements } from '../simulation/settlements.js';
+import { validGatherings } from '../simulation/gatherings.js';
+import { validLivingLight } from '../simulation/living-light.js';
+import { validLandscape } from '../simulation/landscape.js';
+import { validCoevolution } from '../simulation/coevolution.js';
+import { validInvention } from '../character/invention.js';
 
 export const SAVE_KEY = 'pikarin-garden.v' + SAVE_VERSION + '.world';
 export const BACKUP_KEY = 'pikarin-garden.v' + SAVE_VERSION + '.backup';
@@ -132,7 +137,14 @@ function inspectJson(value, seen, depth) {
   requireThat(typeof value === 'object' && !seen.has(value), 'JSON構造');
   requireThat(Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype, 'JSON構造');
   seen.add(value);
-  for (const child of Object.values(value)) inspectJson(child, seen, depth + 1);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      requireThat(Object.hasOwn(value, i), '配列の欠損');
+      inspectJson(value[i], seen, depth + 1);
+    }
+  } else {
+    for (const child of Object.values(value)) inspectJson(child, seen, depth + 1);
+  }
   seen.delete(value);
 }
 
@@ -145,7 +157,8 @@ export function validateWorld(world) {
     inspectJson(world, new Set(), 0);
     text(world.id, '世界ID', 256);
     const { width, height } = world;
-    requireThat((width === WIDTH && height === HEIGHT) || previousMap(world), '地図サイズ');
+    requireThat((width === WIDTH && height === HEIGHT)
+      || (world.simulationVersion < 64 && previousMap(world)), '地図サイズ');
     integer(world.tick, 'tick');
     integer(world.rngState, '乱数状態', 0xffffffff);
     integer(world.nextTreeId, '次の木ID');
@@ -268,6 +281,13 @@ export function validateWorld(world) {
       requireThat(validateSeasons(world), '季節と天候');
       requireThat(validateSettlements(world), '集落の建築');
     }
+    if (world.simulationVersion >= 64) {
+      requireThat(validGatherings(world), '待ち合わせと建物の使い道');
+      requireThat(validLivingLight(world), '地面に残る光');
+      requireThat(validLandscape(world), '小川と植生、リスの貯蔵');
+      requireThat(validCoevolution(world), '花と生き物の関係');
+      requireThat(validInvention(world), '発見と手順の伝承');
+    }
     array(world.diary, MAX_DIARY, '日記');
     let previousTick = 0;
     for (const entry of world.diary) {
@@ -355,6 +375,7 @@ function inspectCharacter(world, checks) {
   point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
   choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
   const additionalActions = [...GARDEN_ACTIONS, 'relocate', 'chop', 'shareLight', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social'];
+  if (world.simulationVersion >= 64) additionalActions.push('invent');
   choice(character.action, [...ACTIONS, ...additionalActions], '行動');
   choice(character.intent, [...INTENTS, ...additionalActions], '目的');
   choice(character.carrying, [null, 'fruit', 'leaf', 'twig'], '運んでいる物');

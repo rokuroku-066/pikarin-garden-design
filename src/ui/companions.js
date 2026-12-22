@@ -1,4 +1,5 @@
 import { bestFriend } from '../simulation/friends.js';
+import { inventionSummary } from '../character/invention.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { flowerColorName } from '../core/color.js';
 import { relation } from '../records/kin.js';
@@ -212,11 +213,14 @@ export function friend(world, content, { open, queue }) {
   const refreshGifts = giftPicker(world, content, queue);
   const actor = world.actor;
   const identity = el('p'), health = el('p');
-  content.append(row(portrait(actor), identity), health, nature(actor),
+  const discoveries = el('p');
+  content.append(row(portrait(actor), identity), health, discoveries, nature(actor),
     row(button('家系図', () => open('memories', { kin: actor.id })),
       button('癖と宝物', () => open('memories', 'keepsakes'))));
   return () => {
     refreshGifts();
+    discoveries.textContent = inventionSummary(world, actor);
+    discoveries.hidden = !discoveries.textContent;
     const friend = bestFriend(world, actor.id);
     identity.textContent = groupName(actor.groupId) + '　' + age(actor) + '　' + stages[stageOf(actor)]
       + (friend ? '　仲良しの' + friend + '号' : '');

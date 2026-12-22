@@ -2,6 +2,7 @@ import { TICKS_PER_DAY } from '../core/config.js';
 import { actorName, actorView, NEARBY_RADIUS } from './actors.js';
 import { recordEventAt } from './events.js';
 import { dayInfo } from './time.js';
+import { rememberMeeting, rendezvous, openMeetingPlace } from './gatherings.js';
 import { distance, findPath, isWalkable, neighbors } from './spatial.js';
 
 const activities = ['water', 'flower', 'bush', 'nest', 'butterfly', 'firefly', 'visit', 'stroll'];
@@ -54,6 +55,7 @@ function meet(world) {
       }
       link.seen = tick;
       link.times++;
+      rememberMeeting(world, link, a, b);
     }
   }
 }
@@ -136,6 +138,8 @@ function escape(world, chaser, runner) {
 function invite(world) {
   const freeActors = world.characters.filter(a => free(world, a, false) && !a.treasures.viewing);
   if (freeActors.length < 2) return;
+  const plan = rendezvous(world, freeActors);
+  if (plan) return begin(world, 'rendezvous', plan.actors, plan.targets);
   for (const a of freeActors) {
     const bond = closestBond(world, a.id);
     if (!bond || world.tick - bond.seen < 160) continue;
@@ -209,8 +213,10 @@ function pause(world, game, actors, phase) {
 function play(world, game) {
   const actors = game.ids.map(id => actorById(world, id));
   const festival = game.kind === 'festival';
-  if (game.phase === 'stop' || world.weather === 'rain' || actors.some(a => !a || a.groupId !== actors[0].groupId
-    || !free(world, a, festival)) || world.tick - game.start >= 120
+  const apart = game.kind === 'rendezvous';
+  const unavailable = actors.some((a, i) => !a || !free(world, a, festival)
+    || (i > 0 && (a.groupId !== actors[0].groupId) !== apart));
+  if (game.phase === 'stop' || world.weather === 'rain' || unavailable || world.tick - game.start >= 120
     || (!festival && dayInfo(world).phase === '夜')) return release(world, game);
   const elapsed = world.tick - game.since;
   const [a, b] = actors;
@@ -246,7 +252,9 @@ function play(world, game) {
     recordEventAt(actorView(world, a), 'light-festival', actors.length + '匹で、夜空に光の玉を放ったよ。', a.character);
   } else {
     pause(world, game, actors, 'hug');
-    recordEventAt(actorView(world, a), 'reunion', '仲良しの' + actorName(b.id) + 'に会えたよ！', a.character);
+    if (apart) openMeetingPlace(world, a, b);
+    recordEventAt(actorView(world, a), apart ? 'rendezvous' : 'reunion',
+      (apart ? '前に一緒に過ごした場所で、' : '仲良しの') + actorName(b.id) + 'に会えたよ！', a.character);
   }
 }
 
@@ -311,6 +319,8 @@ export function friendScene(world, id) {
           : partner + (chaser ? 'を追いかけているよ！' : 'から逃げているよ！') };
     }
     const joy = phase === 'hug';
+    if (kind === 'rendezvous') return { kind: joy ? 'reunion' : 'seek', priority: 4, joy, partnerId,
+      caption: partner + (joy ? 'と、いつもの場所で再会！' : 'と昔の場所で待ち合わせ') };
     return { kind: joy ? 'reunion' : 'seek', priority: joy ? 4 : 2, joy, partnerId,
       caption: '仲良しの' + partner + (joy ? 'に会えたよ！' : index ? 'を待っているよ' : 'に会いに行くよ') };
   }
@@ -345,16 +355,22 @@ export function validateFriends(world) {
   const g = f.game;
   if (g === null) return true;
   const phases = { tag: ['go', 'touch', 'rest'], seek: ['go', 'hug'], festival: ['go', 'launch'] };
+  if (world.simulationVersion >= 64) phases.rendezvous = ['go', 'hug'];
   if (!g || !Object.hasOwn(phases, g.kind) || !phases[g.kind].includes(g.phase)
     || !past(g.start) || !past(g.since) || g.since < g.start || world.tick - g.start >= 120
     || ![0, 1].includes(g.turn) || (g.turn && g.kind !== 'tag') || (g.phase === 'rest' && !g.turn)
     || (g.phase === 'touch' && g.turn) || !Array.isArray(g.ids) || g.ids.length < 2
     || g.ids.length > (g.kind === 'festival' ? 4 : 2) || !g.ids.every(id => ids.has(id))
     || new Set(g.ids).size !== g.ids.length || !Array.isArray(g.targets) || g.targets.length !== g.ids.length) return false;
+  if (!g.targets.every(p => count(p?.x) && count(p.y) && isWalkable(world, p.x, p.y))) return false;
   const first = actorById(world, g.ids[0]);
-  return g.targets.every((p, i) => {
-    const actor = actorById(world, g.ids[i]);
-    return actor.groupId === first.groupId && actor.character.intent === 'explore'
-      && count(p?.x) && count(p.y) && isWalkable(world, p.x, p.y);
+  if (g.kind === 'rendezvous') {
+    const link = f.links.find(l => l.a === g.ids[0] && l.b === g.ids[1]);
+    if (!link?.place || distance(link.place, g.targets[0]) || distance(g.targets[0], g.targets[1]) !== 1) return false;
+  }
+  return g.ids.every((id, i) => {
+    const actor = actorById(world, id);
+    const apart = i === 1 && g.kind === 'rendezvous';
+    return (actor.groupId !== first.groupId) === apart && actor.character.intent === 'explore';
   });
 }

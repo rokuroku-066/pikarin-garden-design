@@ -71,7 +71,9 @@ export function drawButterfly(ctx, butterfly, world, tile, time) {
     }
   }
   const pattern = open ? spread : folded;
-  paintPixels(ctx, pattern, { ...base, p: color ?? base.m }, x - (open ? 4 : 1), y - 4);
+  const visitor = world.simulationVersion >= 64 && world.coevolution?.visitor;
+  const m = visitor && visitor.id === butterfly.id ? visitor.color : base.m;
+  paintPixels(ctx, pattern, { ...base, m, p: color ?? base.m }, x - (open ? 4 : 1), y - 4);
 }
 
 const cachePositions = [[-6, -5], [1, -5], [-2, -10]];

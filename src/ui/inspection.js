@@ -12,6 +12,10 @@ import { flowerColorName } from '../core/color.js';
 import { roofFlowers } from '../records/roof-flowers.js';
 import { paintRoof } from '../rendering/renderer.js';
 import { paintSettlement } from '../rendering/settlements.js';
+import { USES } from '../simulation/gatherings.js';
+import { GLOWING } from '../simulation/living-light.js';
+import { coevolutionDetail } from '../simulation/coevolution.js';
+import { landscapeDetail } from '../simulation/landscape.js';
 
 function colorSample({ color }) {
   const icon = el('canvas', '', 'flower-sample');
@@ -24,11 +28,13 @@ function colorSample({ color }) {
 function workshop(world, content, open) {
   const panel = el('div');
   content.append(panel);
-  let previous, job, latest;
+  let previous, job, latest, lastUse;
   return site => {
     panel.hidden = !site?.renovations || site.parts.length < 4;
     if (panel.hidden) return;
-    if (previous === site && job === site.renovator && latest === site.renovations.at(-1)) return;
+    if (previous === site && job === site.renovator && latest === site.renovations.at(-1)
+      && lastUse === site.usage?.kind) return;
+    lastUse = site.usage?.kind;
     previous = site;
     job = site.renovator;
     latest = site.renovations.at(-1);
@@ -40,6 +46,10 @@ function workshop(world, content, open) {
     paintSettlement(drawing, world, site);
     panel.replaceChildren(drawing, el('small', latest ? '作り手のほっぺの色と世代の柄。名前を押すと家系図を開きます。'
       : '近くで足を止めた子が、枝先や葉先で縁台を作ります。'));
+    if (lastUse) {
+      panel.append(el('h3', '今の使い道　' + USES[lastUse]));
+      for (const use of site.usage.history) panel.append(el('small', dayInfo(use).day + '日目から ' + USES[use.kind]));
+    }
     for (const part of site.renovations) {
       const actor = renovationMaker(world, part.id);
       const link = button(part.id + '号 · 第' + (actor.generation + 1) + '世代', () => open('memories', { kin: part.id }));
@@ -162,6 +172,26 @@ export function inspect(world, content, actions, point) {
   const nest = world.nests.some(at);
   const site = world.settlements?.find(at);
   const updates = [];
+  if (world.simulationVersion >= 64) {
+    const details = el('article');
+    content.append(details);
+    const describe = () => {
+      const place = world.squares.find(at);
+      const mark = world.invention.marks.find(at);
+      const glow = tile.legacyGlow;
+      const text = [
+        place && place.founders.join('号と') + '号の待ち合わせ場所' + (place.open ? 'から生まれた広場' : ''),
+        mark && mark.id + '号が小枝を' + (mark.shape === 'line' ? '並べた' : '組んだ') + '目印',
+        glow && glow.id + '号の好きだった' + (flowerColorName(glow.color) ?? '花') + 'の光が残る土',
+        tile.lightGrass?.strength >= GLOWING && '夜も光る草が根づいています',
+        landscapeDetail(world, point), coevolutionDetail(world, point, blossomName),
+      ].filter(Boolean).join('。');
+      if (details.textContent !== text) details.textContent = text;
+      details.hidden = !text;
+    };
+    describe();
+    updates.push(describe);
+  }
   if (site || world.foodCaches?.some(at)) {
     const info = el('article');
     const title = el('h3'), detail = el('p');
@@ -189,7 +219,7 @@ export function inspect(world, content, actions, point) {
   }
   if (tile.terrain === 'water') {
     content.append(el('p', '池の水面'));
-    return;
+    return () => { for (const update of updates) update(); };
   }
   const water = surfaceWater(tile);
   if (water >= 0.005) content.append(el('p', '水深 ' + percent(water)));

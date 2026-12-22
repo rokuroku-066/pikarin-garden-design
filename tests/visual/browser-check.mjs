@@ -83,6 +83,7 @@ import { sessionCase } from './session.mjs';
 import { emergenceCase } from './emergence.mjs';
 import { butterflyVisitorsCase } from './butterfly-visitors.mjs';
 import { firefliesCase } from './fireflies.mjs';
+import { livingGardenCase } from './living-garden.mjs';
 
 // 製品依存を増やさず、隔離したChromeで実UIと実描画を確認する。
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -2107,6 +2108,7 @@ try {
   await check('仲間の重なり・地図端と親子の描画とタップ', () => overlapCase(isolatedPage, output));
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
+  await check('広場と光る道・計算版の更新と地図端', () => livingGardenCase(browser, origin, output));
   await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
   await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));

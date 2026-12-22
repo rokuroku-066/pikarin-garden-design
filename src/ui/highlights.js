@@ -1,4 +1,5 @@
 import { friendScene } from '../simulation/friends.js';
+import { inventionCaption } from '../character/invention.js';
 import { newTreasureBead } from '../character/treasures.js';
 import { outingScene } from '../simulation/outings.js';
 import { completedBuilding, construction, renovationCaption } from '../simulation/settlements.js';
@@ -98,6 +99,7 @@ export function chooseHighlight(camera, world) {
     if (reaction) return reaction;
     if (!social.response && !company && !outing) {
       if (newTreasureBead(actor) && c.action !== 'walk') return { key: id, score: 6, story: 'beads' };
+      if (inventionCaption(world, actor)) return { key: id, score: 5, story: 'invention' };
       if (social.task?.kind === 'stroll') return { key: id, score: 4, story: 'stroll' };
     }
     const playing = ['play', 'butterfly', 'firefly'].includes(social.task?.kind);

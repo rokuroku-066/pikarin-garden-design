@@ -1,4 +1,5 @@
 import { distanceToHome } from '../simulation/actors.js';
+import { soilLights } from '../simulation/living-light.js';
 import { MAX_FLOWERS, MAX_TREES } from '../core/config.js';
 import { FLOWER_COLORS, seedColor } from '../core/color.js';
 import { hashString, nextRandom } from '../core/random.js';
@@ -69,8 +70,10 @@ export function flowerOffspring(world, mother) {
   if (world.simulationVersion >= 53) {
     const { x, y, kind } = mother;
     const soil = tileAt(world, x, y);
-    const glows = [mother, ...neighbors(world, x, y)]
+    const roots = [mother, ...neighbors(world, x, y)];
+    const glows = roots
       .map(point => tileAt(world, point.x, point.y).flowerGlow).filter(Boolean);
+    if (world.simulationVersion >= 64) soilLights(world, roots, glows);
     const gap = flowerMoistureGap(original, kind, soil.moisture);
     heritage.color = seedColor(cross ? original.color : heritage.color, father?.heritage.color, colorRatio, gap, glows);
   }

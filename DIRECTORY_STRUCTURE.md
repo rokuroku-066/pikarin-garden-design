@@ -31,6 +31,20 @@
 
 [ふたりの記録](src/records/friendships.js)は仲良しの判定と過ごした時間を集め、[仲間一覧](src/ui/friendships.js)と[自動観察の小窓](src/ui/garland.js)から[花飾りの絵](src/rendering/friendship.js)を描く。宝物に結ぶ花色の玉は[観賞時に記録・検証](src/character/treasures.js)し、[思い出帳](src/ui/treasure-album.js)で花のあった場所をたどる。
 
+## 暮らしから生まれる変化
+
+計算版64の[世界の更新](src/simulation/world.js)では、環境更新の前に土地と地面の光を、更新後に地区の生き物を計算する。歩いた時点で広場への到着や夜道の草を記録し、住人と群れの入れ替わりを終えてから建物の用途や手順の継承を確定する。
+
+| 対象 | 状態の更新と表示 |
+|---|---|
+| [新しい手順](docs/invention.md) | [記憶との比較・手順の組み合わせと学習](src/character/invention-learning.js)を[試行と伝承](src/character/invention.js)に使う。[行動選択](src/character/behavior.js)から各工程を進め、[字幕](src/ui/narrative.js)と[自動観察](src/ui/highlights.js)は同じ試行を参照する。[仲間たち](src/ui/companions.js)に個性と最近の手順を表示する。 |
+| [再会と建物](docs/gatherings.md) | [仲間の行動](src/simulation/friends.js)から[待ち合わせ、広場、建物の用途と混雑](src/simulation/gatherings.js)を参照する。[実の貯蔵](src/character/food-cache.js)に運搬先と鮮度への効果を反映し、[建物の描画](src/rendering/settlements.js)に用途の履歴を使う。 |
+| 先代の花色と夜道 | [土と草に残る光](src/simulation/living-light.js)は[光に還るとき](src/simulation/population.js)や夜の歩行で変わり、[種の花色](src/progression/lineage.js)に影響する。[地面の光と広場の描画](src/rendering/living-light.js)は小枝の目印や仲間を呼ぶ光も描く。 |
+| [道と森](docs/landscape.md) | [浸食、養分、保水草とキノコ](src/simulation/landscape.js)の状態を[経路探索](src/simulation/spatial.js)、[果樹](src/simulation/environment.js)、[小花](src/simulation/ecology.js)、[茂み](src/simulation/bushes.js)、[種の飛行と発芽](src/simulation/dispersal.js)に反映する。[リスの運搬と回収](src/simulation/squirrels.js)は[来訪中の移動](src/simulation/outings.js)と環境更新に合わせ、[手元の実](src/rendering/outings.js)と[隠した土や小川、下草](src/rendering/landscape.js)を描き分ける。 |
+| [花と生き物](docs/coevolution.md) | [地区ごとの蝶の好み、小虫と水辺の食物連鎖](src/simulation/coevolution.js)を[蝶の訪花と受粉](src/simulation/pollinators.js)やカエルの来訪に使う。群れの花色の好みは観察、注光、[手で運ぶ種の選択](src/character/social-plans.js)に反映する。[蝶の羽](src/rendering/emergence.js)と[小虫やシラサギ](src/rendering/coevolution.js)は[庭の描画](src/rendering/renderer.js)で奥行き順に重ねる。 |
+
+[土地の調査](src/ui/inspection.js)は地点ごとの記録を読み、広場の由来や建物の使い道、草木や生き物の変化を表示する。[保存の検証](src/persistence/storage.js)は各処理の検証関数を呼び、途中の作業と参照先を照合する。計算版60〜63の書き込み可能な庭では、[庭の設定](src/ui/game.js)から[計算版64への更新](src/persistence/upgrade.js)を選べる。更新前の庭と、新しい記録を初期化した移行先の両方を検証してから反映する。
+
 ## テスト
 
 [実行手順](README.md#テスト)と[変更対象ごとの確認項目](AGENTS.md#確認の選び方)を参照する。コマンドは [package.json](package.json) で定義する。
@@ -39,7 +53,7 @@
 |---|---|
 | [tests/unit/](tests/unit/) | 行動選択・生態・描画計算・保存など、個別の処理を検証 |
 | [tests/integration/](tests/integration/) | 作業途中の保存・再開、破損からの復旧、交流や自然の開花と記録の連携を検証 |
-| [tests/longrun/](tests/longrun/) | 複数の気候・シードで生活の継続、[群れの規模と世代交代](tests/longrun/flocks.test.js)、植物の世代交代、余暇の変化を検証 |
+| [tests/longrun/](tests/longrun/) | 複数の気候・シードで生活の継続、[群れの規模と世代交代](tests/longrun/flocks.test.js)、植物の世代交代、余暇の変化、[発明と生態の一年](tests/longrun/living-garden.test.js)、[蝶の行き先と受粉](tests/longrun/pond-and-pollen.test.js)を検証 |
 | [tests/visual/](tests/visual/) | [ブラウザ試験の入口](tests/visual/browser-check.mjs)からChromeで操作・描画・保存を検証 |
 | [tests/support/](tests/support/) | 試験用の庭や[読み書きの失敗を再現できる保存先](tests/support/memory-storage.js)など、試験間で共有する処理 |
 

@@ -2,6 +2,7 @@ import { nextRandom } from '../core/random.js';
 import { isClaimed } from '../simulation/actors.js';
 import { canPlant } from '../progression/lineage.js';
 import { flowerSiteQuality } from '../simulation/ecology.js';
+import { flowerPreference } from '../simulation/coevolution.js';
 import { recordEvent } from '../simulation/events.js';
 import { neutralHeritage } from '../simulation/heritage.js';
 import { canRelocateTo } from '../simulation/homes.js';
@@ -9,6 +10,7 @@ import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation
 import { dayInfo, daylight } from '../simulation/time.js';
 import { rememberLeisure } from '../simulation/friends.js';
 import { completePlay, plantingPlace, PLAY_STEPS, react, rememberChoice } from './social.js';
+import { favoriteFlower } from './flower-memory.js';
 import { detourFlowerAtStop, flowerAtStop, strollPath, strollPlan, strollStep } from './walks.js';
 
 const PAUSE_TICKS = 12;
@@ -55,16 +57,27 @@ function plantingSites(world) {
   return sites.sort(byDistance(c));
 }
 
-function plantingPlan(world) {
+export function plantingPlan(world) {
   const s = world.social, c = world.character;
-  if (!Object.values(s.learned).some(list => list.length >= 3)) return null;
+  const learned = Object.values(s.learned).some(list => list.length >= 3);
+  const favorite = world.simulationVersion >= 64 ? favoriteFlower(world.actor ?? world.characters[0]) : null;
+  const revisit = favorite?.visits >= 2 && distance(c, favorite) <= 6;
+  if (!learned && !revisit) return null;
   const seeds = world.flowerSeeds.filter(seed => seed.flight === 0 && !seed.plantedBy
-    && distance(c, seed) <= 7).sort(byDistance(c));
+    && distance(c, seed) <= 7).map(seed => {
+    const preference = flowerPreference(world, seed);
+    return { seed, preference, cost: distance(c, seed) - 3 * preference };
+  });
   if (!seeds.length) return null;
-  const sites = plantingSites(world);
-  for (const seed of seeds) {
+  const nearest = byDistance(c);
+  seeds.sort((a, b) => a.cost - b.cost || nearest(a.seed, b.seed));
+  const sites = learned ? plantingSites(world) : [];
+  // 元の株がまだあれば隣に、空いていればその跡にもまける。記憶のIDや時刻を持ち運ばない。
+  const around = revisit ? [point(favorite), ...neighbors(world, favorite.x, favorite.y).sort(nearest), ...sites] : sites;
+  for (const { seed, preference } of seeds) {
     if (world.characters?.some(a => a.social.task?.seedId === seed.id)) continue;
-    const site = sites.find(p => suitable(world, p, seed) && findPath(world, seed, p));
+    const candidates = preference >= .4 ? around : sites;
+    const site = candidates.find(p => suitable(world, p, seed) && findPath(world, seed, p));
     if (site && findPath(world, c, seed)) return { kind: 'pick', seedId: seed.id, target: point(seed), site };
   }
   return null;

@@ -29,24 +29,26 @@ function compareChoice(world, b, trails, stats) {
     : { ...tile, flowerGlow: trails[i]?.strength > 0 ? trails[i] : undefined });
   assert.equal(chooseFlower({ ...world, tiles }, b, available).id, b.targetFlowerId);
   const withoutGlow = { ...world, tiles: tiles.map(t => t.flowerGlow ? { ...t, flowerGlow: undefined } : t) };
-  const withoutOpening = { ...world, tiles, simulationVersion: 54 };
-  // 他方の条件を保って一つずつ外す。同じ選択に両方の効果が出ることもある。
+  const alwaysOpen = available.map(f => ({ ...f, heritage: { ...f.heritage, bloomTime: 'any' } }));
+  const withoutPreference = { ...world, tiles, coevolution: { ...world.coevolution, visitor: null } };
+  // 計算版を戻すと花弁と蝶の好みが同時に外れるので、他の条件を保って一つずつ比べる。
   const changed = [];
   if (chooseFlower(withoutGlow, b, available).id !== b.targetFlowerId) changed.push(stats.glow);
-  if (chooseFlower(withoutOpening, b, available).id !== b.targetFlowerId) changed.push(stats.opening);
+  if (chooseFlower({ ...world, tiles }, b, alwaysOpen).id !== b.targetFlowerId) changed.push(stats.opening);
+  if (chooseFlower(withoutPreference, b, available).id !== b.targetFlowerId) changed.push(stats.preference);
   for (const effect of changed) effect.changed++;
   return changed;
 }
 
 test('一年の浮き葉、蝶の行き先、蛍が通る花あかり、開花した子株の色を観測する', t => {
-  let glowVisits = 0, openingVisits = 0, nearTrails = 0, open = 0;
+  let glowVisits = 0, openingVisits = 0, preferenceVisits = 0, nearTrails = 0, open = 0;
   for (const seed of [DEFAULT_CONFIG.seed, '花粉と水鏡']) for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed, climate });
     const water = [], days = new Set();
     const blooms = new Set(), colors = new Set(), inherited = new Set();
     const fireflies = new Set();
     const effect = () => ({ changed: 0, completed: 0, crossed: 0 });
-    const stats = { seed, climate, choices: 0, glow: effect(), opening: effect(), pads: 0, open: 0 };
+    const stats = { seed, climate, choices: 0, glow: effect(), opening: effect(), preference: effect(), pads: 0, open: 0 };
     for (const [i, tile] of world.tiles.entries()) if (tile.terrain === 'water') {
       const x = i % world.width, y = Math.floor(i / world.width);
       water.push({ x, y, h: hash(x, y, seedNumber(seed)) });
@@ -95,13 +97,15 @@ test('一年の浮き葉、蝶の行き先、蛍が通る花あかり、開花�
       blooms: blooms.size, colors: colors.size, newColors: inherited.size }));
     assert.ok(inherited.size > 0, '基本色のほかにも親と土地から生まれた色が咲く');
     assert.ok(days.size > 1 && stats.pads > 0);
-    for (const { changed, completed, crossed } of [stats.glow, stats.opening]) {
+    for (const { changed, completed, crossed } of [stats.glow, stats.opening, stats.preference]) {
       assert.ok(crossed <= completed && completed <= changed && changed <= stats.choices);
     }
     glowVisits += stats.glow.completed;
     openingVisits += stats.opening.completed;
+    preferenceVisits += stats.preference.completed;
+    assert.equal(world.coevolution.patches.reduce((sum, p) => sum + p.visits, 0), world.stats.butterflyVisits);
     nearTrails += fireflies.size;
     open += stats.open;
   }
-  assert.ok(glowVisits && openingVisits && nearTrails && open);
+  assert.ok(glowVisits && openingVisits && preferenceVisits && nearTrails && open);
 });

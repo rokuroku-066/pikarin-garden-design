@@ -12,6 +12,7 @@ import { flowerMoistureGap, heritageGrowthFactor, addGroundMaterial } from './he
 import { weatherNest } from './nest-furnishing.js';
 import { FLOWER_UPKEEP, flowerRootCounts, releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
 import { fadeFlowerGlow } from './flower-glow.js';
+import { rootDeficit } from './landscape.js';
 import { autumnLeafCover, fadeSeasonGround, bloomWave, applyBloomWave } from './seasons.js';
 export { updateNestComfort } from './homes.js';
 
@@ -167,7 +168,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     const decay = FLOWER_LIGHT_DECAY * (1.5 - (flower.heritage?.retention ?? 0.5));
     flower.lightReserve = Math.max(0, flower.lightReserve - decay);
     const tile = tileAt(world, flower.x, flower.y);
-    const quality = flowerSiteQuality(tile, flower.kind, flower.heritage);
+    const quality = flowerSiteQuality(tile, flower.kind, flower.heritage) * (1 - rootDeficit(world, flower, flower.kind) * .46);
     const warmth = flowerWarmth(flower.kind, season);
     const capacity = quality * (0.2 + warmth * 0.8);
     flower.vitality = clamp(flower.vitality + (capacity - flower.vitality) * 0.035);

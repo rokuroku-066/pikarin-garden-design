@@ -5,6 +5,15 @@ import { WIDTH, HEIGHT, PREVIOUS_WIDTH } from '../../src/core/config.js';
 import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
 import { memoryStorage } from '../support/memory-storage.js';
 import { previousGarden } from '../support/previous-garden.js';
+import { upgradeGarden } from '../../src/persistence/upgrade.js';
+
+// 旧地図の保存には48×36の浸食や土の配列がない。拡張後も保存時の計算版を使う。
+function beforeLandscape() {
+  const w = createWorld();
+  w.simulationVersion = 63;
+  for (const key of ['landscape', 'squares', 'invention', 'coevolution']) delete w[key];
+  return w;
+}
 
 for (const version of [51, 52]) test(`計算版${version}の移動中の庭を40×30から48×36に一度だけ広げる`, () => {
   const old = previousGarden(createWorld({ seed: 'map-border-resume' }));
@@ -30,8 +39,20 @@ for (const version of [51, 52]) test(`計算版${version}の移動中の庭を40
   assert.ok(resumed.stats.steps > old.stats.steps);
 });
 
+test('計算版64に更新する前に旧地図を拡張し、浸食量を全マスに用意する', () => {
+  const old = previousGarden(beforeLandscape());
+  assert.equal(upgradeGarden(old), false);
+  assert.equal(old.simulationVersion, 63);
+  const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(old) });
+  const { world } = loadWorld(storage);
+  assert.ok(upgradeGarden(world));
+  assert.equal(world.landscape.channels.length, WIDTH * HEIGHT);
+  assert.ok(saveWorld(world, storage).ok);
+  assert.deepEqual(loadWorld(storage).world, world);
+});
+
 test('旧地図の検証や拡張が失敗したら、正常な予備から広げる', () => {
-  const current = createWorld(), old = previousGarden(current), good = JSON.stringify(old);
+  const current = beforeLandscape(), old = previousGarden(current), good = JSON.stringify(old);
   for (const mutate of [
     w => { w.character.memory = [{ x: PREVIOUS_WIDTH, y: 0, fruit: 1, lastSeen: 0 }]; },
     w => { w.tiles.pop(); },
@@ -55,7 +76,7 @@ test('旧地図の検証や拡張が失敗したら、正常な予備から広�
 });
 
 test('退出中の蝶と小鳥は現在位置から拡張後の庭の外へ飛ぶ', () => {
-  const old = previousGarden(createWorld());
+  const old = previousGarden(beforeLandscape());
   old.butterflies = [{ x: 39, y: 12 }, { x: 15, y: 29 }].map(({ x, y }, id) => ({
     id, x, y, phase: 'leave', remainingTicks: 0, roamTicks: 0, visitTicks: 0, targetFlowerId: null, lastFlowerId: null,
     destination: id === 0 ? { x: 41, y } : { x, y: 31 },

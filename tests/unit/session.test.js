@@ -9,7 +9,7 @@ import { createGardenSession } from '../../src/persistence/session.js';
 test('対応外の保存とバックアップをv4の庭として開かない', async () => {
   const current = createWorld();
   assert.equal(current.version, 4);
-  assert.equal(current.simulationVersion, 63);
+  assert.equal(current.simulationVersion, 64);
   for (const [version, simulationVersion] of [
     [1, 43], [2, 52], [3, 62], [3, SIMULATION_VERSION], [5, SIMULATION_VERSION], [4, 50], [4, SIMULATION_VERSION + 1],
   ]) {
@@ -76,7 +76,7 @@ test('現行バックアップは先頭個体の参照を復元し、破損は�
 });
 
 for (const [source, name] of [['primary', '主保存'], ['backup', '予備']]) {
-  for (const version of [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, SIMULATION_VERSION]) test('IndexedDBの' + name + 'から計算版' + version + 'のまま庭を再開する', async t => {
+  for (const version of [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, SIMULATION_VERSION]) test('IndexedDBの' + name + 'から計算版' + version + 'のまま庭を再開する', async t => {
     const current = createWorld();
     current.simulationVersion = version;
     const original = snapshot(current);

@@ -4,6 +4,7 @@ import { hashString } from '../core/random.js';
 import { distance, neighbors, tileAt } from './spatial.js';
 import { traitValue } from './heritage.js';
 import { flowerOffspring, openPlantingSite } from '../progression/lineage.js';
+import { rootDeficit } from './landscape.js';
 
 export const MAX_FLOWER_SEEDS = 96;
 export const FLOWER_SEED_LIFETIME = TICKS_PER_DAY * 12;
@@ -32,6 +33,10 @@ export function gardenWind(world) {
       const across = Math.abs((x - plant.x) * dy - (y - plant.y) * dx);
       if (along < 0 || along > 5 || across > 2) continue;
       shelter += (1 - along / 6) * (1 - across / 3) * plant.growth * plant.vitality * 0.5;
+      // 葉の茂った低木の風下は、地面近くを飛ぶ綿毛がとどまりやすい。
+      if (world.simulationVersion >= 64 && plant.reserve > .2 && plant.growth > .55 && along > 0) {
+        shelter += (1 - along / 6) * (1 - across / 3) * plant.growth * plant.vitality * .55;
+      }
     }
     return { dx, dy, strength: strength * (1 - clamp(shelter, 0, 0.85)), shelter: clamp(shelter) };
   }
@@ -169,7 +174,8 @@ export function updateFlowerSeeds(world, siteQuality, season, roots = flowerRoot
     const suitable = !occupied.has(key) && distanceToHome(world, seed) >= 2
       && tile.wear < 0.5 && tile.fertility >= 0.2 && tile.shade <= 0.75 && tile.moisture >= 0.18
       && (tile.shallow ?? 0) < 0.35
-      && warm > 0.35 && siteQuality(tile, seed.kind, seed.heritage) / share > FLOWER_UPKEEP;
+      && warm > 0.35 && siteQuality(tile, seed.kind, seed.heritage)
+        * (1 - rootDeficit(world, seed, seed.kind) * .46) / share > FLOWER_UPKEEP;
     if (seed.age >= 240 && suitable && world.flowers.length + newborn.length < MAX_FLOWERS) {
       newborn.push({ id: world.nextFlowerId++, x: seed.x, y: seed.y, kind: seed.kind,
         phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4, lightReserve: 0, pollination: 0,

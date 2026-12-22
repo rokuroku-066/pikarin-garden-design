@@ -4,6 +4,7 @@ import { hashString, randomInt } from '../core/random.js';
 import { distance, fixtureAt, tileAt } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEventAt } from './events.js';
+import { BUSH_ROOTS, rootDeficit } from './landscape.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
@@ -105,7 +106,7 @@ function spreadBush(world, bush, survivors, newborn) {
     if (range < 4 || range > 6 || !hasRoom(world, point, [...survivors, ...newborn])) continue;
     const tile = tileAt(world, point.x, point.y);
     if ((tile.shallow ?? 0) >= 0.35) continue;
-    if (tile.wear >= 0.4 || siteQuality(tile, bush.kind) <= 0.16) continue;
+    if (tile.wear >= 0.4 || siteQuality(tile, bush.kind) * (1 - rootDeficit(world, point, BUSH_ROOTS) * .35) <= 0.16) continue;
     const id = world.nextBushId++;
     newborn.push({ id, ...point, kind: bush.kind,
       shape: hashString(`${world.config.seed}:bush-child:${id}:${point.x}:${point.y}`),
@@ -129,7 +130,7 @@ export function updateBushes(world, light = daylight(world), season = seasonInfo
       + previous.reduce((sum, other) => other.id === bush.id ? sum : sum
         + Math.max(0, 1 - distance(bush, other) / 4) * other.growth * other.vitality, 0);
     const quality = siteQuality(tile, bush.kind, bush.heritage) * (1 - (tile.shallow ?? 0) * 0.25)
-      / (1 + pressure * 0.45);
+      / (1 + pressure * 0.45) * (1 - rootDeficit(world, bush, BUSH_ROOTS) * .35);
     const warmth = clamp((season.temperature - (5 + bush.kind * 2)) / 9);
     const capacity = quality * (0.3 + warmth * 0.7);
     bush.vitality = clamp(bush.vitality + (capacity - bush.vitality) * 0.01);

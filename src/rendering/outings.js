@@ -87,15 +87,22 @@ export function addVisitors(objects, world, tile, time, companion) {
   }
   const bob = time && !jump && Math.floor(time / 450) % 2;
   const left = cx - radius, top = foot - sprite.length - jump - bob;
+  function drawGuest(ctx) {
+    paintPixels(ctx, sprite, colors, left, top, mirror);
+    if (g.kind === 'squirrel' && world.simulationVersion >= 64 && world.landscape.carry) {
+      paintPixels(ctx, ['   gg ', '  d   ', ' #### ', '#wffo#', '#foor#', ' #### '],
+        colors, cx + (mirror ? -9 : 3), foot - 8 - jump - bob, mirror);
+    }
+  }
   objects.push({ kind: 'guest', y: y + .8, index: -2, draw(ctx) {
     dot(ctx, '#29473138', cx - 7, foot - 1, 14, 2);
-    paintPixels(ctx, sprite, colors, left, top, mirror);
+    drawGuest(ctx);
   }, reveal(ctx) {
     // 注目中だけ枝葉の手前にも縁を付けて描く。影は奥行き順の一枚だけ。
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
       paintPixels(ctx, sprite, rim, left + dx, top + dy, mirror);
     }
-    paintPixels(ctx, sprite, colors, left, top, mirror);
+    drawGuest(ctx);
   } });
   return objects.at(-1);
 }
