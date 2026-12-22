@@ -59,7 +59,7 @@ test('完成記録と現物の時刻・作り手・群れ・場所を照合し�
     copy.records.memories.findLast(e => e.type === 'settlement')[key]++;
     assert.equal(storyPicture(copy, camera), undefined);
   }
-  for (const key of ['center', 'overview', 'selection', 'right', 'bottom']) {
+  for (const key of ['center', 'overview', 'selection', 'right']) {
     assert.equal(storyPicture(w, { ...camera, [key]: 1 }), undefined);
   }
   assert.equal(storyPicture(w, { actorId: 1, tour: { shot: { key: 1, story: 'birth' } } }), undefined);
@@ -208,7 +208,7 @@ test('持ち出し前の不足と雨、足場の冠水、存在しない担当�
   assert.equal(w.character.carrying, null);
 });
 
-test('草原・森・水辺で集落が異なり、貯蔵庫は在庫と鮮度を描く。通常幅と狭幅で再描画が一致する', () => {
+test('草原・森・水辺で集落が異なり、貯蔵庫は在庫と鮮度を描く。再描画が一致する', () => {
   for (const [terrain, kind] of [['meadow', 'arch'], ['grove', 'lodge'], ['waterside', 'lookout']]) {
     const world = startBuilding(terrain), [site] = world.settlements;
     assert.equal(site.kind, kind);
@@ -217,91 +217,86 @@ test('草原・森・水辺で集落が異なり、貯蔵庫は在庫と鮮度�
     for (let id = 2; id <= 4; id++) {
       world.population.history.push({ id, generation: id - 1, traits: { appearance: { cheek: 'peach' } } });
     }
-    for (const tile of [8, 12]) {
-      site.renovations = [];
-      const render = kind => {
-        const objects = [], pixels = [];
-        const ctx = { fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
-        addSettlements(objects, world, tile, 700, figures);
-        const item = objects.find(entry => entry.kind === kind);
-        item.draw(ctx);
-        if (kind === 'cache') assert.ok(item.y <= figures[0].depth);
-        return pixels;
-      };
-      let previous;
-      for (let i = 0; i <= 4; i++) {
-        site.parts = Array.from({ length: i }, (_, n) => ({ tick: n * TICKS_PER_DAY }));
-        const before = structuredClone(world);
-        const pixels = render('settlement');
-        assert.notDeepEqual(previous, pixels);
-        assert.deepEqual(pixels, render('settlement'));
-        assert.deepEqual(world, before);
-        previous = pixels;
-      }
-      let border = render('border');
-      assert.ok(border.length > 0);
-      for (let id = 1; id <= 4; id++) {
-        if (id === 4) site.renovations.shift();
-        site.renovations.push({ slot: (id - 1) % 3, id, tick: TICKS_PER_DAY * (id + 4), remade: id === 4 });
-        const before = structuredClone(world);
-        const image = render('settlement'), edge = render('border');
-        assert.notDeepEqual(previous, image);
-        assert.notDeepEqual(border, edge);
-        assert.deepEqual(image, render('settlement'));
-        assert.deepEqual(edge, render('border'));
-        const preview = [];
-        const canvas = { getContext: () => ({ fillRect(...args) { preview.push([this.fillStyle, ...args]); } }) };
-        paintSettlement(canvas, world, site);
-        assert.ok(preview.every(([color, x, y, w, h]) =>
-          color && x >= 0 && y >= 0 && x + w <= canvas.width && y + h <= canvas.height));
-        assert.deepEqual(world, before);
-        previous = image;
-        border = edge;
-      }
-      fruits.length = 0;
-      const sizes = [];
-      for (const freshness of [1, 0.55, 0.2]) {
-        fruits.push({ freshness });
-        const pixels = render('cache');
-        assert.ok(pixels.some(([color]) => color === ['#ff8743', '#ba703d', '#978267'][sizes.length]));
-        sizes.push(pixels.length);
-      }
-      assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2]);
+    site.renovations = [];
+    const render = kind => {
+      const objects = [], pixels = [];
+      const ctx = { fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
+      addSettlements(objects, world, 12, 700, figures);
+      const item = objects.find(entry => entry.kind === kind);
+      item.draw(ctx);
+      if (kind === 'cache') assert.ok(item.y <= figures[0].depth);
+      return pixels;
+    };
+    let previous;
+    for (let i = 0; i <= 4; i++) {
+      site.parts = Array.from({ length: i }, (_, n) => ({ tick: n * TICKS_PER_DAY }));
+      const before = structuredClone(world);
+      const pixels = render('settlement');
+      assert.notDeepEqual(previous, pixels);
+      assert.deepEqual(pixels, render('settlement'));
+      assert.deepEqual(world, before);
+      previous = pixels;
     }
+    let border = render('border');
+    assert.ok(border.length > 0);
+    for (let id = 1; id <= 4; id++) {
+      if (id === 4) site.renovations.shift();
+      site.renovations.push({ slot: (id - 1) % 3, id, tick: TICKS_PER_DAY * (id + 4), remade: id === 4 });
+      const before = structuredClone(world);
+      const image = render('settlement'), edge = render('border');
+      assert.notDeepEqual(previous, image);
+      assert.notDeepEqual(border, edge);
+      assert.deepEqual(image, render('settlement'));
+      assert.deepEqual(edge, render('border'));
+      const preview = [];
+      const canvas = { getContext: () => ({ fillRect(...args) { preview.push([this.fillStyle, ...args]); } }) };
+      paintSettlement(canvas, world, site);
+      assert.ok(preview.every(([color, x, y, w, h]) =>
+        color && x >= 0 && y >= 0 && x + w <= canvas.width && y + h <= canvas.height));
+      assert.deepEqual(world, before);
+      previous = image;
+      border = edge;
+    }
+    const sizes = [];
+    for (const freshness of [1, 0.55, 0.2]) {
+      fruits.push({ freshness });
+      const pixels = render('cache');
+      assert.ok(pixels.some(([color]) => color === ['#ff8743', '#ba703d', '#978267'][sizes.length]));
+      sizes.push(pixels.length);
+    }
+    assert.ok(sizes[0] < sizes[1] && sizes[1] < sizes[2]);
   }
 });
 
 test('水辺の展望台は岸まで板を渡し、仕上げで手すりを付ける。池の向こうや陸地だけには架けない', () => {
   const w = startBuilding('waterside'), [site] = w.settlements;
-  const render = tile => {
+  const render = () => {
     const objects = [], pixels = [];
-    addSettlements(objects, w, tile, 0, []);
+    addSettlements(objects, w, 12, 0, []);
     objects.find(item => item.kind === 'bridge')?.draw({ fillRect(...args) { pixels.push(args); } });
     return pixels;
   };
   site.parts = [{}, {}, {}];
-  assert.ok(render(12).length > 0, '標準の水辺では岸の展望台へ陸から架かる');
-  for (const tile of [8, 12]) {
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, shallow: 0 });
-      site.parts = [{}, {}, {}];
-      assert.deepEqual(render(tile), []);
-      const shore = tileAt(w, site.x + 3 * dx, site.y + 3 * dy);
-      Object.assign(shore, { shore: true, shallow: 0.4 });
-      site.parts.pop();
-      assert.deepEqual(render(tile), []);
-      site.parts.push({});
-      const boards = render(tile);
-      assert.ok(boards.length > 0);
-      site.parts.push({});
-      const before = structuredClone(w);
-      const finished = render(tile);
-      assert.ok(finished.length > boards.length);
-      assert.deepEqual(w, before);
-      shore.shallow = 0;
-      assert.deepEqual(render(tile), finished);
-      tileAt(w, site.x + dx, site.y + dy).terrain = 'water';
-      assert.deepEqual(render(tile), []);
-    }
+  assert.ok(render().length > 0, '標準の水辺では岸の展望台へ陸から架かる');
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, shallow: 0 });
+    site.parts = [{}, {}, {}];
+    assert.deepEqual(render(), []);
+    const shore = tileAt(w, site.x + 3 * dx, site.y + 3 * dy);
+    Object.assign(shore, { shore: true, shallow: 0.4 });
+    site.parts.pop();
+    assert.deepEqual(render(), []);
+    site.parts.push({});
+    const boards = render();
+    assert.ok(boards.length > 0);
+    site.parts.push({});
+    const before = structuredClone(w);
+    const finished = render();
+    assert.ok(finished.length > boards.length);
+    assert.deepEqual(w, before);
+    shore.shallow = 0;
+    assert.deepEqual(render(), finished);
+    tileAt(w, site.x + dx, site.y + dy).terrain = 'water';
+    assert.deepEqual(render(), []);
   }
 });

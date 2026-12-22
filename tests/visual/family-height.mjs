@@ -24,35 +24,32 @@ function family() {
 }
 
 export async function familyHeightCase(isolatedPage, screenshot, width) {
-  const compact = width < 400;
   const world = family();
-  const { page, context } = await isolatedPage({ width, height: width === 320 ? 568 : 800 },
-    { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     const sheet = page.locator('#sheet-content'), panel = sheet.locator('.family-height');
     const slider = panel.getByRole('slider');
     const image = () => panel.locator('canvas').evaluate(canvas => canvas.toDataURL());
     const before = await savedWorld(page);
-    await press(page.locator('#companions'));
-    await press(sheet.locator('[data-actor="3"]'));
-    await press(sheet.getByRole('button', { name: '家系図', exact: true }));
+    await page.locator('#companions').click();
+    await sheet.locator('[data-actor="3"]').click();
+    await sheet.getByRole('button', { name: '家系図', exact: true }).click();
     await panel.evaluate(el => el.scrollIntoView({ block: 'center' }));
     assert(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.match(await panel.textContent(), /3号 · 0日齢1号3号2号ふたりより小さい/);
     const first = await image();
     await screenshot(page, 'family-height-baby-' + width);
-    await press(panel.getByRole('button', { name: '成体' }));
+    await panel.getByRole('button', { name: '成体' }).click();
     assert.match(await slider.getAttribute('aria-valuetext'), /2日齢、ふたりを追いこした/);
     assert(await image() !== first);
     await screenshot(page, 'family-height-adult-' + width);
     await slider.press('ArrowLeft');
     assert.match(await slider.getAttribute('aria-valuetext'), /1.9日齢/);
-    await press(panel.getByRole('button', { name: '誕生' }));
+    await panel.getByRole('button', { name: '誕生' }).click();
     assert(await image() === first, '誕生に戻すと同じ絵になる');
-    await press(sheet.locator('[data-kin="1"]'));
+    await sheet.locator('[data-kin="1"]').click();
     assert.equal(await panel.count(), 0);
-    await press(sheet.locator('[data-kin="3"]'));
+    await sheet.locator('[data-kin="3"]').click();
     assert(await image() === first, '親の家系図から戻っても同じ絵になる');
     assert.deepEqual(await savedWorld(page), before);
 

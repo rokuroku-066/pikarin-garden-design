@@ -119,84 +119,82 @@ async function renderJourney(page, samples) {
     const checks = [], scenes = [], failures = [];
     const check = (ok, message) => { if (!ok) failures.push(message); };
     const equal = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact });
-      let fractional = 0, draws = 0;
-      const fill = ctx.fillRect.bind(ctx);
-      ctx.fillRect = (...args) => {
-        if (!args.every(Number.isInteger)) fractional++;
-        return fill(...args);
-      };
-      const render = (world, time = 0) => {
-        const before = JSON.stringify(world);
-        renderer.render(world, time); draws++;
-        check(JSON.stringify(world) === before, `${size}: 描画が世界/RNGを変更`);
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      // 他の描画検査と同じく、初回のCanvas読出し経路が安定してから画素を比較する。
-      for (let i = 0; i < 3; i++) render(snapshots[0].world);
-      const crops = [];
-      for (const sample of snapshots) {
-        const pixels = render(sample.world);
-        check(equal(pixels, render(sample.world)), `${size}/${sample.label}: 再描画一致`);
-        const validation = validateWorld(sample.world);
-        const loaded = restoreWorld(JSON.parse(JSON.stringify(sample.world)));
-        check(validation.ok && loaded.world, `${size}/${sample.label}: 保存再開`);
-        if (loaded.world) check(equal(pixels, render(loaded.world)), `${size}/${sample.label}: 再開画素`);
-        scenes.push({ name: `butterfly-${size}-${sample.label.replaceAll(' ', '-')}`, data: canvas.toDataURL() });
-        if (sample.world.butterflies.length && sample.label !== 'arrival at edge') {
-          const empty = structuredClone(sample.world); empty.butterflies = [];
-          check(!equal(pixels, render(empty)), `${size}/${sample.label}: 実際に蝶が見える`);
-        }
-        const point = sample.world.butterflies[0] ?? sample.world.nest;
-        crops.push({ label: sample.label, data: new Uint8ClampedArray(pixels), point });
+    const tile = 12;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas);
+    let fractional = 0, draws = 0;
+    const fill = ctx.fillRect.bind(ctx);
+    ctx.fillRect = (...args) => {
+      if (!args.every(Number.isInteger)) fractional++;
+      return fill(...args);
+    };
+    const render = (world, time = 0) => {
+      const before = JSON.stringify(world);
+      renderer.render(world, time); draws++;
+      check(JSON.stringify(world) === before, '描画が世界/RNGを変更');
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    // 他の描画検査と同じく、初回のCanvas読出し経路が安定してから画素を比較する。
+    for (let i = 0; i < 3; i++) render(snapshots[0].world);
+    const crops = [];
+    for (const sample of snapshots) {
+      const pixels = render(sample.world);
+      check(equal(pixels, render(sample.world)), `${sample.label}: 再描画一致`);
+      const validation = validateWorld(sample.world);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(sample.world)));
+      check(validation.ok && loaded.world, `${sample.label}: 保存再開`);
+      if (loaded.world) check(equal(pixels, render(loaded.world)), `${sample.label}: 再開画素`);
+      scenes.push({ name: `butterfly-normal-${sample.label.replaceAll(' ', '-')}`, data: canvas.toDataURL() });
+      if (sample.world.butterflies.length && sample.label !== 'arrival at edge') {
+        const empty = structuredClone(sample.world); empty.butterflies = [];
+        check(!equal(pixels, render(empty)), `${sample.label}: 実際に蝶が見える`);
       }
-      // 他のアニメーションを除いた蝶だけで、悪天候の退出・徘徊の羽ばたきを検出する。
-      for (const label of ['wandering inside', 'leaving in rain']) {
-        const sample = snapshots.find(item => item.label === label), butterfly = sample.world.butterflies[0];
-        const isolated = document.createElement('canvas'); isolated.width = 640; isolated.height = 480;
-        const drawing = isolated.getContext('2d', { willReadFrequently: true });
-        const before = JSON.stringify(sample.world);
-        drawButterfly(drawing, butterfly, sample.world, tile, 0);
-        const open = drawing.getImageData(0, 0, 640, 480).data;
-        drawing.clearRect(0, 0, 640, 480);
-        drawButterfly(drawing, butterfly, sample.world, tile, 140);
-        check(!equal(open, drawing.getImageData(0, 0, 640, 480).data), `${size}/${label}: 羽ばたき`);
-        check(JSON.stringify(sample.world) === before, `${size}/${label}: 単体描画不変`);
-      }
-      const sheet = document.createElement('canvas'); sheet.width = 768; sheet.height = Math.ceil(crops.length / 4) * 216;
-      const out = sheet.getContext('2d'); out.imageSmoothingEnabled = false;
-      out.fillStyle = '#edf0df'; out.fillRect(0, 0, sheet.width, sheet.height);
-      const scratch = document.createElement('canvas'); scratch.width = canvas.width; scratch.height = canvas.height;
-      for (const [index, crop] of crops.entries()) {
-        scratch.getContext('2d').putImageData(new ImageData(crop.data, canvas.width, canvas.height), 0, 0);
-        const x = index % 4 * 192, y = Math.floor(index / 4) * 216;
-        out.fillStyle = '#34462d'; out.font = '12px sans-serif'; out.fillText(crop.label, x + 4, y + 16);
-        const px = 24 + Math.round((crop.point.x + .5) * tile), py = 44 + Math.round((crop.point.y + .5) * tile);
-        out.drawImage(scratch, px - 32, py - 40, 64, 64, x, y + 22, 192, 192);
-      }
-      scenes.push({ name: `butterfly-journey-${size}`, data: sheet.toDataURL() });
-      // 同じ範囲を見続ける列も残し、蝶を中心にした拡大だけで移動を説明しない。
-      const entry = snapshots.find(item => item.label === 'arrival at edge').world.butterflies[0];
-      const fixedX = Math.max(5, Math.min(snapshots[0].world.width - 6, entry.x));
-      const fixedY = Math.max(5, Math.min(snapshots[0].world.height - 6, entry.y));
-      const fixed = document.createElement('canvas'); fixed.width = 768; fixed.height = Math.ceil(crops.length / 3) * 280;
-      const fixedCtx = fixed.getContext('2d'); fixedCtx.imageSmoothingEnabled = false;
-      fixedCtx.fillStyle = '#edf0df'; fixedCtx.fillRect(0, 0, fixed.width, fixed.height);
-      for (const [index, crop] of crops.entries()) {
-        scratch.getContext('2d').putImageData(new ImageData(crop.data, canvas.width, canvas.height), 0, 0);
-        const x = index % 3 * 256, y = Math.floor(index / 3) * 280;
-        fixedCtx.fillStyle = '#34462d'; fixedCtx.font = '12px sans-serif'; fixedCtx.fillText(crop.label, x + 4, y + 16);
-        const px = 24 + Math.round((fixedX + .5) * tile), py = 44 + Math.round((fixedY + .5) * tile);
-        fixedCtx.drawImage(scratch, px - 64, py - 64, 128, 128, x, y + 22, 256, 256);
-      }
-      scenes.push({ name: `butterfly-fixed-journey-${size}`, data: fixed.toDataURL() });
-      check(fractional === 0, `${size}: 整数ドット ${fractional}`);
-      checks.push({ size, draws, fractional });
+      const point = sample.world.butterflies[0] ?? sample.world.nest;
+      crops.push({ label: sample.label, data: new Uint8ClampedArray(pixels), point });
     }
+    // 他のアニメーションを除いた蝶だけで、悪天候の退出・徘徊の羽ばたきを検出する。
+    for (const label of ['wandering inside', 'leaving in rain']) {
+      const sample = snapshots.find(item => item.label === label), butterfly = sample.world.butterflies[0];
+      const isolated = document.createElement('canvas'); isolated.width = 640; isolated.height = 480;
+      const drawing = isolated.getContext('2d', { willReadFrequently: true });
+      const before = JSON.stringify(sample.world);
+      drawButterfly(drawing, butterfly, sample.world, tile, 0);
+      const open = drawing.getImageData(0, 0, 640, 480).data;
+      drawing.clearRect(0, 0, 640, 480);
+      drawButterfly(drawing, butterfly, sample.world, tile, 140);
+      check(!equal(open, drawing.getImageData(0, 0, 640, 480).data), `${label}: 羽ばたき`);
+      check(JSON.stringify(sample.world) === before, `${label}: 単体描画不変`);
+    }
+    const sheet = document.createElement('canvas'); sheet.width = 768; sheet.height = Math.ceil(crops.length / 4) * 216;
+    const out = sheet.getContext('2d'); out.imageSmoothingEnabled = false;
+    out.fillStyle = '#edf0df'; out.fillRect(0, 0, sheet.width, sheet.height);
+    const scratch = document.createElement('canvas'); scratch.width = canvas.width; scratch.height = canvas.height;
+    for (const [index, crop] of crops.entries()) {
+      scratch.getContext('2d').putImageData(new ImageData(crop.data, canvas.width, canvas.height), 0, 0);
+      const x = index % 4 * 192, y = Math.floor(index / 4) * 216;
+      out.fillStyle = '#34462d'; out.font = '12px sans-serif'; out.fillText(crop.label, x + 4, y + 16);
+      const px = 24 + Math.round((crop.point.x + .5) * tile), py = 44 + Math.round((crop.point.y + .5) * tile);
+      out.drawImage(scratch, px - 32, py - 40, 64, 64, x, y + 22, 192, 192);
+    }
+    scenes.push({ name: 'butterfly-journey-normal', data: sheet.toDataURL() });
+    // 同じ範囲を見続ける列も残し、蝶を中心にした拡大だけで移動を説明しない。
+    const entry = snapshots.find(item => item.label === 'arrival at edge').world.butterflies[0];
+    const fixedX = Math.max(5, Math.min(snapshots[0].world.width - 6, entry.x));
+    const fixedY = Math.max(5, Math.min(snapshots[0].world.height - 6, entry.y));
+    const fixed = document.createElement('canvas'); fixed.width = 768; fixed.height = Math.ceil(crops.length / 3) * 280;
+    const fixedCtx = fixed.getContext('2d'); fixedCtx.imageSmoothingEnabled = false;
+    fixedCtx.fillStyle = '#edf0df'; fixedCtx.fillRect(0, 0, fixed.width, fixed.height);
+    for (const [index, crop] of crops.entries()) {
+      scratch.getContext('2d').putImageData(new ImageData(crop.data, canvas.width, canvas.height), 0, 0);
+      const x = index % 3 * 256, y = Math.floor(index / 3) * 280;
+      fixedCtx.fillStyle = '#34462d'; fixedCtx.font = '12px sans-serif'; fixedCtx.fillText(crop.label, x + 4, y + 16);
+      const px = 24 + Math.round((fixedX + .5) * tile), py = 44 + Math.round((fixedY + .5) * tile);
+      fixedCtx.drawImage(scratch, px - 64, py - 64, 128, 128, x, y + 22, 256, 256);
+    }
+    scenes.push({ name: 'butterfly-fixed-journey-normal', data: fixed.toDataURL() });
+    check(fractional === 0, `整数ドット ${fractional}`);
+    checks.push({ draws, fractional });
     return { scenes, checks, failures };
   }, samples);
 }

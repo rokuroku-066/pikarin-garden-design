@@ -1,5 +1,6 @@
 import { gardenPoint } from '../rendering/scene-layout.js';
 import { daylight } from '../simulation/time.js';
+import { fireflyPoint } from '../rendering/fireflies.js';
 import { drawGroupMap } from '../rendering/group-map.js';
 import { drawFlowerMap } from '../rendering/flower-map.js';
 import { createStoryPicture } from './story-picture.js';
@@ -48,7 +49,7 @@ function mark(ctx, point, tile, color) {
   ctx.clearRect(left + 1, top + 1, tile - 2, tile - 2);
 }
 
-export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }) {
+export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dragStart }) {
   const wrap = canvas.parentElement;
   const overlay = document.getElementById('garden-overlay');
   const clock = document.querySelector('.garden-caption');
@@ -70,7 +71,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     const { placement, characterBounds, dreamBounds } = layout;
     const scale = placement.width / layout.pixelWidth;
     function shift(label) {
-      if (camera.center || camera.overview || camera.bottom || camera.right || !label.offsetWidth) return '';
+      if (camera.center || camera.overview || camera.right || !label.offsetWidth) return '';
       // translate を含まない元の位置で判定し、再描画のたびに上下しないようにする。
       const left = label.offsetLeft, width = label.offsetWidth;
       const top = label.offsetTop, height = label.offsetHeight;
@@ -97,7 +98,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     }
     // 下端でカメラが止まるときは、操作中にメニューが本人を追い続けないよう、上の空きにまとめて置く。
     function liftControls() {
-      if (camera.watch || camera.center || camera.overview || camera.selection || camera.bottom || camera.right
+      if (camera.watch || camera.center || camera.overview || camera.selection || camera.right
         || !characterBounds || !tools.offsetWidth) return '';
       const boxes = [characterBounds, dreamBounds].filter(Boolean);
       const overlaps = node => {
@@ -137,9 +138,9 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
       trails = trails.filter(point => world.tick >= point.tick && world.tick - point.tick < 8
         && world.fireflies.some(firefly => firefly.id === point.id));
       for (const firefly of world.fireflies) {
-        if (firefly.phase === 'glow') trails.push({ x: (firefly.x + 0.5) * layout.tile,
-          y: (firefly.y + 0.5) * layout.tile - (layout.tile <= 8 ? 5 : 7),
-          id: firefly.id, tick: world.tick });
+        if (firefly.phase === 'glow') {
+          trails.push({ ...fireflyPoint(firefly, layout.tile), id: firefly.id, tick: world.tick });
+        }
       }
     }
     const { selection } = camera;
@@ -158,15 +159,13 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     ctx.fillStyle = '#fff9a9';
     for (const point of trails) {
       ctx.globalAlpha = (8 - (world.tick - point.tick)) / 14;
-      ctx.fillRect(Math.round(point.x), Math.round(point.y), 2, 1);
+      ctx.fillRect(point.x, point.y, 2, 1);
     }
     ctx.globalAlpha = 1;
     if (!isQuiet() && selection) mark(ctx, selection, tile, '#fffdef');
     ctx.restore();
   }
 
-  // 庭は pointerup で操作済み。指の下に開いたパネルへ同じタップの click を送らない。
-  wrap.addEventListener('touchend', event => event.preventDefault(), { passive: false });
   wrap.addEventListener('pointerdown', event => {
     if (!layout || !event.isPrimary || event.button !== 0) return;
     const rect = canvas.getBoundingClientRect();
@@ -194,7 +193,7 @@ export function createScene(canvas, { tap, redraw, isQuiet, restore, dragStart }
     pointer = null;
     if (isQuiet()) return restore();
     if (dragged) return;
-    tap(point.tile, point.actorIds);
+    selectPoint(point.tile, point.actorIds);
   });
   return {
     camera, draw,

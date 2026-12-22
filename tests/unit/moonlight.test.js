@@ -22,21 +22,20 @@ test('晴夜に水面の範囲内で揺れ、雨と昼、狭い水路では月�
   const moon = moonlight(w);
   assert.ok(moon.x != null && moon.y != null);
   assert.ok(moonlight({ ...w, tick: w.tick + 120 }).x > moon.x);
-  for (const tile of [8, 12]) {
-    const px = Math.round(moon.x) * tile, py = Math.round(moon.y) * tile;
-    const sample = t => {
-      const result = [];
-      const ctx = { fillRect(x, y, width, height) {
-        assert.ok(x >= px && x + width <= px + tile && y >= py && y + height <= py + tile);
-        result.push([x, y, width, this.fillStyle]);
-      } };
-      drawMoonWater(ctx, moon, px, py, tile, 4, t);
-      return result;
-    };
-    assert.ok(sample(0).length);
-    assert.deepEqual(sample(0), sample(0));
-    assert.notDeepEqual(sample(0), sample(3000));
-  }
+  const tile = 12;
+  const px = Math.round(moon.x) * tile, py = Math.round(moon.y) * tile;
+  const sample = t => {
+    const result = [];
+    const ctx = { fillRect(x, y, width, height) {
+      assert.ok(x >= px && x + width <= px + tile && y >= py && y + height <= py + tile);
+      result.push([x, y, width, this.fillStyle]);
+    } };
+    drawMoonWater(ctx, moon, px, py, tile, 4, t);
+    return result;
+  };
+  assert.ok(sample(0).length);
+  assert.deepEqual(sample(0), sample(0));
+  assert.notDeepEqual(sample(0), sample(3000));
   assert.deepEqual(w, before);
   assert.equal(moonlight({ ...w, tick: 600 }), null);
   for (const weather of ['cloudy', 'rain']) assert.equal(moonlight({ ...w, weather }), null);

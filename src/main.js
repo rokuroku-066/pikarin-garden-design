@@ -23,8 +23,7 @@ const session = createGardenSession({
   onReadOnly(value) { document.getElementById('readonly').hidden = !value; },
 });
 const capture = createPhotographer(session, ui.notice);
-const compact = container.clientWidth < 384;
-const renderer = createRenderer(canvas, { compact });
+const renderer = createRenderer(canvas);
 const clock = new FixedClock(TICK_MS);
 const motion = createGardenMotion();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,7 +57,7 @@ function sizeCanvas() {
   canvas.style.width = canvas.width * scale + 'px';
   canvas.style.height = canvas.height * scale + 'px';
   // 中央揃えのプレビューを、枠からはみ出している分だけ主役の方へ寄せる。
-  const bounds = gardenSceneLayout(world, { compact }).characterBounds;
+  const bounds = gardenSceneLayout(world).characterBounds;
   const shift = (length, frame, center) => {
     const room = Math.max(0, Math.floor((length * scale - frame) / 2));
     return clamp((length / 2 - center) * scale, -room, room);
@@ -84,7 +83,7 @@ function paintScene(visualTime, poses) {
     lastActorId = actorId;
     lastDisplayMoving = pose?.moving;
   }
-  const layout = gardenSceneLayout(world, { compact, poses, actorId, previous: lastLayout,
+  const layout = gardenSceneLayout(world, { poses, actorId, previous: lastLayout,
     elapsed: motionPreference.matches ? undefined : elapsed });
   lastLayout = layout;
   const camera = game.camera.tour ? { ...game.camera,
@@ -92,9 +91,8 @@ function paintScene(visualTime, poses) {
     elapsed, reduced: motionPreference.matches } : game.camera;
   const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, camera);
   if (!view) return;
-  const duet = Boolean(layout.dreamNeighborId && !camera.center && !camera.overview && !camera.right && !camera.bottom);
+  const duet = Boolean(layout.dreamNeighborId && !camera.center && !camera.overview && !camera.right);
   const bounds = view.visibleBounds;
-  document.body.classList.toggle('dreaming-pair', duet);
   document.body.classList.toggle('low-dream', duet && layout.characterBounds.top > (bounds.top + bounds.bottom) / 2);
   const { dreamBounds } = renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds, highlight });
   for (const [property, value] of Object.entries(view.placement)) {

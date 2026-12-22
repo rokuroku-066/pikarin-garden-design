@@ -1,4 +1,4 @@
-// 両表示寸法で共通の実際の足場。選択と描画で同じ位置関係を使う。
+// 寝床を眺める足場。選択と描画で同じ位置関係を使う。
 export function nestViewingPoints(nest) {
   return [{ x: nest.x, y: nest.y - 2 }, { x: nest.x - 5, y: nest.y },
     { x: nest.x + 5, y: nest.y }];

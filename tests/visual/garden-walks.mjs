@@ -5,8 +5,7 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { savedWorld, saveOnLeave, seedGarden } from './saved-garden.mjs';
 
 export async function gardenWalksCase(browser, origin, output, width) {
-  const compact = width < 384;
-  const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: compact });
+  const context = await browser.newContext({ viewport: { width, height: 800 } });
   try {
     const page = await context.newPage();
     const errors = [];
@@ -43,10 +42,10 @@ export async function gardenWalksCase(browser, origin, output, width) {
     assert.equal(saved.characters[0].social.task?.kind, 'stroll');
     stepWorld(world, 300 - world.tick);
     assert.equal(world.bird?.phase, 'perch');
-    const result = await page.evaluate(async ({ world, compact }) => {
+    const result = await page.evaluate(async ({ world }) => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const canvas = document.createElement('canvas');
-      const renderer = createRenderer(canvas, { compact });
+      const renderer = createRenderer(canvas);
       const before = JSON.stringify(world);
       const frame = world => {
         renderer.render(world, 1000);
@@ -55,7 +54,7 @@ export async function gardenWalksCase(browser, origin, output, width) {
       const first = frame(world);
       const visible = first !== frame({ ...world, bird: null });
       return { visible, same: first === frame(world), intact: before === JSON.stringify(world) };
-    }, { world, compact });
+    }, { world });
     assert.deepEqual(result, { visible: true, same: true, intact: true });
     stepWorld(world, saved.tick - world.tick);
     assert.deepEqual(saved, world);

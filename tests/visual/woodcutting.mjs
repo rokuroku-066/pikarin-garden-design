@@ -181,186 +181,183 @@ export async function woodcuttingCase(page, output) {
       bg.fillStyle = '#39442c'; bg.fillText(frame.label, x + 2, y + 14); bg.drawImage(actorCanvas, ax - 42, ay - 50, 84, 60, x, y + 20, 168, 120);
     }
     scenes.push({ name: 'woodcutting-body', data: bodyGallery.toDataURL() });
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12, layers = new Set();
-      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }), originalCreate = document.createElement.bind(document);
-      let recording = false, draws = 0, worldBounds, badRect = 0, opaqueChecks = 0, edgeChecks = 0, gateChecks = 0, maskChecks = 0;
-      document.createElement = (...args) => { const c = originalCreate(...args); if (recording && args[0] === 'canvas') layers.add(c); return c; };
-      const rect = ctx.fillRect.bind(ctx); ctx.fillRect = (...args) => {
-        if (!args.every(Number.isInteger) || args[2] <= 0 || args[3] <= 0) badRect++; return rect(...args);
-      };
-      const render = (world, time = 0, pose = null) => {
-        const raw = JSON.stringify(world), rawPose = JSON.stringify(pose), rng = world.rngState;
-        recording = true; try { ({ worldBounds } = renderer.render(world, time, pose)); draws++; } finally { recording = false; }
-        check(raw === JSON.stringify(world) && rawPose === JSON.stringify(pose) && rng === world.rngState, `${size}: 世界/乱数/pose不変`);
-        for (const c of [canvas, ...layers]) {
-          const context = c.getContext('2d'); check(context.getTransform().isIdentity && context.globalAlpha === 1
-            && context.globalCompositeOperation === 'source-over' && !context.imageSmoothingEnabled, `${size}: Canvas状態復元`);
+    const tile = 12, layers = new Set();
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas), originalCreate = document.createElement.bind(document);
+    let recording = false, draws = 0, worldBounds, badRect = 0, opaqueChecks = 0, edgeChecks = 0, gateChecks = 0, maskChecks = 0;
+    document.createElement = (...args) => { const c = originalCreate(...args); if (recording && args[0] === 'canvas') layers.add(c); return c; };
+    const rect = ctx.fillRect.bind(ctx); ctx.fillRect = (...args) => {
+      if (!args.every(Number.isInteger) || args[2] <= 0 || args[3] <= 0) badRect++; return rect(...args);
+    };
+    const render = (world, time = 0, pose = null) => {
+      const raw = JSON.stringify(world), rawPose = JSON.stringify(pose), rng = world.rngState;
+      recording = true; try { ({ worldBounds } = renderer.render(world, time, pose)); draws++; } finally { recording = false; }
+      check(raw === JSON.stringify(world) && rawPose === JSON.stringify(pose) && rng === world.rngState, '世界/乱数/pose不変');
+      for (const c of [canvas, ...layers]) {
+        const context = c.getContext('2d'); check(context.getTransform().isIdentity && context.globalAlpha === 1
+          && context.globalCompositeOperation === 'source-over' && !context.imageSmoothingEnabled, 'Canvas状態復元');
+      }
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const frames = [];
+    try {
+      if (samples.length) for (let i = 0; i < 5; i++) render(samples[0].world);
+      for (const sample of samples) {
+        const pixels = render(sample.world);
+        check(equal(pixels, render(sample.world)), `${sample.facing}/${sample.label}: 全画面再描画一致`);
+        // 作業時は対象木を残し、実距離・進捗・斧・実束を独立した画素と照合する。
+        const plain = structuredClone(sample.world); plain.trees = plain.trees.filter(t => t.id === plain.character.cutTarget?.id);
+        plain.bushes = []; plain.flowers = []; plain.seeds = []; plain.nest = null;
+        const single = actor({ ...sample.world.character, cutReach: sample.world.character.action === 'chop' ? 3 * tile : undefined,
+          emotion: sample.label === 'completed' ? 'proud' : null,
+          visualTime: 0, moving: sample.world.character.path.length > 0 });
+        // 歩き始めは対象木より1行奥にいる。木を外した本体の原色と、樹冠越しの色を別々に確かめる。
+        const walking = sample.label === 'walking';
+        const isolated = render(walking ? { ...plain, trees: [] } : plain);
+        const together = walking && render(plain);
+        const tree = walking && render({ ...plain, character: null });
+        const ground = walking && render({ ...plain, character: null, trees: [] });
+        const footX = worldBounds.left + Math.round((plain.character.x + .5) * tile);
+        const footY = worldBounds.top + Math.round((plain.character.y + .8) * tile);
+        let wrong = 0, covered = 0, wrongBlend = 0;
+        for (let p = 3; p < single.pixels.length; p += 4) if (single.pixels[p] === 255) {
+          const x = (p - 3) / 4 % aw + footX - ax, y = Math.floor((p - 3) / 4 / aw) + footY - ay;
+          const target = (y * canvas.width + x) * 4;
+          if ([0, 1, 2].some(k => single.pixels[p - 3 + k] !== isolated[target + k])) wrong++;
+          if (walking) {
+            if ([0, 1, 2].some(k => tree[target + k] !== ground[target + k])) {
+              covered++;
+              if ([0, 1, 2].some(k => Math.abs(together[target + k] -
+                (isolated[target + k] * .68 + tree[target + k] * .32)) > 3)) wrongBlend++;
+            } else if ([0, 1, 2].some(k => together[target + k] !== isolated[target + k])) wrongBlend++;
+          }
+          opaqueChecks++;
         }
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      const frames = [];
-      try {
-        if (samples.length) for (let i = 0; i < 5; i++) render(samples[0].world);
-        for (const sample of samples) {
-          const pixels = render(sample.world);
-          check(equal(pixels, render(sample.world)), `${size}/${sample.facing}/${sample.label}: 全画面再描画一致`);
-          // 作業時は対象木を残し、実距離・進捗・斧・実束を独立した画素と照合する。
-          const plain = structuredClone(sample.world); plain.trees = plain.trees.filter(t => t.id === plain.character.cutTarget?.id);
-          plain.bushes = []; plain.flowers = []; plain.seeds = []; plain.nest = null;
-          const single = actor({ ...sample.world.character, cutReach: sample.world.character.action === 'chop' ? 3 * tile : undefined,
-            emotion: sample.label === 'completed' ? 'proud' : null,
-            visualTime: 0, moving: sample.world.character.path.length > 0 });
-          // 歩き始めは対象木より1行奥にいる。木を外した本体の原色と、樹冠越しの色を別々に確かめる。
-          const walking = sample.label === 'walking';
-          const isolated = render(walking ? { ...plain, trees: [] } : plain);
-          const together = walking && render(plain);
-          const tree = walking && render({ ...plain, character: null });
-          const ground = walking && render({ ...plain, character: null, trees: [] });
-          const footX = worldBounds.left + Math.round((plain.character.x + .5) * tile);
-          const footY = worldBounds.top + Math.round((plain.character.y + .8) * tile);
-          let wrong = 0, covered = 0, wrongBlend = 0;
+        check(wrong === 0, `${sample.facing}/${sample.label}: 世界内の本体/道具/実束のRGB (${wrong})`);
+        if (walking) check(wrongBlend === 0,
+          `${sample.facing}: 歩行中の本体と樹冠の重なり・透過率 (${covered}/${wrongBlend})`);
+        if (sample.label === 'chop-24') {
+          const loaded = restored(sample.world); if (loaded) check(equal(pixels, render(loaded)), '復元後画像一致');
+          const movingPose = { x: sample.world.character.x - .25, y: sample.world.character.y, moving: true };
+          const walking = structuredClone(sample.world); walking.character.action = 'walk';
+          check(equal(render(sample.world, 480, movingPose), render(walking, 480, movingPose)), '補間中は作業姿勢を消す');
+          const motion = createCharacterMotion(); motion.sample(sample.world, 0); motion.reset();
+          const pose = motion.sample(sample.world, 500);
+          check(!pose.moving && equal(pixels, render(sample.world, 0, pose)), 'reset後の作業姿勢復元');
+          check(equal(pixels, render(sample.world, 0, motion.sample(sample.world, 600, true))), '動き低減でも保存tickの作業姿勢');
+        }
+        if (['walking', 'chop-0', 'chop-6', 'chop-47', 'felled', 'build-12', 'completed', 'aborted'].includes(sample.label)) {
+          frames.push({ pixels, label: `${sample.facing} ${sample.label}`, point: sample.world.character });
+        }
+      }
+      // 最終歩行と到着後の木向きが逆になる実選択。補間終了は同じtickでも反映する。
+      for (const facing of ['right', 'left']) {
+        const w = fixture(facing), c = w.character, fromX = facing === 'right' ? 11 : 29;
+        const walkingFacing = facing === 'right' ? 'left' : 'right';
+        // 到着補間を分離して測る。新しい手入れは直前に終えた条件にし、伐採の実選択を使う。
+        Object.assign(c, { x: fromX, previousX: fromX, facing: walkingFacing, lastNestWorkTick: w.tick });
+        const motion = createCharacterMotion(); motion.sample(w, 0);
+        stepWorld(w); motion.sample(w, 250); stepWorld(w);
+        check(c.action === 'chop' && c.facing === facing, `${facing}: 逆向きの最終歩行から実作業へ到着`);
+        const raw = JSON.stringify(w), poses = [0, .5, .999, 1].map(progress => motion.sample(w, 500 + 750 * progress));
+        for (const [index, pose] of poses.entries()) {
+          const moving = index < 3, expected = structuredClone(w);
+          expected.character.facing = moving ? walkingFacing : facing;
+          const referencePose = { x: pose.x, y: pose.y, moving: pose.moving };
+          const pixels = render(w, 0, pose), reference = render(expected, 0, referencePose);
+          check(pose.moving === moving && pose.facing === expected.character.facing && equal(pixels, reference),
+            `${facing}/${index}: 本体と遮蔽マスクは歩行方向、終了後だけ木向き`);
+          check(describeAction(w, pose) === (moving ? '寝床の枝を集めに、木のそばへ' : '寝床の材料にする木を伐っています'),
+            `${facing}/${index}: 同tickの補間終了で行動文も作業へ切替`);
+          if (moving) {
+            const walking = structuredClone(expected); walking.character.action = 'walk';
+            check(equal(pixels, render(walking, 0, referencePose)), `${facing}/${index}: 到着前に斧を出さない`);
+          } else check(equal(pixels, render(w)), `${facing}: 到着後の保存済み作業姿勢へ復帰`);
+        }
+        check(JSON.stringify(w) === raw, `${facing}: 最後の一歩の描画で世界/乱数不変`);
+        const loaded = restored(w), resumed = createCharacterMotion();
+        if (loaded) check(equal(render(w), render(loaded, 0, resumed.sample(loaded, 1000))), `${facing}: 到着保存の再開では歩行を作らない`);
+      }
+      const hit = samples.find(s => s.facing === 'right' && s.label === 'chop-6');
+      if (hit) {
+        // 対象が無効なら斧を描かない。比較側だけ対象を解除し、木の輪郭は揃える。
+        const invalidTargets = [
+          ['one-cell', w => { const c = w.character; c.x = c.cutTarget.x - 1; c.target.x = c.x; }],
+          ['missing-tree', w => { w.trees = w.trees.filter(t => t.id !== w.character.cutTarget.id); }],
+          ['wrong-id', w => { w.character.cutTarget.id = 999; }],
+          ['wrong-y', w => { w.character.cutTarget.y++; }],
+          ['two-cells', w => { const c = w.character; c.x++; c.target.x = c.x; }],
+          ['not-arrived', w => { w.character.target.x++; }],
+          ['path-remains', w => { const c = w.character; c.path = [{ x: c.x + 1, y: c.y }]; }],
+          ['facing-away', w => { w.character.facing = 'left'; }],
+          ['other-intent', w => { w.character.intent = 'build'; }],
+        ];
+        for (const [label, change] of invalidTargets) {
+          const w = structuredClone(hit.world); change(w);
+          const previous = structuredClone(w); previous.character.cutTarget = null;
+          check(equal(render(w), render(previous)), `${label}: 無効な伐採先は対象なしと同じ描画`); gateChecks++;
+        }
+        // 木と足場を上下左右の端へ配置する制御診断。実原画と斧の全画素でclipを検出する。
+        for (const facing of ['left', 'right']) for (const row of [0, hit.world.height - 1]) for (const actionTicks of [0, 2, 4, 6, 8, 10]) {
+          const w = structuredClone(hit.world), c = w.character;
+          const tree = w.trees.find(t => t.id === c.cutTarget.id);
+          tree.x = facing === 'left' ? 0 : w.width - 1; tree.y = row;
+          Object.assign(c, { x: tree.x + (facing === 'left' ? 3 : -3), y: row, facing, actionTicks });
+          c.previousX = c.x; c.previousY = c.y; c.target = { x: c.x, y: c.y }; c.cutTarget = { id: tree.id, x: tree.x, y: tree.y };
+          w.trees = [tree]; w.bushes = []; w.flowers = []; w.seeds = []; w.nest = null;
+          const pixels = render(w), single = actor({ ...c, cutReach: 3 * tile, visualTime: 0 });
+          const footX = worldBounds.left + Math.round((c.x + .5) * tile), footY = worldBounds.top + Math.round((c.y + .8) * tile);
+          let wrong = 0, clipped = 0;
           for (let p = 3; p < single.pixels.length; p += 4) if (single.pixels[p] === 255) {
             const x = (p - 3) / 4 % aw + footX - ax, y = Math.floor((p - 3) / 4 / aw) + footY - ay;
-            const target = (y * canvas.width + x) * 4;
-            if ([0, 1, 2].some(k => single.pixels[p - 3 + k] !== isolated[target + k])) wrong++;
-            if (walking) {
-              if ([0, 1, 2].some(k => tree[target + k] !== ground[target + k])) {
-                covered++;
-                if ([0, 1, 2].some(k => Math.abs(together[target + k] -
-                  (isolated[target + k] * .68 + tree[target + k] * .32)) > 3)) wrongBlend++;
-              } else if ([0, 1, 2].some(k => together[target + k] !== isolated[target + k])) wrongBlend++;
+            if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) { clipped++; continue; }
+            const q = (y * canvas.width + x) * 4;
+            if ([0, 1, 2].some(k => single.pixels[p - 3 + k] !== pixels[q + k])) wrong++;
+          }
+          check(wrong === 0 && clipped === 0, `${facing}/${row}/${actionTicks}: 端の本体・斧を全画素保持 (${wrong}/${clipped})`); edgeChecks++;
+        }
+        for (const facing of ['left', 'right']) {
+          const w = structuredClone(samples.find(s => s.facing === facing && s.label === 'chop-6').world), c = w.character;
+          const target = w.trees.find(t => t.id === c.cutTarget.id), direction = facing === 'right' ? 1 : -1;
+          const foreground = { ...target, id: 99, x: c.x + direction * 2, y: c.y + 1, growth: 1, vitality: 1, fruit: 0, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
+          w.trees = [target, foreground]; w.bushes = []; w.flowers = []; w.seeds = []; w.nest = null;
+          const full = render(w), bare = structuredClone(w); bare.character = null;
+          const plants = render(bare), noFront = structuredClone(w); noFront.trees = [target];
+          const actorOnly = render(noFront); noFront.character = null;
+          const background = render(noFront), single = actor({ ...c, cutReach: 3 * tile, visualTime: 0 });
+          const footX = worldBounds.left + Math.round((c.x + .5) * tile), footY = worldBounds.top + Math.round((c.y + .8) * tile);
+          let toolCovered = 0, wrong = 0, untouched = 0;
+          for (let p = 3; p < single.pixels.length; p += 4) {
+            const sx = (p - 3) / 4 % aw, sy = Math.floor((p - 3) / 4 / aw);
+            const x = sx + footX - ax, y = sy + footY - ay, q = (y * canvas.width + x) * 4;
+            if (y >= footY - 2 || [0, 1, 2].every(k => plants[q + k] === background[q + k])) continue;
+            if (single.pixels[p] === 255 && (sx < ax - 22 || sx >= ax + 22)) {
+              toolCovered++;
+              if ([0, 1, 2].some(k => Math.abs(full[q + k] - (actorOnly[q + k] * .68 + plants[q + k] * .32)) > 3)) wrong++;
+            } else if (single.pixels[p] === 0 && y < footY - 6) {
+              untouched++;
+              if ([0, 1, 2].some(k => full[q + k] !== plants[q + k])) wrong++;
             }
-            opaqueChecks++;
           }
-          check(wrong === 0, `${size}/${sample.facing}/${sample.label}: 世界内の本体/道具/実束のRGB (${wrong})`);
-          if (walking) check((!compact || covered > 0) && wrongBlend === 0,
-            `${size}/${sample.facing}: 歩行中の本体と樹冠の重なり・透過率 (${covered}/${wrongBlend})`);
-          if (sample.label === 'chop-24') {
-            const loaded = restored(sample.world); if (loaded) check(equal(pixels, render(loaded)), `${size}: 復元後画像一致`);
-            const movingPose = { x: sample.world.character.x - .25, y: sample.world.character.y, moving: true };
-            const walking = structuredClone(sample.world); walking.character.action = 'walk';
-            check(equal(render(sample.world, 480, movingPose), render(walking, 480, movingPose)), `${size}: 補間中は作業姿勢を消す`);
-            const motion = createCharacterMotion(); motion.sample(sample.world, 0); motion.reset();
-            const pose = motion.sample(sample.world, 500);
-            check(!pose.moving && equal(pixels, render(sample.world, 0, pose)), `${size}: reset後の作業姿勢復元`);
-            check(equal(pixels, render(sample.world, 0, motion.sample(sample.world, 600, true))), `${size}: 動き低減でも保存tickの作業姿勢`);
-          }
-          if (['walking', 'chop-0', 'chop-6', 'chop-47', 'felled', 'build-12', 'completed', 'aborted'].includes(sample.label)) {
-            frames.push({ pixels, label: `${sample.facing} ${sample.label}`, point: sample.world.character });
-          }
+          check(toolCovered > 0 && untouched > 0 && wrong === 0,
+            `${facing}: 外側斧の局所透過と道具外の植物保持 (${toolCovered}/${untouched}/${wrong})`); maskChecks++;
         }
-        // 最終歩行と到着後の木向きが逆になる実選択。補間終了は同じtickでも反映する。
-        for (const facing of ['right', 'left']) {
-          const w = fixture(facing), c = w.character, fromX = facing === 'right' ? 11 : 29;
-          const walkingFacing = facing === 'right' ? 'left' : 'right';
-          // 到着補間を分離して測る。新しい手入れは直前に終えた条件にし、伐採の実選択を使う。
-          Object.assign(c, { x: fromX, previousX: fromX, facing: walkingFacing, lastNestWorkTick: w.tick });
-          const motion = createCharacterMotion(); motion.sample(w, 0);
-          stepWorld(w); motion.sample(w, 250); stepWorld(w);
-          check(c.action === 'chop' && c.facing === facing, `${size}/${facing}: 逆向きの最終歩行から実作業へ到着`);
-          const raw = JSON.stringify(w), poses = [0, .5, .999, 1].map(progress => motion.sample(w, 500 + 750 * progress));
-          for (const [index, pose] of poses.entries()) {
-            const moving = index < 3, expected = structuredClone(w);
-            expected.character.facing = moving ? walkingFacing : facing;
-            const referencePose = { x: pose.x, y: pose.y, moving: pose.moving };
-            const pixels = render(w, 0, pose), reference = render(expected, 0, referencePose);
-            check(pose.moving === moving && pose.facing === expected.character.facing && equal(pixels, reference),
-              `${size}/${facing}/${index}: 本体と遮蔽マスクは歩行方向、終了後だけ木向き`);
-            check(describeAction(w, pose) === (moving ? '寝床の枝を集めに、木のそばへ' : '寝床の材料にする木を伐っています'),
-              `${size}/${facing}/${index}: 同tickの補間終了で行動文も作業へ切替`);
-            if (moving) {
-              const walking = structuredClone(expected); walking.character.action = 'walk';
-              check(equal(pixels, render(walking, 0, referencePose)), `${size}/${facing}/${index}: 到着前に斧を出さない`);
-            } else check(equal(pixels, render(w)), `${size}/${facing}: 到着後の保存済み作業姿勢へ復帰`);
-          }
-          check(JSON.stringify(w) === raw, `${size}/${facing}: 最後の一歩の描画で世界/乱数不変`);
-          const loaded = restored(w), resumed = createCharacterMotion();
-          if (loaded) check(equal(render(w), render(loaded, 0, resumed.sample(loaded, 1000))), `${size}/${facing}: 到着保存の再開では歩行を作らない`);
-        }
-        const hit = samples.find(s => s.facing === 'right' && s.label === 'chop-6');
-        if (hit) {
-          // 対象が無効なら斧を描かない。比較側だけ対象を解除し、木の輪郭は揃える。
-          const invalidTargets = [
-            ['one-cell', w => { const c = w.character; c.x = c.cutTarget.x - 1; c.target.x = c.x; }],
-            ['missing-tree', w => { w.trees = w.trees.filter(t => t.id !== w.character.cutTarget.id); }],
-            ['wrong-id', w => { w.character.cutTarget.id = 999; }],
-            ['wrong-y', w => { w.character.cutTarget.y++; }],
-            ['two-cells', w => { const c = w.character; c.x++; c.target.x = c.x; }],
-            ['not-arrived', w => { w.character.target.x++; }],
-            ['path-remains', w => { const c = w.character; c.path = [{ x: c.x + 1, y: c.y }]; }],
-            ['facing-away', w => { w.character.facing = 'left'; }],
-            ['other-intent', w => { w.character.intent = 'build'; }],
-          ];
-          for (const [label, change] of invalidTargets) {
-            const w = structuredClone(hit.world); change(w);
-            const previous = structuredClone(w); previous.character.cutTarget = null;
-            check(equal(render(w), render(previous)), `${size}/${label}: 無効な伐採先は対象なしと同じ描画`); gateChecks++;
-          }
-          // 木と足場を上下左右の端へ配置する制御診断。実原画と斧の全画素でclipを検出する。
-          for (const facing of ['left', 'right']) for (const row of [0, hit.world.height - 1]) for (const actionTicks of [0, 2, 4, 6, 8, 10]) {
-            const w = structuredClone(hit.world), c = w.character;
-            const tree = w.trees.find(t => t.id === c.cutTarget.id);
-            tree.x = facing === 'left' ? 0 : w.width - 1; tree.y = row;
-            Object.assign(c, { x: tree.x + (facing === 'left' ? 3 : -3), y: row, facing, actionTicks });
-            c.previousX = c.x; c.previousY = c.y; c.target = { x: c.x, y: c.y }; c.cutTarget = { id: tree.id, x: tree.x, y: tree.y };
-            w.trees = [tree]; w.bushes = []; w.flowers = []; w.seeds = []; w.nest = null;
-            const pixels = render(w), single = actor({ ...c, cutReach: 3 * tile, visualTime: 0 });
-            const footX = worldBounds.left + Math.round((c.x + .5) * tile), footY = worldBounds.top + Math.round((c.y + .8) * tile);
-            let wrong = 0, clipped = 0;
-            for (let p = 3; p < single.pixels.length; p += 4) if (single.pixels[p] === 255) {
-              const x = (p - 3) / 4 % aw + footX - ax, y = Math.floor((p - 3) / 4 / aw) + footY - ay;
-              if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) { clipped++; continue; }
-              const q = (y * canvas.width + x) * 4;
-              if ([0, 1, 2].some(k => single.pixels[p - 3 + k] !== pixels[q + k])) wrong++;
-            }
-            check(wrong === 0 && clipped === 0, `${size}/${facing}/${row}/${actionTicks}: 端の本体・斧を全画素保持 (${wrong}/${clipped})`); edgeChecks++;
-          }
-          for (const facing of ['left', 'right']) {
-            const w = structuredClone(samples.find(s => s.facing === facing && s.label === 'chop-6').world), c = w.character;
-            const target = w.trees.find(t => t.id === c.cutTarget.id), direction = facing === 'right' ? 1 : -1;
-            // compactでは44pxの本体外へ出る斧先に合わせ、前景の木も1セル外へ置く。
-            const foreground = { ...target, id: 99, x: c.x + direction * (compact ? 3 : 2), y: c.y + 1, growth: 1, vitality: 1, fruit: 0, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) };
-            w.trees = [target, foreground]; w.bushes = []; w.flowers = []; w.seeds = []; w.nest = null;
-            const full = render(w), bare = structuredClone(w); bare.character = null;
-            const plants = render(bare), noFront = structuredClone(w); noFront.trees = [target];
-            const actorOnly = render(noFront); noFront.character = null;
-            const background = render(noFront), single = actor({ ...c, cutReach: 3 * tile, visualTime: 0 });
-            const footX = worldBounds.left + Math.round((c.x + .5) * tile), footY = worldBounds.top + Math.round((c.y + .8) * tile);
-            let toolCovered = 0, wrong = 0, untouched = 0;
-            for (let p = 3; p < single.pixels.length; p += 4) {
-              const sx = (p - 3) / 4 % aw, sy = Math.floor((p - 3) / 4 / aw);
-              const x = sx + footX - ax, y = sy + footY - ay, q = (y * canvas.width + x) * 4;
-              if (y >= footY - 2 || [0, 1, 2].every(k => plants[q + k] === background[q + k])) continue;
-              if (single.pixels[p] === 255 && (sx < ax - 22 || sx >= ax + 22)) {
-                toolCovered++;
-                if ([0, 1, 2].some(k => Math.abs(full[q + k] - (actorOnly[q + k] * .68 + plants[q + k] * .32)) > 3)) wrong++;
-              } else if (single.pixels[p] === 0 && y < footY - 6) {
-                untouched++;
-                if ([0, 1, 2].some(k => full[q + k] !== plants[q + k])) wrong++;
-              }
-            }
-            check(toolCovered > 0 && untouched > 0 && wrong === 0,
-              `${size}/${facing}: 外側斧の局所透過と道具外の植物保持 (${toolCovered}/${untouched}/${wrong})`); maskChecks++;
-          }
-        }
-        check(layers.size === 2 && badRect === 0, `${size}: 既存Canvas2枚再利用・整数矩形`);
-        const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(frames.length / 4) * 188;
-        const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
-        for (const [i, frame] of frames.entries()) {
-          ctx.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0); const x = i % 4 * 192, y = Math.floor(i / 4) * 188;
-          g.fillStyle = '#39442c'; g.fillText(`${size} ${frame.label}`, x + 3, y + 16);
-          const sx = Math.max(0, Math.min(canvas.width - 96, worldBounds.left + Math.round((frame.point.x + .5) * tile) - 48));
-          const sy = Math.max(0, Math.min(canvas.height - 72, worldBounds.top + Math.round((frame.point.y + .8) * tile) - 56));
-          g.drawImage(canvas, sx, sy, 96, 72, x, y + 24, 192, 144);
-        }
-        scenes.push({ name: `woodcutting-world-${size}`, data: gallery.toDataURL() });
-        renderChecks.push({ size, draws, layers: layers.size, opaqueChecks, edgeChecks, gateChecks, maskChecks });
-      } finally { document.createElement = originalCreate; }
-    }
+      }
+      check(layers.size === 2 && badRect === 0, '既存Canvas2枚再利用・整数矩形');
+      const gallery = document.createElement('canvas'); gallery.width = 768; gallery.height = Math.ceil(frames.length / 4) * 188;
+      const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
+      for (const [i, frame] of frames.entries()) {
+        ctx.putImageData(new ImageData(frame.pixels, canvas.width, canvas.height), 0, 0); const x = i % 4 * 192, y = Math.floor(i / 4) * 188;
+        g.fillStyle = '#39442c'; g.fillText(frame.label, x + 3, y + 16);
+        const sx = Math.max(0, Math.min(canvas.width - 96, worldBounds.left + Math.round((frame.point.x + .5) * tile) - 48));
+        const sy = Math.max(0, Math.min(canvas.height - 72, worldBounds.top + Math.round((frame.point.y + .8) * tile) - 56));
+        g.drawImage(canvas, sx, sy, 96, 72, x, y + 24, 192, 144);
+      }
+      scenes.push({ name: 'woodcutting-world-normal', data: gallery.toDataURL() });
+      renderChecks.push({ draws, layers: layers.size, opaqueChecks, edgeChecks, gateChecks, maskChecks });
+    } finally { document.createElement = originalCreate; }
     return { failures, episodes, renderChecks, actorDraws, scenes,
-      scope: '制御配置からの実選択・実48tickと保存再開。両方向の本体・斧・通常/compact。自然頻度と長期性能は含めない。' };
+      scope: '制御配置からの実選択・実48tickと保存再開。両方向の本体・斧。自然頻度と長期性能は含めない。' };
   });
   await mkdir(output, { recursive: true });
   for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));

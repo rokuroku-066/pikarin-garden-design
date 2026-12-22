@@ -6,14 +6,11 @@ import { TICK_MS } from '../../src/core/config.js';
 export async function greetingCase(isolatedPage, screenshot, width) {
   // 親子が出会う場面。子は小石を持ち帰る途中。
   const world = stepWorld(createWorld(), 6071);
-  const compact = width < 384;
-  const scene = gardenSceneLayout(world, { compact });
+  const scene = gardenSceneLayout(world);
   const pair = scene.figures.filter(f => f.wave);
   assert.equal(pair.length, 2);
   assert.equal(world.characters.find(a => a.id === 3).treasures.carrying.kind, 'stone');
-  const { page, context } = await isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');
     assert.match(await caption.textContent(), /1号.*子の3号と、手を振って/);

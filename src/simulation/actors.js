@@ -29,7 +29,7 @@ export function isClaimed(world, intent, point) {
 
 const personal = ['character', 'personality', 'social', 'treasures'];
 
-// 庭単位の既存処理は先頭の住人を基準にする。カメラやタップでは変えない。
+// 庭単位の既存処理は先頭の住人を基準にする。カメラやクリックでは変えない。
 export function bindPrimary(world) {
   const first = world.characters[0];
   for (const key of personal) world[key] = first?.[key] ?? null;

@@ -35,7 +35,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
   let refreshPanel;
   let listKey;
   const scene = createScene(canvas, {
-    tap, redraw, isQuiet: () => controls.hidden, restore: () => setDisplay('normal'), dragStart: () => {
+    selectPoint, redraw, isQuiet: () => controls.hidden, restore: () => setDisplay('normal'), dragStart: () => {
       if (page || camera.selection) close();
       byId('follow').hidden = false;
     },
@@ -145,9 +145,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
   function fit() {
     const box = sheet.getBoundingClientRect();
     const visible = !controls.hidden && !sheet.hidden;
-    const side = visible && matchMedia('(min-width: 761px)').matches;
-    camera.right = side ? innerWidth - box.left : 0;
-    camera.bottom = visible && !side ? innerHeight - box.top : 0;
+    camera.right = visible ? innerWidth - box.left : 0;
     update();
     redraw();
     // 地図の下端ではカメラがそれ以上下がれない。選択枠にかかる分だけメニューと字幕をよける。
@@ -167,7 +165,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
       if (lift) {
         surface.classList.add('inspect-edge');
         surface.style.setProperty('--inspect-lift', Math.ceil(lift) + 'px');
-        if (side) surface.style.setProperty('--inspect-width', box.left + 'px');
+        if (visible) surface.style.setProperty('--inspect-width', box.left + 'px');
       }
     }
   }
@@ -300,10 +298,10 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
       manage.href = '/reset';
       content.append(el('p', '世界のたね　' + world.config.seed),
         button('自動観察', () => follow('tour')),
-        el('p', '遊んでいる仲間や庭のお客さんを順に追います。庭を押すと元の子に戻ります。'),
+        el('p', '遊んでいる仲間や庭のお客さんを順に追います。庭をクリックすると元の子に戻ります。'),
         button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
         manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
-        el('p', '「UIを隠す」で庭だけを表示し、庭を押すと元に戻ります。H キーでも切り替えられます。'));
+        el('p', '「UIを隠す」で庭だけを表示し、庭をクリックすると元に戻ります。H キーでも切り替えられます。'));
       if (document.fullscreenEnabled) {
         content.append(button('全画面を切り替える', () => {
           const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -314,8 +312,8 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
     fit();
   }
 
-  function tap(point, actorIds) {
-    if (camera.layer === 'flowers') return flowers.tap(point);
+  function selectPoint(point, actorIds) {
+    if (camera.layer === 'flowers') return flowers.selectAt(point);
     if ((!camera.overview || camera.layer === 'groups') && actorIds?.length) {
       if (actorIds.length > 1) return open('companions', actorIds);
       return selectActor(actorIds[0], point);

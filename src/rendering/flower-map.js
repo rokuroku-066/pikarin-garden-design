@@ -39,19 +39,17 @@ function marker(ctx, plant, tile, linked) {
   if (plant.phase === 'bloom') {
     const petal = (color, r) => {
       ctx.fillStyle = color;
-      const cut = tile <= 8 ? 1 : 2;
+      const cut = 2;
       ctx.fillRect(x - r + cut, y - r, 2 * (r - cut) + 1, 2 * r + 1);
       ctx.fillRect(x - r, y - r + cut, 2 * r + 1, 2 * (r - cut) + 1);
-      if (tile > 8) {
-        ctx.fillRect(x - r + 1, y + r - 2, 2 * r - 1, 2);
-        ctx.fillStyle = ink;
-        ctx.fillRect(x, y + r - 1, 1, 2);
-      }
+      ctx.fillRect(x - r + 1, y + r - 2, 2 * r - 1, 2);
+      ctx.fillStyle = ink;
+      ctx.fillRect(x, y + r - 1, 1, 2);
     };
     petal(ink, radius);
     petal(petalColor(plant), radius - 1);
     ctx.fillStyle = '#84442b';
-    ctx.fillRect(x - 1, y, 3, tile <= 8 ? 1 : 2);
+    ctx.fillRect(x - 1, y, 3, 2);
     ctx.fillStyle = gold;
     ctx.fillRect(x, y, 1, 1);
     ctx.fillStyle = paper;

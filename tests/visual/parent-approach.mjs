@@ -5,21 +5,18 @@ import { savedWorld } from './saved-garden.mjs';
 export async function parentApproachCase(isolatedPage, screenshot, width) {
   // 1号のそばに到着した3号。
   const world = stepWorld(createWorld({ climate: 'dry' }), 5430);
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     for (const selector of ['#companions', '[data-actor="3"]', '#close-sheet']) {
       await page.locator(selector).click();
       await page.clock.runFor(20);
     }
     assert.match(await page.locator('#current-action').textContent(), /3号.*親の1号のそばで、ばんざい/);
-    const facts = await page.locator('#garden').evaluate(async (canvas, { world, compact }) => {
+    const facts = await page.locator('#garden').evaluate(async (canvas, { world }) => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const before = JSON.stringify(world);
-      const scene = gardenSceneLayout(world, { compact, actorId: 3 });
+      const scene = gardenSceneLayout(world, { actorId: 3 });
       const child = scene.figures.find(f => f.focused);
       const parent = scene.figures.find(f => f.id === child.approach.partnerId);
       const box = canvas.getBoundingClientRect(), ratio = box.width / canvas.width;
@@ -29,7 +26,7 @@ export async function parentApproachCase(isolatedPage, screenshot, width) {
         return x >= 0 && x + bounds.width * ratio <= innerWidth && y >= 0 && y + bounds.height * ratio <= caption.top;
       });
       const target = document.createElement('canvas');
-      const renderer = createRenderer(target, { compact });
+      const renderer = createRenderer(target);
       const ctx = target.getContext('2d');
       const x = scene.offsetX + child.point.x, y = scene.offsetY + child.point.y;
       function frames(time) {
@@ -37,8 +34,8 @@ export async function parentApproachCase(isolatedPage, screenshot, width) {
         for (const tick of [3, 5, 7, 11]) {
           const w = structuredClone(world);
           w.characters.find(a => a.id === 3).character.actionTicks = tick;
-          const layout = gardenSceneLayout(w, { compact, actorId: 3 });
-          // 狭幅では親の体が左手にかかる。親子の配置を確定してから、手足の画素比較だけ子に絞る。
+          const layout = gardenSceneLayout(w, { actorId: 3 });
+          // 親子の配置を確定してから、手足の画素比較だけ子に絞る。
           layout.figures = layout.figures.filter(figure => figure.focused);
           const snapshot = JSON.stringify(w);
           renderer.render(w, time, null, { layout });
@@ -51,7 +48,7 @@ export async function parentApproachCase(isolatedPage, screenshot, width) {
         return shots.map(set => set.size);
       }
       return { visible, moving: frames(1000), still: frames(0), unchanged: before === JSON.stringify(world) };
-    }, { world, compact });
+    }, { world });
     assert.ok(facts.visible && facts.unchanged);
     assert.ok(facts.moving[0] >= 3 && facts.moving[1] >= 3, JSON.stringify(facts));
     assert.equal(facts.moving[2], 1);

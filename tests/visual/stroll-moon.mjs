@@ -31,14 +31,14 @@ export async function strollMoonCase(isolatedPage, screenshot, width) {
     assert.ok(await card.isHidden());
     assert.deepEqual(await savedWorld(page), world);
     // 同じ池の同じ時刻で月だけを変える。樹冠の下で水面を見せる場合も二度描く。
-    const result = await page.evaluate(async ({ world, day, compact }) => {
+    const result = await page.evaluate(async ({ world, day }) => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { moonlight, paintMoon } = await import('/src/rendering/moonlight.js');
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const canvas = document.createElement('canvas'), dial = document.createElement('canvas');
       dial.width = dial.height = 15;
-      const renderer = createRenderer(canvas, { compact });
-      const { offsetX, offsetY, tile } = gardenSceneLayout(world, { compact });
+      const renderer = createRenderer(canvas);
+      const { offsetX, offsetY, tile } = gardenSceneLayout(world);
       world.weather = 'sunny';
       // 池の北岸の子も水面に映る。重なったマスでも月を消さない。
       Object.assign(world.character, { x: 24, previousX: 24, y: 4, previousY: 4, action: 'sleep' });
@@ -63,7 +63,7 @@ export async function strollMoonCase(isolatedPage, screenshot, width) {
         if (warm < tile * tile) throw Error('満月が隠れている ' + warm);
       }
       return { phases: phases.size };
-    }, { world, day: TICKS_PER_DAY, compact: width < 384 });
+    }, { world, day: TICKS_PER_DAY });
     assert.equal(result.phases, 11);
     return result;
   } finally { await context.close(); }

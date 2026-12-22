@@ -11,7 +11,8 @@ function garden(width = 12, height = 8) {
   };
 }
 
-function paint(world, tile = 12) {
+function paint(world) {
+  const tile = 12;
   const draw = villageGround(world);
   const result = new Map();
   if (!draw) return result;
@@ -33,20 +34,18 @@ function paint(world, tile = 12) {
 }
 
 test('踏み跡の分岐では寝床へ向かう最短の一本道を選び、草に戻った区間をつながない', () => {
-  for (const tile of [8, 12]) {
-    const w = garden();
-    for (const [x, y] of [[5, 1], [5, 0], [4, 0], [3, 0], [4, 2], [3, 2], [2, 2], [2, 1]]) {
-      tileAt(w, x, y).wear = .2;
-    }
-    const image = paint(w, tile);
-    assert(image.has('5,1') && image.has('3,0') && !image.has('4,2'));
-    tileAt(w, 5, 1).wear = 1;
-    assert.notDeepEqual(image.get('5,1'), paint(w, tile).get('5,1'));
-    tileAt(w, 5, 1).wear = 0;
-    assert(paint(w, tile).has('4,2') && !paint(w, tile).has('3,0'));
-    tileAt(w, 2, 1).wear = 0;
-    assert(!paint(w, tile).has('4,2'));
+  const w = garden();
+  for (const [x, y] of [[5, 1], [5, 0], [4, 0], [3, 0], [4, 2], [3, 2], [2, 2], [2, 1]]) {
+    tileAt(w, x, y).wear = .2;
   }
+  const image = paint(w);
+  assert(image.has('5,1') && image.has('3,0') && !image.has('4,2'));
+  tileAt(w, 5, 1).wear = 1;
+  assert.notDeepEqual(image.get('5,1'), paint(w).get('5,1'));
+  tileAt(w, 5, 1).wear = 0;
+  assert(paint(w).has('4,2') && !paint(w).has('3,0'));
+  tileAt(w, 2, 1).wear = 0;
+  assert(!paint(w).has('4,2'));
 });
 
 test('先に完成した建物のうちいちばん近い一棟に道を結び、表示する子や再開で敷石が変わらない', () => {
@@ -93,7 +92,7 @@ test('完成で広場、増築で柵、近くの開花で花壇が現れ、移�
   assert(paint(w).has('3,3') && !paint(w).has('3,4'));
   site.renovations.push({});
   w.flowers[0].phase = 'dormant';
-  const later = paint(w, 8);
+  const later = paint(w);
   assert(later.has('3,4') && !later.has('1,0'));
   w.settlements.length = 0;
   assert.equal(paint(w).size, 0);
@@ -108,5 +107,5 @@ test('地図端で隣の行に折り返さず、池や浅瀬を覆わない', ()
   tileAt(w, 2, 6).terrain = 'water';
   tileAt(w, 1, 7).puddle = .8;
   // 水たまりのマスは後の描画で水に覆われる部分を決める。
-  for (const tile of [8, 12]) assert.deepEqual([...paint(w, tile).keys()], ['0,7', '1,7', '2,7']);
+  assert.deepEqual([...paint(w).keys()], ['0,7', '1,7', '2,7']);
 });

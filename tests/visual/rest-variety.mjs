@@ -30,7 +30,6 @@ export async function nightMealCase(isolatedPage, screenshot, width) {
 }
 
 export async function restVarietyCase(isolatedPage, screenshot, width) {
-  const compact = width < 384;
   const world = createWorld();
   const start = { x: 2, y: 12 };
   world.tick = 601;
@@ -42,9 +41,7 @@ export async function restVarietyCase(isolatedPage, screenshot, width) {
   world.flowers = world.flowers.filter(f => f.x > 7);
   tileAt(world, 0, 13).puddle = 0.9;
   assert.deepEqual(validateWorld(world), { ok: true });
-  const { page, context } = await isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');
     const capture = async (stage, pattern) => {
@@ -68,7 +65,7 @@ export async function restVarietyCase(isolatedPage, screenshot, width) {
     assert.equal(saved.stats.steps, 2);
     assert.equal(c.x, 0);
     assert.equal(c.y, 12);
-    const { characterBounds, tile, offsetX, offsetY } = gardenSceneLayout(saved, { compact });
+    const { characterBounds, tile, offsetX, offsetY } = gardenSceneLayout(saved);
     const target = { left: offsetX, top: offsetY + 13 * tile, width: tile, height: tile };
     const visible = await page.locator('#garden').evaluate((canvas, boxes) => {
       const rect = canvas.getBoundingClientRect(), scale = rect.width / canvas.width;

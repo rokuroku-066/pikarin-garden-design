@@ -343,14 +343,15 @@ test('眺めている品と両手は一緒に下がり、応答やほかのし�
   assert.equal(treasureHands(w), null);
 });
 
-test('通常・小画面とも地図の四隅で台と手元が切れず、観賞中は台に同じ品を描かない', () => {
+test('地図の四隅で台と手元が切れず、観賞中は台に同じ品を描かない', () => {
   const w = createWorld(), color = '#c6a1ff';
   w.treasures.items = ['stone', 'leaf', 'petal'].map(kind => ({ kind, x: 11, y: 13, tick: 0 }));
   w.treasures.items[2].color = color;
   w.treasures.viewing = { kind: 'petal', until: 12 };
   const marks = [];
   const ctx = { fillRect(x, y, width, height) { marks.push({ x, y, width, height, color: this.fillStyle }); } };
-  for (const tile of [8, 12]) for (const x of [0, w.width - 1]) for (const y of [0, w.height - 1]) {
+  const tile = 12;
+  for (const x of [0, w.width - 1]) for (const y of [0, w.height - 1]) {
     Object.assign(w.nest, { x, y });
     const before = structuredClone(w);
     marks.length = 0;

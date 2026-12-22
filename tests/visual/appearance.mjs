@@ -41,7 +41,7 @@ export async function appearanceCase(isolatedPage, output) {
   const [first, visitor, child] = world.characters;
   visitor.ageTicks = visitor.lifespan - 1;
   stepWorld(world);
-  const { context, page } = await isolatedPage({ width: 375, height: 800 }, { world });
+  const { context, page } = await isolatedPage({ width: 1280, height: 800 }, { world });
   try {
     await page.locator('#pause').click();
     await page.locator('#companions').click();
@@ -62,7 +62,7 @@ export async function appearanceCase(isolatedPage, output) {
     assert.match(size, /^(標準|小柄|大柄)（[12]号ゆずり）$/);
     assert.ok(await tree.evaluate(el => el.scrollWidth <= el.clientWidth));
     await tree.locator('.traits').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: resolve(output, 'family-mutation-375.png') });
+    await page.screenshot({ path: resolve(output, 'family-mutation-1280.png') });
     const { image, ...checks } = await page.evaluate(async ({ hue, appearance: founder }) => {
       const { drawPikarin, pikarinScale } = await import('/src/rendering/pikarin.js');
       const looks = [

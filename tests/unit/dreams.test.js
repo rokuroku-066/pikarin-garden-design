@@ -18,7 +18,7 @@ function paint(layout, kind, time, bounds, traits) {
   return marks;
 }
 
-const scene = (x, y, compact = false) => gardenSceneLayout({ width: 40, height: 30, character: { x, y } }, { compact });
+const scene = (x, y) => gardenSceneLayout({ width: 40, height: 30, character: { x, y } });
 
 test('夢の中でも初代の姿を保ち、頭は無地で黄色の濃淡と頬色を描き分ける', () => {
   const layout = scene(20, 14);
@@ -48,21 +48,19 @@ test('夢の題材ごとに違う絵が動き、同じ時刻に描き直すと�
   }
 });
 
-test('通常幅・縦長・横長で地図の四隅と中央にいる本人を避け、雲と泡を可視範囲に収める', () => {
-  for (const [width, height, compact] of [[1440, 900, false], [375, 700, true], [320, 844, true], [844, 390, false]]) {
-    for (const [x, y] of [[0, 0], [39, 0], [0, 29], [39, 29], [20, 14], [20, 0]]) {
-      const layout = scene(x, y, compact);
-      const { characterBounds: actor } = layout;
-      const { visibleBounds: bounds } = gardenSceneViewport(layout, width, height);
-      const marks = paint(layout, 'butterfly', 750, Object.freeze(bounds));
-      assert.ok(marks.some(p => p.color === '#635786'));
-      for (const rect of marks) {
-        const { x, y, w, h } = rect;
-        assert.ok([x, y, w, h].every(Number.isInteger));
-        assert.ok(x >= bounds.left && x + w <= bounds.right && y >= bounds.top && y + h <= bounds.bottom);
-        assert.ok(x + w <= actor.left || x >= actor.left + actor.width
-          || y + h <= actor.top || y >= actor.top + actor.height);
-      }
+test('地図の四隅と中央にいる本人を避け、雲と泡を可視範囲に収める', () => {
+  for (const [x, y] of [[0, 0], [39, 0], [0, 29], [39, 29], [20, 14], [20, 0]]) {
+    const layout = scene(x, y);
+    const { characterBounds: actor } = layout;
+    const { visibleBounds: bounds } = gardenSceneViewport(layout, 1440, 900);
+    const marks = paint(layout, 'butterfly', 750, Object.freeze(bounds));
+    assert.ok(marks.some(p => p.color === '#635786'));
+    for (const rect of marks) {
+      const { x, y, w, h } = rect;
+      assert.ok([x, y, w, h].every(Number.isInteger));
+      assert.ok(x >= bounds.left && x + w <= bounds.right && y >= bounds.top && y + h <= bounds.bottom);
+      assert.ok(x + w <= actor.left || x >= actor.left + actor.width
+        || y + h <= actor.top || y >= actor.top + actor.height);
     }
   }
 });
@@ -70,6 +68,6 @@ test('通常幅・縦長・横長で地図の四隅と中央にいる本人を�
 test('夢がない時と本人が画面外にいる時は泡だけを残さない', () => {
   const layout = scene(0, 0);
   assert.deepEqual(paint(layout, null, 0), []);
-  const { visibleBounds } = gardenSceneViewport(layout, 375, 700, { center: { x: 39, y: 29 } });
+  const { visibleBounds } = gardenSceneViewport(layout, 1280, 800, { center: { x: 39, y: 29 } });
   assert.deepEqual(paint(layout, 'play', 0, visibleBounds), []);
 });

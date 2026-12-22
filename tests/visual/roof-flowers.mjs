@@ -23,11 +23,10 @@ export async function roofFlowersCase(isolatedPage, screenshot, width) {
   first.ageTicks = first.lifespan - 1;
   stepWorld(w);
   assert.deepEqual(validateWorld(w), { ok: true });
-  const { context, page } = await isolatedPage({ width, height: 800 }, { world: w, hasTouch: width < 400 });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world: w });
   try {
-    const press = target => width < 400 ? target.tap() : target.click();
     const before = await savedWorld(page);
-    await press(page.locator('#home'));
+    await page.locator('#home').click();
     const roof = page.locator('.roof-flowers');
     assert.deepEqual(await roof.locator('button').allTextContents(), ['2号', '1号']);
     await roof.evaluate(node => node.scrollIntoView({ block: 'center' }));
@@ -45,7 +44,7 @@ export async function roofFlowersCase(isolatedPage, screenshot, width) {
     assert.match(await roof.textContent(), /金の房/);
     assert.ok(await page.locator('#sheet-content').evaluate(el => el.scrollWidth <= el.clientWidth));
     await screenshot(page, 'roof-flowers-' + width);
-    await press(roof.getByRole('button', { name: /1号の家系図/ }));
+    await roof.getByRole('button', { name: /1号の家系図/ }).click();
     assert.match(await page.locator('#sheet-content').textContent(), /光に還/);
     assert.equal(await page.locator('.flower-memory').count(), 1);
     assert.deepEqual(await savedWorld(page), before);

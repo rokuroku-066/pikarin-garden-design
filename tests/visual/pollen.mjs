@@ -6,10 +6,9 @@ export async function pollenCase(isolatedPage, screenshot, width) {
   const world = createWorld();
   const [plant, source] = world.flowers.filter(f => f.phase === 'bloom');
   plant.pollen = { id: source.id, heritage: { ...source.heritage } };
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     await press('#overview');
     await press('[data-layer="flowers"]');
     await press('#flower-visit');

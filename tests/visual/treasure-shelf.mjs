@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 export async function treasureShelfCase(isolatedPage, output, width) {
   const { page, context } = await isolatedPage({ width, height: 800 });
   try {
-    const { image, ...result } = await page.evaluate(async compact => {
+    const { image, ...result } = await page.evaluate(async () => {
       const { createWorld } = await import('/src/simulation/world.js');
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
@@ -13,7 +13,7 @@ export async function treasureShelfCase(isolatedPage, output, width) {
       w.tick = 600;
       w.trees = []; w.bushes = []; w.flowers = [];
       w.character.x = 2;
-      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, { compact });
+      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas);
       const sheet = document.createElement('canvas');
       sheet.width = 3 * 64 * 5;
       sheet.height = 36 * 5;
@@ -22,7 +22,7 @@ export async function treasureShelfCase(isolatedPage, output, width) {
       const colors = ['#ff9588', '#9ddfff', '#c6a1ff'];
       function paint(world, actor, frame) {
         const before = JSON.stringify(world);
-        const layout = gardenSceneLayout(world, { compact, actorId: actor.id });
+        const layout = gardenSceneLayout(world, { actorId: actor.id });
         renderer.render(world, 100, null, { layout });
         if (JSON.stringify(world) !== before) throw Error('宝物台の描画で世界が変化');
         const x = layout.offsetX + Math.round((w.nest.x + .5) * layout.tile);
@@ -53,7 +53,7 @@ export async function treasureShelfCase(isolatedPage, output, width) {
         return pixels.filter(value => value === target).length;
       });
       return { focused, restored, displayed: petals(together), resting: petals(held), image: sheet.toDataURL() };
-    }, width < 384);
+    });
     await writeFile(resolve(output, 'treasure-shelf-' + width + '.png'), Buffer.from(image.split(',')[1], 'base64'));
     assert.deepEqual(result.focused, [0, 0, 0]);
     assert.equal(result.restored, 0);

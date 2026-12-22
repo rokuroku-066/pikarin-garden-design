@@ -20,14 +20,13 @@ export async function pathCloverCase(isolatedPage, screenshot, width) {
     const checks = await page.evaluate(async ({ w, sites, area }) => {
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
-      const compact = innerWidth < 384;
-      const { tile, offsetX, offsetY } = gardenSceneLayout(w, { compact });
+      const { tile, offsetX, offsetY } = gardenSceneLayout(w);
       const left = offsetX + area.x * tile, top = offsetY + area.y * tile;
       const read = ctx => ctx.getImageData(left, top, area.width * tile, area.height * tile).data;
       const live = read(document.querySelector('#garden').getContext('2d'));
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact });
+      const renderer = createRenderer(canvas);
       const render = source => {
         renderer.render(source, 0);
         return read(ctx);

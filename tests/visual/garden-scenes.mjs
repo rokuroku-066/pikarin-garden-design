@@ -20,13 +20,13 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
     assert.equal(await current.textContent(), initial);
     assert.equal(await page.locator('body.quiet').count(), 0);
     assert.deepEqual(await savedWorld(page), world);
-    // ブラウザ内の独立した庭を同じ描画器に渡す。通常・狭幅とも右下と左上を含む。
-    const result = await page.evaluate(async compact => {
+    // ブラウザ内の独立した庭を同じ描画器に渡す。右下と左上を含む。
+    const result = await page.evaluate(async () => {
       const { createWorld } = await import('/src/simulation/world.js');
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
       const canvas = document.createElement('canvas');
-      const renderer = createRenderer(canvas, { compact });
+      const renderer = createRenderer(canvas);
       const sheet = document.createElement('canvas');
       sheet.width = 192 * 3; sheet.height = 144 * 3;
       const context = sheet.getContext('2d');
@@ -65,7 +65,7 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
           w.outings.guest = { x: c.x, y: c.y - 2, kind: 'squirrel', from: c, moved: 490, since: 468 };
         }
         const before = JSON.stringify(w);
-        const scene = gardenSceneLayout(w, { compact });
+        const scene = gardenSceneLayout(w);
         const point = scene.characterPoint;
         const x = Math.max(0, Math.min(scene.pixelWidth - 192, scene.offsetX + point.x - 88));
         const y = Math.max(0, Math.min(scene.pixelHeight - 144, scene.offsetY + point.y - 94));
@@ -108,7 +108,7 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
       sheet.style.cssText = 'position:fixed;inset:0;z-index:10000;width:100vw;height:100vh;object-fit:contain;background:#223e34;image-rendering:pixelated';
       document.body.append(sheet);
       return states;
-    }, width < 384);
+    });
     await screenshot(page, 'garden-scenes-' + width);
     return result;
   } finally { await context.close(); }

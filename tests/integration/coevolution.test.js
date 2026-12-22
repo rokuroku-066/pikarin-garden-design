@@ -149,9 +149,9 @@ test('開花で小虫が増え、カエルの採食で減り、シラサギの�
   assert.equal(tileAt(w, bird.x, bird.y).terrain, 'water');
   assert.equal(frogHabitat(w, shore), 0);
   const saved = resume(w);
-  for (const tile of [8, 12]) {
+  for (const time of [0, 1000]) {
     const objects = [];
-    addCoevolution(objects, w, tile, tile === 8 ? 0 : 1000);
+    addCoevolution(objects, w, 12, time);
     assert.ok(objects.some(o => o.kind === 'heron'));
     for (const object of objects) object.draw({ fillRect() {} });
   }

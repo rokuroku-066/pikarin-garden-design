@@ -4,9 +4,9 @@
   --line: #d5dfc6;
   --paper: #fffdf1;
   --shade: 0 3px 0 #43351b3d, 0 7px 18px #2c392420;
-  --top: max(16px, env(safe-area-inset-top));
-  --edge: max(18px, env(safe-area-inset-left));
-  --base: max(18px, env(safe-area-inset-bottom));
+  --top: 16px;
+  --edge: 18px;
+  --base: 18px;
   color-scheme: light;
   color: var(--ink);
   background: #f6f5e9;
@@ -19,7 +19,6 @@
 [hidden] { display: none !important; }
 body, p, h1, h2, h3, fieldset { margin: 0; }
 button, input, select { font: inherit; color: inherit; min-width: 0; }
-button, input, select, a { -webkit-tap-highlight-color: transparent; }
 a { color: var(--green); text-underline-offset: 4px; }
 button, select, summary { cursor: pointer; }
 button { border: none; background: none; padding: 0; font-weight: 600; }
@@ -103,19 +102,6 @@ input:hover, select:hover { border-color: #a9b99b; }
   .garden-layout { grid-template-columns: minmax(0, 1fr) 305px; gap: 18px; }
   .side-panel { padding: 18px; }
 }
-@media (max-width: 790px) {
-  .page-shell { max-width: 550px; padding: 0 13px; }
-  .site-header { height: 58px; }
-  .brand { font-size: 15px; gap: 6px; }
-  .header-note { font-size: 11px; }
-  .intro { display: block; padding: 16px 0; }
-  h1 { font-size: clamp(18px, 5.9vw, 24px); }
-  .intro-description { font-size: 12px; margin-top: 4px; }
-  .intro-description br { display: none; }
-  .garden-layout { grid-template-columns: 1fr; gap: 15px; }
-  .garden-caption { padding: 10px 15px; }
-  .side-panel { padding: 15px; }
-}
 
 /* 保存データの管理 */
 .managing .garden-layout, .managing .intro, .managing .site-footer, .managing .header-note { display: none; }
@@ -133,7 +119,7 @@ input:hover, select:hover { border-color: #a9b99b; }
 body.observing { overflow: hidden; }
 .observing .site-header, .observing .intro, .observing .site-footer, .observing .panel-top, .observing .side-panel { display: none; }
 .observing .garden-panel { position: fixed; inset: 0; align-self: stretch; border: 0; border-radius: 0; box-shadow: none; }
-.observing .canvas-wrap { position: absolute; inset: 0; height: 100%; display: block; touch-action: none; cursor: grab; }
+.observing .canvas-wrap { position: absolute; inset: 0; height: 100%; display: block; cursor: grab; }
 .observing .canvas-wrap:active { cursor: grabbing; }
 .observing .canvas-wrap canvas { position: absolute; }
 #garden-overlay { pointer-events: none; }
@@ -156,7 +142,7 @@ body.observing { overflow: hidden; }
   border-radius: 10px;
   background: linear-gradient(#e3f4ec 0 62%, #b2d787 62% 86%, #9dc571 86%);
 }
-.observing .notice-stack { position: fixed; z-index: 6; top: calc(var(--top) + 56px); left: var(--edge); width: min(370px, 80vw); pointer-events: none; }
+.observing .notice-stack { position: fixed; z-index: 6; top: calc(var(--top) + 56px); left: var(--edge); width: 370px; pointer-events: none; }
 .observing .notice, .observing .save-warning { box-shadow: var(--shade); }
 .observing .garden-caption, #observation-panel, #controls > * {
   position: absolute;
@@ -180,9 +166,6 @@ body.observing { overflow: hidden; }
 }
 .weather { color: #486344; }
 .observing .canvas-wrap #moon { position: static; width: 18px; height: 18px; }
-@media (max-width: 420px) {
-  .observing:not(.quiet) .canvas-wrap #moon { display: none; }
-}
 .status-controls { top: var(--top); right: var(--edge); display: flex; padding: 1px; }
 .status-controls button, #map-layers button { min-height: 40px; min-width: 42px; padding: 0 10px; border-radius: 15px; }
 #speed { min-width: 60px; }
@@ -197,7 +180,7 @@ body.observing { overflow: hidden; }
   bottom: var(--base);
   left: 50%;
   transform: translateX(-50%);
-  width: min(304px, calc(100% - 20px));
+  width: 304px;
   padding: 5px;
   border-radius: 24px;
   gap: 3px;
@@ -301,7 +284,7 @@ body.observing { overflow: hidden; }
   bottom: var(--base);
   left: 50%;
   transform: translateX(-50%);
-  width: min(380px, 100% - 2 * var(--edge));
+  width: 380px;
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   padding: 3px;
@@ -352,7 +335,6 @@ body.observing { overflow: hidden; }
 #flower-palette input::-webkit-slider-thumb { appearance: none; width: 1px; height: 30px; }
 #flower-palette input::-moz-range-thumb { width: 1px; height: 30px; }
 #flower-palette span:focus-within { outline: 2px solid #426341; outline-offset: 4px; }
-@media (max-height: 520px) { #flower-palette { display: none; } }
 #flower-prev, #flower-next { font-size: 28px; color: var(--green); }
 #flower-visit {
   display: flex;
@@ -368,15 +350,10 @@ body.observing { overflow: hidden; }
 #flower-visit > span:last-child { margin-left: auto; }
 #flower-visit:disabled > span:last-child { display: none; }
 #flower-visit:disabled { opacity: 1; }
-@media (min-width: 761px), (min-width: 560px) and (max-height: 520px) {
-  .overview:has(#flower-map:not([hidden])) #observation-panel {
-    left: var(--edge);
-    max-width: calc(50% - 230px);
-    transform: none;
-  }
-}
-@media (max-width: 760px) and (min-height: 521px), (max-width: 559px) {
-  #flower-map { bottom: calc(var(--base) + 86px); }
+.overview:has(#flower-map:not([hidden])) #observation-panel {
+  left: var(--edge);
+  max-width: calc(50% - 230px);
+  transform: none;
 }
 .overview #message { top: auto; bottom: calc(var(--base) + 85px); }
 .overview #flower-map:not([hidden]) ~ #message { bottom: var(--above-flowers); }
@@ -636,66 +613,10 @@ body.observing { overflow: hidden; }
 .relay-picture { display: block; aspect-ratio: 68 / 52; overflow: hidden; border-radius: 9px; margin-bottom: 2px; }
 .relay-picture .habit-frames { display: block; margin: 0 0 0 calc(-22 / 68 * 100%); width: calc(112 / 68 * 100%); }
 
-@media (max-width: 760px) {
-  :root { --top: max(9px, env(safe-area-inset-top)); --edge: 9px; --base: max(10px, env(safe-area-inset-bottom)); }
-  .observing .garden-caption { font-size: 11px; gap: 5px; min-height: 42px; padding: 0 9px; }
-  .status-controls button, #map-layers button { min-height: 36px; min-width: 33px; padding: 0 6px; font-size: 12px; }
-  #speed { min-width: 44px; }
-  #tools { padding: 4px; }
-  #tools button { font-size: 11px; padding: 5px 1px 2px; }
-  #report, #map-layers, .camera-controls { top: calc(var(--top) + 53px); }
-  #report { font-size: 12px; padding: 7px 9px; }
-  #observation-panel { bottom: calc(var(--base) + 78px); font-size: 12px; }
-  #controls #sheet { width: auto; top: auto; left: 8px; right: 8px; bottom: var(--base); max-height: 52%; }
-  .panel-open #tools { display: none; }
-  .panel-open #message { top: calc(var(--top) + 53px); max-width: calc(100% - 24px); }
-  .panel-open #observation-panel { bottom: calc(52% + var(--base) + 6px); }
-  #sheet header { padding: 2px 6px 2px 14px; }
-  #sheet-content { padding: 10px 13px; }
-  #sheet-title { font-size: 16px; }
-}
-@media (max-width: 390px) {
-  #message { padding-inline: 10px; font-size: 12px; }
-  #map-layers button { min-width: 29px; padding-inline: 4px; font-size: 11px; }
-  #flower-key { font-size: 11px; padding: 4px 6px; gap: 4px; }
-  #flower-map { grid-template-columns: 38px 1fr 38px; }
-  #flower-visit { gap: 5px; font-size: 12px; }
-  #flower-visit canvas { width: 24px; height: 24px; }
-  #flower-visit small { font-size: 11px; }
-  #world-time { max-width: 86px; line-height: 1.3; }
-  .observing .garden-caption { padding: 0 6px; }
-  .status-controls button { padding: 0 4px; }
-  #tools { gap: 1px; }
-}
-@media (max-width: 355px) {
-  .observing #world-time { max-width: 60px; }
-}
-@media (min-width: 560px) and (max-height: 520px) {
-  #group-key { width: 26vw; font-size: 11px; padding: 4px 6px; }
-  #group-key .group-faces { display: none; }
-  #flower-key { max-width: 27vw; font-size: 11px; padding: 5px; }
-  #flower-map { width: min(380px, 55vw); }
-  .overview:has(#flower-map:not([hidden])) #observation-panel { max-width: 19vw; font-size: 11px; padding: 5px; }
-}
-@media (max-height: 520px) {
-  #controls #sheet { max-height: 65%; }
-  .panel-open #tools, .panel-open #observation-panel { display: none; }
-  #tools button { padding: 1px; }
-  #tools { max-width: 320px; }
-  #tools #hide-ui { font-size: 11px; }
-  #tools canvas { width: 23px; height: 23px; }
-  #observation-panel { bottom: calc(var(--base) + 67px); }
-}
 /* 地図下端に寄った寝床では、雲の上の空きに字幕とメニューを置く。 */
 @media (min-height: 670px) {
   .low-dream:not(.quiet) #tools { bottom: auto; top: calc(var(--top) + 190px); }
   .low-dream:not(.quiet) #observation-panel { bottom: auto; top: calc(var(--top) + 278px); }
-}
-@media (min-width: 760px) and (max-height: 520px) {
-  .dreaming-pair #tools { left: auto; right: var(--edge); transform: none; width: 36vw; }
-  .dreaming-pair:not(.quiet) #observation-panel {
-    left: var(--edge); transform: none; bottom: var(--base); max-width: 34vw;
-  }
 }
 .quiet .weather { display: none; }
 .quiet .garden-caption, .quiet #observation-panel {
@@ -715,7 +636,6 @@ body.observing { overflow: hidden; }
   pointer-events: none;
 }
 .quiet #observation-panel { bottom: var(--base); max-width: calc(100% - 2 * var(--edge)); text-align: left; }
-.quiet #world-time { max-width: none; }
 .ui-hidden .garden-caption, .ui-hidden #observation-panel { display: none; }
 .ui-hidden .canvas-wrap, .quiet .canvas-wrap { cursor: pointer; }
 

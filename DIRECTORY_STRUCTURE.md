@@ -1,6 +1,6 @@
 # ディレクトリと責務
 
-アプリはビルド不要のJavaScriptモジュールで構成する。入口は [index.html](index.html)。[main.js](src/main.js) が初期設定、世界の生成または復元、固定刻みの更新、描画、自動保存を接続する。
+PCブラウザ専用のアプリをビルド不要のJavaScriptモジュールで構成する。入口は [index.html](index.html)。[main.js](src/main.js) が初期設定、世界の生成または復元、固定刻みの更新、描画、自動保存を接続する。
 
 ## 文書の読み方
 
@@ -82,7 +82,7 @@
 | [tests/unit/](tests/unit/) | 行動選択・生態・描画計算・保存など、個別の処理を検証 |
 | [tests/integration/](tests/integration/) | 作業途中の保存・再開、破損からの復旧、交流や自然の開花と記録の連携を検証 |
 | [tests/longrun/](tests/longrun/) | 複数の気候・シードで生活の継続、[群れの規模と世代交代](tests/longrun/flocks.test.js)、植物の世代交代、余暇の変化、[発明と生態の一年](tests/longrun/living-garden.test.js)、[蝶の行き先と受粉](tests/longrun/pond-and-pollen.test.js)を検証 |
-| [tests/visual/](tests/visual/) | [ブラウザ試験の入口](tests/visual/browser-check.mjs)からChromeで操作・描画・保存を検証 |
+| [tests/visual/](tests/visual/) | [ブラウザ試験の入口](tests/visual/browser-check.mjs)からPC版Chromeで操作・描画・保存を検証 |
 | [tests/support/](tests/support/) | 試験用の庭や[主保存と予備のJSONを比較する保存先](tests/support/memory-storage.js)など、試験間で共有する処理 |
 
 [セッションの試験](tests/unit/session.test.js)ではIndexedDBの取引を模擬し、書き込み・削除の失敗や予備からの復旧を確認する。

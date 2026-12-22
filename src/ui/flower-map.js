@@ -109,5 +109,5 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
     describe(carrier ? carrier + '号の種' + (icon.hidden ? ' · ' + phases[selected.phase] : 'から' + bloom) : bloom,
       '株 ' + selected.id + note);
   }
-  return { update, tap(point) { if (point) select(map.order.find(here(point))); } };
+  return { update, selectAt(point) { if (point) select(map.order.find(here(point))); } };
 }

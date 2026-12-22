@@ -28,20 +28,18 @@ function family() {
 }
 
 export async function flowerAlbumCase(isolatedPage, screenshot, width) {
-  const compact = width < 384;
   const world = family();
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     const sheet = page.locator('#sheet-content');
     const album = sheet.locator('.flower-album');
-    const choose = name => press(album.getByRole('button', { name }));
+    const choose = name => album.getByRole('button', { name }).click();
     const images = () => album.locator('canvas').evaluateAll(nodes => nodes.map(canvas => canvas.toDataURL()));
     const fit = async () => assert(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     const before = await savedWorld(page);
-    await press(page.locator('#companions'));
-    await press(sheet.locator('[data-actor="3"]'));
-    await press(sheet.getByRole('button', { name: '家系図', exact: true }));
+    await page.locator('#companions').click();
+    await sheet.locator('[data-actor="3"]').click();
+    await sheet.getByRole('button', { name: '家系図', exact: true }).click();
     assert.match(await sheet.locator('.flower-memory').textContent(), /今は別の株/);
     assert.match(await album.textContent(), /3号 · 2回春 6日目の夕方.*1号 · 2回春 1日目の朝/);
     await fit();

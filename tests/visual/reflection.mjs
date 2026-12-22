@@ -6,15 +6,13 @@ export async function reflectionCase(isolatedPage, screenshot, width) {
   Object.assign(world.character, { x: 25, y: 5, previousX: 25, previousY: 5 });
   world.tick = 720;
   world.weather = 'sunny';
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 },
-    { world, reducedMotion: compact ? 'reduce' : 'no-preference' });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     await screenshot(page, 'reflection-' + width);
-    const facts = await page.evaluate(async ({ world, compact }) => {
+    const facts = await page.evaluate(async ({ world }) => {
       const { createRenderer } = await import('/src/rendering/renderer.js');
       const { gardenSceneLayout, gardenPoint } = await import('/src/rendering/scene-layout.js');
-      const scene = gardenSceneLayout(world, { compact });
+      const scene = gardenSceneLayout(world);
       const { offsetX, offsetY, tile, characterPoint } = scene;
       const rect = document.getElementById('garden').getBoundingClientRect();
       const scale = rect.width / scene.pixelWidth;
@@ -22,7 +20,7 @@ export async function reflectionCase(isolatedPage, screenshot, width) {
       const y = rect.top + (offsetY + characterPoint.y + 20) * scale;
       const caption = document.querySelector('#current-action').getBoundingClientRect();
       const hit = gardenPoint(scene, rect, x, y);
-      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, { compact });
+      const canvas = document.createElement('canvas'), renderer = createRenderer(canvas);
       const ctx = canvas.getContext('2d');
       const draw = (w, time = 0) => {
         const before = JSON.stringify(w);
@@ -69,8 +67,8 @@ export async function reflectionCase(isolatedPage, screenshot, width) {
       const pair = edge.characters.map(a => turn(edge, 1200, a).length);
       const replay = draw(structuredClone(world)).filter((p, i) => p !== still[i]).length;
       return { here: here.length, dry, wave, pair, replay, hit: hit.actor, visible: y < caption.top };
-    }, { world, compact });
-    assert.ok(facts.visible && !facts.hit, '字幕は水面を覆わず、映った姿にタップ判定はない');
+    }, { world });
+    assert.ok(facts.visible && !facts.hit, '字幕は水面を覆わず、映った姿にクリック判定はない');
     assert.ok(facts.here > 0 && facts.wave > 0 && facts.pair.every(n => n > 0), JSON.stringify(facts));
     assert.equal(facts.dry, 0);
     assert.equal(facts.replay, 0);

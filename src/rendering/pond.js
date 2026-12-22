@@ -49,7 +49,7 @@ function bankColor(dx, dy, diagonal, tile, grain, h, along, back, palette) {
   }
   // 土の起伏と、数ドットずつ長さの違う草の縁。
   const tuft = (h >>> ((along >> 1) * 4)) & 15;
-  const depth = distance * (12 / tile) - (grain * 3.6 + (tuft - 7) * .1) * taper;
+  const depth = distance - (grain * 3.6 + (tuft - 7) * .1) * taper;
   if (depth < -.8) return palette.grass[2];
   if (depth < .1) return tuft < 6 ? palette.grass[2] : palette.tuftLight;
   if (depth < 1) return tuft < 9 ? palette.tuft : palette.leaves;

@@ -33,7 +33,7 @@ async function inspectDream(page, layout) {
     const clear = edge.every(({ x, y }) => !boxes.some(box => touches(box, x, y, 1)));
     const centers = boxes.filter(b => b.id === 1 || b.id === 2)
       .map(b => ({ id: b.id, ...screen(b.left + b.width / 2, b.top + b.height / 2) }));
-    const tappable = centers.every(p => document.elementFromPoint(p.x, p.y) === canvas);
+    const clickable = centers.every(p => document.elementFromPoint(p.x, p.y) === canvas);
     let pink = 0, red = 0, flowerX = 0, fruitX = 0;
     for (let y = top; y < top + 30; y++) for (let x = left; x <= right; x++) {
       const color = rgb((y * width + x) * 4);
@@ -41,7 +41,7 @@ async function inspectDream(page, layout) {
       if (color === 0xe86450) { red++; fruitX += x; }
     }
     const firstLeft = centers.find(p => p.id === 1).x < centers.find(p => p.id === 2).x;
-    return { width: right - left + 1, pink, red, clear, visible, centers, tappable,
+    return { width: right - left + 1, pink, red, clear, visible, centers, clickable,
       aligned: firstLeft === (flowerX / pink < fruitX / red) };
   }, boxes);
   assert.equal(facts.width, 57, '二人の夢が一つの横長の雲に入る');
@@ -49,7 +49,7 @@ async function inspectDream(page, layout) {
   assert(facts.aligned, '桃色の花と木の実が二人の寝ている順に並ぶ');
   assert(facts.visible, '雲と泡が画面に収まり、操作に重ならない');
   assert(facts.clear, '雲と泡が仲間の姿に重ならない');
-  assert(facts.tappable, 'どちらの子の中心も庭を押せる');
+  assert(facts.clickable, 'どちらの子の中心も庭を押せる');
   return facts;
 }
 
@@ -58,31 +58,30 @@ export async function dreamPairCase(isolatedPage, screenshot, width) {
   const [first, second] = world.characters;
   assert.deepEqual([currentDream(first), currentDream(second)], ['flower', 'fruit']);
   assert.equal(first.personality.flowerDreamColor, '#ffb6d8');
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, {
-    world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
-  });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector => page.locator(selector).click();
     const caption = page.locator('#current-action');
     const check = async (actorId, pattern) => {
       assert.match(await caption.textContent(), pattern);
       assert.match(await page.locator('#garden').getAttribute('aria-label'), pattern);
-      return inspectDream(page, gardenSceneLayout(world, { compact, actorId }));
+      return inspectDream(page, gardenSceneLayout(world, { actorId }));
     };
     const original = /1号.*花.*2号.*実/;
-    const scene = await check(1, original);
+    await check(1, original);
     await screenshot(page, 'dream-pair-' + width);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.runFor(32);
+    const scene = await check(1, original);
     const pixels = () => page.locator('#garden').evaluate(canvas => canvas.toDataURL());
     const before = await pixels();
     await page.keyboard.press('h');
     assert(await caption.isHidden());
-    if (compact) await page.clock.runFor(96);
+    await page.clock.runFor(96);
     await page.keyboard.press('h');
     assert(await pixels() === before, '同じ時刻の再描画と動きを減らす設定で寝姿と夢が一致');
     const { x, y } = scene.centers.find(p => p.id === 2);
-    if (compact) await page.touchscreen.tap(x, y);
-    else await page.mouse.click(x, y);
+    await page.mouse.click(x, y);
     if (await page.locator('[data-actor="2"]').isVisible()) await press('[data-actor="2"]');
     assert.equal(await page.locator('#sheet-title').textContent(), 'ぴかりん2号');
     await press('#close-sheet');

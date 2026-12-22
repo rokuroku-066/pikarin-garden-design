@@ -35,8 +35,9 @@ test('来訪中の紹介は一度。前の訪問を覚えた子に寄り、見�
   w.outings.trips.push(trip);
   const approach = at(539);
   assert.match(approach.caption, /またカエル.*近づいて/);
-  const characterPoint = { x: (c.x + .5) * 8, y: (c.y + .5) * 8 };
-  assert.equal(highlightCenter(w, { tile: 8, characterPoint }, approach).x, c.x + 1.5);
+  const tile = 12;
+  const characterPoint = { x: (c.x + .5) * tile, y: (c.y + .5) * tile };
+  assert.equal(highlightCenter(w, { tile, characterPoint }, approach).x, c.x + 1.5);
   trip.arrived = 544;
   assert.match(at(544).caption, /再会/);
   w.outings.trips.length = 0;

@@ -4,7 +4,6 @@ import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { saveOnLeave } from './saved-garden.mjs';
 
 export async function clockVisibilityCase(isolatedPage, screenshot, width) {
-  const compact = width < 384;
   const results = [];
   for (const scene of ['dream', 'edge', 'bottom']) {
     const world = createWorld();
@@ -17,7 +16,7 @@ export async function clockVisibilityCase(isolatedPage, screenshot, width) {
     } else if (scene === 'bottom') {
       Object.assign(world.character, { x: Math.floor(world.width / 2), y: world.height - 1 });
     } else Object.assign(world.character, { x: 1, y: 0 });
-    const { page, context } = await isolatedPage({ width, height: compact ? 600 : 800 }, { world, hasTouch: compact });
+    const { page, context } = await isolatedPage({ width, height: 800 }, { world });
     try {
       const inspect = () => page.evaluate(bounds => {
         const canvas = document.getElementById('garden');
@@ -43,13 +42,13 @@ export async function clockVisibilityCase(isolatedPage, screenshot, width) {
         });
         return { edge, covered, actor, clockTop: clock.top, clockLeft: clock.left, toolsTop: tools.top,
           clear: separate && clock.height > 0 && clock.bottom < caption.top };
-      }, gardenSceneLayout(world, { compact }).characterBounds);
+      }, gardenSceneLayout(world).characterBounds);
       const result = await inspect();
       results.push(result);
       if (scene === 'dream') assert(result.edge > 0);
       assert(result.clear && !result.covered && !result.actor, '時刻、メニューと字幕が主役や夢にかからない');
       await screenshot(page, 'clock-' + scene + '-' + width);
-      const press = id => compact ? page.locator(id).tap() : page.locator(id).click();
+      const press = id => page.locator(id).click();
       if (scene === 'bottom') {
         await press('#overview');
         assert.equal(await page.locator('#tools').evaluate(node => node.style.translate), '');

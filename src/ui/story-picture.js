@@ -7,7 +7,7 @@ import { garlandPicture } from './garland.js';
 
 export function storyPicture(world, camera) {
   const { actorId, tour } = camera;
-  if (!actorId || camera.center || camera.overview || camera.bottom || camera.right || camera.selection) return;
+  if (!actorId || camera.center || camera.overview || camera.right || camera.selection) return;
   const shot = tour?.shot;
   if (tour && shot?.key !== actorId) return;
   if (shot?.story === 'garland') {

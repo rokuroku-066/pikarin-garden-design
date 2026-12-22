@@ -33,18 +33,16 @@ function resume(world) {
 
 function checkDrawing(world) {
   const saved = structuredClone(world);
-  for (const compact of [false, true]) {
-    const { figures } = gardenSceneLayout(world, { compact });
-    const draw = () => {
-      const pixels = [];
-      const ctx = { save() {}, restore() {}, fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
-      drawFriends(ctx, world, figures, 1234);
-      return pixels;
-    };
-    const first = draw();
-    assert.ok(first.length);
-    assert.deepEqual(draw(), first);
-  }
+  const { figures } = gardenSceneLayout(world);
+  const draw = () => {
+    const pixels = [];
+    const ctx = { save() {}, restore() {}, fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
+    drawFriends(ctx, world, figures, 1234);
+    return pixels;
+  };
+  const first = draw();
+  assert.ok(first.length);
+  assert.deepEqual(draw(), first);
   assert.deepEqual(world, saved);
 }
 

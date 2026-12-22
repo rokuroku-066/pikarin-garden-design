@@ -6,16 +6,14 @@ import { savedWorld } from './saved-garden.mjs';
 export async function familyStoryCase(isolatedPage, screenshot, width) {
   const { world, previous } = storyGarden();
   assert.deepEqual(validateWorld(world), { ok: true });
-  const compact = width < 384;
-  const { context, page } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { context, page } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
     const content = page.locator('#sheet-content');
     const fits = async () => assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
-    const choose = name => press(content.getByRole('button', { name, exact: true }));
+    const choose = name => content.getByRole('button', { name, exact: true }).click();
     const before = await savedWorld(page);
-    await press(page.locator('#companions'));
-    await press(content.locator('[data-actor="3"]'));
+    await page.locator('#companions').click();
+    await content.locator('[data-actor="3"]').click();
     await choose('家系図');
     await choose('この子の物語');
     const album = content.locator('.story-album');
@@ -27,12 +25,12 @@ export async function familyStoryCase(isolatedPage, screenshot, width) {
     await habit.scrollIntoViewIfNeeded();
     await fits();
     await screenshot(page, 'family-story-' + width);
-    await press(habit.getByRole('button', { name: '1号の家系図' }));
+    await habit.getByRole('button', { name: '1号の家系図' }).click();
     assert.match(await content.locator('.kin-name').textContent(), /ぴかりん1号/);
     await choose('家族の物語');
-    await press(content.getByRole('button', { name: /^覚えた場所/ }));
+    await content.getByRole('button', { name: /^覚えた場所/ }).click();
     assert(await content.isHidden());
-    await press(page.locator('#memories'));
+    await page.locator('#memories').click();
     await choose('季節の一枚');
     await content.getByText('去年の写真を読み込めません。').waitFor();
     await choose('家族の物語');

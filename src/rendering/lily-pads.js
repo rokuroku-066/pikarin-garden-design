@@ -43,7 +43,7 @@ export function drawLilyPad(ctx, pad, px, py, tile, hash) {
   const mirror = Boolean(hash & 1);
   const x = px + ((hash >>> 4) % (tile - width + 1));
   const y = py + tile - leaf.length - ((hash >>> 12) % (tile - leaf.length - 1));
-  if (tile >= width + leaves[0][0].length && pad.size > 0) {
+  if (pad.size > 0) {
     const offX = x - px < (tile - width) / 2 ? tile - leaves[0][0].length : 0;
     paintPixels(ctx, leaves[0], greens, px + offX, y - 1, !mirror);
   }

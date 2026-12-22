@@ -57,97 +57,95 @@ export async function firefliesCase(page, output) {
     check(world.fireflies.length === 0, '雨で全個体が消灯する');
     check(world.rngState === beforeRng, '制御した蛍の実更新が共用RNGを変更しない');
 
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact });
-      let draws = 0, fractional = 0;
-      const fill = ctx.fillRect.bind(ctx);
-      ctx.fillRect = (...args) => { if (!args.every(Number.isInteger)) fractional++; return fill(...args); };
-      const render = w => {
-        const before = JSON.stringify(w);
-        renderer.render(w, 0); draws++;
-        check(JSON.stringify(w) === before, `${size}: 世界/乱数不変`);
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      for (let i = 0; i < 3; i++) render(snapshots[0].world);
-      const crops = [];
-      for (const snapshot of snapshots) {
-        const pixels = render(snapshot.world);
-        check(equal(pixels, render(snapshot.world)), `${size}/${snapshot.label}: 再描画一致`);
-        const validation = validateWorld(snapshot.world);
-        const loaded = restoreWorld(JSON.parse(JSON.stringify(snapshot.world)));
-        check(validation.ok && loaded.world, `${size}/${snapshot.label}: 保存再開`);
-        if (loaded.world) check(equal(pixels, render(loaded.world)), `${size}/${snapshot.label}: 再開画素一致`);
-        scenes.push({ name: `fireflies-${size}-${snapshot.label}`, data: canvas.toDataURL() });
-        crops.push({ label: snapshot.label, pixels: new Uint8ClampedArray(pixels) });
-        if (['glowing', 'night-flight', 'fading', 'half-faded'].includes(snapshot.label)) {
-          const empty = structuredClone(snapshot.world); empty.fireflies = [];
-          check(!equal(pixels, render(empty)), `${size}/${snapshot.label}: 蛍が実画面に見える`);
-        }
+    const tile = 12;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas);
+    let draws = 0, fractional = 0;
+    const fill = ctx.fillRect.bind(ctx);
+    ctx.fillRect = (...args) => { if (!args.every(Number.isInteger)) fractional++; return fill(...args); };
+    const render = w => {
+      const before = JSON.stringify(w);
+      renderer.render(w, 0); draws++;
+      check(JSON.stringify(w) === before, '世界/乱数不変');
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    for (let i = 0; i < 3; i++) render(snapshots[0].world);
+    const crops = [];
+    for (const snapshot of snapshots) {
+      const pixels = render(snapshot.world);
+      check(equal(pixels, render(snapshot.world)), `${snapshot.label}: 再描画一致`);
+      const validation = validateWorld(snapshot.world);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(snapshot.world)));
+      check(validation.ok && loaded.world, `${snapshot.label}: 保存再開`);
+      if (loaded.world) check(equal(pixels, render(loaded.world)), `${snapshot.label}: 再開画素一致`);
+      scenes.push({ name: `fireflies-normal-${snapshot.label}`, data: canvas.toDataURL() });
+      crops.push({ label: snapshot.label, pixels: new Uint8ClampedArray(pixels) });
+      if (['glowing', 'night-flight', 'fading', 'half-faded'].includes(snapshot.label)) {
+        const empty = structuredClone(snapshot.world); empty.fireflies = [];
+        check(!equal(pixels, render(empty)), `${snapshot.label}: 蛍が実画面に見える`);
       }
-      const bright = structuredClone(snapshots.find(s => s.label === 'glowing').world);
-      bright.tick = 1608; bright.weather = 'sunny';
-      const insect = bright.fireflies[0];
-      Object.assign(insect, { id: 0, age: 80, remainingTicks: 520, phase: 'glow', fadeTicks: 0 });
-      bright.fireflies = [insect];
-      const isolated = document.createElement('canvas'); isolated.width = 640; isolated.height = 480;
-      const ic = isolated.getContext('2d', { willReadFrequently: true });
-      const single = (sample = insect, tick = bright.tick) => {
-        ic.clearRect(0, 0, 640, 480);
-        drawFirefly(ic, sample, { ...bright, tick }, tile);
-        return ic.getImageData(0, 0, 640, 480).data;
-      };
-      const light = single(), dark = single(insect, 1624);
-      const alpha = pixels => pixels.reduce((sum, v, i) => sum + (i % 4 === 3 ? v : 0), 0);
-      check(alpha(light) > alpha(dark) * 2, `${size}: 緩やかな明滅の明暗差`);
-      check(!equal(light, single({ ...insect, id: 1 })), `${size}: 個体別の位相`);
-      check(alpha(single({ ...insect, age: 0 })) === 0, `${size}: 発生直後の透明`);
-      check(alpha(single({ ...insect, phase: 'fade', fadeTicks: 20 })) < alpha(light), `${size}: 消灯の減光`);
-      check(alpha(single({ ...insect, phase: 'fade', fadeTicks: 0 })) === 0, `${size}: 消灯完了の透明`);
-      const earlyFade = alpha(single({ ...insect, age: 5, phase: 'fade', fadeTicks: 40 }));
-      check(alpha(single({ ...insect, age: 15, phase: 'fade', fadeTicks: 30 })) < earlyFade,
-        `${size}: 出現途中の消灯も明るくならない`);
-      const emptyBright = structuredClone(bright); emptyBright.fireflies = [];
-      const baseline = render(emptyBright), illuminated = render(bright);
-      const px = 24 + Math.round((insect.x + .5) * tile);
-      const py = 44 + Math.round((insect.y + .5) * tile) - (compact ? 5 : 7);
-      const green = (py * canvas.width + px) * 4 + 1;
-      // 夜の青いwashは255の芯も167前後へ下げる。背景との実コントラストを確認する。
-      check(illuminated[green] > baseline[green] + 30, `${size}: 夜の暗転後にも芯が明るい (${baseline[green]}→${illuminated[green]})`);
-      scenes.push({ name: `fireflies-${size}-bright-night`, data: canvas.toDataURL() });
-
-      const behind = structuredClone(bright);
-      behind.fireflies[0].x = behind.character.x;
-      behind.fireflies[0].y = behind.character.y - 1;
-      const withCharacter = render(behind);
-      const noInsect = structuredClone(behind); noInsect.fireflies = [];
-      check(equal(withCharacter, render(noInsect)), `${size}: 主役の体が奥の蛍を隠す`);
-      const canopy = structuredClone(bright);
-      // 主役への植物透過から独立に、通常の樹冠による遮蔽を検査する。
-      canopy.character = null;
-      // 両幅で成木の背丈が同じなので、蛍の光を根元から約40px上の葉に重ねる。
-      canopy.trees = [{ ...tree, x: insect.x, y: insect.y + Math.round(32 / tile), growth: 1, vitality: 1 }];
-      const underTree = render(canopy), noTreeInsect = structuredClone(canopy); noTreeInsect.fireflies = [];
-      scenes.push({ name: `fireflies-${size}-canopy`, data: canvas.toDataURL() });
-      check(equal(underTree, render(noTreeInsect)), `${size}: 前景の木が蛍を隠す`);
-      const sheet = document.createElement('canvas'); sheet.width = 768; sheet.height = Math.ceil(crops.length / 3) * 280;
-      const out = sheet.getContext('2d'); out.imageSmoothingEnabled = false;
-      out.fillStyle = '#edf0df'; out.fillRect(0, 0, sheet.width, sheet.height);
-      const scratch = document.createElement('canvas'); scratch.width = canvas.width; scratch.height = canvas.height;
-      const center = snapshots[0].world.character;
-      for (const [index, crop] of crops.entries()) {
-        scratch.getContext('2d').putImageData(new ImageData(crop.pixels, canvas.width, canvas.height), 0, 0);
-        const x = index % 3 * 256, y = Math.floor(index / 3) * 280;
-        out.fillStyle = '#34462d'; out.font = '12px sans-serif'; out.fillText(crop.label, x + 4, y + 16);
-        out.drawImage(scratch, 24 + Math.round((center.x + 2.5) * tile) - 64,
-          44 + Math.round((center.y + .5) * tile) - 64, 128, 128, x, y + 22, 256, 256);
-      }
-      scenes.push({ name: `fireflies-${size}-sequence`, data: sheet.toDataURL() });
-      check(fractional === 0, `${size}: 整数ドット`);
-      checks.push({ size, draws, fractional, snapshots: snapshots.length });
     }
+    const bright = structuredClone(snapshots.find(s => s.label === 'glowing').world);
+    bright.tick = 1608; bright.weather = 'sunny';
+    const insect = bright.fireflies[0];
+    Object.assign(insect, { id: 0, age: 80, remainingTicks: 520, phase: 'glow', fadeTicks: 0 });
+    bright.fireflies = [insect];
+    const isolated = document.createElement('canvas'); isolated.width = 640; isolated.height = 480;
+    const ic = isolated.getContext('2d', { willReadFrequently: true });
+    const single = (sample = insect, tick = bright.tick) => {
+      ic.clearRect(0, 0, 640, 480);
+      drawFirefly(ic, sample, { ...bright, tick }, tile);
+      return ic.getImageData(0, 0, 640, 480).data;
+    };
+    const light = single(), dark = single(insect, 1624);
+    const alpha = pixels => pixels.reduce((sum, v, i) => sum + (i % 4 === 3 ? v : 0), 0);
+    check(alpha(light) > alpha(dark) * 2, '緩やかな明滅の明暗差');
+    check(!equal(light, single({ ...insect, id: 1 })), '個体別の位相');
+    check(alpha(single({ ...insect, age: 0 })) === 0, '発生直後の透明');
+    check(alpha(single({ ...insect, phase: 'fade', fadeTicks: 20 })) < alpha(light), '消灯の減光');
+    check(alpha(single({ ...insect, phase: 'fade', fadeTicks: 0 })) === 0, '消灯完了の透明');
+    const earlyFade = alpha(single({ ...insect, age: 5, phase: 'fade', fadeTicks: 40 }));
+    check(alpha(single({ ...insect, age: 15, phase: 'fade', fadeTicks: 30 })) < earlyFade,
+      '出現途中の消灯も明るくならない');
+    const emptyBright = structuredClone(bright); emptyBright.fireflies = [];
+    const baseline = render(emptyBright), illuminated = render(bright);
+    const px = 24 + Math.round((insect.x + .5) * tile);
+    const py = 44 + Math.round((insect.y + .5) * tile) - 7;
+    const green = (py * canvas.width + px) * 4 + 1;
+    // 夜の青いwashは255の芯も167前後へ下げる。背景との実コントラストを確認する。
+    check(illuminated[green] > baseline[green] + 30, `夜の暗転後にも芯が明るい (${baseline[green]}→${illuminated[green]})`);
+    scenes.push({ name: 'fireflies-normal-bright-night', data: canvas.toDataURL() });
+
+    const behind = structuredClone(bright);
+    behind.fireflies[0].x = behind.character.x;
+    behind.fireflies[0].y = behind.character.y - 1;
+    const withCharacter = render(behind);
+    const noInsect = structuredClone(behind); noInsect.fireflies = [];
+    check(equal(withCharacter, render(noInsect)), '主役の体が奥の蛍を隠す');
+    const canopy = structuredClone(bright);
+    // 主役への植物透過から独立に、通常の樹冠による遮蔽を検査する。
+    canopy.character = null;
+    // 蛍の光を根元から約40px上の葉に重ねる。
+    canopy.trees = [{ ...tree, x: insect.x, y: insect.y + Math.round(32 / tile), growth: 1, vitality: 1 }];
+    const underTree = render(canopy), noTreeInsect = structuredClone(canopy); noTreeInsect.fireflies = [];
+    scenes.push({ name: 'fireflies-normal-canopy', data: canvas.toDataURL() });
+    check(equal(underTree, render(noTreeInsect)), '前景の木が蛍を隠す');
+    const sheet = document.createElement('canvas'); sheet.width = 768; sheet.height = Math.ceil(crops.length / 3) * 280;
+    const out = sheet.getContext('2d'); out.imageSmoothingEnabled = false;
+    out.fillStyle = '#edf0df'; out.fillRect(0, 0, sheet.width, sheet.height);
+    const scratch = document.createElement('canvas'); scratch.width = canvas.width; scratch.height = canvas.height;
+    const center = snapshots[0].world.character;
+    for (const [index, crop] of crops.entries()) {
+      scratch.getContext('2d').putImageData(new ImageData(crop.pixels, canvas.width, canvas.height), 0, 0);
+      const x = index % 3 * 256, y = Math.floor(index / 3) * 280;
+      out.fillStyle = '#34462d'; out.font = '12px sans-serif'; out.fillText(crop.label, x + 4, y + 16);
+      out.drawImage(scratch, 24 + Math.round((center.x + 2.5) * tile) - 64,
+        44 + Math.round((center.y + .5) * tile) - 64, 128, 128, x, y + 22, 256, 256);
+    }
+    scenes.push({ name: 'fireflies-normal-sequence', data: sheet.toDataURL() });
+    check(fractional === 0, '整数ドット');
+    checks.push({ draws, fractional, snapshots: snapshots.length });
     return { failures, checks, scenes, stages: snapshots.map(s => s.label) };
   });
   for (const scene of result.scenes) {

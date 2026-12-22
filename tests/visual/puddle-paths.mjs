@@ -76,40 +76,38 @@ export async function puddlePathsCase(page, output) {
       routes.push({ kind, elapsed, visited, savedAt: checkpoint.tick });
     }
     for (const sample of snapshots) require(validateWorld(sample.world).ok, `${sample.kind}/${sample.name}: 保存不適合`);
-    for (const compact of [false, true]) {
-      const size = compact ? 'compact' : 'normal', tile = compact ? 8 : 12;
-      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-      const renderer = createRenderer(canvas, { compact }); let renders = 0, worldBounds;
-      const render = state => {
-        const before = JSON.stringify(state); ({ worldBounds } = renderer.render(state, 0)); renders++;
-        require(before === JSON.stringify(state), `${size}: 描画で世界/生態/乱数が変化`);
-        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      for (let n = 0; n < 5; n++) render(wet);
-      const gallery = document.createElement('canvas'); gallery.width = 936; gallery.height = 738;
-      const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
-      g.fillStyle = '#edf0e5'; g.fillRect(0, 0, gallery.width, gallery.height); g.fillStyle = '#34452c'; g.font = '13px sans-serif';
-      g.fillText(`制御条件 / ${size} / 上: 濡れた直線を迂回 / 下: 晴れの庭更新で乾燥後に新計画`, 6, 19);
-      const groundPixels = {};
-      for (const [i, sample] of snapshots.entries()) {
-        const first = render(sample.world);
-        require(pixelsEqual(first, render(sample.world)), `${size}/${sample.kind}/${sample.name}: 再描画不一致`);
-        const x = i % 3 * 312, y = 28 + Math.floor(i / 3) * 352;
-        g.fillStyle = '#34452c'; g.fillText(`${sample.kind} / ${sample.name} / tick ${sample.world.tick}`, x + 5, y + 16);
-        g.drawImage(canvas, worldBounds.left + 7 * tile, worldBounds.top + 4 * tile, 13 * tile, 13 * tile, x, y + 28, 312, 312);
-        if (sample.name === 'arrived') {
-          // 寝床・主役による遮蔽を分ける診断。足跡や地面全体はそのままに、実踏圧の寄与だけを比較。
-          const ground = structuredClone(sample.world); ground.character = null;
-          const actual = render(ground), noPass = structuredClone(ground);
-          for (const p of routes.find(r => r.kind === sample.kind).visited) tileAt(noPass, p.x, p.y).wear -= .075;
-          const prior = render(noPass); let count = 0;
-          for (let p = 0; p < actual.length; p += 4) if ([0, 1, 2].some(c => actual[p + c] !== prior[p + c])) count++;
-          require(count > 0, `${size}/${sample.kind}: 実通行の踏圧が地面画素に反映されない`);
-          groundPixels[sample.kind] = count;
-        }
+    const tile = 12;
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const renderer = createRenderer(canvas); let renders = 0, worldBounds;
+    const render = state => {
+      const before = JSON.stringify(state); ({ worldBounds } = renderer.render(state, 0)); renders++;
+      require(before === JSON.stringify(state), '描画で世界/生態/乱数が変化');
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    for (let n = 0; n < 5; n++) render(wet);
+    const gallery = document.createElement('canvas'); gallery.width = 936; gallery.height = 738;
+    const g = gallery.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.fillStyle = '#edf0e5'; g.fillRect(0, 0, gallery.width, gallery.height); g.fillStyle = '#34452c'; g.font = '13px sans-serif';
+    g.fillText('制御条件 / 上: 濡れた直線を迂回 / 下: 晴れの庭更新で乾燥後に新計画', 6, 19);
+    const groundPixels = {};
+    for (const [i, sample] of snapshots.entries()) {
+      const first = render(sample.world);
+      require(pixelsEqual(first, render(sample.world)), `${sample.kind}/${sample.name}: 再描画不一致`);
+      const x = i % 3 * 312, y = 28 + Math.floor(i / 3) * 352;
+      g.fillStyle = '#34452c'; g.fillText(`${sample.kind} / ${sample.name} / tick ${sample.world.tick}`, x + 5, y + 16);
+      g.drawImage(canvas, worldBounds.left + 7 * tile, worldBounds.top + 4 * tile, 13 * tile, 13 * tile, x, y + 28, 312, 312);
+      if (sample.name === 'arrived') {
+        // 寝床・主役による遮蔽を分ける診断。足跡や地面全体はそのままに、実踏圧の寄与だけを比較。
+        const ground = structuredClone(sample.world); ground.character = null;
+        const actual = render(ground), noPass = structuredClone(ground);
+        for (const p of routes.find(r => r.kind === sample.kind).visited) tileAt(noPass, p.x, p.y).wear -= .075;
+        const prior = render(noPass); let count = 0;
+        for (let p = 0; p < actual.length; p += 4) if ([0, 1, 2].some(c => actual[p + c] !== prior[p + c])) count++;
+        require(count > 0, `${sample.kind}: 実通行の踏圧が地面画素に反映されない`);
+        groundPixels[sample.kind] = count;
       }
-      checks.push({ size, renders, groundPixels }); scenes.push({ name: `puddle-paths-${size}`, data: gallery.toDataURL() });
     }
+    checks.push({ renders, groundPixels }); scenes.push({ name: 'puddle-paths-normal', data: gallery.toDataURL() });
     return { failures, checks, routes, dryingUpdates, scenes,
       setup: '地面・水・初期踏圧 .1 は制御設定。乾燥は晴れ固定で庭のみ実更新。歩行・保存再開は実stepWorld。' };
   });

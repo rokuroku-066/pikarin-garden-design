@@ -80,25 +80,23 @@ test('地図端の二人の足元と世界は保ち、歩行の補間中は重�
   const w = together();
   w.characters[1].ageTicks = 24;
   const saved = structuredClone(w);
-  for (const compact of [false, true]) {
-    const one = gardenSceneLayout(w, { compact, actorId: 1 });
-    const two = gardenSceneLayout(structuredClone(w), { compact, actorId: 2 });
-    const solo = structuredClone(w);
-    solo.characters[1].parents = [];
-    const plain = gardenSceneLayout(solo, { compact });
-    for (const figure of one.figures) {
-      const other = two.figures.find(f => f.id === figure.id);
-      assert.ok(figure.familySunbath);
-      assert.deepEqual(figure.familySunbath, other.familySunbath);
-      assert.deepEqual(figure.point, other.point);
-      assert.deepEqual(figure.point, plain.figures.find(f => f.id === figure.id).point);
-      assert.ok(figure.bounds.left >= 0 && figure.bounds.top >= 0);
-    }
-    for (const camera of [{ center: { x: 20, y: 20 } }, { overview: true }]) {
-      assert.deepEqual(gardenSceneViewport(one, 375, 800, camera), gardenSceneViewport(plain, 375, 800, camera));
-    }
-    const poses = new Map([[2, { x: 1, y: 0, moving: true, facing: 'right' }]]);
-    assert.ok(!gardenSceneLayout(w, { compact, poses }).figures.some(f => f.familySunbath));
+  const one = gardenSceneLayout(w, { actorId: 1 });
+  const two = gardenSceneLayout(structuredClone(w), { actorId: 2 });
+  const solo = structuredClone(w);
+  solo.characters[1].parents = [];
+  const plain = gardenSceneLayout(solo);
+  for (const figure of one.figures) {
+    const other = two.figures.find(f => f.id === figure.id);
+    assert.ok(figure.familySunbath);
+    assert.deepEqual(figure.familySunbath, other.familySunbath);
+    assert.deepEqual(figure.point, other.point);
+    assert.deepEqual(figure.point, plain.figures.find(f => f.id === figure.id).point);
+    assert.ok(figure.bounds.left >= 0 && figure.bounds.top >= 0);
   }
+  for (const camera of [{ center: { x: 20, y: 20 } }, { overview: true }]) {
+    assert.deepEqual(gardenSceneViewport(one, 1280, 800, camera), gardenSceneViewport(plain, 1280, 800, camera));
+  }
+  const poses = new Map([[2, { x: 1, y: 0, moving: true, facing: 'right' }]]);
+  assert.ok(!gardenSceneLayout(w, { poses }).figures.some(f => f.familySunbath));
   assert.deepEqual(w, saved);
 });

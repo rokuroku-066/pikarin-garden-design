@@ -14,19 +14,16 @@ export async function treeFamilyCase(isolatedPage, screenshot, width) {
     child.heritage.generation = 2;
   }
   assert.deepEqual(validateWorld(world), { ok: true });
-  const compact = width < 384;
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world, hasTouch: compact });
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
-    const press = locator => compact ? locator.tap() : locator.click();
-    await press(page.locator('#overview'));
-    const { offsetX, offsetY, pixelWidth, pixelHeight, tile } = gardenSceneLayout(world, { compact });
+    await page.locator('#overview').click();
+    const { offsetX, offsetY, pixelWidth, pixelHeight, tile } = gardenSceneLayout(world);
     const bounds = await page.locator('#garden').boundingBox();
     const x = bounds.x + (offsetX + (tree.x + 0.5) * tile) * bounds.width / pixelWidth;
     const y = bounds.y + (offsetY + (tree.y + 0.5) * tile) * bounds.height / pixelHeight;
-    if (compact) await page.touchscreen.tap(x, y);
-    else await page.mouse.click(x, y);
+    await page.mouse.click(x, y);
     const panel = page.locator('#sheet-content .tree-family');
-    const visit = name => press(panel.getByRole('button', { name }));
+    const visit = name => panel.getByRole('button', { name }).click();
     await panel.waitFor({ state: 'visible', timeout: 3000 });
     assert.equal(await panel.locator('canvas').count(), 3);
     assert(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));

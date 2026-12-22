@@ -34,7 +34,7 @@ test('手を振る相手は両方から同じ。先着、親子、距離で組�
   assert.deepEqual(pairs(), [[1, 2], [2, 1], [3, 4], [4, 3]]);
 });
 
-test('片手の宝物を残し、社交的な方が先に手を上げる。両幅の地図端でも足元と世界を保つ', () => {
+test('片手の宝物を残し、社交的な方が先に手を上げる。地図端でも足元と世界を保つ', () => {
   const world = together();
   const [a, b] = world.characters;
   a.traits.sociality = 0.95;
@@ -44,19 +44,17 @@ test('片手の宝物を残し、社交的な方が先に手を上げる。両�
   a.character.actionTicks = b.character.actionTicks = LOOK_AROUND_TICKS - 2;
   assert.ok(greetings(world).get(1).lift < greetings(world).get(2).lift);
   const saved = structuredClone(world);
-  for (const compact of [false, true]) {
-    const one = gardenSceneLayout(world, { compact, actorId: 1 });
-    const two = gardenSceneLayout(structuredClone(world), { compact, actorId: 2 });
-    for (const f of one.figures) {
-      const other = two.figures.find(g => g.id === f.id);
-      assert.deepEqual(f.point, other.point);
-      assert.deepEqual(f.wave, other.wave);
-      assert.ok(f.bounds.left >= 0 && f.bounds.top >= 0);
-      assert.equal(f.wave.right, f.id === 1);
-    }
-    const poses = new Map([[2, { x: 1, y: 0, moving: true, facing: 'right' }]]);
-    assert.ok(!gardenSceneLayout(world, { compact, poses }).figures.some(f => f.wave));
+  const one = gardenSceneLayout(world, { actorId: 1 });
+  const two = gardenSceneLayout(structuredClone(world), { actorId: 2 });
+  for (const f of one.figures) {
+    const other = two.figures.find(g => g.id === f.id);
+    assert.deepEqual(f.point, other.point);
+    assert.deepEqual(f.wave, other.wave);
+    assert.ok(f.bounds.left >= 0 && f.bounds.top >= 0);
+    assert.equal(f.wave.right, f.id === 1);
   }
+  const poses = new Map([[2, { x: 1, y: 0, moving: true, facing: 'right' }]]);
+  assert.ok(!gardenSceneLayout(world, { poses }).figures.some(f => f.wave));
   assert.deepEqual(world, saved);
 });
 
