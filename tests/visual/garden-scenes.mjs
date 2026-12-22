@@ -71,7 +71,7 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
         const y = Math.max(0, Math.min(scene.pixelHeight - 144, scene.offsetY + point.y - 94));
         const bounds = { left: x, right: x + 192, top: y, bottom: y + 144 };
         const highlight = kind === 'guest' ? { key: 1, guestSince: 468 } : null;
-        const paint = () => renderer.render(w, 540, null, { layout: scene, visibleBounds: bounds, highlight });
+        const paint = (visibleBounds = bounds) => renderer.render(w, 540, null, { layout: scene, visibleBounds, highlight });
         paint();
         const first = canvas.toDataURL();
         paint();
@@ -90,10 +90,15 @@ export async function gardenScenesCase(isolatedPage, screenshot, width) {
         states.push(kind);
         context.drawImage(canvas, x, y, 192, 144, i % 3 * 192, Math.floor(i / 3) * 144, 192, 144);
         if (kind === 'rainbow') {
-          // 虹の左側が大樹の幹を横切る列で、虹の有無だけを変えて比べる。
-          const trunkX = scene.offsetX + (w.trees[0].x + .5) * scene.tile;
-          const column = () => new Uint32Array(canvas.getContext('2d').getImageData(trunkX, y, 1, 144).data.buffer);
+          // どの視点からも見える大樹の幹の列で、虹の位置と重なりを比べる。
+          const { tile } = scene;
+          const trunkX = scene.offsetX + (w.trees[0].x + .5) * tile;
+          const column = () => new Uint32Array(canvas.getContext('2d').getImageData(trunkX, y + tile, 1, 144 - tile).data.buffer);
           const rainbow = column();
+          paint({ left: x + tile, right: bounds.right + tile, top: y + tile, bottom: bounds.bottom + tile });
+          if (column().some((pixel, row) => pixel !== rainbow[row])) throw Error('視点移動で虹がずれています');
+          paint(null);
+          if (column().some((pixel, row) => pixel !== rainbow[row])) throw Error('全景で虹がずれています');
           w.seasons.rainbow = null;
           paint();
           const clear = column();
