@@ -12,10 +12,12 @@ import { flowerColorName } from '../core/color.js';
 import { roofFlowers } from '../records/roof-flowers.js';
 import { paintRoof } from '../rendering/renderer.js';
 import { paintSettlement } from '../rendering/settlements.js';
+import { homeLights } from '../rendering/home-lights.js';
 import { USES } from '../simulation/gatherings.js';
 import { GLOWING } from '../simulation/living-light.js';
 import { coevolutionDetail } from '../simulation/coevolution.js';
 import { landscapeDetail } from '../simulation/landscape.js';
+import { ripePlume } from '../simulation/plumes.js';
 
 function colorSample({ color }) {
   const icon = el('canvas', '', 'flower-sample');
@@ -85,7 +87,9 @@ export function home(world, content, { focus, open }) {
   const updateWorkshop = workshop(world, project, open);
   const roof = Object.assign(el('canvas'), { width: 56, height: 17 });
   roof.setAttribute('aria-hidden', 'true');
-  content.append(project, colors);
+  const lights = el('div'), order = el('small');
+  lights.append(order, el('small', '夜、家に近づくと花やほっぺの色で光ります。'));
+  content.append(lights, project, colors);
   let last, tick;
   function refresh() {
     // 引っ越し・独立・合流後は、訪問先や旧居の一覧も新しい寝床に合わせる。
@@ -104,6 +108,10 @@ export function home(world, content, { focus, open }) {
       meter.value = nest[key];
       value.textContent = percent(nest[key] / NEST_MATERIAL_CAPACITY);
     }
+    const lamps = homeLights(world, nest);
+    lights.hidden = !lamps.length;
+    const label = 'おかえりの灯り　' + (lamps.length > 1 ? '左から' : '') + lamps.map(lamp => lamp.id + '号').join('・');
+    if (order.textContent !== label) order.textContent = label;
     const entries = roofFlowers(world, nest);
     if (entries.length) paintRoof(roof, world);
     const former = entries.some(e => !world.characters.some(a => a.id === e.id));
@@ -154,7 +162,19 @@ function plantDetails(world, content, actions, plant, kind) {
     item.append(el('p', '光を分けた回数 ' + (plant.lightGifts ?? 0) + '回　' + (seed || plant.phase === 'seed' ? '種あり' : '種なし')));
     refresh = showPollen(world, item, plant, actions.open);
   }
-  if (kind === 'tree') refresh = showTreeFamily(world, item, plant, actions.open);
+  if (kind === 'tree') {
+    const fruit = el('small');
+    item.append(fruit);
+    const family = showTreeFamily(world, item, plant, actions.open);
+    refresh = () => {
+      family();
+      fruit.hidden = !world.trees.includes(plant) || plant.growth < .8;
+      if (fruit.hidden) return;
+      const progress = Math.floor((plant.fruit % 1) * 100);
+      const next = plant.fruit % 1 ? '　次の実 ' + progress + '％' : '';
+      fruit.textContent = '熟した実 ' + Math.floor(plant.fruit) + '個' + next;
+    };
+  }
   if (plant.heritage) {
     const details = el('details');
     details.append(el('summary', '特徴を見る'), traits(plant.heritage));
@@ -177,12 +197,14 @@ export function inspect(world, content, actions, point) {
   const describe = () => {
     const place = world.squares.find(at);
     const mark = world.invention.marks.find(at);
-    const glow = tile.legacyGlow;
+    const glow = tile.legacyGlow, p = tile.plume;
     const text = [
       place && place.founders.join('号と') + '号の待ち合わせ場所' + (place.open ? 'から生まれた広場' : ''),
       mark && mark.id + '号が小枝を' + (mark.shape === 'line' ? '並べた' : '組んだ') + '目印',
       glow && glow.id + '号の好きだった' + (flowerColorName(glow.color) ?? '花') + 'の光が残る土',
       tile.lightGrass?.strength >= GLOWING && '夜も光る草が根づいています',
+      p && (p.kind === 'gold' ? '金の穂' : '銀の穂') +
+        (ripePlume(p) ? 'が熟しています' : p.age < 7 ? 'が育っています' : 'が枯れかけています'),
       landscapeDetail(world, point), coevolutionDetail(world, point, blossomName),
     ].filter(Boolean).join('。');
     if (details.textContent !== text) details.textContent = text;

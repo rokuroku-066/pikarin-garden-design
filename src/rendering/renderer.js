@@ -27,11 +27,13 @@ import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../simula
 import { surfaceWater } from '../simulation/hydrology.js';
 import { drawBird } from './birds.js';
 import { drawFruitTree, fruitTreeGeometry, individualLeaves, orchardPalette, treeLine } from './fruit-tree.js';
+import { drawOrchardBloom } from './orchard-bloom.js';
 import { flowerAtStop } from '../character/walks.js';
 import { drawWindSeed, flyingSeedPosition, drawButterfly } from './emergence.js';
 import { drawBlossom, foldedTips } from './wildflowers.js';
 import { drawPond, drawPondReflections, drawShallow } from './pond.js';
 import { meadowWind } from './meadow-wind.js';
+import { drawPlume, visiblePlume } from './plumes.js';
 import { lilyPad } from './lily-pads.js';
 import { hash } from './pixels.js';
 import { drawPuddleRipple } from './rain-ripples.js';
@@ -45,7 +47,7 @@ import { drawSeasonGround, drawSeasonLife, drawRainbow, drawSnowfall, drawTreeSn
 import { addSettlements } from './settlements.js';
 import { drawLandscape } from './landscape.js';
 import { addCoevolution } from './coevolution.js';
-import { drawLivingLight, drawPlaces } from './living-light.js';
+import { drawLivingLight, drawPlaces, nightPaths } from './living-light.js';
 import { villageGround } from './village.js';
 import { addVisitors, characterScene, leafUmbrellas, drawUmbrella, drawOuting, nestDecoration } from './outings.js';
 
@@ -547,6 +549,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
   const airborne = [];
   const light = daylight(world);
   const night = !light;
+  const paths = night ? nightPaths(world) : null;
   const reserved = cloverExclusions(world);
   const landAt = (x, y) => x >= 0 && x < width && y >= 0 && y < height ? world.tiles?.[y * width + x] : null;
   const raining = world.weather === 'rain' && !isSnowing(world);
@@ -640,7 +643,9 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       // 固定した広い群落の中に草をまとめる。本数と背丈は実際の草量だけで決める。
       const meadowPatch = groundPatch(x + 17, y + 11, seed);
       const clover = !hasPath && !reserved.has(y * width + x) && pathClover(cell, h);
-      if (clover) drawPathClover(ctx, clover, px, py, tile, h, seasonPalette);
+      if (visiblePlume(cell, index, reserved)) {
+        drawPlume(ctx, cell.plume, px, py, h, sway, seasonPalette);
+      } else if (clover) drawPathClover(ctx, clover, px, py, tile, h, seasonPalette);
       else if (!hasPath && grass > 0.18 && h % (meadowPatch >= 3 ? 3 : 5) === 0) {
         const tx = px + 3 + h % Math.max(1, tile - 6);
         const rootY = py + 3 + (h >>> 6) % Math.max(1, tile - 4);
@@ -669,7 +674,7 @@ function drawGround(ctx, world, tile, width, height, seed, visualTime, seasonPal
       if (flurry) airborne.push(flurry);
       drawGroundTraces(ctx, cell, px, py, tile, h, groundColor);
       if (cell.legacyGlow || cell.lightGrass) {
-        drawLivingLight(ctx, cell, centerX, centerY, tile, visualTime, night);
+        drawLivingLight(ctx, cell, centerX, centerY, tile, visualTime, night, paths?.get(index));
       }
       if (cell.flowerGlow) drawTrail(ctx, cell.flowerGlow, centerX, centerY, tile, h, visualTime, night);
     }
@@ -1257,6 +1262,7 @@ function treeOverlaps(tree, point, shapeForTree) {
 function drawTree(ctx, tree, palette, structure, moisture) {
   if (!Number.isFinite(tree.x) || !Number.isFinite(tree.y)) return;
   drawFruitTree(ctx, structure, individualLeaves(tree, moisture, palette.treeLeaves), PALETTE);
+  drawOrchardBloom(ctx, tree, structure);
   structure.fruits.forEach(({ x, y }, i) => drawFruit(ctx, x, y, finite(tree.fruit) - i));
 }
 
@@ -1827,9 +1833,9 @@ export function createRenderer(canvas) {
     const nestVisibility = nest && characterPoint
       ? watchingNest ? 1 : clamp(3 - Math.abs(position.x - nest.x) - Math.abs(position.y - nest.y), 0, 1) : 0;
     const objects = [];
-    addSettlements(objects, source, tile, time, figures);
+    addSettlements(objects, source, tile, time, figures, light.darkness);
     addCoevolution(objects, source, tile, time);
-    const landmarks = objects.filter(o => o.kind === 'settlement' && (!validBounds
+    const landmarks = objects.filter(o => (o.kind === 'settlement' || o.kind === 'homeLights') && (!validBounds
       || o.bounds.right + offsetX > visibleBounds.left && o.bounds.left + offsetX < visibleBounds.right
       && o.bounds.bottom + offsetY > visibleBounds.top && o.bounds.top + offsetY < visibleBounds.bottom));
     const pool = highlight?.key === 'moon' && moonWindow(world, light.moon, tile);
@@ -1999,6 +2005,7 @@ export function createRenderer(canvas) {
       if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
       const strength = object.kind === 'character' ? characterErase
         : object.kind === 'settlement' ? .94
+        : object.kind === 'homeLights' ? .75
         : object.partner ? friendErase
         : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
         : object.kind === 'flower' && object.item === flower ? flowerErase : 0;

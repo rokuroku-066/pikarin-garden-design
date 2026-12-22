@@ -204,6 +204,7 @@ export function characterScene(world, figure, company, options) {
     || figure.approach || figure.wave || figure.parentFacing || world.treasures?.viewing || world.treasures?.carrying) return;
   const special = outingScene(world, figure.id);
   if (special) return special;
+  if (figure.humming) return { kind: 'hum', age: figure.humming.age };
   const c = world.character;
   if (c.action !== 'explore' || !c.target || c.carrying || c.path.length || options.moving
     || c.actionTicks < 3 || !options.visualTime || world.social?.task) return;
@@ -241,6 +242,9 @@ export function drawOuting(ctx, x, y, base, scene, draw) {
       angle = -.21 * lift;
       options.emotion = 'surprise';
     }
+  } else if (kind === 'hum') {
+    if (base.action === 'explore' && !base.moving) options.facing = 'front';
+    options.emotion = 'hum';
   } else if (kind === 'roll') {
     options.carrying = null;
     options.emotion = 'surprise';

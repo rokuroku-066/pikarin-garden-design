@@ -1,11 +1,69 @@
 import { mixColor } from '../core/color.js';
 import { GLOWING } from '../simulation/living-light.js';
 
+// 画面外も含めた草の連なりを先に求める。強い光から幅優先で枝分かれさせる。
+export function nightPaths({ tiles, width }) {
+  const paths = new Map();
+  for (let i = 0; i < tiles.length; i++) {
+    const { lightGrass, flowerGlow, legacyGlow } = tiles[i];
+    if (!(lightGrass?.strength >= GLOWING)) continue;
+    const point = { power: lightGrass.strength + (flowerGlow?.strength ?? 0) + (legacyGlow?.strength ?? 0),
+      neighbors: [], depth: -1 };
+    paths.set(i, point);
+    const connect = (other, dx, dy) => {
+      if (!other) return;
+      point.neighbors.push({ next: other, dx, dy });
+      other.neighbors.push({ next: point, dx: -dx, dy: -dy });
+    };
+    if (i % width) connect(paths.get(i - 1), -1, 0);
+    connect(paths.get(i - width), 0, -1);
+  }
+  for (const start of [...paths.values()].sort((a, b) => b.power - a.power)) {
+    if (start.depth >= 0) continue;
+    start.depth = 0;
+    const queue = [start];
+    for (const point of queue) {
+      for (const { next } of point.neighbors) {
+        if (next.depth >= 0) continue;
+        next.depth = point.depth + 1;
+        queue.push(next);
+      }
+    }
+  }
+  return paths;
+}
+
+function drawPulse(ctx, x, y, grass, time, path) {
+  if (!path?.neighbors.length) return;
+  const wave = time ? (.5 + .5 * Math.cos(time / 900 - path.depth * .6)) ** 4 : .5;
+  const power = (.6 + .4 * grass.strength) * (.58 + .42 * wave);
+  ctx.fillStyle = grass.color;
+  ctx.globalAlpha = power * .38;
+  ctx.fillRect(x - 5, y - 2, 11, 5);
+  ctx.fillRect(x - 3, y - 3, 7, 7);
+  ctx.fillRect(x - 2, y - 4, 5, 9);
+  for (const { dx, dy } of path.neighbors) {
+    const left = x + (dx < 0 ? -6 : dx ? 0 : -1), top = y + (dy < 0 ? -6 : dy ? 0 : -1);
+    ctx.globalAlpha = power * .85;
+    ctx.fillRect(left, top, dx ? 6 : 3, dy ? 6 : 3);
+  }
+  ctx.fillStyle = '#fff8df';
+  ctx.globalAlpha = power;
+  for (const { dx, dy } of path.neighbors) {
+    ctx.fillRect(x + dx * 5, y + dy * 5, 1, 1);
+  }
+  const r = wave > .4 ? 2 : 1;
+  ctx.fillRect(x - r, y, r * 2 + 1, 1);
+  ctx.fillRect(x, y - r, 1, r * 2 + 1);
+  ctx.globalAlpha = 1;
+}
+
 // 地面の足あとより低く、同じマスの左右に葉を描く。
-export function drawLivingLight(ctx, cell, x, y, tile, time, night) {
+export function drawLivingLight(ctx, cell, x, y, tile, time, night, path) {
   const grass = cell.lightGrass, legacy = cell.legacyGlow;
   ctx.save();
   if (grass?.strength >= GLOWING) {
+    if (night) drawPulse(ctx, x, y, grass, time, path);
     for (const sign of [-1, 1]) {
       const px = x + sign * (tile / 2 - 2), py = y + sign;
       ctx.fillStyle = '#457744';

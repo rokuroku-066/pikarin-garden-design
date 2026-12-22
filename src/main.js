@@ -75,16 +75,19 @@ function paintScene(visualTime, poses) {
   const { actorId } = game.camera;
   const pose = poses?.get(actorId);
   const highlight = game.camera.tour?.shot;
+  const layout = gardenSceneLayout(world, { poses, actorId, previous: lastLayout,
+    elapsed: motionPreference.matches ? undefined : elapsed });
+  const humming = layout.figures?.find(f => f.focused)?.humming;
+  const previousSong = lastLayout?.figures?.find(f => f.focused)?.humming;
   if (world.tick !== lastDisplayTick || actorId !== lastActorId || pose?.moving !== lastDisplayMoving
-    || lastHighlight !== highlight?.caption) {
-    ui.update(game.view(), true, pose, highlight?.caption);
+    || lastHighlight !== highlight?.caption || humming?.partnerId !== previousSong?.partnerId
+    || humming?.duet !== previousSong?.duet) {
+    ui.update(game.view(), true, pose, highlight?.caption, humming);
     lastHighlight = highlight?.caption;
     lastDisplayTick = world.tick;
     lastActorId = actorId;
     lastDisplayMoving = pose?.moving;
   }
-  const layout = gardenSceneLayout(world, { poses, actorId, previous: lastLayout,
-    elapsed: motionPreference.matches ? undefined : elapsed });
   lastLayout = layout;
   const camera = game.camera.tour ? { ...game.camera,
     center: highlightCenter(world, layout, highlight, viewportWidth, viewportHeight),

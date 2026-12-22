@@ -1,3 +1,4 @@
+import { drawFish, pondFish, FISH_WIDTH, FISH_HEIGHT } from './fish.js';
 import { drawLilyPad } from './lily-pads.js';
 import { drawMoonWater } from './moonlight.js';
 import { hash } from './pixels.js';
@@ -64,6 +65,22 @@ function bankColor(dx, dy, diagonal, tile, grain, h, along, back, palette) {
 export function drawPondReflections(ctx, world, scene, drawings, wind, time, scratch, moon, seed) {
   const { tile, width, height, figures = [] } = scene;
   let reflected;
+  function waterBase(x, y) {
+    const index = y * width + x;
+    reflected ??= new Set();
+    if (reflected.has(index)) return;
+    ctx.fillStyle = WATER;
+    ctx.fillRect(x * tile, y * tile, tile, tile);
+    if (moon) drawMoonWater(ctx, moon, x * tile, y * tile, tile, hash(x, y, seed), time);
+    reflected.add(index);
+  }
+  // 小魚の泳ぐマスにも下地を一度だけ置く。水面に映る姿は魚より手前。
+  if (!moon) for (const fish of pondFish(world, tile, seed, time)) {
+    for (let y = Math.floor(fish.y / tile); y * tile < fish.y + FISH_HEIGHT; y++) {
+      for (let x = Math.floor(fish.x / tile); x * tile < fish.x + FISH_WIDTH; x++) waterBase(x, y);
+    }
+    drawFish(ctx, fish);
+  }
   for (const [i, { point, bounds }] of figures.entries()) {
     const radius = Math.ceil(bounds.width / 2) + 4;
     const size = Math.ceil(bounds.height);
@@ -79,16 +96,10 @@ export function drawPondReflections(ctx, world, scene, drawings, wind, time, scr
         if (!onWater) {
           ctx.save();
           ctx.beginPath();
-          reflected ??= new Set();
           onWater = true;
         }
         ctx.rect(x * tile, y * tile, tile, tile);
-        if (!reflected.has(index)) {
-          ctx.fillStyle = WATER;
-          ctx.fillRect(x * tile, y * tile, tile, tile);
-          if (moon) drawMoonWater(ctx, moon, x * tile, y * tile, tile, hash(x, y, seed), time);
-          reflected.add(index);
-        }
+        waterBase(x, y);
       }
     }
     if (!onWater) continue;

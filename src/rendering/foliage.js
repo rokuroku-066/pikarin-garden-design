@@ -9,13 +9,12 @@ export function leafCluster(pattern) {
   });
   // 絵柄ごとに一度だけ、各横線の行・始点・終点を3バイトで保存する。
   const bands = rows.map(row => Uint8Array.from(row));
+  const shapes = new Map();
 
   // 房の中心を動かさず、葉が減った姿も整数ドットで描く。
-  return function draw(ctx, { x, y, rx, ry, reverse }, colors, tones) {
-    if (!rx || !ry) return;
+  function rectangles(rx, ry, reverse, visit) {
     const width = rx * 2 + 1, height = ry * 2 + 1;
     for (let tone = 0; tone < bands.length; tone++) {
-      ctx.fillStyle = colors[tones ? tones[tone] : tone];
       const lines = bands[tone];
       for (let i = 0; i < lines.length; i += 3) {
         const row = lines[i];
@@ -25,8 +24,34 @@ export function leafCluster(pattern) {
         const left = Math.round(lines[i + 1] * width / sourceWidth);
         const right = Math.round(lines[i + 2] * width / sourceWidth);
         if (right === left) continue;
-        ctx.fillRect(x - rx + (reverse ? width - right : left), y - ry + top, right - left, bottom - top);
+        visit(tone, (reverse ? width - right : left) - rx, top - ry, right - left, bottom - top);
       }
     }
+  }
+
+  return function draw(ctx, { x, y, rx, ry, reverse }, colors, tones) {
+    if (!rx || !ry) return;
+    if (typeof Path2D === 'undefined' || !ctx.fill) {
+      rectangles(rx, ry, reverse, (tone, dx, dy, w, h) => {
+        ctx.fillStyle = colors[tones ? tones[tone] : tone];
+        ctx.fillRect(x + dx, y + dy, w, h);
+      });
+      return;
+    }
+    const key = (reverse ? -rx : rx) + ',' + ry;
+    let paths = shapes.get(key);
+    if (!paths) {
+      paths = bands.map(() => new Path2D());
+      rectangles(rx, ry, reverse, (tone, dx, dy, w, h) => paths[tone].rect(dx, dy, w, h));
+      if (shapes.size >= 256) shapes.delete(shapes.keys().next().value);
+      shapes.set(key, paths);
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    for (let tone = 0; tone < paths.length; tone++) {
+      ctx.fillStyle = colors[tones ? tones[tone] : tone];
+      ctx.fill(paths[tone]);
+    }
+    ctx.restore();
   };
 }

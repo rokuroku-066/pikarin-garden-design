@@ -18,6 +18,7 @@ import { validateSettlements } from '../simulation/settlements.js';
 import { validGatherings } from '../simulation/gatherings.js';
 import { validLivingLight } from '../simulation/living-light.js';
 import { validLandscape } from '../simulation/landscape.js';
+import { validPlume } from '../simulation/plumes.js';
 import { validCoevolution } from '../simulation/coevolution.js';
 import { validInvention } from '../character/invention.js';
 
@@ -179,6 +180,7 @@ export function validateWorld(world) {
       materialTraits(tile.materialTraits, '地形の材料形質');
       integer(tile.visits, '通行回数');
       requireThat(typeof tile.shore === 'boolean', '岸辺');
+      requireThat(validPlume(tile), '草原の穂');
     }
     const point = (value, field) => {
       requireThat(isRecord(value), field);

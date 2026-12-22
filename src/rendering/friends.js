@@ -1,5 +1,6 @@
 import { friendScene } from '../simulation/friends.js';
 import { drawHeart } from './expressions.js';
+import { drawHumming } from './humming.js';
 
 const colors = ['#ffae68', '#ff8db7', '#92f3df', '#ffe572'];
 
@@ -63,6 +64,7 @@ function tagFlag(ctx, x, y, chaser) {
 }
 
 export function drawFriends(ctx, world, figures, time) {
+  drawHumming(ctx, figures, time);
   if (!world.friends || (!world.friends.game && !world.friends.wave.length)) return;
   for (const figure of figures) {
     const event = friendScene(world, figure.id);
