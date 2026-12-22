@@ -59,6 +59,24 @@ export async function seasonViewsCase(page, output) {
     frame(40, 29, 2600);
     delete at(45, 32).lightGrass;
     frame(40, 29, 2600);
+    // 同じ寸法の房を反転・移動・再着色し、横線をそのまま描いた結果と比べる。
+    const { drawBushLeaves } = await import('/src/rendering/bush-flowers.js');
+    const layer = () => document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const cached = layer(), direct = layer();
+    const lines = {
+      set fillStyle(value) { direct.fillStyle = value; },
+      fillRect: direct.fillRect.bind(direct),
+    };
+    const colors = ['#233d1d', '#387745', '#599d34', '#99c046', '#dcd161'];
+    for (const [i, radius] of [2, 5, 17, 17, 5, 2].entries()) {
+      for (const reverse of [true, false]) {
+        const shape = { x: 24 + i * 46, y: reverse ? 40 : 95, rx: radius, ry: radius + 1, reverse };
+        drawBushLeaves(cached, shape, colors);
+        drawBushLeaves(lines, shape, colors);
+      }
+      colors.reverse();
+    }
+    if (cached.canvas.toDataURL() !== direct.canvas.toDataURL()) throw new Error('葉の再利用で画素が変化');
     return { stable, differences, text: info.textContent, image: sheet.toDataURL() };
   });
   await writeFile(resolve(output, 'season-views.png'), Buffer.from(result.image.split(',')[1], 'base64'));
