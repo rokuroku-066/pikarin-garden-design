@@ -115,7 +115,6 @@ test('雨は排水差のある水たまりを残し、晴天では水と足跡�
 test('葉は土へ還元し小枝は供給され、寝床の材料は雨で減る', () => {
   const world = createWorld({ seed: '寝床の材料', season: 'autumn' });
   const root = at(world, world.trees[0]);
-  root.litter = 0;
   root.twigs = 0;
   world.nest.leaves = 0.8;
   world.nest.twigs = 0.8;
@@ -123,19 +122,16 @@ test('葉は土へ還元し小枝は供給され、寝床の材料は雨で減�
   const comfort = world.nest.comfort;
   world.weather = 'rain';
   for (let i = 0; i < 80; i += 1) updateGarden(world);
-  assert.equal(root.litter, 0);
   assert.ok(root.twigs > 0);
   assert.ok(world.nest.leaves < 0.8 && world.nest.twigs < 0.8);
   assert.ok(world.nest.comfort < comfort);
   world.trees = [];
-  const litter = root.litter;
   const fertility = root.fertility;
   for (let i = 0; i < 80; i += 1) updateGarden(world);
-  assert.equal(root.litter, litter);
   assert.ok(root.fertility >= fertility);
 });
 
-test('開始季節と6日境界を連続係数で扱い、24日で一巡して旧状態を維持する', () => {
+test('開始季節と6日境界を連続係数で扱い、24日で一巡して開始季節に戻る', () => {
   for (let index = 0; index < SEASONS.length; index += 1) {
     const world = createWorld({ season: SEASONS[index] });
     assert.equal(seasonInfo(world).key, SEASONS[index]);

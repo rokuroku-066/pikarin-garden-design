@@ -10,7 +10,7 @@ export async function firefliesCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { drawFirefly } = await import('/src/rendering/fireflies.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (value, message) => { if (!value) failures.push(message); };
@@ -28,7 +28,7 @@ export async function firefliesCase(page, output) {
         && Math.abs(y - world.character.y) <= 2;
       Object.assign(world.tiles[i], { terrain: 'land', shore: false, shade: 0,
         grass: habitat ? .55 : .1, moisture: .5, fertility: .7, wear: 0,
-        shallow: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        shallow: 0, puddle: 0, footprints: 0, twigs: 0 });
     }
     const snapshots = [{ label: 'waiting', world: structuredClone(world) }], found = new Set();
     const capture = label => {
@@ -76,10 +76,9 @@ export async function firefliesCase(page, output) {
       for (const snapshot of snapshots) {
         const pixels = render(snapshot.world);
         check(equal(pixels, render(snapshot.world)), `${size}/${snapshot.label}: 再描画一致`);
-        const data = new Map(), storage = { getItem: key => data.get(key) ?? null,
-          setItem: (key, value) => data.set(key, String(value)) };
-        const saved = saveWorld(snapshot.world, storage), loaded = loadWorld(storage);
-        check(saved.ok && loaded.world, `${size}/${snapshot.label}: 保存再開`);
+        const validation = validateWorld(snapshot.world);
+        const loaded = restoreWorld(JSON.parse(JSON.stringify(snapshot.world)));
+        check(validation.ok && loaded.world, `${size}/${snapshot.label}: 保存再開`);
         if (loaded.world) check(equal(pixels, render(loaded.world)), `${size}/${snapshot.label}: 再開画素一致`);
         scenes.push({ name: `fireflies-${size}-${snapshot.label}`, data: canvas.toDataURL() });
         crops.push({ label: snapshot.label, pixels: new Uint8ClampedArray(pixels) });

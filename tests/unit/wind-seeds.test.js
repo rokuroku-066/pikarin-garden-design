@@ -108,7 +108,7 @@ test('着地した種は浅瀬の後退を待ち、定着時に種を消費し�
   assert.equal(world.stats.flowersSeeded, 1);
 });
 
-test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風に乗る。以前の庭は同じ風で進む', () => {
+test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風に乗る', () => {
   const world = nursery();
   world.tick = 800; // この庭に西から東へ風が吹く時間帯。
   releaseFlowerSeeds(world, world.flowers[0]);
@@ -116,10 +116,6 @@ test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風�
   const original = windAt(world, seed).strength;
   const rng = world.rngState;
   tile.grass = 0;
-  for (const simulationVersion of [51, 52, 53]) {
-    const legacy = { ...world, simulationVersion };
-    assert.deepEqual(seedDrift(legacy, seed), { dx: original, dy: -.075, shelter: 0 });
-  }
   const drift = seedDrift(world, seed);
   assert.ok(drift.dx > original);
   assert.equal(drift.dy, -.075);

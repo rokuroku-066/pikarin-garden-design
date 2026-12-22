@@ -12,7 +12,6 @@ import { competingHomes, foragingGain } from './foraging.js';
 import { daylight } from './time.js';
 
 const MEMORY_LIMIT = 24;
-const LEGACY_CROWDED_SIZE = 5;
 const CROWDED_TICKS = TICKS_PER_DAY / 8;
 const MATERIALS = ['leaf', 'twig'];
 const xy = ({ x, y }) => ({ x, y });
@@ -54,42 +53,10 @@ function available(world, point) {
   const tile = tileAt(world, point.x, point.y);
   if (tile?.terrain !== 'land' || surfaceWater(tile) > 0.22
     || fixtureAt(world, point)) return false;
-  if (world.simulationVersion >= 61) {
-    if (!distanceToHome(world, point) || world.groups.some(g => g.split && g.split !== point
-      && !distance(point, g.split))) return false;
-  } else if (distanceToHome(world, point) < 6) return false;
+  if (!distanceToHome(world, point) || world.groups.some(g => g.split && g.split !== point
+    && !distance(point, g.split))) return false;
   return ![world.trees, world.flowers, world.bushes, world.foodCaches, world.abandonedNests]
     .some(list => list.some(other => !distance(point, other)));
-}
-
-function legacySite(world, group, nest) {
-  if (!group.foodMemory.length) return null;
-  const choices = [];
-  for (let y = nest.y - 12; y <= nest.y + 12; y++) for (let x = nest.x - 12; x <= nest.x + 12; x++) {
-    const point = { x, y };
-    if (distance(nest, point) > 12 || !available(world, point)
-      || world.groups.some(g => g.split && distance(point, g.split) < 6)) continue;
-    const tile = tileAt(world, x, y);
-    if (tile.grass < 0.15 || tile.wear > 0.45) continue;
-    const food = Math.min(...group.foodMemory.map(f => distance(point, f)));
-    if (food > 7) continue;
-    const crowd = world.characters.filter(a => distance(a.character, point) <= 4).length;
-    let score = food + crowd * 2 + surfaceWater(tile) * 6 + distance(nest, point) * 0.15 - tile.grass;
-    if (world.simulationVersion >= 56) {
-      // 元の寝床と同じ木に集中せず、今より近くなる実りを選ぶ。
-      let gain = 0;
-      for (const f of group.foodMemory) {
-        const steps = distance(point, f);
-        gain += Math.max(0, distanceToHome(world, f) - steps) * f.fruit / (1 + steps);
-      }
-      if (!gain) continue;
-      score -= gain;
-    }
-    choices.push({ x, y, score });
-  }
-  choices.sort((a, b) => a.score - b.score || a.y - b.y || a.x - b.x);
-  const site = choices.find(p => findPath(world, nest, p));
-  return site ? xy(site) : null;
 }
 
 function newSite(world, group, nest, members, pair) {
@@ -138,7 +105,7 @@ function splitPair(world, adults, members) {
   for (const [i, a] of adults.entries()) {
     for (const b of adults.slice(i + 1)) {
       const staying = members.filter(m => m !== a && m !== b);
-      if (world.simulationVersion >= 61 && !staying.some(m => stageOf(m) === 'adult')) continue;
+      if (!staying.some(m => stageOf(m) === 'adult')) continue;
       const overlap = Math.min(breedingWindow(world, [a, b]), breedingWindow(world, staying));
       if (overlap > longest) {
         best = [a, b];
@@ -150,17 +117,16 @@ function splitPair(world, adults, members) {
 }
 
 function planSplit(world, group, members, nest) {
-  const local = world.simulationVersion >= 56;
   if (nest.leaves < LEAF_BUNDLE * 2 || nest.twigs < LEAF_BUNDLE * 2
-    || (local ? floorWater(world, nest) : nest.dampExposure) >= 0.55
+    || floorWater(world, nest) >= 0.55
     || world.weather === 'rain' || !daylight(world)
     || members.some(a => a.character.intent === 'relocate' || a.social.task?.kind === 'pack')) return;
   const adults = members.filter(a => stageOf(a) === 'adult' && a.health >= 60)
     .sort((a, b) => b.traits.independence - a.traits.independence || a.id - b.id);
   if (adults.length < 2) return;
-  const pair = local ? splitPair(world, adults, members) : adults.slice(0, 2);
+  const pair = splitPair(world, adults, members);
   if (!pair) return;
-  const site = world.simulationVersion >= 61 ? newSite(world, group, nest, members, pair) : legacySite(world, group, nest);
+  const site = newSite(world, group, nest, members, pair);
   if (!site) return;
   const builders = pair.map(a => a.id);
   group.split = { ...site, started: world.tick, builders, leaf: null, twig: null };
@@ -232,8 +198,7 @@ function mergeSingle(world, group, actor) {
   const options = world.groups.filter(g => g !== group && !g.split).map(g => ({
     group: g, nest: world.nests.find(n => n.id === g.nestId),
     count: world.characters.filter(a => a.groupId === g.id).length,
-  })).filter(item => item.count > 0 && item.count < (world.simulationVersion >= 56
-    ? neighbors(world, item.nest.x, item.nest.y).length : LEGACY_CROWDED_SIZE - 1));
+  })).filter(item => item.count > 0 && item.count < neighbors(world, item.nest.x, item.nest.y).length);
   options.sort((a, b) => distance(actor.character, a.nest) - distance(actor.character, b.nest) || a.group.id - b.group.id);
   const to = options.find(item => findPath(world, actor.character, item.nest));
   if (!to) return false;
@@ -246,7 +211,7 @@ function joinGroup(world, actor, group, nest) {
   actor.groupId = group.id;
   recordEvent(world, 'group-merge', actorName(actor.id) + 'が仲間の群れに加わった。',
     { ...xy(nest), actorId: actor.id, groupId: group.id, important: true });
-  if (world.simulationVersion >= 56) world.progress.saveTick = world.tick;
+  world.progress.saveTick = world.tick;
 }
 
 // まだ育つ子も数える。隣家の次の親が一組残るときにだけ、手の空いた成体が移る。
@@ -293,7 +258,7 @@ export function updateGroups(world) {
       else if (site.leaf && site.twig) finishSplit(world, group, builders);
       if (members.length) continue;
     }
-    if (world.simulationVersion >= 56 && world.groups.length > 1 && !(world.tick % 200)) {
+    if (world.groups.length > 1 && !(world.tick % 200)) {
       welcomeNeighbor(world, group, members, nest);
     }
     if (!members.length || (members.length === 1 && world.groups.length > 1
@@ -304,8 +269,7 @@ export function updateGroups(world) {
     if (world.tick % ENVIRONMENT_INTERVAL) continue;
     reportFood(world, group, members);
     const beds = neighbors(world, nest.x, nest.y).length;
-    const crowded = world.simulationVersion < 56 ? members.length >= LEGACY_CROWDED_SIZE
-      : members.length > beds || (world.simulationVersion >= 61 && world.groups.length === 1 && members.length === beds);
+    const crowded = members.length > beds || (world.groups.length === 1 && members.length === beds);
     group.crowdedTicks = crowded ? group.crowdedTicks + ENVIRONMENT_INTERVAL : 0;
     if (group.crowdedTicks >= CROWDED_TICKS && !(world.tick % 100)) planSplit(world, group, members, nest);
   }

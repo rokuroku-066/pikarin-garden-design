@@ -14,7 +14,7 @@ import { inheritAppearance, validAppearance } from './appearance.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
 import { MEALS_PER_DAY, floorWater, foodSources, foragingGrounds, nursery, reserve } from './habitat.js';
 import { recordEvent } from './events.js';
-import { distance, isWalkable, neighbors, reachableIndices, tileAt, tileIndex } from './spatial.js';
+import { distance, isWalkable, neighbors, reachableIndices, tileAt } from './spatial.js';
 import { surfaceWater } from './hydrology.js';
 import { neutralArchitecture, updateNestComfort } from './homes.js';
 import { emptyFurnishings } from './nest-furnishing.js';
@@ -115,27 +115,11 @@ function join(world, group, parents, point) {
   return actor;
 }
 
-// 木から離れた実はすでに在庫から引かれている。採取予定の一実は先に除く。
-function legacyStock(world) {
-  const land = reachableIndices(world, world.character ?? world.nest);
-  const reachable = point => land.has(tileIndex(world, point.x, point.y));
-  let stock = 0;
-  for (const tree of world.trees) {
-    if (tree.growth >= 0.8 && reachable(tree)) stock += Math.floor(tree.fruit);
-  }
-  for (const cache of world.foodCaches) if (reachable(cache)) stock += cache.fruits.length;
-  for (const { character: c } of world.characters) {
-    if (['forage', 'retrieveFruit', 'stockForage'].includes(c.intent) && c.target && !c.carrying) stock--;
-  }
-  return Math.max(0, stock);
-}
-
 function sampleFood(world) {
   const p = world.population;
-  const sources = world.simulationVersion >= 56 ? foodSources(world) : null;
-  const stock = sources ? sources.reduce((sum, source) => sum + source.stock, 0) : legacyStock(world);
-  const dry = !world.characters.length ? !!settlement(world)
-    : (sources ? floorWater(world, world.nest) : surfaceWater(tileAt(world, world.nest.x, world.nest.y))) < 0.45;
+  const sources = foodSources(world);
+  const stock = sources.reduce((sum, source) => sum + source.stock, 0);
+  const dry = world.characters.length ? floorWater(world, world.nest) < 0.45 : !!settlement(world);
   p.samples.push({ tick: world.tick, stock, dry });
   if (p.samples.length > DAY / FOOD_SAMPLE + 1) p.samples.shift();
   p.foodPerHead = stock / Math.max(1, world.characters.length);
@@ -197,7 +181,7 @@ function eligible(world, actor) {
   const c = actor.character;
   return stageOf(actor) === 'adult' && world.tick >= actor.restUntil && c.energy >= 60 && c.light >= 20
     && c.hunger < 64 && actor.health >= 75 && actor.stress < 0.65 && !c.carrying
-    && (!actor.social.task || (world.simulationVersion >= 56 && actor.social.task.kind === 'stroll'))
+    && (!actor.social.task || actor.social.task.kind === 'stroll')
     && c.intent !== 'relocate';
 }
 
@@ -211,26 +195,15 @@ function pairChance(world, a, b, home) {
   if (distance(a.character, nest) > 4) return 0;
   const fitness = Math.min(a.health, b.health) / 100 * (1 - Math.max(a.stress, b.stress));
   const fertility = 0.8 + (a.traits.fertility + b.traits.fertility) * 0.2;
-  if (world.simulationVersion >= 56) {
-    if (home === undefined) home = nursery(world, nest,
-      world.characters.filter(other => other.groupId === a.groupId), foragingGrounds(world, foodSources(world)));
-    return home ? clamp(foodMargin(world) * home.support * fitness * fertility) : 0;
-  }
-  if (surfaceWater(tileAt(world, nest.x, nest.y)) >= 0.55) return 0;
-  const members = world.characters.filter(other => other.groupId === a.groupId).length;
-  const nearby = world.characters.filter(other => distance(other.character, a.character) <= 4).length;
-  const room = clamp(0.6 + nest.comfort) * clamp(1 - Math.max(0, members - 3) * 0.18);
-  const density = clamp(1 - Math.max(0, nearby - 3) * 0.12);
-  return clamp(0.94 * foodMargin(world) * room * density * fitness * fertility);
+  if (home === undefined) home = nursery(world, nest,
+    world.characters.filter(other => other.groupId === a.groupId), foragingGrounds(world, foodSources(world)));
+  return home ? clamp(foodMargin(world) * home.support * fitness * fertility) : 0;
 }
 
 function compareParents(x, y) {
-  if (x.home && y.home) {
-    const priority = y.home.room * y.chance - x.home.room * x.chance
-      || y.chance - x.chance || Number(y.a.groupId === y.b.groupId) - Number(x.a.groupId === x.b.groupId);
-    if (priority) return priority;
-  }
-  return x.steps - y.steps || x.a.restUntil - y.a.restUntil || y.chance - x.chance;
+  return y.home.room * y.chance - x.home.room * x.chance
+    || y.chance - x.chance || Number(y.a.groupId === y.b.groupId) - Number(x.a.groupId === x.b.groupId)
+    || x.steps - y.steps || x.a.restUntil - y.a.restUntil;
 }
 
 function growPopulation(world, sources) {
@@ -242,12 +215,10 @@ function growPopulation(world, sources) {
   }
   // 寝床ごとに一度だけ見積もる。子を迎えられない寝床は抽選前に除く。
   const homes = new Map();
-  if (sources) {
-    const grounds = foragingGrounds(world, sources);
-    for (const group of world.groups) {
-      const members = list.filter(a => a.groupId === group.id);
-      homes.set(group.id, nursery(world, actorView(world, members[0]).nest, members, grounds));
-    }
+  const grounds = foragingGrounds(world, sources);
+  for (const group of world.groups) {
+    const members = list.filter(a => a.groupId === group.id);
+    homes.set(group.id, nursery(world, actorView(world, members[0]).nest, members, grounds));
   }
   const candidates = [];
   for (const a of list) for (const b of list) {
@@ -258,11 +229,8 @@ function growPopulation(world, sources) {
   candidates.sort(compareParents);
   const pair = candidates[0];
   if (!pair || nextRandom(p) >= pair.chance) return;
-  const { a, b } = pair;
-  const { group, nest } = actorView(world, a);
-  const spot = pair.home?.spot ?? neighbors(world, nest.x, nest.y)
-    .find(point => surfaceWater(tileAt(world, point.x, point.y)) < 0.45);
-  if (spot) join(world, group, [a, b], spot);
+  const { a, b, home } = pair;
+  join(world, actorView(world, a).group, [a, b], home.spot);
 }
 
 function updateHealth(world, actor) {
@@ -352,12 +320,11 @@ export function validPopulation(world) {
   if (characters.some(a => a.cause !== undefined || a.deathTick !== undefined)) return false;
   const all = new Map([...characters, ...p.history].map(a => [a.id, a]));
   if (all.size !== characters.length + p.history.length) return false;
-  const legacyAppearance = all.get(1)?.traits?.appearance === undefined;
   for (const a of all.values()) {
     if (!count(a.id) || !a.id || a.id >= p.nextId || !count(a.ageTicks) || !count(a.bornTick)
       || a.bornTick > world.tick || !count(a.groupId) || !a.groupId || a.groupId >= p.nextGroupId
       || !TRAITS.every(key => fraction(a.traits?.[key])) || !count(a.generation)
-      || !validAppearance(a, legacyAppearance)
+      || !validAppearance(a)
       || !['founder', 'visitor', 'birth'].includes(a.origin) || (a.id === 1) !== (a.origin === 'founder')
       || !Array.isArray(a.parents) || a.parents.length !== (a.origin === 'birth' ? 2 : 0)
       || new Set(a.parents).size !== a.parents.length || a.parents.some(id => !all.has(id)

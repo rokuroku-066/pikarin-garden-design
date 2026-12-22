@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
 import { MAX_BUSHES } from '../../src/core/config.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
 const spring = { temperature: 19, growthFactor: 1, leafFall: 0.2 };
@@ -13,7 +13,7 @@ function nursery() {
   const world = createWorld({ seed: '茂みの保存と再開' });
   world.trees = []; world.flowers = []; world.seeds = [];
   for (const tile of world.tiles) if (tile.terrain === 'land') Object.assign(tile,
-    { moisture: 0.5, fertility: 0.9, shade: 0, wear: 0, puddle: 0, litter: 0 });
+    { moisture: 0.5, fertility: 0.9, shade: 0, wear: 0, puddle: 0 });
   world.bushes = [{ id: 0, x: 10, y: 10, shape: 0xf1234567, kind: 1,
     growth: 0.7, vitality: 0.85, reserve: 0.7, progress: 0.45, phase: 'bud' }];
   world.nextBushId = 1;
@@ -84,17 +84,17 @@ test('破損した茂み・上限・ID・座標・統計を拒否し正常保存
   for (const mutate of mutations) {
     const world = nursery(), storage = memoryStorage();
     assert.equal(saveWorld(world, storage).ok, true);
-    const raw = storage.getItem(SAVE_KEY);
+    const raw = storage.primary;
     mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
+    assert.equal(storage.primary, raw);
+    assert.equal(storage.backup, null);
     const damaged = JSON.stringify(world);
-    const recovery = memoryStorage({ [SAVE_KEY]: damaged, [BACKUP_KEY]: raw });
+    const recovery = memoryStorage({ primary: damaged, backup: raw });
     assert.equal(loadWorld(recovery).source, 'backup', String(mutate));
-    assert.equal(recovery.getItem(SAVE_KEY), damaged);
-    assert.equal(recovery.getItem(BACKUP_KEY), raw);
+    assert.equal(recovery.primary, damaged);
+    assert.equal(recovery.backup, raw);
   }
 });
 
@@ -123,7 +123,6 @@ test('成長・開花・散種・衰弱の途中保存が株・地面・乱数�
     if (scenario === 'wither') {
       assert.equal(world.bushes.length, 0);
       assert.equal(world.stats.bushesWithered, 1, '枯死を二重計上しない');
-      assert.equal(world.tiles[11 * world.width + 10].litter, 0, '枯死した葉も地上在庫にしない');
     }
   }
 });

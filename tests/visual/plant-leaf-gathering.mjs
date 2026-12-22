@@ -11,7 +11,7 @@ export async function plantLeafGatheringCase(page, output) {
     const advanceLeafCharacter = (world, count = 1) => { for (let i = 0; i < count; i++) { world.tick++; stepCharacter(world); } };
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const scenes = [], failures = [], checks = [], samples = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
@@ -34,7 +34,6 @@ export async function plantLeafGatheringCase(page, output) {
         if (c.action === 'build' && c.actionTicks === 12) stages.push({ label: 'build', world: structuredClone(world) });
       }
       check(world.stats.nestBuilds === 1 && world.nest.leaves === .16 && c.carrying === null, `${source}/${facing}: 実組込み`);
-      check(world.tiles.every(tile => tile.litter === 0), `${source}/${facing}: 地上葉が発生`);
       stages.push({ label: 'done', world: structuredClone(world) });
       check(stages.length === 4, `${source}/${facing}: 全工程`);
       samples.push({ source, facing, stages });
@@ -52,9 +51,9 @@ export async function plantLeafGatheringCase(page, output) {
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         s.fillStyle = '#34452c'; s.font = '11px sans-serif'; s.fillText(`${sample.source} ${sample.facing} ${stage.label}`, col * 160 + 4, row * 180 + 13);
         s.drawImage(canvas, 24 + 12.5 * tile - 40, 44 + 11.5 * tile - 76, 80, 80, col * 160, row * 180 + 18, 160, 160);
-        const data = new Map(), storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)) };
-        const saved = saveWorld(world, storage), loaded = loadWorld(storage);
-        check(saved.ok && loaded.world, `${size}/${sample.source}/${sample.facing}/${stage.label}: 保存再開`);
+        const validation = validateWorld(world);
+        const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+        check(validation.ok && loaded.world, `${size}/${sample.source}/${sample.facing}/${stage.label}: 保存再開`);
         if (loaded.world) {
           renderer.render(loaded.world, 0); const again = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
           check(pixels.every((value, i) => value === again[i]), `${size}/${sample.source}/${sample.facing}/${stage.label}: 再開画素`);

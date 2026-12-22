@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 export async function nestVisibilityCase(page, output) {
   const facts = await page.evaluate(async () => {
     const { createRenderer } = await import('/src/rendering/renderer.js');
-    const { PREVIOUS_WIDTH, PREVIOUS_HEIGHT } = await import('/src/core/config.js');
+    const { INITIAL_WIDTH, INITIAL_HEIGHT } = await import('/src/core/config.js');
     const { createWorld } = await import('/src/simulation/world.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const storage = await import('/src/persistence/storage.js');
@@ -53,7 +53,7 @@ export async function nestVisibilityCase(page, output) {
         world.tick = 600; world.weather = 'sunny'; world.nest = null; world.character = null;
         world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.abandonedNests = [];
         for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.6,
-          grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+          grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });
@@ -302,8 +302,8 @@ export async function nestVisibilityCase(page, output) {
         world.trees[0].y = place.y + 1; render(nearPose);
         const allocated = layers;
         const tiles = world.tiles.filter((_, i) =>
-          i % world.width < PREVIOUS_WIDTH && Math.floor(i / world.width) < PREVIOUS_HEIGHT);
-        render(nearPose, { ...world, width: PREVIOUS_WIDTH, height: PREVIOUS_HEIGHT, tiles });
+          i % world.width < INITIAL_WIDTH && Math.floor(i / world.width) < INITIAL_HEIGHT);
+        render(nearPose, { ...world, width: INITIAL_WIDTH, height: INITIAL_HEIGHT, tiles });
         render(nearPose);
         require(layers === allocated && layers <= 2, `${size}: Canvasの再利用/サイズ変更 (${layers})`);
 
@@ -315,7 +315,7 @@ export async function nestVisibilityCase(page, output) {
           observed.tick = 600; observed.weather = 'sunny'; observed.flowers = []; observed.seeds = [];
           observed.deadwood = []; observed.abandonedNests = [];
           for (const cell of observed.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.5,
-            grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+            grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
           Object.assign(observed.nest, { ...place, leaves: 2.4, twigs: 2.4, comfort: 1, dampExposure: 0 });
           const person = observed.character, x = place.x + dx, y = place.y + dy;
           Object.assign(person, { x, y, previousX: x, previousY: y, facing, action: 'inspect', intent: 'inspect',
@@ -342,9 +342,9 @@ export async function nestVisibilityCase(page, output) {
           require(outside === 0 && bodyPixels > 1000 && bodyChanged === 0,
             `${size}/${name}: 本体/実寝床画素外へ透過が波及 (${outside}/${bodyChanged})`);
           require(equal(focused, render(null, observed)), `${size}/${name}: 到着中の再描画`);
-          const data = new Map(), memory = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
-          const saved = storage.saveWorld(observed, memory), loaded = storage.loadWorld(memory);
-          require(saved.ok && loaded.world && loaded.source === 'primary', `${size}/${name}: 到着中の保存/読込`);
+          const validation = storage.validateWorld(observed);
+          const loaded = storage.restoreWorld(JSON.parse(JSON.stringify(observed)));
+          require(validation.ok && loaded.world && !loaded.error, `${size}/${name}: 到着中の保存/読込`);
           if (loaded.world) require(JSON.stringify(loaded.world) === JSON.stringify(observed)
             && equal(focused, render(null, loaded.world)), `${size}/${name}: 再開後の世界/画像`);
           // 本体姿勢を両対照で揃え、経路/目的/補間による解除を全Canvasで確かめる。
@@ -364,7 +364,7 @@ export async function nestVisibilityCase(page, output) {
             }
             require(equal(focused, render(null, observed)), `${size}: 解除後の再到着が元画素へ戻る`);
           }
-          viewing.push({ name, changed, outside, bodyPixels, bodyChanged, saved: saved.ok && Boolean(loaded.world), releases });
+          viewing.push({ name, changed, outside, bodyPixels, bodyChanged, saved: validation.ok && Boolean(loaded.world), releases });
         }
         require(layers === allocated && layers <= 2, `${size}: 到着補助も既存Canvas2枚を再利用 (${layers})`);
         checks.push({ size, renders, materials: materials.map(({ amount, samples, depthFacts, equalSamples }) =>

@@ -4,13 +4,13 @@ import { MAX_EXPERIENCES, TICKS_PER_DAY } from '../../src/core/config.js';
 import { currentVisit, favoriteFlower, rememberFlower } from '../../src/character/flower-memory.js';
 import { currentDream, emotion, updatePersonality } from '../../src/character/personality.js';
 import { flowerAtStop, strollPlan } from '../../src/character/walks.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { fadeFlowerGlow, leaveFlowerGlow } from '../../src/simulation/flower-glow.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function looking() {
   const world = createWorld();

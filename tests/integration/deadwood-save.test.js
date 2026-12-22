@@ -5,8 +5,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { MAX_DEADWOOD } from '../../src/core/config.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -32,7 +32,7 @@ function dyingWorld() {
     fruit: 0, vitality: 0.001, exhaustion: 1 }];
   world.nextTreeId = 1; world.seeds = []; world.flowers = []; world.bushes = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    moisture: 0.58, fertility: 0.6, grass: 0.5, shade: 0, wear: 0, puddle: 0, litter: 0, twigs: 0 });
+    moisture: 0.58, fertility: 0.6, grass: 0.5, shade: 0, wear: 0, puddle: 0, twigs: 0 });
   Object.assign(world.character, { action: 'sleep', intent: 'sleep',
     target: { x: world.nest.x, y: world.nest.y }, path: [], actionTicks: 0,
     hunger: 0, energy: 0, light: 90, carrying: null, carryingFrom: null,
@@ -87,10 +87,10 @@ test('欠落・不正量・ID重複・水上等の倒木を保存せず、正常
   ];
   for (const mutate of mutations) {
     const broken = structuredClone(valid); mutate(broken);
-    const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    const raw = JSON.stringify(broken), storage = memoryStorage({ primary: raw, backup });
     assert.equal(validateWorld(broken).ok, false, String(mutate));
     assert.equal(saveWorld(broken, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.equal(storage.primary, raw); assert.equal(storage.backup, backup);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.deepEqual(loaded.world, valid);
   }

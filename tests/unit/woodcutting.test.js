@@ -18,7 +18,7 @@ function clearing(side = 1) {
   world.character.lastNestWorkTick = world.tick;
   world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
-    fertility: 0.4, moisture: 0.5, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    fertility: 0.4, moisture: 0.5, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
   world.trees = [
     { id: CUT_ID, x: HOME.x + side * 5, y: HOME.y, growth: 0.6, fruit: 0, shape: 127, vitality: 0.7, exhaustion: 0.6 },
     { id: 101, x: HOME.x + side * 2, y: HOME.y - 2, growth: 1, fruit: 2, shape: 23, vitality: 1, exhaustion: 0.1 },
@@ -60,9 +60,8 @@ function isolate(world, point) {
   }
 }
 
-test('枝の不足から木を選び、豊富な葉だけには作業を奪われない', () => {
+test('枝の不足から伐採する木を選ぶ', () => {
   const world = clearing();
-  tileAt(world, HOME.x, HOME.y).litter = 1;
   const original = structuredClone(tree(world));
   advance(world);
   assert.equal(world.character.intent, 'chop');
@@ -324,7 +323,6 @@ test('伐採の一束と倒木残量を保存し、木陰・根元の葉・実�
     { id: original.id, x: original.x, y: original.y, shape: original.shape, growth: original.growth });
   close(0.45 * wood.growth * wood.remaining + BUNDLE, 0.45 * original.growth, '元の木材から一束を取り出す');
   close(woodMass(world), 0.45 * original.growth, '地上・所持・寝床・倒木の収支');
-  close(tileAt(world, original.x, original.y).litter, 0);
   close(tileAt(world, original.x, original.y).fertility, Math.min(1, fertilityBefore + original.growth * 0.3 * 0.06));
   assert.ok(tileAt(world, original.x, original.y).shade < shadeBefore);
   assert.deepEqual(world.trees, food, '残した食料木を消費しない'); assert.deepEqual(world.seeds, seeds);

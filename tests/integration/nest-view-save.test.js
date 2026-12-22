@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '寝床観察の途中を引き継ぐ', season: 'spring' });
@@ -14,7 +14,7 @@ function garden() {
   world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .6,
     moisture: .7, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .1,
-    footprints: 0, litter: 0, twigs: 0 });
+    footprints: 0, twigs: 0 });
   world.trees = []; world.bushes = []; world.seeds = [];
   world.flowers = [{ lightReserve: 0, id: 0, x: 4, y: 5, kind: 0, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
   world.nextFlowerId = 1; world.nextTreeId = 8;
@@ -22,7 +22,7 @@ function garden() {
     { id: 3, x: 5, y: 5, shape: 0, growth: .2, remaining: .9 }];
   Object.assign(world.nest, { x: 16, y: 12, leaves: 2.4, twigs: 2.1, repairs: 19, comfort: .95, dampExposure: .41 });
   world.abandonedNests = [{ x: 6, y: 4, leaves: 1.7, twigs: 2.2 }];
-  Object.assign(world.stats, { nestMoves: 2, nestBuilds: 26, leafHeaps: 8, inspections: 11 });
+  Object.assign(world.stats, { nestMoves: 2, nestBuilds: 26, inspections: 11 });
   Object.assign(world.character, { x: 16, y: 14, previousX: 16, previousY: 14,
     action: 'explore', intent: 'explore', facing: 'back', target: null, path: [], actionTicks: 0,
     lastDecisionTick: 0, lastLeisureTick: 0, lastBuildTick: world.tick, moveCooldown: 0,

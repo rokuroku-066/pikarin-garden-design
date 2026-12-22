@@ -24,24 +24,9 @@ export function inheritAppearance(seed, id, parents = []) {
   return child;
 }
 
-export function validAppearance({ id, traits }, legacy) {
+export function validAppearance({ id, traits }) {
   if (id === 1 && traits.hue !== 0.5) return false;
   const look = traits.appearance;
-  if (legacy) return look === undefined;
-  return FEATURES.every(key => id === 1 ? look?.[key] === FOUNDER[key] : CHOICES[key].includes(look?.[key]));
-}
-
-// 家系を検証した後なら、光に還った親も含めて必ず子より先に姿を決められる。
-export function restoreAppearances(world) {
-  const { characters, population, config } = world;
-  const all = [...characters, ...population.history];
-  if (all[0].traits.appearance) {
-    for (const actor of all) delete actor.traits.appearance.mark;
-    return;
-  }
-  all.sort((a, b) => a.id - b.id);
-  for (const actor of all) {
-    const parents = actor.parents.map(id => all[id - 1]);
-    actor.traits = { ...actor.traits, appearance: inheritAppearance(config.seed, actor.id, parents) };
-  }
+  if (!look || Object.keys(look).length !== FEATURES.length) return false;
+  return FEATURES.every(key => id === 1 ? look[key] === FOUNDER[key] : CHOICES[key].includes(look[key]));
 }

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 // 雨宿りと花の位置だけを整えた制御世界。以後は環境更新を含む実tickで進める。
 function sheltered(climate = 'mild', elapsed = 79) {
@@ -13,7 +13,7 @@ function sheltered(climate = 'mild', elapsed = 79) {
   world.tick = 600; world.weather = 'rain';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: 0.5, moisture: 0.6, fertility: 0.6, shade: 0, wear: 0, visits: 0,
-    puddle: 0.2, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0.2, footprints: 0, twigs: 0 });
   world.trees = [{ x: 10, y: 10 }, { x: 12, y: 11 }, { x: 13, y: 9 }]
     .map((point, id) => ({ ...point, id, growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: id + 1 }));
   world.nextTreeId = 8;

@@ -591,14 +591,14 @@ async function widerMapCase() {
       const require = (condition, message) => { if (!condition && failures.length < 30) failures.push(message); };
       const input = { seed: '広がる庭の比較', climate: 'mild' };
       // 同じ庭から初期領域だけを切り出し、地図の大きさによる描画の差を調べる。
-      const wideWorld = createWorld(input), oldWorld = structuredClone(wideWorld);
-      oldWorld.tiles = oldWorld.tiles.filter((_, i) =>
+      const wideWorld = createWorld(input), initialWorld = structuredClone(wideWorld);
+      initialWorld.tiles = initialWorld.tiles.filter((_, i) =>
         i % wideWorld.width < INITIAL_WIDTH && Math.floor(i / wideWorld.width) < INITIAL_HEIGHT);
-      oldWorld.width = INITIAL_WIDTH;
-      oldWorld.height = INITIAL_HEIGHT;
-      require(oldWorld.width === 32 && oldWorld.height === 24 && wideWorld.width === WIDTH && wideWorld.height === HEIGHT,
+      initialWorld.width = INITIAL_WIDTH;
+      initialWorld.height = INITIAL_HEIGHT;
+      require(initialWorld.width === 32 && initialWorld.height === 24 && wideWorld.width === WIDTH && wideWorld.height === HEIGHT,
         '初期領域と庭の寸法');
-      for (const world of [oldWorld, wideWorld]) {
+      for (const world of [initialWorld, wideWorld]) {
         world.tick = 600; world.weather = 'sunny';
         Object.assign(world.character, { x: 15, y: 14, previousX: 15, previousY: 14,
           facing: 'front', action: 'rest', intent: 'rest', path: [], target: null });
@@ -654,14 +654,14 @@ async function widerMapCase() {
           g.fillStyle = '#eef0e4'; g.fillRect(0, 0, gallery.width, gallery.height); g.font = '12px sans-serif';
           let oldPixels, oldBounds, newPixels, newBounds, reusedLayers;
           const sizes = [];
-          for (const [index, world] of [oldWorld, wideWorld, oldWorld].entries()) {
+          for (const [index, world] of [initialWorld, wideWorld, initialWorld].entries()) {
             let frame;
             for (let pass = 0; pass < 5; pass++) frame = render(world);
             sizes.push([renderer.width, renderer.height]);
             if (index === 0) { oldPixels = frame.pixels; oldBounds = frame.bounds; reusedLayers = [...layers]; }
             else require(layers.every((layer, i) => layer === reusedLayers[i]), `${size}: サイズ変更で合成Canvasを作り直す`);
             if (index === 1) { newPixels = frame.pixels; newBounds = frame.bounds; }
-            if (index === 2) require(frame.pixels.every((value, p) => value === oldPixels[p]), `${size}: 初期領域へ戻した時に旧描画が変わる`);
+            if (index === 2) require(frame.pixels.every((value, p) => value === oldPixels[p]), `${size}: 初期領域へ戻した時に描画が変わる`);
             if (index < 2) {
               const placement = gardenViewport(canvas.width, canvas.height, viewport.width, viewport.height, frame.bounds, reference);
               const image = document.createElement('canvas'); image.width = viewport.width; image.height = viewport.height;
@@ -673,12 +673,12 @@ async function widerMapCase() {
           }
           let changedInterior = 0;
           const [[oldWidth, oldHeight], [newWidth, newHeight]] = sizes;
-          for (let y = tile; y < (oldWorld.height - 1) * tile; y++) for (let x = tile; x < (oldWorld.width - 1) * tile; x++) {
+          for (let y = tile; y < (initialWorld.height - 1) * tile; y++) for (let x = tile; x < (initialWorld.width - 1) * tile; x++) {
             const a = ((y + 44) * oldWidth + x + 24) * 4;
             const b = ((y + 44) * newWidth + x + 24) * 4;
             if ([0, 1, 2, 3].some(channel => oldPixels[a + channel] !== newPixels[b + channel])) changedInterior++;
           }
-          require(changedInterior === 0, `${size}: 旧領域内の描画${changedInterior}画素が変化`);
+          require(changedInterior === 0, `${size}: 初期領域内の描画${changedInterior}画素が変化`);
           const comparisons = [];
           for (const viewport of viewports) {
             const old = gardenViewport(oldWidth, oldHeight, viewport.width, viewport.height, oldBounds, reference);
@@ -716,7 +716,7 @@ async function widerMapCase() {
     });
     for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
     await writeFile(resolve(output, 'wider-map-results.json'), JSON.stringify({ ...facts, scenes: facts.scenes.map(scene => scene.name) }, null, 2));
-    assert.deepEqual(facts.failures, [], '世界拡張後の倍率・旧領域・四隅・Canvas再利用');
+    assert.deepEqual(facts.failures, [], '世界拡張後の倍率・初期領域・四隅・Canvas再利用');
     return { checks: facts.checks, images: facts.scenes.map(scene => scene.name) };
   } finally { await context.close(); }
 }
@@ -839,7 +839,7 @@ async function gardenFeaturesCase() {
         for (let index = 0; index < world.tiles.length; index++) {
           if (world.tiles[index].terrain === 'land') Object.assign(world.tiles[index],
             { puddle: index % 5 === 0 ? 0.75 : 0, footprints: index % 5 === 1 ? 0.8 : 0,
-              litter: 0, twigs: index % 7 === 1 ? 0.5 : 0 });
+              twigs: index % 7 === 1 ? 0.5 : 0 });
         }
         if (render(world) === dry) throw new Error('雨の痕跡と材料が描画に反映されない');
         scenes.push({ name: `rain-traces-${compact ? 'compact' : 'normal'}`, data: canvas.toDataURL() });
@@ -933,7 +933,7 @@ async function rainShelterCase() {
         path: [], moveCooldown: 0, actionTicks: 0, lastDecisionTick: 600, wetness: 0.8 });
       for (const cell of base.tiles) Object.assign(cell, { terrain: 'land', shore: false,
         grass: 0.5, moisture: 0.6, fertility: 0.6, wear: 0, visits: 0, shade: 0,
-        puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        puddle: 0, footprints: 0, twigs: 0 });
       base.tiles[13 * base.width + 15].shade = 0.8;
       const setSources = (world, subject = 'all') => {
         world.flowers = subject === 'all' || subject === 'flower' ? [structuredClone(flower)] : [];
@@ -1048,7 +1048,7 @@ async function rainShelterCase() {
               const rawFallback = JSON.stringify(fallback), fallbackPose = shelterPose(fallback);
               require(fallbackPose.kind === 'look' && fallbackPose.subject === fixture.subject && fallbackPose.facing === 'back'
                 && fallbackPose.target?.x === nearSubject.x && fallbackPose.target?.y === nearSubject.y
-                && rawFallback === JSON.stringify(fallback), `${size}/${fixture.name}: 見える側がなければ旧対象を保ち世界不変`);
+                && rawFallback === JSON.stringify(fallback), `${size}/${fixture.name}: 見える側がなければ元の対象を保ち世界不変`);
               subjectVisibility = { visiblePixels, fallbackPose };
             }
             render(world, time);
@@ -1187,7 +1187,7 @@ async function bushesCase() {
           world.flowers = []; world.seeds = []; world.nest = null;
           const actor = world.character; world.character = null;
           for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
-            moisture: 0.55, shade: 0, grass: 0.6, fertility: 0.6, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+            moisture: 0.55, shade: 0, grass: 0.6, fertility: 0.6, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
           const bush = { id: 0, x: 15, y: 13, shape: 5417, kind: 1,
             growth: 1, vitality: 1, reserve: 1, phase: 'bloom', progress: 0.5 };
           const render = () => {
@@ -1414,7 +1414,7 @@ async function canopyVisibilityCase() {
             const world = createWorld({ seed: '樹冠の画素保持', season: fixture.season });
             world.tick = 600; world.weather = 'sunny'; world.flowers = []; world.seeds = []; world.nest = null; world.bushes = [];
             for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, shade: 0,
-              grass: 0.5, moisture: 0.55, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+              grass: 0.5, moisture: 0.55, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
             Object.assign(world.character, { x: 15, y: 12, facing: fixture.facing,
               action: fixture.action ?? 'explore', carrying: fixture.carrying ?? null,
               wetness: fixture.wetness ?? 0, materialKind: null });
@@ -1565,7 +1565,7 @@ async function groundMaterialsCase() {
         world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.nest = null; world.character = null;
         for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
           moisture: 0.55, fertility: 0.6, shade: 0, grass: 0.6, wear: 0,
-          puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+          puddle: 0, footprints: 0, twigs: 0 });
         const render = () => {
           const before = JSON.stringify(world);
           renderer.render(world, 520);
@@ -1701,7 +1701,7 @@ async function rainGroundCase(naturalWorld) {
           const x = index % world.width, y = Math.floor(index / world.width);
           Object.assign(world.tiles[index], { terrain: 'land', moisture: 0.55, fertility: 0.6, shade: 0,
             grass: y < 9 ? 0.18 : 0.75, wear: y === 11 || (x === 18 && y > 11) ? 0.85 : 0.1,
-            puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+            puddle: 0, footprints: 0, twigs: 0 });
         }
         const frames = [];
         for (const [name, amount] of [['dry', 0], ['light', 0.08], ['middle', 0.45], ['long', 1],
@@ -1721,7 +1721,7 @@ async function rainGroundCase(naturalWorld) {
           if (fading && !wet) driftPixels++;
         }
         // 色コードを固定せず、均一な草地でセル内の模様を比較する。
-        // 旧描画のように全セル中央へ同じ水玉を置くと、ほぼ全パターンが一致する。
+        // 全セル中央へ同じ水玉を置くと、ほぼ全パターンが一致する。
         const tile = (canvas.width - 48) / world.width, patterns = new Map();
         let patternedCells = 0;
         for (let y = 1; y < 8; y++) {
@@ -1932,7 +1932,7 @@ try {
   }
   await check('成長庭の狭幅表示', () => sceneCase('grown60', sceneWorld('grown60'), { width: 375, height: 900 }));
   await check('世界の四隅と縦横リサイズでも余白なし・主役が見える・世界不変', cameraResizeCase);
-  await check('マップ拡張の新旧倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
+  await check('マップ拡張の倍率・四隅・描画保持・合成Canvas再利用', widerMapCase);
   await check('世界不変・乱数不変・整数ドット・透明度', rendererCase);
   for (const [name, inspect] of [['雨粒の波紋', rainRipplesCase], ['通り道を渡る綿毛', seedDriftCase],
     ['日差しで開く花と夜の蛍の色', trailAndPetalsCase],
@@ -1972,7 +1972,7 @@ try {
     try { return await sunbathExpressionCase(page, output); }
     finally { await context.close(); }
   });
-  await check('木の輪郭差・地上葉の廃止・採葉姿勢と保存再開', async () => {
+  await check('木の輪郭差・採葉姿勢と保存再開', async () => {
     const { context, page } = await isolatedPage({ width: 1440, height: 900 });
     try { return await gardenClearingsCase(page, output); }
     finally { await context.close(); }
@@ -2108,7 +2108,7 @@ try {
   await check('仲間の重なり・地図端と親子の描画とタップ', () => overlapCase(isolatedPage, output));
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
-  await check('広場と光る道・計算版の更新と地図端', () => livingGardenCase(browser, origin, output));
+  await check('広場と光る道・地図端での描画と調査', () => livingGardenCase(browser, origin, output));
   await check('起動前の送信防止・main読込保留から開始と保存', () => startupGateCase('delay'));
   await check('起動前の送信防止・main読込失敗', () => startupGateCase('abort'));
   await check('リセット・初期設定・新規開始と再開・戻る・保存の境界', () => resetNavigationCase(browser, origin, output));

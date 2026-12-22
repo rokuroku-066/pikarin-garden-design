@@ -11,7 +11,7 @@ export async function flowerLightCase(page, output) {
     const { createCharacterMotion } = await import('/src/rendering/motion.js');
     const { lightSharingPose } = await import('/src/character/flower-light.js');
     const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
@@ -26,7 +26,7 @@ export async function flowerLightCase(page, output) {
       w.tick = 601; w.weather = 'sunny'; w.weatherTicks = 1000;
       w.trees = []; w.bushes = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       for (const t of w.tiles) Object.assign(t, { terrain: 'land', shore: false, moisture: .55,
-        fertility: .7, shade: 0, grass: .55, puddle: 0, wear: 0, footprints: 0, litter: 0, twigs: 0 });
+        fertility: .7, shade: 0, grass: .55, puddle: 0, wear: 0, footprints: 0, twigs: 0 });
       w.flowers = [{ id: 0, x: 13, y: 10, kind: 0, phase: 'bud', progress: .6,
         vitality: .8, reserve: .7, lightReserve: 0 }];
       w.nextFlowerId = 1;
@@ -58,9 +58,8 @@ export async function flowerLightCase(page, output) {
       return copy;
     };
     const reload = w => {
-      const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
-      check(saveWorld(w, storage).ok, '実保存成功');
-      const loaded = loadWorld(storage);
+      check(validateWorld(w).ok, '保存形式の検証');
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(w)));
       check(Boolean(loaded.world) && !loaded.error && JSON.stringify(loaded.world) === JSON.stringify(w), '保存全状態の復元');
       return loaded.world;
     };

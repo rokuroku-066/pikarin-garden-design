@@ -10,7 +10,7 @@ function garden(x = 12, y = 12) {
   world.tick = 600; world.weather = 'sunny';
   // 花の認知と対象継続を単独で確認し、初期落葉による別の寄り道候補を混ぜない。
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    shade: 0, puddle: 0, grass: .5, visits: 0, wear: 0, footprints: 0, litter: 0 });
+    shade: 0, puddle: 0, grass: .5, visits: 0, wear: 0, footprints: 0 });
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   world.flowers = [{ lightReserve: 0, id: 0, x: 16, y: 12, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
   world.nextFlowerId = 1;
@@ -98,7 +98,7 @@ test('選んだ花の消失/花後では別株へすり替えず中断し、身�
   }
 });
 
-test('つぼみが咲いても同じ株の観察を続け、対象IDなしの旧計画は通常中断する', () => {
+test('つぼみが咲いても同じ株の観察を続け、対象IDを失うと中断する', () => {
   const w = garden(); w.flowers[0].phase = 'bud'; arrive(w);
   w.flowers[0].phase = 'bloom'; advance(w, 7);
   assert.equal(w.character.inspectFlowerId, 0); assert.equal(w.character.intent, 'inspect');

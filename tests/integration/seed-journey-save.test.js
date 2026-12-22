@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ENVIRONMENT_INTERVAL } from '../../src/core/config.js';
-import { BACKUP_KEY, SAVE_KEY, loadWorld, saveWorld } from '../../src/persistence/storage.js';
 import { FLOWER_SEED_LIFETIME, MAX_FLOWER_SEEDS } from '../../src/simulation/dispersal.js';
 import { changeHome } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function onPath() {
   const world = stepWorld(createWorld());
@@ -38,7 +37,7 @@ function checkRecovery(world, changes) {
   for (const change of changes) {
     const damaged = structuredClone(world);
     change(damaged);
-    const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(damaged), [BACKUP_KEY]: backup }));
+    const loaded = loadWorld(memoryStorage({ primary: JSON.stringify(damaged), backup }));
     assert.equal(loaded.source, 'backup', String(change));
     assert.deepEqual(loaded.world, world);
   }

@@ -10,8 +10,8 @@ import { stepCharacter } from '../../src/character/behavior.js';
 import { socialCandidates } from '../../src/character/social-plans.js';
 import { addCoevolution } from '../../src/rendering/coevolution.js';
 import { drawButterfly } from '../../src/rendering/emergence.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
 
 function resume(w) {
@@ -52,7 +52,7 @@ test('同じ距離の花でも蝶の好む色と形、蜜を分け合う小虫�
   b.heritage.branchSpread = a.heritage.branchSpread;
   w.coevolution.patches[0].midges = 1;
   assert.equal(choose(), b);
-  w.simulationVersion = 63;
+  w.coevolution.patches[0].midges = 0;
   assert.equal(choose(), a);
 });
 

@@ -4,13 +4,13 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function relocating(arrived = false) {
   const world = createWorld({ seed: 'nest-relocation-save' });
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    grass: 0.8, wear: 0, shade: 0, puddle: 0, moisture: 0.5, fertility: 0.4, litter: 0, twigs: 0 });
+    grass: 0.8, wear: 0, shade: 0, puddle: 0, moisture: 0.5, fertility: 0.4, twigs: 0 });
   world.trees = []; world.seeds = []; world.flowers = []; world.bushes = [];
   world.tick = 600; world.weather = 'sunny';
   Object.assign(world.nest, { x: 10, y: 10, leaves: 0.64, twigs: 0.48, repairs: 4, dampExposure: 0.8 });
@@ -89,16 +89,16 @@ test('旧寝床・経験・回数・移動と定着の不整合を拒否して�
     const world = relocating(); remnants(world);
     const storage = memoryStorage();
     assert.deepEqual(saveWorld(world, storage), { ok: true });
-    const normal = storage.getItem(SAVE_KEY);
+    const normal = storage.primary;
     mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), normal);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
-    const raw = JSON.stringify(world), recovery = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: normal });
+    assert.equal(storage.primary, normal);
+    assert.equal(storage.backup, null);
+    const raw = JSON.stringify(world), recovery = memoryStorage({ primary: raw, backup: normal });
     assert.equal(loadWorld(recovery).source, 'backup');
-    assert.equal(recovery.getItem(SAVE_KEY), raw);
-    assert.equal(recovery.getItem(BACKUP_KEY), normal);
+    assert.equal(recovery.primary, raw);
+    assert.equal(recovery.backup, normal);
   }
 });
 
@@ -135,7 +135,7 @@ test('旧居の再利用と5か所目の還元直前の保存でも材料を二�
     const world = relocating(true); remnants(world, reuse);
     const source = { ...world.abandonedNests[0] };
     const ground = tileAt(world, source.x, source.y);
-    Object.assign(ground, { litter: 0, twigs: 0.97, fertility: 0.2 });
+    Object.assign(ground, { twigs: 0.97, fertility: 0.2 });
     const restored = resume(world);
     stepWorld(world); stepWorld(restored);
     assert.deepEqual(restored, world);
@@ -144,13 +144,11 @@ test('旧居の再利用と5か所目の還元直前の保存でも材料を二�
     if (reuse) {
       assert.equal(world.nest.leaves, source.leaves);
       assert.equal(world.nest.twigs, source.twigs);
-      assert.equal(ground.litter, 0, '再利用分を地面へも重複還元しない');
       assert.equal(ground.twigs, 0.97);
       assert.equal(ground.fertility, 0.2);
     } else {
       assert.equal(world.nest.leaves, 0);
       assert.equal(world.nest.twigs, 0);
-      assert.equal(ground.litter, 0);
       assert.equal(ground.twigs, 1);
       assert.ok(Math.abs(ground.fertility - (0.2 + (source.leaves + 0.37) * 0.06)) < 1e-12);
     }

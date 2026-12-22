@@ -23,7 +23,7 @@ export function rememberPractice(world, kind, threshold) {
   }
 }
 
-// 最後の光と、それ以前の本人の平均を比較。同じなら従来の調子を使う。
+// 最後の光と、それ以前の本人の平均を比較。同じならたねと性格で決まる調子を使う。
 export function practicedDouble(moment) {
   if (!moment?.learnedTick || !Array.isArray(moment.lights)) return undefined;
   const { lights } = moment;

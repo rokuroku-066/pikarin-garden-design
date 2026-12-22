@@ -51,7 +51,7 @@ export async function nestRelocationCase(page, output) {
         world.tick = 600; world.weather = 'sunny'; world.nest = null; world.character = null;
         world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.abandonedNests = [];
         for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.6,
-          grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+          grass: 0.18, shade: 0, wear: 0, puddle: 0, footprints: 0, twigs: 0 });
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         const renderer = createRenderer(canvas, { compact });

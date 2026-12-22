@@ -12,7 +12,7 @@ export async function rainInspectionCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { describeAction } = await import('/src/ui/narrative.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [], uiWorlds = [];
     const require = (ok, label) => { if (!ok && failures.length < 40) failures.push(label); };
@@ -20,9 +20,8 @@ export async function rainInspectionCase(page, output) {
     const same = (a, b, p) => [0, 1, 2, 3].every(c => a[p + c] === b[p + c]);
     const clone = world => structuredClone(world);
     function resume(world) {
-      const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
-      require(saveWorld(world, storage).ok, '実保存APIが失敗');
-      const loaded = loadWorld(storage);
+      require(validateWorld(world).ok, '保存形式の検証失敗');
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
       require(Boolean(loaded.world) && JSON.stringify(loaded.world) === JSON.stringify(world), '再開直後に状態差');
       return loaded.world;
     }
@@ -30,7 +29,7 @@ export async function rainInspectionCase(page, output) {
       const world = createWorld({ seed: 'rain-inspection-save-mild', climate: 'mild', season: 'spring' });
       world.tick = 600; world.weather = 'rain';
       for (const t of world.tiles) Object.assign(t, { terrain: 'land', shore: false, grass: .5,
-        moisture: .6, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .2, footprints: 0, litter: 0, twigs: 0 });
+        moisture: .6, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .2, footprints: 0, twigs: 0 });
       world.trees = [{ x: 10, y: 10 }, { x: 12, y: 11 }, { x: 13, y: 9 }].map((p, id) => ({ ...p, id,
         growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: id + 1, branches: [4, 0].map(direction => ({ parent: -1, direction, length: 1 })) }));
       world.nextTreeId = 3; world.deadwood = []; world.bushes = []; world.seeds = [];

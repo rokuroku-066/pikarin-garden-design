@@ -5,8 +5,8 @@ import { enqueueOperation, previewOperation } from '../../src/progression/garden
 import { DAYS_PER_SEASON, TICKS_PER_DAY } from '../../src/core/config.js';
 import { recordFact } from '../../src/simulation/events.js';
 import { settleEvents } from '../../src/records/journal.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -15,14 +15,11 @@ function resume(world) {
   return loadWorld(storage).world;
 }
 
-test('廃止した操作は受け付けず、保存された予約に含まれていても再開しない', () => {
+test('庭の手入れや未定義の操作は受け付けず、保存された予約に含まれていても再開しない', () => {
   const world = createWorld();
   const before = structuredClone(world);
   const { x, y, id } = world.flowers[0];
-  for (const type of [
-    'water', 'dry', 'soil', 'path', 'stone', 'light', 'sow', 'wind', 'move', 'pollinate', 'pinwheel', 'mobile',
-    'supply', 'suggest', 'rest', 'inspect', 'buy', 'collect', 'rule', 'protect', 'inherit', 'wish', 'firefly', 'season', 'skip',
-  ]) {
+  for (const type of ['water', 'sow', 'move', 'inspect', 'unknown']) {
     const op = { type, x, y, id, actorId: world.characters[0].id };
     assert.equal(previewOperation(world, op).ok, false, type);
     assert.equal(enqueueOperation(world, op).ok, false, type);

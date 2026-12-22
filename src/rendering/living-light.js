@@ -37,7 +37,6 @@ export function drawLivingLight(ctx, cell, x, y, tile, time, night) {
 }
 
 export function drawPlaces(ctx, world, tile, time) {
-  if (!(world.simulationVersion >= 64)) return;
   ctx.save();
   for (const p of world.squares) {
     const x = (p.x + 0.5) * tile, y = (p.y + 0.5) * tile;

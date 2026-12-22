@@ -15,13 +15,11 @@ export function previousSeasonPhoto(world) {
   return world.records.photos.findLast(photo => photo.type === 'season' && photo.tick === end);
 }
 
-export function photoCrop({ pixelWidth, pixelHeight, tile, offsetX, offsetY }, point, legacy = false) {
-  const bottom = legacy ? pixelHeight - PHOTO_LABEL_HEIGHT : pixelHeight;
-  if (!point) return { x: 0, y: 0, width: pixelWidth, height: bottom };
-  if (offsetY + (point.y + 1) * tile > bottom) return null;
-  const width = Math.min(pixelWidth, 14 * tile), height = Math.min(bottom, 11 * tile);
+export function photoCrop({ pixelWidth, pixelHeight, tile, offsetX, offsetY }, point) {
+  if (!point) return { x: 0, y: 0, width: pixelWidth, height: pixelHeight };
+  const width = Math.min(pixelWidth, 14 * tile), height = Math.min(pixelHeight, 11 * tile);
   const x = clamp(offsetX + (point.x + 0.5) * tile - width / 2, 0, pixelWidth - width);
-  const y = clamp(offsetY + point.y * tile - height / 2, 0, bottom - height);
+  const y = clamp(offsetY + point.y * tile - height / 2, 0, pixelHeight - height);
   return { x, y, width, height };
 }
 
@@ -40,8 +38,7 @@ function printPhoto(world, image, tick, title, { x, y, width, height }) {
 function comparison(world, entry, photo, card, focus) {
   const root = world.root ?? world;
   const layout = gardenSceneLayout(root);
-  const legacy = photo.naturalHeight === layout.pixelHeight;
-  if (photo.naturalWidth !== layout.pixelWidth || !legacy && photo.naturalHeight !== layout.pixelHeight + PHOTO_LABEL_HEIGHT) {
+  if (photo.naturalWidth !== layout.pixelWidth || photo.naturalHeight !== layout.pixelHeight + PHOTO_LABEL_HEIGHT) {
     card.textContent = '去年の写真は大きさが違うため、同じ場所を見比べられません。';
     return;
   }
@@ -51,22 +48,21 @@ function comparison(world, entry, photo, card, focus) {
   const title = el('h3', '去年と今年、同じ場所');
   pair.setAttribute('aria-live', 'polite');
   card.replaceChildren(title, controls, pair, row(visit, update));
-  if (legacy) card.append(el('small', '去年の写真の説明欄に重なる下端を除いています。'));
   let now, tick, point, selected = '全景';
 
   function shoot() {
     tick = world.tick;
     now = gardenPhoto(root);
-    const site = world.settlements?.find(item => item.groupId === world.actor?.groupId);
+    const site = world.settlements.find(item => item.groupId === world.actor?.groupId);
     const places = new Map([['全景', null]]);
-    if (world.nest && photoCrop(layout, world.nest, legacy)) places.set('今の寝床', { x: world.nest.x, y: world.nest.y });
-    if (site && photoCrop(layout, site, legacy)) places.set(BUILDINGS[site.kind], { x: site.x, y: site.y });
+    if (world.nest) places.set('今の寝床', { x: world.nest.x, y: world.nest.y });
+    if (site) places.set(BUILDINGS[site.kind], { x: site.x, y: site.y });
     controls.replaceChildren(...Array.from(places, ([label]) => button(label, () => show(label))));
     show(places.has(selected) ? selected : '全景');
     function show(label) {
       selected = label;
       point = places.get(label);
-      const crop = photoCrop(layout, point, legacy);
+      const crop = photoCrop(layout, point);
       for (const choice of controls.children) choice.setAttribute('aria-pressed', String(choice.textContent === label));
       pair.replaceChildren(printPhoto(world, photo, entry.tick - 1, '季節の終わり', crop),
         printPhoto(world, now, tick, '今回', crop));

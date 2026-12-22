@@ -11,7 +11,6 @@ import { flowerOffspring } from '../../src/progression/lineage.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { updateFoodCaches, storeCarriedFruit } from '../../src/character/food-cache.js';
 import { restoreWorld, validateWorld } from '../../src/persistence/storage.js';
-import { upgradeGarden } from '../../src/persistence/upgrade.js';
 
 function resume(w) {
   const loaded = restoreWorld(JSON.parse(JSON.stringify(w)));
@@ -147,30 +146,11 @@ test('光に還った子の花色が次の種に混ざり、足あとが消え�
   assert.equal(ground.legacyGlow, undefined);
 });
 
-test('計算版60〜63の任意更新は作業・乱数を保つ。破損した庭は移行せず、新規項目の欠損も拒む', () => {
-  for (const version of [60, 61, 62, 63]) {
-    const w = createWorld();
-    w.simulationVersion = version;
-    const keys = ['landscape', 'invention', 'squares', 'coevolution'];
-    for (const key of keys) delete w[key];
-    stepWorld(w, 100);
-    const old = resume(w);
-    assert.equal(old.simulationVersion, version);
-    assert.ok(upgradeGarden(w));
-    assert.equal(w.simulationVersion, 64);
-    assert.equal(w.rngState, old.rngState);
-    assert.deepEqual(w.characters, old.characters);
-    assert.deepEqual(w.diary, old.diary);
-    assert.equal(upgradeGarden(w), false);
-    const restored = resume(w);
-    assert.deepEqual(stepWorld(w, 180), stepWorld(restored, 180));
-    for (const key of keys) {
-      const broken = structuredClone(w);
-      delete broken[key];
-      assert.equal(validateWorld(broken).ok, false);
-    }
-    old.rngState = -1;
-    assert.equal(upgradeGarden(old), false);
-    assert.equal(old.simulationVersion, version);
+test('庭の発明・広場・地形や生き物の記録が欠けた保存を拒否する', () => {
+  const w = stepWorld(createWorld(), 100);
+  for (const key of ['landscape', 'invention', 'squares', 'coevolution', 'friends', 'seasons', 'outings', 'settlements']) {
+    const broken = structuredClone(w);
+    delete broken[key];
+    assert.equal(validateWorld(broken).ok, false, key);
   }
 });

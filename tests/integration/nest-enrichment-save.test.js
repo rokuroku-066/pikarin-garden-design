@@ -5,8 +5,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '寝床へ積み重ねた材料の保存', season: 'spring' });
@@ -14,16 +14,16 @@ function garden() {
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: 0.8, moisture: 0.5, fertility: 0.4, shade: 0, wear: 0, visits: 0,
-    puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 14, y: 10, leaves: 0.7, twigs: 0.8, repairs: 7, dampExposure: 0.3 });
   world.abandonedNests = [{ x: 5, y: 5, leaves: 0.9, twigs: 0.6 }, { x: 4, y: 5, leaves: 0.4, twigs: 0.8 }];
-  Object.assign(world.stats, { nestBuilds: 11, nestMoves: 2, leafHeaps: 5 });
+  Object.assign(world.stats, { nestBuilds: 11, nestMoves: 2 });
   Object.assign(world.character, { x: 12, y: 10, previousX: 11, previousY: 10, facing: 'right',
     action: 'gather', intent: 'gather', target: { x: 12, y: 10 }, path: [], actionTicks: 7, moveCooldown: 0,
     hunger: 10, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
     materialKind: 'twig', inspectKind: null, inspectFlowerId: null,
     lastDecisionTick: 601, lastLeisureTick: 601, lastBuildTick: 601, memory: [], experiences: [] });
-  Object.assign(tileAt(world, 12, 10), { litter: 0, twigs: 0.32 });
+  Object.assign(tileAt(world, 12, 10), { twigs: 0.32 });
   updateNestComfort(world);
   assert.deepEqual(validateWorld(world), { ok: true });
   return world;
@@ -39,7 +39,7 @@ function resume(world) {
 
 test('1を越えた寝床への実採取・運搬・組込みを途中再開しても、一束と補修を重複しない', () => {
   for (const kind of ['leaf', 'twig']) {
-    const world = garden(), field = kind === 'leaf' ? 'leaves' : 'twigs', groundField = kind === 'leaf' ? 'litter' : 'twigs';
+    const world = garden(), field = kind === 'leaf' ? 'leaves' : 'twigs';
     world.nest.leaves = 1.7; world.nest.twigs = 1.8; world.character.materialKind = kind;
     if (kind === 'leaf') {
       const tree = { id: 0, x: 13, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
@@ -62,8 +62,7 @@ test('1を越えた寝床への実採取・運搬・組込みを途中再開し�
     assert.ok(world.nest[field] > initial.nest[field] + 0.15);
     if (kind === 'leaf') {
       assert.ok(world.trees[0].vitality < initial.trees[0].vitality);
-      assert.equal(tileAt(world, 12, 10).litter, 0);
-    } else assert.ok(tileAt(world, 12, 10)[groundField] < 0.17);
+    } else assert.ok(tileAt(world, 12, 10).twigs < 0.17);
     for (const [stage, checkpoint] of checkpoints) {
       const restarted = resume(checkpoint.world);
       stepWorld(restarted, 100 - checkpoint.offset);
@@ -83,7 +82,7 @@ test('容量直前の組込み/満杯での返却と材料0/2.4の境界を保�
     assert.ok(world.nest.comfort >= 0 && world.nest.comfort <= 1);
   }
   for (const kind of ['leaf', 'twig']) for (const room of [0.16, 0.08]) {
-    const world = garden(), field = kind === 'leaf' ? 'leaves' : 'twigs', groundField = kind === 'leaf' ? 'litter' : 'twigs';
+    const world = garden(), field = kind === 'leaf' ? 'leaves' : 'twigs';
     world.nest[field] = NEST_MATERIAL_CAPACITY - room;
     Object.assign(world.character, { x: 14, previousX: 14, action: 'build', intent: 'build',
       target: { x: 14, y: 10 }, path: [], actionTicks: 23, materialKind: kind,
@@ -95,7 +94,7 @@ test('容量直前の組込み/満杯での返却と材料0/2.4の境界を保�
     assert.equal(world.character.carrying, null);
     assert.equal(world.stats.nestBuilds, beforeBuilds + (room === 0.16 ? 1 : 0));
     assert.equal(world.nest[field], room === 0.16 ? NEST_MATERIAL_CAPACITY : beforeAmount);
-    assert.equal(tileAt(world, 14, 10)[groundField], kind === 'leaf' || room === 0.16 ? 0 : 0.16);
+    assert.equal(tileAt(world, 14, 10).twigs, kind === 'leaf' || room === 0.16 ? 0 : 0.16);
     if (kind === 'leaf' && room !== .16) assert.ok(Math.abs(tileAt(world, 14, 10).fertility - beforeSoil - .16 * .06) < 1e-10);
     const after = resume(world);
     stepWorld(world, 12); stepWorld(after, 12);
@@ -121,7 +120,6 @@ test('大きい寝床の移転前後と旧居再利用・風化途中を保存�
     assert.equal(world.nest.twigs, reuse ? 2.1 : 0);
     const { x, y, leaves, twigs } = world.abandonedNests.at(-1);
     assert.deepEqual({ x, y, leaves, twigs }, { x: 14, y: 10, leaves: 2.2, twigs: 2.4 });
-    assert.equal(tileAt(world, 18, 10).litter, 0, '再利用分を地面へも重複して返さない');
     const afterMove = resume(world);
     stepWorld(world, 39); stepWorld(afterMove, 39);
     assert.deepEqual(afterMove, world);
@@ -146,16 +144,16 @@ test('破損した状態を拒否して正常な予備を保護する', () => {
     w => { w.abandonedNests[0].twigs = '1'; },
   ]) {
     const broken = structuredClone(valid); mutate(broken);
-    const raw = JSON.stringify(broken), alone = memoryStorage({ [SAVE_KEY]: raw });
+    const raw = JSON.stringify(broken), alone = memoryStorage({ primary: raw });
     assert.equal(loadWorld(alone).world, null, `${mutate}`);
-    assert.equal(alone.getItem(SAVE_KEY), raw);
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    assert.equal(alone.primary, raw);
+    const storage = memoryStorage({ primary: raw, backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup');
     assert.deepEqual(loaded.world, valid);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.equal(storage.primary, raw); assert.equal(storage.backup, backup);
     assert.equal(saveWorld(broken, storage).ok, false);
     assert.deepEqual(saveWorld(loaded.world, storage), { ok: true });
-    assert.equal(storage.getItem(BACKUP_KEY), backup, '壊れた主保存で正常予備を上書きしない');
+    assert.equal(storage.backup, backup, '壊れた主保存で正常予備を上書きしない');
   }
 });

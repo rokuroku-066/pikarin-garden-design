@@ -33,7 +33,6 @@ test(`初期領域のセル・植物・乱数・履歴を保って${WIDTH}×${HE
     assert.equal(current.width, WIDTH); assert.equal(current.height, HEIGHT);
     assert.equal(current.simulationVersion, SIMULATION_VERSION);
     assert.equal(current.tiles.length - world.tiles.length, addedCells);
-    assert.ok(current.tiles.every(tile => tile.litter === 0));
     assert.ok(current.trees.every(tree => tree.heritage && tree.heritage.generation === 0));
     const references = { ...world };
     for (const tile of world.tiles) Object.freeze(tile);
@@ -59,7 +58,7 @@ test('追加草地は固定シードで決まり、植物や過去の通行・�
   for (const tile of additions) {
     assert.equal(tile.terrain, 'land');
     for (const key of ['grass', 'moisture', 'fertility']) assert.ok(tile[key] > 0 && tile[key] <= 1);
-    for (const key of ['wear', 'visits', 'puddle', 'footprints', 'litter', 'twigs']) assert.equal(tile[key], 0);
+    for (const key of ['wear', 'visits', 'puddle', 'footprints', 'twigs']) assert.equal(tile[key], 0);
     assert.ok(tile.shade >= 0 && tile.shade <= 1, '出生形質から既存木の日陰を追加地域にも計算する');
     assert.deepEqual(tile.materialTraits, { leafWidth: .5, branchSpread: .5 });
   }

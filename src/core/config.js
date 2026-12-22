@@ -1,13 +1,10 @@
 export const WIDTH = 48;
 export const HEIGHT = 36;
-export const PREVIOUS_WIDTH = 40;
-export const PREVIOUS_HEIGHT = 30;
 export const INITIAL_WIDTH = 32;
 export const INITIAL_HEIGHT = 24;
 export const TICK_MS = 250;
 export const TICKS_PER_DAY = 2400;
 export const SIMULATION_VERSION = 64;
-export const supportsSimulation = version => Number.isInteger(version) && version >= 51 && version <= SIMULATION_VERSION;
 export const SAVE_VERSION = 4;
 export const MAX_TREES = 64;
 export const MAX_DEADWOOD = 16;

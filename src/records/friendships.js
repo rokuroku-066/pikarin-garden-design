@@ -6,7 +6,7 @@ export const minutesTogether = times => Math.round(times * 20 * 1440 / TICKS_PER
 export const garlandSize = times => Math.min(15, Math.floor(minutesTogether(times) / 180));
 
 export function friendsOf(world, actor) {
-  if (world.simulationVersion < 57 || !actor) return [];
+  if (!actor) return [];
   const best = bestFriend(world, actor.id);
   const pairs = [];
   for (const { a, b, times, seen } of world.friends.links) {

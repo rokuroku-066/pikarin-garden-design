@@ -9,14 +9,13 @@ import { MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY } from '../../src/core/conf
 
 const HOME = { x: 10, y: 10 }, SOURCE = { x: 11, y: 10 }, DESTINATION = { x: 14, y: 10 };
 const close = (actual, expected, label = '') => assert.ok(Math.abs(actual - expected) < 1e-10, `${label}: ${actual} / ${expected}`);
-const materialFields = kind => kind === 'leaf' ? ['leaves', 'litter'] : ['twigs', 'twigs'];
 
 function clearing() {
   const world = createWorld({ seed: '寝床を積み重ねる', climate: 'dry', season: 'spring' });
   world.tick = 120; world.weather = 'sunny';
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
-    fertility: 0.4, moisture: 0.5, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    fertility: 0.4, moisture: 0.5, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, HOME, { leaves: 0.16, twigs: 0.12, comfort: 0, repairs: 0, dampExposure: 0 });
   Object.assign(world.character, HOME, { previousX: HOME.x, previousY: HOME.y,
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0, moveCooldown: 0,
@@ -36,9 +35,10 @@ function until(world, condition, limit = 100) {
   assert.ok(condition(), `${limit}tick以内に実行段階へ到達する`);
 }
 function amount(world, kind) {
-  const [nestField, groundField] = materialFields(kind);
+  const nestField = kind === 'leaf' ? 'leaves' : 'twigs';
   return world.nest[nestField] + world.abandonedNests.reduce((sum, item) => sum + item[nestField], 0)
-    + world.tiles.reduce((sum, tile) => sum + tile[groundField], 0) + (world.character.carrying === kind ? 0.16 : 0);
+    + (kind === 'twig' ? world.tiles.reduce((sum, tile) => sum + tile.twigs, 0) : 0)
+    + (world.character.carrying === kind ? 0.16 : 0);
 }
 function building(world, kind) {
   Object.assign(world.character, HOME, { previousX: HOME.x, previousY: HOME.y,
@@ -129,7 +129,7 @@ test('制御した在庫から、実stepWorldの自律選択で複数の束を�
 
 test('2.24へ一束を足す丸め境界と、満杯運搬の足元返却を区別する', () => {
   for (const kind of ['leaf', 'twig']) {
-    const [nestField, groundField] = materialFields(kind);
+    const nestField = kind === 'leaf' ? 'leaves' : 'twigs';
     const exact = clearing(); exact.nest[nestField] = 2.24; building(exact, kind);
     advance(exact); assert.equal(exact.nest[nestField], 2.4); assert.equal(exact.stats.nestBuilds, 1);
     const full = clearing(); full.nest[nestField] = 2.32; building(full, kind);
@@ -138,7 +138,7 @@ test('2.24へ一束を足す丸め境界と、満杯運搬の足元返却を区�
     tile.fertility = 0.2;
     advance(full);
     close(full.nest[nestField], 2.32); assert.equal(full.stats.nestBuilds, 0);
-    assert.equal(tile[groundField], kind === 'twig' ? 1 : 0);
+    assert.equal(tile.twigs, kind === 'twig' ? 1 : 0);
     close(tile.fertility, 0.2 + (kind === 'leaf' ? 0.16 : 0.11) * 0.06, '葉と置ききれない小枝が土へ戻る');
     assert.equal(full.character.carrying, null); assert.equal(full.character.materialKind, null);
     assert.equal(full.stats.materialsGathered, 0);
@@ -201,7 +201,7 @@ test('旧居上限の整理は増えた残材も最古の場所へ戻し、余�
   assert.ok(!world.abandonedNests.some(nest => nest.x === 2 && nest.y === 2));
   assert.deepEqual(world.abandonedNests.at(-1), { ...HOME, leaves: 2.4, twigs: 2.2,
     architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } });
-  assert.equal(tile.litter, 0); assert.equal(tile.twigs, 1);
+  assert.equal(tile.twigs, 1);
   close(tile.fertility, 0.2 + (2.3 + 2.3) * 0.06);
   assert.equal(world.nest.leaves, 0); assert.equal(world.nest.twigs, 0);
 });

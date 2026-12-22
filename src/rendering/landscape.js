@@ -33,7 +33,6 @@ function drawCreek(ctx, world, tile, time) {
 }
 
 export function drawLandscape(ctx, world, tile, time = 0) {
-  if (!(world.simulationVersion >= 64)) return;
   drawCreek(ctx, world, tile, time);
   for (const p of world.landscape.patches) {
     const x = (p.index % world.width + .5) * tile, y = (Math.floor(p.index / world.width) + .5) * tile;

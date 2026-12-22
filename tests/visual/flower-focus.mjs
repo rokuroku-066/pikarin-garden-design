@@ -14,7 +14,6 @@ export async function flowerFocusCase(page, output) {
     const clone = structuredClone, equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     const same = (a, b, p) => [0, 1, 2, 3].every(c => a[p + c] === b[p + c]);
     const changes = (a, b) => { const result = []; for (let p = 0; p < a.length; p += 4) if (!same(a, b, p)) result.push(p); return result; };
-    const memory = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }; };
     function fixture(phase = 'bloom') {
       const w = createWorld({ seed: '眺める小花の向こうの葉', climate: 'mild', season: 'spring' });
       w.tick = 600; w.weather = 'sunny'; w.trees = []; w.bushes = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
@@ -22,7 +21,7 @@ export async function flowerFocusCase(page, output) {
         { id: 1, x: 20, y: 16, kind: 2, phase: 'bloom', progress: 0.5, vitality: 1, reserve: 1, lightReserve: 0 }];
       w.nextFlowerId = 2; w.nextTreeId = 8; w.nextBushId = 2;
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.5,
-        fertility: 0.6, grass: 0, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        fertility: 0.6, grass: 0, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
       Object.assign(w.nest, { x: 4, y: 4, leaves: 1, twigs: 1, comfort: 0.8, dampExposure: 0 });
       Object.assign(w.character, { x: 15, y: 16, previousX: 15, previousY: 16, facing: 'right', action: 'inspect', intent: 'inspect',
         inspectKind: 'flower', inspectFlowerId: 0, target: { x: 15, y: 16 }, path: [], actionTicks: 7, moveCooldown: 0,
@@ -101,8 +100,9 @@ export async function flowerFocusCase(page, output) {
             require(after > before && error(focused) < error(reference), `${label}: 対象の寄与/元の花色が回復しない (${before}/${after})`);
             require(equal(focused, render(w, time)), `${label}: 再描画差`);
             require(equal(reference, render(withoutFocus(w), time)), `${label}: 解除後に旧画素へ戻らない`);
-            const cache = memory(); require(storage.validateWorld(w).ok && storage.saveWorld(w, cache).ok, `${label}: 制御保存失敗`);
-            const loaded = storage.loadWorld(cache); require(Boolean(loaded.world) && equal(focused, render(loaded.world, time)), `${label}: 保存再開差`);
+            require(storage.validateWorld(w).ok, `${label}: 制御保存形式の検証失敗`);
+            const loaded = storage.restoreWorld(JSON.parse(JSON.stringify(w)));
+            require(Boolean(loaded.world) && equal(focused, render(loaded.world, time)), `${label}: 保存再開差`);
             checks.push({ size, phase, kind, time, flowerPixels: mask.size, changed: delta.length, outside: outside.length, before, after });
             if (!time) frames.push({ label: `${phase}/${kind} ID=null`, pixels: reference }, { label: 'focus', pixels: focused }, { label: 'no target flower', pixels: noFlower }, { label: 'no covering plants', pixels: unobscured });
           }

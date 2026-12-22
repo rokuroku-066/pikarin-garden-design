@@ -1,17 +1,35 @@
-// localStorage と同じ文字列読み書きだけを使う、失敗注入可能な検証用保存先。
-export function memoryStorage(initial = {}) {
-  const values = new Map(Object.entries(initial));
-  return {
-    failRead: false,
-    failWriteKey: null,
-    getItem(key) {
-      if (this.failRead) throw new Error('SecurityError');
-      return values.get(key) ?? null;
-    },
-    setItem(key, value) {
-      if (this.failWriteKey === key || this.failWriteKey === '*') throw new Error('QuotaExceededError');
-      values.set(key, String(value));
-    },
-    removeItem(key) { values.delete(key); },
-  };
+import { validateWorld, unsupportedVersion } from '../../src/persistence/storage.js';
+import { chooseSnapshot, readSnapshot, snapshot } from '../../src/persistence/snapshots.js';
+
+// 比較用にJSONのまま保持し、読み出すたびに別の世界を作る。
+// 保存先の選択と世界の検証には実際のセッションと同じ処理を使う。
+export function memoryStorage({ primary = null, backup = null } = {}) {
+  return { primary, backup };
+}
+
+function saved(raw) {
+  if (raw === null) return undefined;
+  try {
+    return snapshot(JSON.parse(raw), 1, 0);
+  } catch {
+    return null;
+  }
+}
+
+export function loadWorld(storage) {
+  const { world = null, source = null, error = null, unsupported } = chooseSnapshot({
+    primary: saved(storage.primary),
+    backup: saved(storage.backup),
+  });
+  return { world, source, error, ...(unsupported && { unsupported }) };
+}
+
+export function saveWorld(world, storage) {
+  const validation = validateWorld(world);
+  if (!validation.ok) return validation;
+  const previous = saved(storage.primary);
+  if (unsupportedVersion(previous?.world)) return { ok: false };
+  if (readSnapshot(previous)) storage.backup = storage.primary;
+  storage.primary = JSON.stringify(world);
+  return { ok: true };
 }

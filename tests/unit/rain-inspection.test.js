@@ -1,12 +1,12 @@
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
 
 function sheltered() {
@@ -172,7 +172,6 @@ test('木陰から手前の水たまりを眺め、完了後は同じ寄り道�
   assert.equal(describeAction(w), '水たまりのそばへ寄り道');
   assert.equal(w.rngState, rng);
   const copy = restored(w);
-  assert.equal(validateWorld({ ...w, simulationVersion: 59 }).ok, false);
   advance(actor, 4);
   assert.equal(w.stats.steps, 2);
   assert.equal(w.character.action, 'inspect');
@@ -186,7 +185,6 @@ test('木陰から手前の水たまりを眺め、完了後は同じ寄り道�
   assert.equal(w.stats.inspections, 1);
   assert.deepEqual(w.friends.recent[0].history, [{ kind: 'puddle', tick: w.tick }]);
   assert.equal(w.character.intent, 'shelter');
-  assert.equal(validateWorld({ ...w, simulationVersion: 59 }).ok, false);
   advance(actorView(copy, copy.characters[0]), 24);
   advance(actorView(last, last.characters[0]));
   assert.deepEqual(copy, w);
@@ -197,9 +195,9 @@ test('木陰から手前の水たまりを眺め、完了後は同じ寄り道�
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 
-test('旧版や雪の日、浅いくぼみ、木陰から見えない水たまりへは出発しない', () => {
+test('雪の日、浅いくぼみ、木陰から見えない水たまりへは出発しない', () => {
   for (const change of [
-    w => w.simulationVersion = 59, w => w.config.season = 'winter',
+    w => w.config.season = 'winter',
     w => tileAt(w, 12, 11).puddle = 0.23,
     w => tileAt(w, 12, 10).shade = 0,
     w => { tileAt(w, 12, 10).puddle = 0.6; tileAt(w, 12, 9).shade = 0; },

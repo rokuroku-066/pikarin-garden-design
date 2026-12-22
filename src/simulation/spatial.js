@@ -152,12 +152,12 @@ function searchPath(world, start, goal, waterPenalty, search) {
       if (!isWalkable(world, nx, ny)) continue;
       const index = tileIndex(world, nx, ny);
       const tile = world.tiles[index];
-      // 一様に濡れた地面では従来の費用を保ち、見える浅い足場には回り込める。
+      // 一様に濡れた地面では基本の費用を保ち、見える浅い足場には回り込める。
       // 水たまりは通行禁止にせず、計画済み経路もここでは変更しない。
       const groundCost = 0.75 + tile.grass * 0.45 - tile.wear * 0.25;
       const visible = Math.abs(start.x - nx) + Math.abs(start.y - ny) <= radius;
       const waterCost = visible ? Math.max(0, surfaceWater(tile) - puddleFloor) * waterPenalty : 0;
-      const channel = visible && world.simulationVersion >= 64 ? world.landscape?.channels[index] : 0;
+      const channel = visible ? world.landscape?.channels[index] : 0;
       const crossing = channel && tile.puddle > .05 ? channel * Math.min(1, tile.puddle * 4) * waterPenalty * 3 : 0;
       // 水量差がない場合は演算順を保ち、丸め誤差で同点経路を入れ替えない。
       const cost = currentCost + 0.75 + tile.grass * 0.45 - tile.wear * 0.25 + groundCost * waterCost

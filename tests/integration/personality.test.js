@@ -5,9 +5,9 @@ import { recordEvent } from '../../src/simulation/events.js';
 import { currentDream, emotion, habitStyle, learnedHabits, updatePersonality } from '../../src/character/personality.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { enqueueOperation } from '../../src/progression/garden.js';
-import { decodeBackup } from '../../src/persistence/backup.js';
-import { BACKUP_KEY, SAVE_KEY, loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { decodeBackup, encodeBackup } from '../../src/persistence/backup.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world, ticks) {
   const storage = memoryStorage();
@@ -166,8 +166,8 @@ test('ふれあい、達成、空腹や疲れを表情に反映し、睡眠と�
 test('書き出した個体の交流予約と癖・夢・宝物は再開してもその子に反映する', async () => {
   const w = createWorld();
   assert.ok(enqueueOperation(w, { type: 'pet' }).ok);
-  const raw = JSON.stringify(w);
-  const { world } = await decodeBackup(new Blob([raw]));
+  const file = await encodeBackup({ world: w }, []);
+  const { world } = await decodeBackup(file);
   for (const key of ['character', 'social', 'personality', 'treasures']) {
     assert.equal(world[key], world.characters[0][key]);
   }
@@ -187,10 +187,10 @@ test('不正な癖・表情・夢は保存せず、主保存が壊れたら正�
     { impression: ['fruit'] }, { dream: 'fruit' }, { practice: { ...w.personality.practice, fruit: -1 } },
   ]) {
     const bad = { ...w, personality: { ...w.personality, ...change } };
-    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(bad), [BACKUP_KEY]: raw });
+    const storage = memoryStorage({ primary: JSON.stringify(bad), backup: raw });
     assert.equal(validateWorld(bad).ok, false);
     assert.equal(saveWorld(bad, storage).ok, false);
-    assert.equal(storage.getItem(BACKUP_KEY), raw);
+    assert.equal(storage.backup, raw);
     assert.deepEqual(loadWorld(storage).world, w);
   }
 });

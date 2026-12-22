@@ -154,7 +154,7 @@ test('自分が以前見た範囲の変化を比べ、実がなくなった木�
   assert.match(inventionCaption(w, w.characters[0]), /実がなくなった木/);
 });
 
-test('覚えた手順の改良、組み合わせ、反復、失伝。旧版では記憶を追加しない', () => {
+test('覚えた手順の改良、組み合わせ、反復、失伝', () => {
   const w = garden(), row = w.invention.learners[0];
   for (const steps of [['dance', 'walk'], ['sun', 'glow']]) {
     learn(row, { steps, mode: 'invent' }, w.tick);
@@ -173,9 +173,4 @@ test('覚えた手順の改良、組み合わせ、反復、失伝。旧版で�
   w.tick += 4 * TICKS_PER_DAY;
   updateInvention(w);
   assert.equal(row.known.length, 0);
-  w.simulationVersion = 63;
-  delete w.invention;
-  updateInvention(w);
-  assert.equal(w.invention, undefined);
-  assert.equal(validInvention(w), true);
 });

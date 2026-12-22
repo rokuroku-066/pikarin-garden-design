@@ -1,10 +1,9 @@
-import { garden53, garden59 } from '../support/previous-garden.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
 import { sharedFlowerLayout } from '../../src/rendering/flower-glow.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
-import { stepWorld } from '../../src/simulation/world.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS } from '../../src/core/config.js';
 
 const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
@@ -201,13 +200,13 @@ test('正面と直角のすれ違いで歩みを止めず、進路を外れて�
 });
 
 test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
-  // 初期の庭で2号が左→手前→左と曲がり、1号が実の木に着く。合流前から補間する。
-  const w = stepWorld(garden59(), 2398);
+  // 1号が花に光を分けに着き、2号は隣を北へ歩いてから東へ曲がる。
+  const w = stepWorld(createWorld({ climate: 'dry' }), 3337);
   const control = structuredClone(w);
   const motion = createGardenMotion();
   const layouts = new Map();
   const elapsed = TICK_MS / 15;
-  while (w.tick < 2423) {
+  while (w.tick < 3365) {
     stepWorld(w);
     for (let i = 0; i < 15; i++) {
       const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
@@ -215,7 +214,7 @@ test('並んで歩く途中で片方が曲がり、もう片方が止まって�
         const previous = layouts.get(compact);
         const scene = gardenSceneLayout(w, { compact, poses, previous, elapsed });
         layouts.set(compact, scene);
-        if (w.tick < 2413) continue;
+        if (w.tick < 3349) continue;
         const [a, b] = byId(scene);
         assert(Math.hypot(a.x - b.x, a.y - b.y) >= 22, '曲がり角で二人の姿を残す');
         for (const f of scene.figures) {
@@ -259,12 +258,12 @@ test('仲間の隣で止まる最後の一歩で眠っている子を押さず�
 });
 
 test('寝床へ曲がって到着する間、眠っている子の足元を保ち、歩く子が逆行も足踏みもしない（REQ-58）', () => {
-  // 2号が角を曲がって1号のそばへ帰った当時の飛散規則で、この経路を再生する。
-  const w = stepWorld(garden53(), 3847);
+  // 2号が北へ曲がり、寝床で眠る1号の南隣まで歩く。
+  const w = stepWorld(createWorld({ climate: 'wet' }), 3828);
   const motion = createGardenMotion();
   const layouts = new Map();
   const elapsed = TICK_MS / 15;
-  while (w.tick < 3867) {
+  while (w.tick < 3848) {
     stepWorld(w);
     for (let i = 0; i < 15; i++) {
       const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
@@ -276,7 +275,7 @@ test('寝床へ曲がって到着する間、眠っている子の足元を保�
         assert.deepEqual(scene.characterPoint, previous.characterPoint, '寝ている1号を押さない');
         const a = previous.figures.find(f => f.id === 2), b = scene.figures.find(f => f.id === 2);
         assertForward(a, b, scene.tile);
-        if (w.tick >= 3864) assert(Math.abs(b.point.x - scene.characterPoint.x) > scene.tile);
+        if (w.tick >= 3845) assert(Math.abs(b.point.x - scene.characterPoint.x) > scene.tile);
       }
     }
   }

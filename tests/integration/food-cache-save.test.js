@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '食料置き場の途中保存', season: 'spring' });
   world.tick = 600;
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
-    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, litter: 0, twigs: 0 });
+    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, twigs: 0 });
   const tree = world.trees[0];
   Object.assign(tree, { x: 12, y: 10, fruit: 3, vitality: 1 });
   world.trees = [tree]; world.flowers = []; world.bushes = []; world.seeds = []; world.flowerSeeds = [];
@@ -140,18 +140,18 @@ test('在庫/工程の破損を拒否し、保存失敗で主/予備の原文を
   ];
   for (const mutate of invalid) {
     const world = structuredClone(base); mutate(world);
-    const store = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: 'backup原文' });
+    const store = memoryStorage({ primary: raw, backup: 'backup原文' });
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, store).ok, false, String(mutate));
-    assert.equal(store.getItem(SAVE_KEY), raw);
-    assert.equal(store.getItem(BACKUP_KEY), 'backup原文');
+    assert.equal(store.primary, raw);
+    assert.equal(store.backup, 'backup原文');
     const broken = JSON.stringify(world);
-    const fallback = memoryStorage({ [SAVE_KEY]: broken, [BACKUP_KEY]: raw });
+    const fallback = memoryStorage({ primary: broken, backup: raw });
     const loaded = loadWorld(fallback);
     assert.equal(loaded.source, 'backup', String(mutate));
     assert.deepEqual(loaded.world, base);
-    assert.equal(fallback.getItem(SAVE_KEY), broken);
-    assert.equal(fallback.getItem(BACKUP_KEY), raw);
+    assert.equal(fallback.primary, broken);
+    assert.equal(fallback.backup, raw);
   }
   const collecting = garden(); stepWorld(collecting);
   for (const mutate of [w => w.character.cacheTarget = null,

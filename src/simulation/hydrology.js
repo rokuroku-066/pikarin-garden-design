@@ -23,7 +23,7 @@ export function shoreSill(world, x, y) {
 // 池を起点に水の通る低地だけを辿る。高い草地は水路に囲まれても陸のまま。
 // 水位と長雨の強さから毎回求め、前回の浅瀬や走査順に水を足し込まない。
 export function floodDepths(world) {
-  if (!(world.simulationVersion >= 57 && world.seasons?.runoff > 20)) return null;
+  if (!(world.seasons?.runoff > 20)) return null;
   const head = clamp((world.seasons.runoff - 20) / (RAIN_CAPACITY - 20)) * clamp(world.hydrology.level * 4);
   if (head <= .08) return null;
   const { width, height, tiles } = world;
@@ -66,7 +66,7 @@ export function updateHydrology(world) {
         && world.tiles[ny * world.width + nx].terrain === 'water';
     });
     const target = shore ? clamp((world.hydrology.level - shoreSill(world, x, y)) * 2.4) : 0;
-    const normal = !shore && world.simulationVersion >= 57 ? 0 : clamp(tile.shallow + (target - tile.shallow) * 0.06);
+    const normal = shore ? clamp(tile.shallow + (target - tile.shallow) * 0.06) : 0;
     tile.shallow = Math.max(normal, flood?.[index] ?? 0);
     if (tile.shallow < 0.00001) tile.shallow = 0;
     // 浅瀬そのものを水たまりへ複製せず、池に接した土の湿りとして作用させる。

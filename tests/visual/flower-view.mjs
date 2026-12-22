@@ -10,7 +10,7 @@ export async function flowerViewCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { describeAction } = await import('/src/ui/narrative.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [], uiWorlds = [];
     const require = (ok, label) => { if (!ok && failures.length < 40) failures.push(label); };
@@ -29,7 +29,7 @@ export async function flowerViewCase(page, output) {
       world.flowers = [{ id: 0, x: 18, y: 16, kind: 0, phase, progress: .4, vitality: 1, reserve: .65, lightReserve: 0 }];
       world.nextFlowerId = 1;
       for (const t of world.tiles) Object.assign(t, { terrain: 'land', shore: false, grass: .15, moisture: .5,
-        fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+        fertility: .6, shade: 0, wear: 0, visits: 0, twigs: 0, puddle: 0, footprints: 0 });
       Object.assign(world.nest, { x: 3, y: 3, leaves: .8, twigs: .8, comfort: .8, dampExposure: 0 });
       Object.assign(world.character, direction.start, { previousX: direction.start.x, previousY: direction.start.y,
         facing: 'front', action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
@@ -40,9 +40,8 @@ export async function flowerViewCase(page, output) {
       return world;
     }
     function resume(world) {
-      const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
-      require(saveWorld(world, storage).ok, '保存API失敗');
-      const loaded = loadWorld(storage);
+      require(validateWorld(world).ok, '保存形式の検証失敗');
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
       require(Boolean(loaded.world) && JSON.stringify(loaded.world) === JSON.stringify(world), '保存再開の全状態差');
       return loaded.world;
     }

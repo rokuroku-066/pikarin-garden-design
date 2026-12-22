@@ -15,7 +15,7 @@ function clearing({ growth = 1, neighbors = false } = {}) {
   world.tick = 600; world.weather = 'sunny';
   world.seeds = []; world.deadwood = []; world.bushes = []; world.flowers = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, moisture: .58,
-    fertility: .8, grass: .2, wear: 0, footprints: 0, litter: 0, twigs: 0, puddle: 0 });
+    fertility: .8, grass: .2, wear: 0, footprints: 0, twigs: 0, puddle: 0 });
   world.trees = [{ id: SUBJECT, x: 20, y: 15, growth, vitality: 1, shape: 0, exhaustion: .1, fruit: 0 }];
   if (neighbors) world.trees.push(
     { id: BLOCKER, x: 16, y: 15, growth: 1, vitality: 1, shape: 5, exhaustion: .2, fruit: 0 },

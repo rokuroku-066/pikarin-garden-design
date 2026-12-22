@@ -10,7 +10,7 @@ export async function nestRoofCase(page, output) {
     const { drawPikarin, loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { createWorld, stepWorld } = await import('/src/simulation/world.js');
     const { emptyFurnishings, FURNISHING_CAPACITY } = await import('/src/simulation/nest-furnishing.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     const { describeAction } = await import('/src/ui/narrative.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
@@ -22,15 +22,15 @@ export async function nestRoofCase(page, output) {
       return positions;
     };
     const restored = world => {
-      const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
-      const saved = saveWorld(world, storage), loaded = loadWorld(storage);
-      check(saved.ok && Boolean(loaded.world), `保存と再開: ${saved.error ?? loaded.error ?? ''}`);
+      const validation = validateWorld(world);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(validation.ok && Boolean(loaded.world), `保存と再開: ${validation.error ?? loaded.error ?? ''}`);
       if (loaded.world) check(JSON.stringify(world) === JSON.stringify(loaded.world), '保存で世界/乱数/工程が変わる');
       return loaded.world;
     };
     const fixture = () => {
       const world = structuredClone(initial);
-      for (const t of world.tiles) Object.assign(t, { grass: .18, wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+      for (const t of world.tiles) Object.assign(t, { grass: .18, wear: 0, twigs: 0, puddle: 0, footprints: 0 });
       Object.assign(world.nest, { x: 16, y: 16, leaves: 1.8, twigs: 1.8,
         furnishings: { ...FURNISHING_CAPACITY, loft: .8, order: .8 } });
       Object.assign(world.character, { x: 32, y: 23, previousX: 32, previousY: 23,

@@ -67,15 +67,13 @@ export function flowerOffspring(world, mother) {
     if (mutation % 13 === 0) heritage.retention = Math.max(0, Math.min(1, original.retention + (mutation % 2 ? 0.08 : -0.08)));
   }
   // 元の抽選値を混色の割合に使う。同系統では突然変異した色も次の世代に残る。
-  if (world.simulationVersion >= 53) {
-    const { x, y, kind } = mother;
-    const soil = tileAt(world, x, y);
-    const roots = [mother, ...neighbors(world, x, y)];
-    const glows = roots
-      .map(point => tileAt(world, point.x, point.y).flowerGlow).filter(Boolean);
-    if (world.simulationVersion >= 64) soilLights(world, roots, glows);
-    const gap = flowerMoistureGap(original, kind, soil.moisture);
-    heritage.color = seedColor(cross ? original.color : heritage.color, father?.heritage.color, colorRatio, gap, glows);
-  }
+  const { x, y, kind } = mother;
+  const soil = tileAt(world, x, y);
+  const roots = [mother, ...neighbors(world, x, y)];
+  const glows = roots
+    .map(point => tileAt(world, point.x, point.y).flowerGlow).filter(Boolean);
+  soilLights(world, roots, glows);
+  const gap = flowerMoistureGap(original, kind, soil.moisture);
+  heritage.color = seedColor(cross ? original.color : heritage.color, father?.heritage.color, colorRatio, gap, glows);
   return { heritage, parents: father ? [mother.id, father.id] : [mother.id] };
 }

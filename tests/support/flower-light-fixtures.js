@@ -8,7 +8,7 @@ export function flowerLightGarden({ phase = 'bud', bank = 0, progress = .1, kind
   world.trees = []; world.bushes = []; world.deadwood = []; world.seeds = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: [.34, .52, .68][kind], fertility: .8, grass: .3, shade: 0, wear: 0,
-    litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+    twigs: 0, puddle: 0, footprints: 0 });
   world.flowers = [{ id: 0, x: 14, y: 10, kind, phase, progress, vitality: .8, reserve: .7 }];
   world.nextFlowerId = 1;
   Object.assign(world.nest, { x: 3, y: 3, leaves: 2.4, twigs: 2.4, dampExposure: 0 });

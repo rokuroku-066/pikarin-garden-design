@@ -61,7 +61,7 @@ const dot = (ctx, color, x, y, w = 1, h = 1) => {
 };
 
 export function addVisitors(objects, world, tile, time, companion) {
-  const g = world.simulationVersion >= 57 && world.outings?.guest;
+  const g = world.outings.guest;
   if (!g) return;
   const sprite = visitors[g.kind];
   const progress = time ? Math.min(1, (world.tick - g.moved) / (g.kind === 'snail' ? 40 : 5)) : 1;
@@ -89,7 +89,7 @@ export function addVisitors(objects, world, tile, time, companion) {
   const left = cx - radius, top = foot - sprite.length - jump - bob;
   function drawGuest(ctx) {
     paintPixels(ctx, sprite, colors, left, top, mirror);
-    if (g.kind === 'squirrel' && world.simulationVersion >= 64 && world.landscape.carry) {
+    if (g.kind === 'squirrel' && world.landscape.carry) {
       paintPixels(ctx, ['   gg ', '  d   ', ' #### ', '#wffo#', '#foor#', ' #### '],
         colors, cx + (mirror ? -9 : 3), foot - 8 - jump - bob, mirror);
     }
@@ -111,13 +111,13 @@ export function nestDecoration(world, actor) {
   if (actor?.social?.packed) return null;
   const gift = actor?.social?.decoration;
   if (!gift) return null;
-  return world.outings?.trips.some(t => t.id === actor.id && t.decorationId === gift.id) ? null : gift;
+  return world.outings.trips.some(t => t.id === actor.id && t.decorationId === gift.id) ? null : gift;
 }
 
 // 相合い傘はすれ違いを補正した後の頭の高さと横幅で組を決める。
 export function leafUmbrellas(world, figures) {
   const result = new Map();
-  if (!(world.simulationVersion >= 57) || world.weather !== 'rain' || isSnowing(world)) return result;
+  if (world.weather !== 'rain' || isSnowing(world)) return result;
   const walkers = figures.filter(f => {
     const actor = world.characters.find(a => a.id === f.id);
     return actor && (actor.character.path.length || f.pose?.moving) && !actor.character.carrying
@@ -200,7 +200,7 @@ function paintUmbrella(ctx, x, y, { shift, rise, radius }, time, dot) {
 
 const idle = ['yawn', 'stretch', 'scratch', 'peek', 'sway', 'sky'];
 export function characterScene(world, figure, company, options) {
-  if (!(world.simulationVersion >= 57) || company || options.habit || options.interaction || options.hands
+  if (company || options.habit || options.interaction || options.hands
     || figure.approach || figure.wave || figure.parentFacing || world.treasures?.viewing || world.treasures?.carrying) return;
   const special = outingScene(world, figure.id);
   if (special) return special;

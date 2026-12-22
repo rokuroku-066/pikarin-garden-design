@@ -9,7 +9,7 @@ import { recordEventAt } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
 import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
-import { initializeHomes, initializeNestArchitecture } from './homes.js';
+import { initializeHomes, neutralArchitecture } from './homes.js';
 import { initializeTreeStructure } from './tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from './heritage.js';
@@ -105,10 +105,9 @@ export function createWorld(input = {}) {
   initializeHomes(world);
   world.deadwood = [];
   world.character.inspectFlowerId = null;
-  world.stats.leafHeaps = 0;
   initializeFlowerLight(world);
   initializeHeritage(world);
-  initializeNestArchitecture(world);
+  world.nest.architecture = neutralArchitecture();
   updateShade(world);
   initializeFurnishings(world);
   initializeHydrology(world);
@@ -122,15 +121,11 @@ export function createWorld(input = {}) {
   initializeFriends(world);
   initializeOutings(world);
   initializeSettlements(world);
-  initializeEmergence(world);
-  return world;
-}
-
-export function initializeEmergence(world) {
   world.squares = [];
   initializeLandscape(world);
   initializeCoevolution(world);
   initializeInvention(world);
+  return world;
 }
 
 export function stepWorld(world, count = 1) {
@@ -141,21 +136,17 @@ export function stepWorld(world, count = 1) {
     if (world.tick % 400 === 0) changeWeather(world);
     updateSeasons(world);
     if (world.tick % ENVIRONMENT_INTERVAL === 0) {
-      if (world.simulationVersion >= 64) {
-        updateLandscape(world);
-        fadeLivingLight(world);
-      }
+      updateLandscape(world);
+      fadeLivingLight(world);
       updateEnvironment(world);
       updateFoodCaches(world);
-      if (world.simulationVersion >= 64) updateCoevolution(world);
+      updateCoevolution(world);
     }
     updatePollinators(world);
     updateFireflies(world);
     updateBird(world);
-    if (world.simulationVersion >= 57) {
-      updateGuest(world);
-      planFriends(world);
-    }
+    updateGuest(world);
+    planFriends(world);
     for (const actor of world.characters) {
       const view = actorView(world, actor);
       // 行動後にほかの子の引っ越しで道が途切れたなら、次の行き先を決める前に落とす。
@@ -164,23 +155,21 @@ export function stepWorld(world, count = 1) {
       stepCharacter(view);
       updateTreasures(view);
       const moved = world.stats.steps !== steps;
-      if (moved && world.simulationVersion >= 57) stepOnSeasonGround(world, actor.character);
-      if (moved && world.simulationVersion >= 64) noteArrival(world, actor);
+      if (moved) {
+        stepOnSeasonGround(world, actor.character);
+        noteArrival(world, actor);
+      }
       updatePersonality(view, moved);
-      if (moved && world.simulationVersion >= 64) growTrail(world, actor.character);
+      if (moved) growTrail(world, actor.character);
       updateTravellingSeed(world, actor, moved);
     }
     observeFamilyHabits(world);
     updatePopulation(world);
-    if (world.simulationVersion >= 57) {
-      updateFriends(world);
-      updateSettlements(world);
-      finishOutings(world);
-    }
-    if (world.simulationVersion >= 64) {
-      updateGatherings(world);
-      updateInvention(world);
-    }
+    updateFriends(world);
+    updateSettlements(world);
+    finishOutings(world);
+    updateGatherings(world);
+    updateInvention(world);
     settleEvents(world);
   }
   return world;

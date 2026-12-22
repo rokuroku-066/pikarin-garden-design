@@ -94,7 +94,6 @@ function moveVisitor(butterfly, target) {
 
 // 足跡が重なるほど遠くから見つけやすい。どんなに集まっても距離の効果は半分以上残す。
 function visibility(world, flower) {
-  if (world.simulationVersion === 51) return 1;
   const strength = ({ x, y }) => tileAt(world, x, y).flowerGlow?.strength ?? 0;
   let light = strength(flower);
   for (const point of neighbors(world, flower.x, flower.y)) light += strength(point);
@@ -103,10 +102,10 @@ function visibility(world, flower) {
 
 export function chooseFlower(world, butterfly, flowers) {
   let best = null, minimum = Infinity;
-  const light = world.simulationVersion >= 55 ? daylight(world) : null;
+  const light = daylight(world);
   for (const flower of flowers) {
-    const opening = light === null ? 1 : petalOpening(world, flower, light);
-    const interest = world.simulationVersion >= 64 ? butterflyInterest(world, butterfly, flower) : 1;
+    const opening = petalOpening(world, flower, light);
+    const interest = butterflyInterest(world, butterfly, flower);
     const score = Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y) * (2 - opening) / visibility(world, flower) / interest
       + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0) + (flower.pollination ?? 0) * 4;
     if (score < minimum || (score === minimum && flower.id < best.id)) {
@@ -126,7 +125,7 @@ export function updatePollinators(world) {
     const id = world.butterflyTraffic.nextId++;
     // 開花株に近い縁を入口にし、短い滞在を遠い横断だけで使い切らない。
     const anchor = flowers[visitorHash(world, id, 'entry') % flowers.length];
-    if (world.simulationVersion >= 64) inheritPreference(world, id, anchor);
+    inheritPreference(world, id, anchor);
     const point = outsidePoint(world, anchor);
     const butterfly = { id, ...point, targetFlowerId: null, lastFlowerId: null, visitTicks: 0,
       remainingTicks: visitorDuration(world, id, 'stay', 480, BUTTERFLY_MAX_STAY) };
@@ -172,7 +171,7 @@ export function updatePollinators(world) {
           target.pollen = { id: previous.id, heritage: { ...previous.heritage } };
         }
         recordFact(world, 'pollination', { flowerId: target.id });
-        const gain = world.simulationVersion >= 64 ? pollinationGain(world, butterfly, target) : .34;
+        const gain = pollinationGain(world, butterfly, target);
         target.pollination = clamp((target.pollination ?? 0) + gain);
         world.stats.butterflyVisits += 1;
         butterfly.lastFlowerId = target.id;
@@ -183,7 +182,7 @@ export function updatePollinators(world) {
   }
   world.butterflies = survivors;
   if (survivors.length === 0) {
-    if (world.simulationVersion >= 64) world.coevolution.visitor = null;
+    world.coevolution.visitor = null;
     world.butterflyTraffic.nextArrivalTick = nextArrival(world);
   }
 }

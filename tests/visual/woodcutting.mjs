@@ -12,15 +12,16 @@ export async function woodcuttingCase(page, output) {
     const { createCharacterMotion } = await import('/src/rendering/motion.js');
     const { drawPikarin, loadPikarinSprites, PIKARIN_SIZE, PIKARIN_ANCHOR } = await import('/src/rendering/pikarin.js');
     const { describeAction } = await import('/src/ui/narrative.js');
-    const { validateWorld, saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], scenes = [], episodes = [], renderChecks = [], samples = [], bodyFrames = [];
     const check = (ok, message) => { if (!ok && failures.length < 80) failures.push(message); };
     const equal = (a, b) => a.length === b.length && a.every((value, i) => value === b[i]);
     const restored = world => {
-      const items = new Map(), store = { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)) };
-      const saved = saveWorld(world, store); check(saved.ok, '実保存成功');
-      const loaded = loadWorld(store); check(loaded.world && !loaded.error, '実読込成功'); return loaded.world;
+      check(validateWorld(world).ok, '保存形式の検証');
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(loaded.world && !loaded.error, 'JSONから復元');
+      return loaded.world;
     };
     const aw = 96, ah = 88, ax = 48, ay = 64;
     const actorCanvas = document.createElement('canvas'); actorCanvas.width = aw; actorCanvas.height = ah;
@@ -105,7 +106,7 @@ export async function woodcuttingCase(page, output) {
       w.tick = 601; w.weather = 'sunny'; w.weatherTicks = 1000;
       w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       for (const tile of w.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .2, moisture: .5, fertility: .4,
-        shade: 0, wear: 0, visits: 0, footprints: 0, puddle: 0, litter: 0, twigs: 0 });
+        shade: 0, wear: 0, visits: 0, footprints: 0, puddle: 0, twigs: 0 });
       const point = x => facing === 'right' ? x : 40 - x;
       w.trees = [
         { id: 0, x: point(13), y: 10, growth: .6, fruit: 0, vitality: .5, exhaustion: .9, shape: 5417, branches: [4, 0].map(direction => ({ parent: -1, direction, length: .6 })) },
@@ -237,7 +238,7 @@ export async function woodcuttingCase(page, output) {
           if (walking) check((!compact || covered > 0) && wrongBlend === 0,
             `${size}/${sample.facing}: 歩行中の本体と樹冠の重なり・透過率 (${covered}/${wrongBlend})`);
           if (sample.label === 'chop-24') {
-            const loaded = restored(sample.world); if (loaded) check(equal(pixels, render(loaded)), `${size}: 実保存後画像一致`);
+            const loaded = restored(sample.world); if (loaded) check(equal(pixels, render(loaded)), `${size}: 復元後画像一致`);
             const movingPose = { x: sample.world.character.x - .25, y: sample.world.character.y, moving: true };
             const walking = structuredClone(sample.world); walking.character.action = 'walk';
             check(equal(render(sample.world, 480, movingPose), render(walking, 480, movingPose)), `${size}: 補間中は作業姿勢を消す`);

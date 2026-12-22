@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '伐採と実運搬の保存再開', season: 'spring' });
@@ -15,7 +15,7 @@ function garden() {
   world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .8, fertility: .5, grass: .6, shade: 0, wear: 0, visits: 0,
-    puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0, footprints: 0, twigs: 0 });
   world.trees = [
     { id: 0, x: 14, y: 10, shape: 0xffffffff, growth: .8, fruit: 0, vitality: .8, exhaustion: .4 },
     { id: 1, x: 12, y: 8, shape: 8, growth: 1, fruit: 4, vitality: 1, exhaustion: .1 },
@@ -27,7 +27,7 @@ function garden() {
     { id: 6, x: 5, y: 5, shape: 0, growth: .2, remaining: .9 }];
   Object.assign(world.nest, { x: 10, y: 10, leaves: 2.4, twigs: 0, repairs: 9, dampExposure: .12 });
   world.abandonedNests = [{ x: 27, y: 20, leaves: 2.1, twigs: 2.3 }];
-  Object.assign(world.stats, { nestMoves: 3, leafHeaps: 8, inspections: 11 });
+  Object.assign(world.stats, { nestMoves: 3, inspections: 11 });
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
     hunger: 15, energy: 90, light: 90, wetness: .2, moveCooldown: 0,
@@ -84,9 +84,9 @@ test('伐採対象ID・左右足場・行動・実績の不整合を拒否し、
   ]) {
     const broken = structuredClone(valid); mutate(broken);
     assert.equal(validateWorld(broken).ok, false);
-    const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw });
+    const raw = JSON.stringify(broken), storage = memoryStorage({ primary: raw });
     assert.equal(loadWorld(storage).world, null); assert.equal(saveWorld(broken, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw);
+    assert.equal(storage.primary, raw);
   }
   const idle = garden(); idle.character.action = 'chop';
   assert.equal(validateWorld(idle).ok, false);
@@ -175,10 +175,10 @@ test('木の左右3セルで伐採を再開でき、距離の違う足場や斜�
     assert.equal(world.stats.treesFelled, 1); assert.equal(world.character.carrying, 'twig');
   }
   for (const side of [-1, 1]) for (const [span, dy] of [[0, 0], [1, 0], [2, 0], [4, 0], [1, 1], [3, -1]]) {
-    const world = atCuttingStance(span, side, dy), raw = JSON.stringify(world), storage = memoryStorage({ [SAVE_KEY]: raw });
+    const world = atCuttingStance(span, side, dy), raw = JSON.stringify(world), storage = memoryStorage({ primary: raw });
     assert.equal(validateWorld(world).ok, false, `${side}/${span}/${dy}`);
     assert.equal(loadWorld(storage).world, null); assert.equal(saveWorld(world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw, '不正な足場の原文を変更しない');
+    assert.equal(storage.primary, raw, '不正な足場の原文を変更しない');
   }
 });
 
@@ -188,7 +188,7 @@ test('消失対象と3セル歩行・対象消失直後を保存しても参照�
     world.stats.treesFelled = 4;
     world.trees = world.trees.filter(tree => tree.id !== world.character.cutTarget.id);
     const raw = JSON.stringify(world), expected = structuredClone(world);
-    const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: raw }));
+    const loaded = loadWorld(memoryStorage({ primary: raw }));
     assert.deepEqual(loaded.world, expected);
     stepWorld(expected); stepWorld(loaded.world);
     assert.deepEqual(loaded.world, expected); assert.equal(loaded.world.stats.treesFelled, 4);

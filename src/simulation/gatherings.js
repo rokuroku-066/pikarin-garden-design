@@ -11,14 +11,13 @@ const complete = site => site.parts.length === 4;
 
 // 最初に親しくなった時の足元を、別の群れで暮らし始めても覚えておく。
 export function rememberMeeting(world, link, a, b) {
-  if (world.simulationVersion < 64 || link.place || link.times < 3) return;
+  if (link.place || link.times < 3) return;
   const spot = [a.character, b.character].find(p => dry(world, p)
     && !world.nests.some(home => !distance(p, home)));
   if (spot) link.place = { ...point(spot), tick: world.tick };
 }
 
 export function rendezvous(world, available) {
-  if (world.simulationVersion < 64) return null;
   const links = world.friends.links.filter(l => l.place && world.tick - (l.reunion ?? l.seen) >= 400)
     .sort((a, b) => (a.reunion ?? 0) - (b.reunion ?? 0) || b.times - a.times);
   for (const link of links) {
@@ -69,7 +68,7 @@ export function crowdAt(world, p) {
 
 export function visitGathering(world, start) {
   const c = world.character;
-  if (world.simulationVersion < 64 || !world.actor || c.hunger >= 42 || c.energy < 45
+  if (!world.actor || c.hunger >= 42 || c.energy < 45
     || world.weather === 'rain' || c.carrying || world.tick % TICKS_PER_DAY >= 1300) return false;
   const places = [...world.squares, ...world.settlements.filter(s => s.usage?.kind === 'meeting')];
   const options = places.filter(p => distance(c, p) >= 3 && distance(c, p) <= (p.open ? 10 : 7)
@@ -90,12 +89,10 @@ export function noteArrival(world, actor) {
 }
 
 export function nearbyBuilding(world, p, range = 2) {
-  if (world.simulationVersion < 64) return;
   return world.settlements?.find(s => complete(s) && distance(s, p) <= range);
 }
 
 export function rainRefuge(world) {
-  if (world.simulationVersion < 64) return;
   const c = world.character;
   return world.settlements.filter(s => complete(s) && dry(world, s)
     && distance(s, c) <= (s.usage?.kind === 'shelter' ? 7 : 4))
@@ -104,7 +101,6 @@ export function rainRefuge(world) {
 
 // 実を置けるのは既存の貯蔵候補だけ。建物へ近いほど日よけを利用しやすい。
 export function stockCost(world, p) {
-  if (world.simulationVersion < 64) return 0;
   const site = nearbyBuilding(world, p);
   return crowdAt(world, p) * 0.5 - (site ? (site.usage?.kind === 'store' ? 4 : 2) : 0);
 }

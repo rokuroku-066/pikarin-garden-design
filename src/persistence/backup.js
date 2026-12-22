@@ -31,7 +31,7 @@ function decodeImages(values) {
 
 export async function decodeBackup(file) {
   const data = JSON.parse(await file.text());
-  const { world, error } = restoreWorld(data?.world ?? data);
+  const { world, error } = restoreWorld(data?.world);
   if (error) throw new Error(error);
-  return { world, photos: decodeImages(data.photos ?? []) };
+  return { world, photos: decodeImages(data.photos) };
 }

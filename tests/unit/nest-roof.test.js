@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { completeRelocation, updateNestComfort } from '../../src/simulation/homes.js';
-import { FURNISHING_CAPACITY, NEST_WORK_TICKS, baseNestMaterials, furnishingsOf,
+import { FURNISHING_CAPACITY, NEST_WORK_TICKS, baseNestMaterials,
   canDoNestTask, nextNestTask, completeNestTask, nestRoofProtection,
   removeNestMaterial, weatherNest, flattenNest } from '../../src/simulation/nest-furnishing.js';
 import { describeAction } from '../../src/ui/narrative.js';

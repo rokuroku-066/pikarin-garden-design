@@ -4,8 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { chooseFlower, updatePollinators, POLLINATION_TICKS } from '../../src/simulation/pollinators.js';
 import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
-import { saveWorld, loadWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function sample() {
   const world = createWorld();
@@ -29,15 +28,16 @@ function resume(world) {
   return loadWorld(storage).world;
 }
 
-test('花あかりは新しい庭の選花の瞬間にだけ使う。踏み跡・資源・乱数は消費しない', () => {
+test('花あかりは選花の瞬間にだけ使う。踏み跡・資源・乱数は消費しない', () => {
   const w = sample(), b = w.butterflies[0], [near, far] = w.flowers;
   const before = structuredClone(w);
   assert.equal(chooseFlower(w, b, [near, far]), far);
   assert.equal(chooseFlower(w, b, [far, near]), far);
   assert.deepEqual(w, before);
-  const old = resume({ ...w, simulationVersion: 51 });
-  updatePollinators(old);
-  assert.equal(old.butterflies[0].targetFlowerId, near.id);
+  const unlit = resume(w);
+  delete tileAt(unlit, 12, 9).flowerGlow;
+  updatePollinators(unlit);
+  assert.equal(unlit.butterflies[0].targetFlowerId, near.id);
   updatePollinators(w);
   assert.equal(b.targetFlowerId, far.id);
   assert.deepEqual(w.tiles, before.tiles);

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { currentDream } from '../../src/character/personality.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
-import { stepWorld } from '../../src/simulation/world.js';
-import { garden53 } from '../support/previous-garden.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { savedWorld, saveOnLeave } from './saved-garden.mjs';
 import { waitUntil } from '../support/wait-until.js';
 
@@ -55,7 +54,7 @@ async function inspectDream(page, layout) {
 }
 
 export async function dreamPairCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(garden53({ seed: 'となりの夢11' }), 4198);
+  const world = stepWorld(createWorld({ climate: 'dry' }), 3890);
   const [first, second] = world.characters;
   assert.deepEqual([currentDream(first), currentDream(second)], ['flower', 'fruit']);
   assert.equal(first.personality.flowerDreamColor, '#ffb6d8');

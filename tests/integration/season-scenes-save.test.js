@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 test('季節の途中で保存した庭と通しで進めた庭は乱数・状態・記録が一致する', () => {
   for (const [season, climate] of [['winter', 'wet'], ['autumn', 'dry'], ['spring', 'mild']]) {

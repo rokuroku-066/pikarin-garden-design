@@ -9,7 +9,7 @@ export async function generationsCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
@@ -34,13 +34,13 @@ export async function generationsCase(page, output) {
         progress: .4, reserve: .8, heritage: traits(.5) }];
       world.seeds = []; world.deadwood = []; world.abandonedNests = [];
       for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
-        grass: .2, moisture: .5, shade: 0, wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0,
+        grass: .2, moisture: .5, shade: 0, wear: 0, twigs: 0, puddle: 0, footprints: 0,
         materialTraits: { leafWidth: .5, branchSpread: .5 } });
       Object.assign(world.nest, { x: 17, y: 20, leaves: 1.6, twigs: 1.6,
         architecture: { ...architecture(.5), rim: [0, 0, 0, 0] }, materialTraits: { leafWidth: .5, branchSpread: .5 } });
       world.abandonedNests.push({ x: 9, y: 20, leaves: 1.6, twigs: 1.6,
         architecture: structuredClone(world.nest.architecture), materialTraits: { leafWidth: .5, branchSpread: .5 } });
-      Object.assign(world.tiles[20 * world.width + 26], { litter: 0, twigs: .9 });
+      Object.assign(world.tiles[20 * world.width + 26], { twigs: .9 });
       Object.assign(world.character, { x: 35, y: 25, previousX: 35, previousY: 25,
         action: 'rest', intent: 'explore', target: null, path: [], carrying: null, carryingFrom: null,
         carriedTraits: null, fruitHeritage: null, materialKind: null });
@@ -126,10 +126,10 @@ export async function generationsCase(page, output) {
       mixture.abandonedNests[0].materialTraits.leafWidth = .55;
       check(equal(mixed, render(mixture)), `${size}: 同じ混合値で片の配置が変わる`);
       const saved = structuredClone(world); saved.nest.architecture = architecture(.8);
-      const original = render(saved), data = new Map();
-      const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
-      const result = saveWorld(saved, storage); check(result.ok, `${size}: 保存失敗 ${result.error ?? ''}`);
-      const loaded = loadWorld(storage);
+      const original = render(saved);
+      const result = validateWorld(saved);
+      check(result.ok, `${size}: 保存形式の検証失敗 ${result.error ?? ''}`);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(saved)));
       check(Boolean(loaded.world), `${size}: 再開失敗 ${loaded.error ?? ''}`);
       if (loaded.world) check(equal(original, render(loaded.world)), `${size}: 保存再開で形が変化`);
 

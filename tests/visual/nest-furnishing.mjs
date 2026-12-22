@@ -10,7 +10,7 @@ export async function nestFurnishingCase(page, output) {
     const { drawPikarin, loadPikarinSprites, PIKARIN_SIZE, PIKARIN_ANCHOR } = await import('/src/rendering/pikarin.js');
     const { stepWorld } = await import('/src/simulation/world.js');
     const { emptyFurnishings, FURNISHING_CAPACITY, NEST_WORK_TICKS } = await import('/src/simulation/nest-furnishing.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     const { describeAction } = await import('/src/ui/narrative.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
@@ -21,11 +21,11 @@ export async function nestFurnishingCase(page, output) {
       for (let i = 0; i < a.length; i += 4) if ([0, 1, 2, 3].some(c => a[i + c] !== b[i + c])) count++;
       return count;
     };
-    const store = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) }; };
     const restored = (world, label) => {
-      const storage = store(), saved = saveWorld(world, storage);
-      check(saved.ok, `${label}: 保存 ${saved.error ?? ''}`);
-      const loaded = loadWorld(storage); check(Boolean(loaded.world), `${label}: 読込 ${loaded.error ?? ''}`);
+      const validation = validateWorld(world);
+      check(validation.ok, `${label}: 保存 ${validation.error ?? ''}`);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(Boolean(loaded.world), `${label}: 読込 ${loaded.error ?? ''}`);
       return loaded.world;
     };
     // この回帰では既存4部位を独立確認する。屋根はnest-roofの専用画像で扱う。
@@ -33,7 +33,7 @@ export async function nestFurnishingCase(page, output) {
     const full = () => ({ ...emptyFurnishings(), ...capacities, loft: .8, order: .8 });
     const fixture = () => {
       const world = structuredClone(initial);
-      for (const t of world.tiles) Object.assign(t, { grass: .18, wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+      for (const t of world.tiles) Object.assign(t, { grass: .18, wear: 0, twigs: 0, puddle: 0, footprints: 0 });
       Object.assign(world.nest, { x: 16, y: 16, leaves: 1.8, twigs: 1.8, furnishings: emptyFurnishings() });
       Object.assign(world.character, { x: 32, y: 23, previousX: 32, previousY: 23,
         action: 'rest', intent: 'explore', target: null, path: [], nestTask: null });

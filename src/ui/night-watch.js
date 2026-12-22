@@ -26,7 +26,7 @@ export function inTheOpen(world, point, throughLeaves = false) {
   if (!throughLeaves && (world.trees.some(t => covers(t, 3 * t.growth, 7 * t.growth))
     || world.bushes.some(b => covers(b, 2, 3)))) return false;
   return !world.characters.some(a => covers(a.character, 3, 5))
-    && !world.settlements?.some(s => covers(s, 2, 5));
+    && !world.settlements.some(s => covers(s, 2, 5));
 }
 
 function scene(world, fly) {

@@ -10,7 +10,6 @@ export function validateEmergence(world, checks) {
   number(world.hydrology.level, 0, 1, '池の水位');
   const flood = floodDepths(world);
   for (const [index, tile] of world.tiles.entries()) {
-    requireThat(!Object.hasOwn(tile, 'snow'), '廃止した積雪項目');
     if (tile.flowerGlow !== undefined) {
       requireThat(tile.terrain === 'land' && isRecord(tile.flowerGlow)
         && validColor(tile.flowerGlow.color) && validStrength(tile.flowerGlow.strength), '地面の花あかり');

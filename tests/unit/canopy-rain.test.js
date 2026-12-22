@@ -17,7 +17,7 @@ function ground({ season = 'spring', weather = 'sunny', night = false, shade = 0
   world.config.season = season; world.tick = night ? 1800 : 600; world.weather = weather;
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    moisture: 0.5, fertility: 0.5, grass: 0.4, wear, shade, puddle, litter: 0, twigs: 0 });
+    moisture: 0.5, fertility: 0.5, grass: 0.4, wear, shade, puddle, twigs: 0 });
   return world;
 }
 

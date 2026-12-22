@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { plantLeafGarden, advanceLeafCharacter as advance } from '../support/plant-leaf-fixtures.js';
 import { plantLeafStock, harvestPlantLeaves, LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
 import { addGroundMaterial } from '../../src/simulation/heritage.js';
-import { flowerSiteQuality, updateGarden } from '../../src/simulation/ecology.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
@@ -31,7 +30,6 @@ for (const source of ['tree', 'bush']) test(`${source}: 実歩行・12tick採葉
   assert.equal(world.stats.nestBuilds, 1);
   close(world.nest.leaves, 0.16);
   close(world.nest.materialTraits.leafWidth, 0.85);
-  assert.ok(world.tiles.every(tile => tile.litter === 0));
   assert.deepEqual(validateWorld(world), { ok: true });
 });
 
@@ -91,18 +89,14 @@ test('採取済みの葉は中断時に足元の土へ返し、葉山を残さ�
   assert.equal(world.character.carrying, 'leaf');
   const tile = tileAt(world, world.character.x, world.character.y), fertility = tile.fertility;
   world.character.hunger = 48; advance(world);
-  assert.equal(world.character.carrying, null); assert.equal(tile.litter, 0);
+  assert.equal(world.character.carrying, null);
   close(tile.fertility - fertility, 0.16 * 0.06);
   advance(world); close(tile.fertility - fertility, 0.16 * 0.06);
 });
 
-test('落ちた葉は土へ還り、環境更新で地上葉を増やさない（CHECK-93）', () => {
+test('落ちた葉の量に応じて土の肥沃度が増える（CHECK-93）', () => {
   const world = plantLeafGarden();
   const tile = tileAt(world, 13, 10), fertility = tile.fertility;
   addGroundMaterial(tile, 'leaf', 0.3, world.trees[0]);
-  close(tile.fertility - fertility, 0.3 * 0.06); assert.equal(tile.litter, 0);
-  for (let i = 0; i < 100; i++) updateGarden(world);
-  assert.ok(world.tiles.every(item => item.litter === 0));
-  const noLeaves = flowerSiteQuality(tile, 1);
-  assert.equal(flowerSiteQuality({ ...tile, litter: 1 }, 1), noLeaves);
+  close(tile.fertility - fertility, 0.3 * 0.06);
 });

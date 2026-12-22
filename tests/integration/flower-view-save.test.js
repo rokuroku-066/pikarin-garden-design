@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function observing(side = 'west', walking = true, id = 7) {
   const world = createWorld({ seed: 'flower-view-save', season: 'spring' });
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: 0.5, moisture: 0.6, fertility: 0.6, shade: 0, wear: 0, visits: 0,
-    puddle: 0.1, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0.1, footprints: 0, twigs: 0 });
   world.trees = []; world.bushes = []; world.seeds = [];
   world.nextTreeId = 3;
   world.deadwood = [{ id: 2, x: 5, y: 5, shape: 0xffffffff, growth: 0.8, remaining: 0.4 },
@@ -118,8 +118,8 @@ test('不整合な観察対象を拒否する', () => {
   ]) {
     const world = observing(), storage = memoryStorage();
     assert.deepEqual(saveWorld(world, storage), { ok: true });
-    const raw = storage.getItem(SAVE_KEY); mutate(world);
+    const raw = storage.primary; mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
-    assert.equal(saveWorld(world, storage).ok, false); assert.equal(storage.getItem(SAVE_KEY), raw);
+    assert.equal(saveWorld(world, storage).ok, false); assert.equal(storage.primary, raw);
   }
 });

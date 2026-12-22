@@ -13,7 +13,6 @@ const quiet = (world, p) => tileAt(world, p.x, p.y).visits - p.visits < 2;
 
 // 掘り返すときも隣の陸から近づく。道ができた隠し場所にはもう戻らない。
 export function returnSite(world) {
-  if (!(world.simulationVersion >= 64)) return null;
   return world.landscape.buried.find(p => world.tick - p.tick >= TICKS_PER_DAY / 2 && quiet(world, p)
     && neighbors(world, p.x, p.y).length) ?? null;
 }

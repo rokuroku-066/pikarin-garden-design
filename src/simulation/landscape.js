@@ -13,7 +13,7 @@ const soilIndex = (world, p) => (Math.floor(p.y / 6) * soilWidth(world) + Math.f
 const atIndex = (world, i) => ({ x: i % world.width, y: Math.floor(i / world.width) });
 
 export function initializeLandscape(world) {
-  if (world.simulationVersion >= 64) world.landscape = {
+  world.landscape = {
     channels: Array(world.tiles.length).fill(0), deficits: Array(soilSize(world)).fill(0),
     patches: [], carry: null, buried: [], lastCreek: null,
   };
@@ -86,7 +86,7 @@ function updateRoots(world) {
 }
 
 export function rootDeficit(world, p, kind) {
-  return world.simulationVersion >= 64 ? world.landscape?.deficits[soilIndex(world, p) + kind] ?? 0 : 0;
+  return world.landscape?.deficits[soilIndex(world, p) + kind] ?? 0;
 }
 
 // 養分を使い込んだ木立では、余った実が転がる先を同じ方向の林縁まで探す。
@@ -157,7 +157,6 @@ function growPatches(world) {
 }
 
 export function updateLandscape(world) {
-  if (!(world.simulationVersion >= 64)) return;
   erodePaths(world);
   if (world.tick % 200 === 0) {
     updateRoots(world);
@@ -168,7 +167,6 @@ export function updateLandscape(world) {
 }
 
 export function landscapeDetail(world, point) {
-  if (!(world.simulationVersion >= 64)) return '';
   const { channels, patches, buried } = world.landscape;
   const i = tileIndex(world, point.x, point.y), tile = world.tiles[i];
   if (tile?.terrain !== 'land') return '';
@@ -188,7 +186,6 @@ export function landscapeDetail(world, point) {
 }
 
 export function validLandscape(world) {
-  if (!(world.simulationVersion >= 64)) return true;
   if (!world.landscape) return false;
   const { channels, deficits, patches, lastCreek } = world.landscape;
   const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;

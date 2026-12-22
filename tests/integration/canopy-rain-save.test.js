@@ -6,15 +6,15 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden(weather = 'sunny') {
   const world = createWorld({ seed: '樹冠の雨と保存再開', climate: 'wet', season: 'spring' });
   world.tick = 601; world.weather = weather;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .7, fertility: .6, grass: .6, wear: 0, visits: 0, puddle: .4,
-    footprints: 0, litter: 0, twigs: 0 });
+    footprints: 0, twigs: 0 });
   world.trees = [
     { id: 0, x: 14, y: 10, shape: 5, growth: .9, fruit: 0, vitality: .9, exhaustion: .2 },
     { id: 1, x: 12, y: 8, shape: 8, growth: 1, fruit: 4, vitality: 1, exhaustion: .1 },
@@ -25,7 +25,7 @@ function garden(weather = 'sunny') {
   world.deadwood = [{ id: 7, x: 5, y: 5, shape: 3, growth: .8, remaining: .4 }];
   Object.assign(world.nest, { x: 10, y: 10, leaves: 2.4, twigs: 0, repairs: 9, dampExposure: .12 });
   world.abandonedNests = [{ x: 27, y: 20, leaves: 2.1, twigs: 2.3 }];
-  Object.assign(world.stats, { nestMoves: 3, leafHeaps: 8, treesFelled: 4 });
+  Object.assign(world.stats, { nestMoves: 3, treesFelled: 4 });
   Object.assign(world.character, { x: 8, y: 10, previousX: 8, previousY: 10,
     action: 'walk', intent: 'sleep', target: { x: 10, y: 10 },
     path: [{ x: 9, y: 10 }, { x: 10, y: 10 }], actionTicks: 5,

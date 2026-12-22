@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function walking(climate = 'mild') {
   const world = createWorld({ seed: `puddle-path-save-${climate}`, climate });
   world.tick = 601; world.weather = 'cloudy';
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    grass: 0.3, wear: 0, moisture: 0.5, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    grass: 0.3, wear: 0, moisture: 0.5, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 16, y: 10, dampExposure: 0.71, leaves: 0.41, twigs: 0.32 });
   world.abandonedNests = [{ x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
   world.stats.nestMoves = 1;
@@ -64,15 +64,15 @@ test('破損した状態を拒否して正常な予備を保護する', () => {
     world => { tileAt(world, 11, 10).terrain = 'water'; },
   ]) {
     const broken = structuredClone(valid); mutate(broken);
-    const raw = JSON.stringify(broken), withoutBackup = memoryStorage({ [SAVE_KEY]: raw });
+    const raw = JSON.stringify(broken), withoutBackup = memoryStorage({ primary: raw });
     assert.equal(loadWorld(withoutBackup).world, null, `${mutate}`);
-    assert.equal(withoutBackup.getItem(SAVE_KEY), raw);
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    assert.equal(withoutBackup.primary, raw);
+    const storage = memoryStorage({ primary: raw, backup });
     assert.equal(saveWorld(broken, storage).ok, false);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup');
     assert.deepEqual(loaded.world, valid);
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.equal(storage.primary, raw);
+    assert.equal(storage.backup, backup);
   }
 });

@@ -13,7 +13,7 @@ function clearing() {
   const world = createWorld({ seed: '倒木の局所循環', season: 'spring' });
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: 0.55, fertility: 0.5, shade: 0, wear: 0, grass: 0.5,
-    puddle: 0, litter: 0, twigs: 0, footprints: 0 });
+    puddle: 0, twigs: 0, footprints: 0 });
   world.trees = []; world.seeds = []; world.flowers = []; world.bushes = [];
   world.deadwood = [];
   world.nextTreeId = 1000;

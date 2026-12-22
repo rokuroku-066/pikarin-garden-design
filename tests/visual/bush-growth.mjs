@@ -8,7 +8,7 @@ export async function bushGrowthCase(page, output) {
     const { createWorld } = await import('/src/simulation/world.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const require = (condition, label) => { if (!condition && failures.length < 80) failures.push(label); };
@@ -20,10 +20,6 @@ export async function bushGrowthCase(page, output) {
       return points;
     };
     const place = { x: 18, y: 16 };
-    const memoryStorage = () => {
-      const values = new Map();
-      return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-    };
     function fixture(season = 'spring') {
       const world = createWorld({ seed: '芽から低い花の茂みへ', terrain: 'meadow', climate: 'mild', season });
       world.tick = 600; world.weather = 'sunny';
@@ -33,7 +29,7 @@ export async function bushGrowthCase(page, output) {
       world.nextBushId = 1;
       Object.assign(world.nest, { x: 4, y: 4, leaves: 0.8, twigs: 0.8, comfort: 0.8, dampExposure: 0 });
       for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.6,
-        fertility: 0.6, grass: 0.18, wear: 0, visits: 0, shade: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        fertility: 0.6, grass: 0.18, wear: 0, visits: 0, shade: 0, puddle: 0, footprints: 0, twigs: 0 });
       Object.assign(world.character, { x: 4, y: 4, previousX: 4, previousY: 4, facing: 'front',
         action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0, moveCooldown: 0,
         carrying: null, carryingFrom: null, materialKind: null, inspectKind: null, wetness: 0,
@@ -116,8 +112,8 @@ export async function bushGrowthCase(page, output) {
               history.stats.bushesSeeded += 5;
               require(equal(pixels, render(history)), `${label}: 蓄え/履歴から葉を描き足す`);
               if ([0, 0.12, 0.4, 0.45].includes(growth)) {
-                const storage = memoryStorage(), saved = saveWorld(world, storage), loaded = loadWorld(storage);
-                require(saved.ok && Boolean(loaded.world), `${label}: 保存再開の失敗`);
+                const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+                require(Boolean(loaded.world), `${label}: 保存再開の失敗`);
                 if (loaded.world) {
                   require(JSON.stringify(loaded.world) === JSON.stringify(world), `${label}: 保存再開の状態差`);
                   require(equal(pixels, render(loaded.world)), `${label}: 保存再開の画素差`);

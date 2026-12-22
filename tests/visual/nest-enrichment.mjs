@@ -7,7 +7,7 @@ export async function nestEnrichmentCase(page, output) {
     const { createWorld } = await import('/src/simulation/world.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, message) => { if (!ok) failures.push(message); };
@@ -18,7 +18,7 @@ export async function nestEnrichmentCase(page, output) {
       world.tick = 600; world.weather = 'sunny'; world.weatherTicks = 1000;
       world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
       for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: 0.2, moisture: 0.5,
-        shade: 0, wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+        shade: 0, wear: 0, twigs: 0, puddle: 0, footprints: 0 });
       Object.assign(world.nest, { x: 15, y: 14, leaves: 0, twigs: 0, comfort: 0, dampExposure: 0 });
       Object.assign(world.character, { x: 30, y: 20, previousX: 30, previousY: 20,
         action: 'rest', intent: 'explore', target: null, path: [], carrying: null, materialKind: null });
@@ -70,10 +70,9 @@ export async function nestEnrichmentCase(page, output) {
         check(same(render(), frames[amounts.indexOf(amount)].pixels), `${size}/${amount}: 減量/再建で形を再抽選`);
       }
       Object.assign(world.nest, { leaves: 2.4, twigs: 2.4 });
-      const full = render(), memory = new Map();
-      const storage = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, String(value)) };
-      check(saveWorld(world, storage).ok, `${size}: 豪華な寝床を保存できない`);
-      const loaded = loadWorld(storage);
+      const full = render();
+      check(validateWorld(world).ok, `${size}: 豪華な寝床の保存形式が不正`);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
       check(loaded.world && same(full, render(loaded.world)), `${size}: 保存再開で寝床の画素が変わる`);
       for (const action of ['sleep', 'build']) {
         Object.assign(world.character, { x: 15, y: 14, previousX: 15, previousY: 14, action, intent: action,

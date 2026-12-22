@@ -29,7 +29,7 @@ function nursery() {
   world.flowers = [];
   for (const tile of world.tiles) {
     Object.assign(tile, { terrain: 'land', moisture: 0.34, fertility: 0.8, shade: 0,
-      wear: 0, puddle: 0, litter: 0 });
+      wear: 0, puddle: 0 });
   }
   world.bushes = [bush()];
   world.nextBushId = 1;
@@ -37,14 +37,12 @@ function nursery() {
   return world;
 }
 
-test('旧世界への茂み初期化は新項目だけを補い、乱数・植物・地面・経路・履歴を保持する', () => {
-  const original = withoutBushes(createWorld({ seed: '茂み移行の同一性' }));
-  original.tick = 12345;
+test('茂みの初期配置は乱数・植物・地面・経路・履歴を保持する', () => {
+  const original = withoutBushes(createWorld({ seed: '茂みの再現性' }));
   const first = initializeBushes(structuredClone(original));
   const second = initializeBushes(structuredClone(original));
   assert.deepEqual(withoutBushes(first), original);
   assert.deepEqual(first, second);
-  assert.deepEqual(initializeBushes(structuredClone(first)), first);
   assert.equal(first.bushes.length, 4);
   assert.equal(first.nextBushId, 4);
   assert.equal(first.stats.bushesBloomed, 0, '初期の開花を過去の活動として加算しない');
@@ -54,7 +52,7 @@ test('旧世界への茂み初期化は新項目だけを補い、乱数・植�
 
 test('3気候の初期株は豊かさに応じ3〜5株で、木・寝床・他の茂みとの間隔を保つ', () => {
   for (const climate of ['mild', 'dry', 'wet']) for (const [richness, count] of [['sparse', 3], ['balanced', 4], ['lush', 5]]) {
-    const world = initializeBushes(withoutBushes(createWorld({ seed: '茂みの配置', climate, richness })));
+    const world = createWorld({ seed: '茂みの配置', climate, richness });
     assert.equal(world.bushes.length, count, `${climate}/${richness}`);
     for (const plant of world.bushes) {
       assert.equal(isWalkable(world, plant.x, plant.y), true);
@@ -67,7 +65,7 @@ test('3気候の初期株は豊かさに応じ3〜5株で、木・寝床・他�
   }
 });
 
-test('配置する土地がない旧世界は既存対象を動かさず、0株を受け入れる', () => {
+test('配置する土地がない庭は既存対象を動かさず、0株を受け入れる', () => {
   const world = withoutBushes(nursery());
   for (const tile of world.tiles) tile.wear = 1;
   const before = structuredClone(world);
@@ -97,7 +95,6 @@ test('適地の株は成長・開花し、光不足は進行を抑え、乾燥�
     assert.ok(world.bushes[0].reserve < 0.65);
   }
   assert.equal(dark.stats.bushesBloomed, 0);
-  assert.equal(tileAt(good, 10, 10).litter, 0, '健康な成長から落葉を無限に作らない');
 });
 
 test('小株は実際に成長してから開花し、初期から成熟株として結実しない', () => {

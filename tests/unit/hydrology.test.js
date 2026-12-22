@@ -24,14 +24,13 @@ test('初期化は水位・浅瀬だけをゼロにし既存の地形・水・�
   assert.equal(world.hydrology.level, 0);
 });
 
-test('CHECK-104: 冬を含む四季の降水で水位が変化し、マスごとの旧積雪項目を作らない', () => {
+test('CHECK-104: 冬を含む四季の降水で水位が変化する', () => {
   for (const season of ['spring', 'summer', 'autumn', 'winter']) {
     const world = fixture(season);
     world.tick = 1800; world.weather = 'rain';
     const before = world.hydrology.level;
     updateHydrology(world);
     assert.equal(world.hydrology.level - before, 0.008 - 0.0012);
-    assert.ok(world.tiles.every(tile => !Object.hasOwn(tile, 'snow')));
   }
 });
 
@@ -91,23 +90,10 @@ test('CHECK-104: 冬も水位と積雪が増し、途中複製から水・世界
   assert.ok(world.seasons.snow > 0);
   assert.ok(world.hydrology.level > 0);
   assert.ok(land(world).some(tile => tile.puddle > 0));
-  assert.ok(world.tiles.every(tile => !Object.hasOwn(tile, 'snow')));
   const resumed = JSON.parse(JSON.stringify(world));
   stepWorld(world, 1000); stepWorld(resumed, 1000);
   assert.deepEqual(resumed, world);
   for (const tile of world.tiles) {
-    assert.ok(!Object.hasOwn(tile, 'snow'));
     assert.ok(Number.isFinite(tile.shallow) && tile.shallow >= 0 && tile.shallow <= 1);
-  }
-});
-
-test('CHECK-104: 廃止した雪の値を渡しても通常の世界更新と同じ結果になる', () => {
-  for (const season of ['spring', 'winter']) {
-    const world = fixture(season);
-    const obsolete = structuredClone(world);
-    for (const tile of obsolete.tiles) tile.snow = .9;
-    stepWorld(world, 500); stepWorld(obsolete, 500);
-    for (const tile of obsolete.tiles) delete tile.snow;
-    assert.deepEqual(obsolete, world, season);
   }
 });

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baseHabitStyle, habitStyleFor } from '../../src/character/family-habits.js';
-import { BACKUP_KEY, SAVE_KEY, loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function meal(world, actor, light, actionTicks = 0) {
   const tree = world.trees[0];
@@ -106,7 +106,7 @@ test('練習時の体内光や習得した時の情景、親子の記録が矛�
     const child = copy.characters.find(a => a.origin === 'birth');
     corrupt(child.personality.habitMoments.fruit, copy.population.history[0].habitMoments.fruit);
     assert.match(validateWorld(copy).error, /家系/, String(corrupt));
-    const restored = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(copy), [BACKUP_KEY]: backup }));
+    const restored = loadWorld(memoryStorage({ primary: JSON.stringify(copy), backup }));
     assert.equal(restored.source, 'backup', String(corrupt));
     assert.deepEqual(restored.world, world);
   }

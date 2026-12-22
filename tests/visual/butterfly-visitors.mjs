@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updatePollinators } from '../../src/simulation/pollinators.js';
-import { validateWorld, saveWorld, loadWorld } from '../../src/persistence/storage.js';
+import { validateWorld, restoreWorld } from '../../src/persistence/storage.js';
 import { TICKS_PER_DAY, SIMULATION_VERSION } from '../../src/core/config.js';
 
-function storageFor(world) {
-  const entries = new Map();
-  const storage = { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, String(value)) };
-  assert.deepEqual(saveWorld(world, storage), { ok: true });
-  const loaded = loadWorld(storage);
+function resume(world) {
+  const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+  assert.equal(loaded.error, null);
   assert.deepEqual(loaded.world, world);
   return loaded.world;
 }
@@ -22,7 +20,7 @@ function controlledJourney() {
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   world.flowerSeeds = []; world.foodCaches = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, shade: 0,
-    grass: .2, moisture: .5, fertility: .7, wear: 0, shallow: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    grass: .2, moisture: .5, fertility: .7, wear: 0, shallow: 0, puddle: 0, footprints: 0, twigs: 0 });
   const original = world.flowers[0];
   world.flowers = [];
   for (const y of [3, 10, 18, 26]) for (const x of [3, 12, 22, 36]) {
@@ -35,14 +33,14 @@ function controlledJourney() {
     if (seen.has(label)) return;
     seen.add(label);
     assert.deepEqual(validateWorld(world), { ok: true }, `${label}: 保存対象の制御状態`);
-    const restored = storageFor(world);
+    const restored = resume(world);
     const uninterrupted = structuredClone(world);
     for (let i = 0; i < 80; i++) {
       uninterrupted.tick++; restored.tick++;
       updatePollinators(uninterrupted); updatePollinators(restored);
     }
     assert.deepEqual(restored, uninterrupted, `${label}: 蝶の途中保存再開`);
-    const actual = structuredClone(world), actualRestored = storageFor(world);
+    const actual = structuredClone(world), actualRestored = resume(world);
     stepWorld(actual, 40); stepWorld(actualRestored, 40);
     assert.deepEqual(actualRestored, actual, `${label}: 世界の固定更新から再開`);
     snapshots.push({ label, world: structuredClone(world) });
@@ -82,22 +80,12 @@ function controlledJourney() {
     nextArrivalTick: world.butterflyTraffic.nextArrivalTick, stages: [...seen] } };
 }
 
-async function naturalVisitors(output) {
-  if (process.env.BUTTERFLY_REUSE_NATURAL === '1') {
-    const recorded = JSON.parse(await readFile(resolve(output, 'butterfly-visitors-results.json'), 'utf8'));
-    for (const record of recorded.natural) {
-      const saved = JSON.parse(await readFile(resolve(output, `butterfly-natural-${record.climate}-wander.json`), 'utf8'));
-      assert.equal(saved.simulationVersion, SIMULATION_VERSION, '自然頻度の収録版と現行版を混同しない');
-      assert.deepEqual(validateWorld(saved), { ok: true });
-    }
-    return recorded.natural;
-  }
+function naturalVisitors() {
   const observations = [];
   for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed: 'ぴかりんの庭', climate, terrain: 'waterside' });
     let emptyTicks = 0, arrivals = 0, departures = 0, wanderingTicks = 0, visitingTicks = 0, leavingTicks = 0;
     let previous = new Set();
-    const snapshots = new Map();
     for (let tick = 1; tick <= 24 * TICKS_PER_DAY; tick++) {
       stepWorld(world);
       const ids = new Set(world.butterflies.map(butterfly => butterfly.id));
@@ -108,16 +96,12 @@ async function naturalVisitors(output) {
         if (butterfly.phase === 'wander') wanderingTicks++;
         if (butterfly.phase === 'flower' && butterfly.visitTicks > 0) visitingTicks++;
         if (butterfly.phase === 'leave') leavingTicks++;
-        if (!snapshots.has(butterfly.phase)) snapshots.set(butterfly.phase, structuredClone(world));
       }
       previous = ids;
       if (tick % 400 === 0) assert.deepEqual(validateWorld(world), { ok: true }, `${climate}/${tick}`);
     }
     assert.ok(emptyTicks > 0 && arrivals > 0 && departures > 0, `${climate}: 自然な無人・飛来・退出`);
     assert.ok(world.stats.meals > 0, `${climate}: 通常生活が続く`);
-    for (const [phase, snapshot] of snapshots) {
-      await writeFile(resolve(output, `butterfly-natural-${climate}-${phase}.json`), JSON.stringify(snapshot));
-    }
     observations.push({ climate, days: 24, ticks: world.tick, emptyTicks, emptyFraction: emptyTicks / world.tick,
       arrivals, departures, wanderingTicks, visitingTicks, leavingTicks, visits: world.stats.butterflyVisits,
       meals: world.stats.meals, remaining: world.butterflies.length });
@@ -130,7 +114,7 @@ async function renderJourney(page, samples) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { drawButterfly } = await import('/src/rendering/emergence.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const checks = [], scenes = [], failures = [];
     const check = (ok, message) => { if (!ok) failures.push(message); };
@@ -158,10 +142,9 @@ async function renderJourney(page, samples) {
       for (const sample of snapshots) {
         const pixels = render(sample.world);
         check(equal(pixels, render(sample.world)), `${size}/${sample.label}: 再描画一致`);
-        const data = new Map(), storage = { getItem: key => data.get(key) ?? null,
-          setItem: (key, value) => data.set(key, String(value)) };
-        const saved = saveWorld(sample.world, storage), loaded = loadWorld(storage);
-        check(saved.ok && loaded.world, `${size}/${sample.label}: 保存再開`);
+        const validation = validateWorld(sample.world);
+        const loaded = restoreWorld(JSON.parse(JSON.stringify(sample.world)));
+        check(validation.ok && loaded.world, `${size}/${sample.label}: 保存再開`);
         if (loaded.world) check(equal(pixels, render(loaded.world)), `${size}/${sample.label}: 再開画素`);
         scenes.push({ name: `butterfly-${size}-${sample.label.replaceAll(' ', '-')}`, data: canvas.toDataURL() });
         if (sample.world.butterflies.length && sample.label !== 'arrival at edge') {
@@ -225,10 +208,9 @@ export async function butterflyVisitorsCase(page, output) {
   for (const scene of rendered.scenes) {
     await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
   }
-  const natural = await naturalVisitors(output);
+  const natural = naturalVisitors();
   const result = { simulationVersion: SIMULATION_VERSION, controlled: journey.summary,
     rendering: rendered.checks, failures: rendered.failures,
-    naturalSource: process.env.BUTTERFLY_REUSE_NATURAL === '1' ? 'saved-current-version-observations' : 'new-natural-run',
     natural, scenes: rendered.scenes.map(scene => scene.name) };
   await writeFile(resolve(output, 'butterfly-visitors-results.json'), JSON.stringify(result, null, 2));
   assert.deepEqual(result.failures, []);

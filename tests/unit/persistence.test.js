@@ -4,63 +4,13 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { habitStyle } from '../../src/character/personality.js';
 import { rememberFlower } from '../../src/character/flower-memory.js';
-import { saveWorld, loadWorld, resetWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const worldForTest = () => createWorld({ seed: '保存の検証' });
 
 test('初回の空の保存先はエラーなく判別する', () => {
   assert.deepEqual(loadWorld(memoryStorage()), { world: null, source: null, error: null });
-});
-
-test('明示リセットは主保存と予備だけを削除し、空・破損・未来版にも使える', () => {
-  const raw = JSON.stringify(worldForTest());
-  for (const initial of [
-    {}, { [SAVE_KEY]: raw, [BACKUP_KEY]: raw }, { [BACKUP_KEY]: raw },
-    { [SAVE_KEY]: '{broken', [BACKUP_KEY]: '{broken' },
-    { [SAVE_KEY]: JSON.stringify({ version: 999 }), [BACKUP_KEY]: raw },
-  ]) {
-    const storage = memoryStorage({ ...initial, unrelated: 'keep' });
-    assert.deepEqual(resetWorld(storage), { ok: true });
-    assert.equal(storage.getItem(SAVE_KEY), null);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
-    assert.equal(storage.getItem('unrelated'), 'keep');
-    assert.deepEqual(loadWorld(storage), { world: null, source: null, error: null });
-    assert.deepEqual(resetWorld(storage), { ok: true }, '繰り返しても空のまま');
-    const fresh = createWorld({ seed: 'リセット後' });
-    assert.equal(saveWorld(fresh, storage).ok, true);
-    assert.deepEqual(loadWorld(storage).world, fresh);
-    assert.equal(storage.getItem(BACKUP_KEY), null, '古い予備を引き継がない');
-  }
-});
-
-test('リセットの途中で削除に失敗したら成功扱いせず再試行できる', () => {
-  for (const failureKey of [SAVE_KEY, BACKUP_KEY]) {
-    const storage = memoryStorage({ [SAVE_KEY]: 'primary', [BACKUP_KEY]: 'backup', unrelated: 'keep' });
-    const remove = storage.removeItem;
-    storage.removeItem = key => {
-      if (key === failureKey) throw new Error('SecurityError');
-      remove(key);
-    };
-    const result = resetWorld(storage);
-    assert.equal(result.ok, false);
-    assert.match(result.error, /リセットできませんでした/);
-    assert.equal(storage.getItem(SAVE_KEY), 'primary');
-    assert.equal(storage.getItem('unrelated'), 'keep');
-    storage.removeItem = remove;
-    assert.deepEqual(resetWorld(storage), { ok: true });
-    assert.equal(loadWorld(storage).world, null);
-  }
-});
-
-test('リセットは保存先が使えない・削除されない・結果を読めない場合も失敗を返す', () => {
-  const remaining = memoryStorage({ [SAVE_KEY]: 'primary', [BACKUP_KEY]: 'backup' });
-  remaining.removeItem = () => {};
-  const unreadable = memoryStorage();
-  unreadable.failRead = true;
-  for (const storage of [undefined, remaining, unreadable]) {
-    assert.equal(resetWorld(storage).ok, false);
-  }
 });
 
 test('初期状態を損失なく保存し、別オブジェクトとして読む', () => {
@@ -73,7 +23,7 @@ test('初期状態を損失なく保存し、別オブジェクトとして読�
   assert.equal(loaded.source, 'primary');
   assert.deepEqual(loaded.world, world);
   assert.notEqual(loaded.world, world);
-  assert.equal(storage.getItem(BACKUP_KEY), null);
+  assert.equal(storage.backup, null);
 });
 
 test('2匹目の行動・記憶、親子と所属の参照、先頭個体との矛盾を検査し予備から再開できる', () => {
@@ -98,7 +48,7 @@ test('2匹目の行動・記憶、親子と所属の参照、先頭個体との�
   ]) {
     const changed = JSON.parse(backup);
     corrupt(changed);
-    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(changed), [BACKUP_KEY]: backup });
+    const storage = memoryStorage({ primary: JSON.stringify(changed), backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup', String(corrupt));
     assert.deepEqual(loaded.world, world);
@@ -111,34 +61,32 @@ test('二度目の保存前に一つ前の正常データを予備へ残す', ()
   const world = worldForTest();
   const storage = memoryStorage();
   assert.equal(saveWorld(world, storage).ok, true);
-  const first = storage.getItem(SAVE_KEY);
+  const first = storage.primary;
   stepWorld(world, 100);
   assert.equal(saveWorld(world, storage).ok, true);
-  assert.equal(storage.getItem(BACKUP_KEY), first);
+  assert.equal(storage.backup, first);
   assert.equal(loadWorld(storage).world.tick, 100);
 });
 
 test('壊れた主保存から予備を復元し、読み込みは保存先を書き換えない', () => {
   const world = worldForTest();
   const backup = JSON.stringify(world);
-  const storage = memoryStorage({ [SAVE_KEY]: '{broken', [BACKUP_KEY]: backup });
+  const storage = memoryStorage({ primary: '{broken', backup });
   const loaded = loadWorld(storage);
   assert.equal(loaded.source, 'backup');
-  assert.match(loaded.error, /破損/);
   assert.deepEqual(loaded.world, world);
-  assert.equal(storage.getItem(SAVE_KEY), '{broken');
-  assert.equal(storage.getItem(BACKUP_KEY), backup);
+  assert.equal(storage.primary, '{broken');
+  assert.equal(storage.backup, backup);
   stepWorld(loaded.world, 20);
   assert.equal(saveWorld(loaded.world, storage).ok, true);
-  assert.equal(storage.getItem(BACKUP_KEY), backup, '破損データで正常な予備を上書きしない');
+  assert.equal(storage.backup, backup, '破損データで正常な予備を上書きしない');
 });
 
 test('主保存が消えた場合にも正常な予備を復元する', () => {
   const world = worldForTest();
-  const loaded = loadWorld(memoryStorage({ [BACKUP_KEY]: JSON.stringify(world) }));
+  const loaded = loadWorld(memoryStorage({ backup: JSON.stringify(world) }));
   assert.equal(loaded.source, 'backup');
   assert.deepEqual(loaded.world, world);
-  assert.match(loaded.error, /主保存/);
 });
 
 test('現行の癖・記憶・移動経路を保って再開し、原文を予備に残す', () => {
@@ -148,14 +96,14 @@ test('現行の癖・記憶・移動経路を保って再開し、原文を予�
   rememberFlower(current, current.flowers.find(f => f.phase === 'bloom'));
   assert.equal(current.personality.flowerVisits.length, 1);
   const raw = JSON.stringify(current);
-  const storage = memoryStorage({ [SAVE_KEY]: raw });
+  const storage = memoryStorage({ primary: raw });
   const loaded = loadWorld(storage);
   assert.equal(loaded.source, 'primary');
-  assert.equal(storage.getItem(SAVE_KEY), raw);
+  assert.equal(storage.primary, raw);
   assert.deepEqual(loaded.world, current);
   assert.equal(saveWorld(loaded.world, storage).ok, true);
-  assert.equal(storage.getItem(BACKUP_KEY), raw);
-  storage.setItem(SAVE_KEY, JSON.stringify({ ...current, rngState: -1 }));
+  assert.equal(storage.backup, raw);
+  storage.primary = JSON.stringify({ ...current, rngState: -1 });
   const recovered = loadWorld(storage);
   assert.equal(recovered.source, 'backup');
   assert.deepEqual(stepWorld(recovered.world, 100), stepWorld(current, 100));
@@ -163,19 +111,19 @@ test('現行の癖・記憶・移動経路を保って再開し、原文を予�
 
 test('保存v4で対応外の計算版は主・予備から再開せず、原文を上書きしない', () => {
   const current = worldForTest(), backup = JSON.stringify(current);
-  for (let version = 1; version <= 50; version++) {
+  for (const version of [1, current.simulationVersion - 1]) {
     const raw = JSON.stringify({ ...current, simulationVersion: version });
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    const storage = memoryStorage({ primary: raw, backup });
     const recovered = loadWorld(storage);
     assert.equal(recovered.source, 'backup');
     assert.deepEqual(recovered.world, current);
-    assert.match(recovered.error, /対応外/);
+    assert.equal(recovered.unsupported, true);
     assert.equal(saveWorld(current, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), backup);
-    const unsupported = memoryStorage({ [BACKUP_KEY]: raw });
+    assert.equal(storage.primary, raw);
+    assert.equal(storage.backup, backup);
+    const unsupported = memoryStorage({ backup: raw });
     assert.equal(loadWorld(unsupported).world, null);
-    assert.equal(unsupported.getItem(BACKUP_KEY), raw);
+    assert.equal(unsupported.backup, raw);
   }
 });
 
@@ -185,20 +133,20 @@ test('未来の形式やシミュレーション版は拒否して上書きか�
     world[field] += 1;
     const future = JSON.stringify(world);
     const backup = JSON.stringify(worldForTest());
-    const storage = memoryStorage({ [SAVE_KEY]: future, [BACKUP_KEY]: backup });
+    const storage = memoryStorage({ primary: future, backup });
     assert.equal(validateWorld(world).ok, false);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup');
-    assert.match(loaded.error, /対応外/);
+    assert.equal(loaded.unsupported, true);
     assert.equal(saveWorld(loaded.world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), future);
-    assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.equal(storage.primary, future);
+    assert.equal(storage.backup, backup);
   }
 });
 
 test('予備のない破損や非互換データは新しい世界として扱わない', () => {
   for (const raw of ['{', 'null', '[]', '{}', '{"version":999}']) {
-    const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: raw }));
+    const loaded = loadWorld(memoryStorage({ primary: raw }));
     assert.equal(loaded.world, null);
     assert.equal(loaded.source, null);
     assert.equal(typeof loaded.error, 'string');
@@ -207,33 +155,9 @@ test('予備のない破損や非互換データは新しい世界として扱�
 });
 
 test('主保存と予備の両方が破損していれば理由を返す', () => {
-  const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: '{', [BACKUP_KEY]: '{}' }));
+  const loaded = loadWorld(memoryStorage({ primary: '{', backup: '{}' }));
   assert.equal(loaded.world, null);
-  assert.match(loaded.error, /予備データも/);
-});
-
-test('保存容量超過と予備の書き込み失敗を成功扱いせず主保存を維持する', () => {
-  for (const key of [SAVE_KEY, BACKUP_KEY]) {
-    const world = worldForTest();
-    const storage = memoryStorage();
-    assert.equal(saveWorld(world, storage).ok, true);
-    const before = storage.getItem(SAVE_KEY);
-    storage.failWriteKey = key;
-    stepWorld(world, 20);
-    const result = saveWorld(world, storage);
-    assert.equal(result.ok, false);
-    assert.match(result.error, /保存できません/);
-    assert.equal(storage.getItem(SAVE_KEY), before);
-  }
-});
-
-test('保存権限のない環境では読み込み・書き込みエラーを返す', () => {
-  const storage = memoryStorage();
-  storage.failRead = true;
-  const loaded = loadWorld(storage);
-  assert.equal(loaded.world, null);
-  assert.match(loaded.error, /読み込めません/);
-  assert.equal(saveWorld(worldForTest(), storage).ok, false);
+  assert.match(loaded.error, /主保存と予備/);
 });
 
 test('壊れた内部状態を受け入れず既存の正常保存を守る', () => {
@@ -266,12 +190,12 @@ test('壊れた内部状態を受け入れず既存の正常保存を守る', ()
     const world = worldForTest();
     const storage = memoryStorage();
     saveWorld(world, storage);
-    const before = storage.getItem(SAVE_KEY);
+    const before = storage.primary;
     mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), before);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
+    assert.equal(storage.primary, before);
+    assert.equal(storage.backup, null);
   }
 });
 
@@ -332,13 +256,13 @@ test('経験と進行中の日光浴の破損を拒否し、正常保存を書�
     world.character.experiences = [experienceFor(world)];
     const storage = memoryStorage();
     assert.equal(saveWorld(world, storage).ok, true);
-    const before = storage.getItem(SAVE_KEY);
+    const before = storage.primary;
     mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), before);
-    assert.equal(storage.getItem(BACKUP_KEY), null);
-    assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(world) })).world, null, String(mutate));
+    assert.equal(storage.primary, before);
+    assert.equal(storage.backup, null);
+    assert.equal(loadWorld(memoryStorage({ primary: JSON.stringify(world) })).world, null, String(mutate));
   }
 });
 

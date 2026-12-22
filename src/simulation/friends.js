@@ -5,11 +5,9 @@ import { dayInfo } from './time.js';
 import { rememberMeeting, rendezvous, openMeetingPlace } from './gatherings.js';
 import { distance, findPath, isWalkable, neighbors } from './spatial.js';
 
-const activities = ['water', 'flower', 'bush', 'nest', 'butterfly', 'firefly', 'visit', 'stroll'];
-const leisureKind = (world, kind) => activities.includes(kind) || (world.simulationVersion >= 60 && kind === 'puddle');
+const activities = ['water', 'flower', 'bush', 'nest', 'butterfly', 'firefly', 'visit', 'stroll', 'puddle'];
 const HISTORY = 6;
 const point = ({ x, y }) => ({ x, y });
-const enabled = world => world.simulationVersion >= 57 && world.friends;
 const actorById = (world, id) => world.characters.find(a => a.id === id);
 const groupOf = (world, actor) => world.groups.find(g => g.id === actor.groupId);
 const WAVE_STEP = 6, WAVE_LENGTH = 15;
@@ -18,9 +16,9 @@ export function initializeFriends(world) {
   world.friends = { links: [], recent: [], game: null, wave: [], nextPlay: 0, lastFestival: 0 };
 }
 
-// 途中の散歩や中断した追いかけっこは数えない。履歴がなければ従来の重み。
+// 途中の散歩や中断した追いかけっこは数えない。
 export function rememberLeisure(world, kind) {
-  if (!enabled(world) || !world.actor || !leisureKind(world, kind)) return;
+  if (!world.actor || !activities.includes(kind)) return;
   const { recent } = world.friends;
   let row = recent.find(entry => entry.id === world.actor.id);
   if (!row) {
@@ -32,7 +30,7 @@ export function rememberLeisure(world, kind) {
 }
 
 export function repetitionCost(world, kind) {
-  if (!enabled(world) || !world.actor) return 0;
+  if (!world.actor) return 0;
   const row = world.friends.recent.find(entry => entry.id === world.actor.id);
   if (!row) return 0;
   return row.history.reduce((sum, item, i) => item.kind !== kind ? sum
@@ -74,7 +72,7 @@ function closestBond(world, id) {
 }
 
 export function bestFriend(world, id) {
-  return enabled(world) ? closestBond(world, id)?.id ?? null : null;
+  return closestBond(world, id)?.id ?? null;
 }
 
 // 参加者は探索の途中にいる手ぶらの子から選ぶ。誘い、生活維持、他の仕事を優先。
@@ -159,7 +157,7 @@ function invite(world) {
 
 // 庭ごとに同時に一場面まで。計算順にかかわらず全員が同じ開始時の位置を参照する。
 export function planFriends(world) {
-  if (!enabled(world) || world.friends.game || world.characters.length < 2 || world.weather === 'rain'
+  if (world.friends.game || world.characters.length < 2 || world.weather === 'rain'
     || world.tick % 10) return;
   const { hour, minute, day } = dayInfo(world);
   if ((hour === 19 && minute >= 42) || (hour === 20 && minute < 18)) gather(world, day);
@@ -167,7 +165,7 @@ export function planFriends(world) {
 }
 
 export function stepFriend(world, start, move) {
-  const game = enabled(world) && world.friends.game;
+  const game = world.friends.game;
   if (!game || !world.actor) return false;
   const i = game.ids.indexOf(world.actor.id);
   if (i < 0) return false;
@@ -286,7 +284,6 @@ function ripple(world) {
 }
 
 export function updateFriends(world) {
-  if (!enabled(world)) return;
   const f = world.friends;
   if (world.population.history.at(-1)?.deathTick === world.tick) {
     f.links = f.links.filter(item => actorById(world, item.a) && actorById(world, item.b));
@@ -299,7 +296,7 @@ export function updateFriends(world) {
 }
 
 export function friendScene(world, id) {
-  if (!enabled(world)) return null;
+  if (!world.friends) return null;
   const { game, wave } = world.friends;
   const index = game?.ids.indexOf(id) ?? -1;
   if (index >= 0) {
@@ -331,7 +328,6 @@ export function friendScene(world, id) {
 }
 
 export function validateFriends(world) {
-  if (world.simulationVersion < 57) return true;
   const f = world.friends;
   const count = n => Number.isSafeInteger(n) && n >= 0;
   const past = t => count(t) && t <= world.tick;
@@ -349,13 +345,13 @@ export function validateFriends(world) {
   }
   if (pairs.size !== f.links.length || !f.recent.every(r => Array.isArray(r.history)
     && r.history.length > 0 && r.history.length <= HISTORY && r.history.every((item, i) =>
-      leisureKind(world, item?.kind) && past(item.tick) && (!i || item.tick < r.history[i - 1].tick)))) return false;
+      activities.includes(item?.kind) && past(item.tick) && (!i || item.tick < r.history[i - 1].tick)))) return false;
   if (!f.wave.every((p, i) => past(p.tick) && (!i || p.tick >= f.wave[i - 1].tick)
     && world.tick - p.tick < WAVE_STEP * 16 + WAVE_LENGTH)) return false;
   const g = f.game;
   if (g === null) return true;
-  const phases = { tag: ['go', 'touch', 'rest'], seek: ['go', 'hug'], festival: ['go', 'launch'] };
-  if (world.simulationVersion >= 64) phases.rendezvous = ['go', 'hug'];
+  const phases = { tag: ['go', 'touch', 'rest'], seek: ['go', 'hug'], festival: ['go', 'launch'],
+    rendezvous: ['go', 'hug'] };
   if (!g || !Object.hasOwn(phases, g.kind) || !phases[g.kind].includes(g.phase)
     || !past(g.start) || !past(g.since) || g.since < g.start || world.tick - g.start >= 120
     || ![0, 1].includes(g.turn) || (g.turn && g.kind !== 'tag') || (g.phase === 'rest' && !g.turn)

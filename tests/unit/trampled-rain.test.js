@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WIDTH, HEIGHT, PREVIOUS_WIDTH, PREVIOUS_HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT } from '../../src/core/config.js';
+import { WIDTH, HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { updateGarden } from '../../src/simulation/ecology.js';
 import { tileAt } from '../../src/simulation/spatial.js';
@@ -12,14 +12,14 @@ function ground({ season = 'spring', weather = 'rain', tick = 600, wear = 0, pud
   world.character.memory = [];
   // 木を除いた制御地面なので、初期樹冠から計算済みの日陰も残さない。
   for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false,
-    wear, moisture: 0.5, shade: 0, puddle, litter: 0, twigs: 0 });
+    wear, moisture: 0.5, shade: 0, puddle, twigs: 0 });
   return world;
 }
 
 test('未通行の地面は昼の雨・晴天・冬の夜で既知水量を保つ（CHECK-28）', () => {
-  // 各領域の南東端は、庭を広げた後もその土地の水はけを保つ。
+  // 初期領域と周辺の草地で、場所ごとの水はけを確かめる。
   const points = [[0, 0], [INITIAL_WIDTH - 1, INITIAL_HEIGHT - 1],
-    [PREVIOUS_WIDTH - 1, PREVIOUS_HEIGHT - 1], [WIDTH - 1, HEIGHT - 1]];
+    [39, 29], [WIDTH - 1, HEIGHT - 1]];
   const cases = [
     [{ weather: 'rain' }, [0.4040444182524651, 0.4103093533174002, 0.4085638987719457, 0.4078989637070106]],
     [{ weather: 'sunny' }, [0.39371119866822996, 0.394690094772126, 0.39441736749939876, 0.39431347139550266]],

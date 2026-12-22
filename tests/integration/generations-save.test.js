@@ -7,8 +7,8 @@ import { neutralHeritage } from '../../src/simulation/heritage.js';
 
 import { updateNestComfort } from '../../src/simulation/homes.js';
 
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const store = memoryStorage();
@@ -23,14 +23,14 @@ function controlled() {
   world.tick = 601; world.weather = 'sunny';
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .8,
-    moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 14, y: 10, leaves: .2, twigs: .2, repairs: 0, dampExposure: 0 });
   Object.assign(world.character, { x: 12, y: 10, previousX: 12, previousY: 10,
     action: 'gather', intent: 'gather', target: { x: 12, y: 10 }, path: [], actionTicks: 7, moveCooldown: 0,
     hunger: 10, energy: 90, light: 90, wetness: 0, carrying: null, carryingFrom: null,
     fruitHeritage: null, carriedTraits: null, materialKind: 'twig', inspectKind: null, inspectFlowerId: null,
     lastDecisionTick: 601, lastBuildTick: 601, lastLeisureTick: 601, memory: [], experiences: [] });
-  Object.assign(tileAt(world, 12, 10), { litter: 0, twigs: .48,
+  Object.assign(tileAt(world, 12, 10), { twigs: .48,
     materialTraits: { leafWidth: .9, branchSpread: .1 } });
   updateNestComfort(world);
   return world;
@@ -55,10 +55,10 @@ test('系統・材料・四辺・輸送形質の破損を拒否し、欠落し�
   ];
   for (const mutate of malformed) {
     const world = createWorld({ seed: '世代破損', richness: 'lush' }); mutate(world);
-    const store = memoryStorage({ [SAVE_KEY]: 'preserve' });
+    const store = memoryStorage({ primary: 'preserve' });
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, store).ok, false, String(mutate));
-    assert.equal(store.getItem(SAVE_KEY), 'preserve');
+    assert.equal(store.primary, 'preserve');
   }
   const world = createWorld({ seed: '中立形の無指定' });
   delete world.trees[0].heritage; delete world.tiles[0].materialTraits;

@@ -17,14 +17,13 @@ export async function treeDeclineCase(page, output) {
       for (let i = 0; i < a.length; i += 4) if ([0, 1, 2, 3].some(c => a[i + c] !== b[i + c])) points.push(i / 4);
       return points;
     };
-    const memory = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }; };
     function fixture(season = 'spring') {
       const world = createWorld({ seed: '弱った枝に残る実', terrain: 'meadow', climate: 'mild', season });
       world.tick = 600; world.weather = 'sunny';
       world.trees = []; world.bushes = []; world.flowers = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
       world.nextTreeId = 8;
       for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.5,
-        fertility: 0.6, grass: 0, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        fertility: 0.6, grass: 0, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
       Object.assign(world.nest, { x: 4, y: 4, leaves: 0.8, twigs: 0.8, comfort: 0.8, dampExposure: 0 });
       Object.assign(world.character, { x: 4, y: 4, previousX: 4, previousY: 4, facing: 'front', action: 'explore', intent: 'explore',
         path: [], target: null, carrying: null, carryingFrom: null, materialKind: null, inspectKind: null, actionTicks: 0,
@@ -95,8 +94,8 @@ export async function treeDeclineCase(page, output) {
           world.trees = [tree(0.55)]; const restored = render(world);
           for (const v of [0.25, 0.035, 0, 0.55]) { world.trees[0].vitality = v; render(world); }
           require(equal(restored, render(world)), `${size}/${season}: 健全さ往復で元画像へ戻らない`);
-          const cache = memory(); require(storage.saveWorld(world, cache).ok, `${size}/${season}: 制御保存失敗`);
-          const loaded = storage.loadWorld(cache);
+          require(storage.validateWorld(world).ok, `${size}/${season}: 制御保存形式の検証失敗`);
+          const loaded = storage.restoreWorld(JSON.parse(JSON.stringify(world)));
           require(Boolean(loaded.world) && equal(restored, render(loaded.world)), `${size}/${season}: 保存再開画素差`);
           for (const boundary of [0.55, 0.035]) {
             world.trees = [tree(boundary)]; const at = render(world);

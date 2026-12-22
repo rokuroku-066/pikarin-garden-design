@@ -31,7 +31,7 @@ function similarity(a, b) {
 
 export function flowerPreference(world, plant) {
   const color = plant.heritage?.color;
-  if (!(world.simulationVersion >= 64) || !color) return 0;
+  if (!color) return 0;
   const self = world.actor ?? world.characters[0];
   if (!self) return 0;
   let own = 0, others = 0, count = 0;
@@ -83,7 +83,7 @@ export function pollinationGain(world, butterfly, flower) {
   return reward >= .32 ? 1 : .34;
 }
 
-export const midgeDensity = (world, p) => world.simulationVersion >= 64 ? patchAt(world, p).midges : 0;
+export const midgeDensity = (world, p) => patchAt(world, p).midges;
 
 export function frogHabitat(world, p) {
   const heron = world.coevolution.heron;
@@ -128,7 +128,6 @@ export function updateCoevolution(world) {
 }
 
 export function coevolutionDetail(world, point, blossomName) {
-  if (!(world.simulationVersion >= 64)) return '';
   const patch = patchAt(world, point);
   const density = patch.midges >= .5 ? 'たくさん' : patch.midges >= .1 ? 'ちらほら' : 'わずか';
   const details = [];
@@ -142,7 +141,6 @@ export function coevolutionDetail(world, point, blossomName) {
 }
 
 export function validCoevolution(world) {
-  if (world.simulationVersion < 64) return true;
   const state = world.coevolution;
   if (!Array.isArray(state?.patches) || state.patches.length !== COLUMNS * ROWS) return false;
   const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;

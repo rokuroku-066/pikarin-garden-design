@@ -116,7 +116,7 @@ function rail(ctx, x, y, tile, color, flower) {
 
 // 描画一回ぶんの配置。草木・水・足跡・積雪はこの上から各マス本来の状態で描く。
 export function villageGround(world) {
-  if (!world.settlements?.length) return;
+  if (!world.settlements.length) return;
   const sites = world.settlements.filter(s => s.parts.length === 4)
     .sort((a, b) => a.parts[3].tick - b.parts[3].tick || a.groupId - b.groupId);
   if (!sites.length) return;

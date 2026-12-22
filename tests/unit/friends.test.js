@@ -112,10 +112,6 @@ test('余暇の重みは本人の最近の繰り返しで低下し、時間が�
   assert.equal(repetitionCost(second, 'flower'), 0);
   w.tick += 1200;
   assert.equal(repetitionCost(first, 'flower'), 0);
-  w.simulationVersion = 56;
-  const before = structuredClone(w.friends);
-  rememberLeisure(first, 'flower');
-  assert.deepEqual(w.friends, before);
 });
 
 test('光は近くの子からその隣へ伝わる。眠った子には伝わらず、資源を消費しない', () => {

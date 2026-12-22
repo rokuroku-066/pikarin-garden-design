@@ -4,7 +4,7 @@ import { outingScene } from '../simulation/outings.js';
 import { BUILDINGS, completedBuilding, constructionCaption } from '../simulation/settlements.js';
 import { inventionCaption } from '../character/invention.js';
 import { nearbyBuilding, USES } from '../simulation/gatherings.js';
-import { distance, tileAt } from '../simulation/spatial.js';
+import { distance } from '../simulation/spatial.js';
 import { watchingBird } from '../simulation/birds.js';
 import { familiarity } from '../character/experience.js';
 import { sharedFlower, shelterPose } from '../character/shelter-pose.js';
@@ -139,7 +139,7 @@ export function describeAction(world, pose) {
   if (company) return company.caption;
   const idea = inventionCaption(world, actor);
   if (idea) return idea;
-  if (world.simulationVersion >= 64 && c.target) {
+  if (c.target) {
     const refuge = c.intent === 'shelter' && nearbyBuilding(world, c.target, 0);
     if (refuge) return (USES[refuge.usage?.kind] ?? BUILDINGS[refuge.kind]) + (walking ? 'へ雨宿りに' : 'で雨宿り中');
     const square = c.intent === 'explore' && world.squares.find(p => !distance(c.target, p));
@@ -236,13 +236,4 @@ export function describeAction(world, pose) {
   }
   return walking ? destinations[c.intent] || 'てくてく歩いています'
     : actions[c.action] || 'ひと休みしています';
-}
-
-export function describePlace(world, point = world.character) {
-  if (distance(point, world.nest) < 2) return '寝床のそば';
-  const tile = tileAt(world, point.x, point.y);
-  if (tile?.shore) return '水辺のほとり';
-  if (tile?.shade > 0.4) return '木陰';
-  const dx = point.x - world.nest.x, dy = point.y - world.nest.y;
-  return `${Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? '東' : '西') : dy > 0 ? '南' : '北'}の草地`;
 }

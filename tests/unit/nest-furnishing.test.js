@@ -14,7 +14,7 @@ function garden() {
   world.tick = 600;
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', grass: 0.6, shade: 0,
-    moisture: 0.4, fertility: 0.3, puddle: 0, wear: 0, litter: 0, twigs: 0 });
+    moisture: 0.4, fertility: 0.3, puddle: 0, wear: 0, twigs: 0 });
   world.trees = []; world.flowers = []; world.bushes = [];
   Object.assign(world.nest, { x: 10, y: 10, leaves: 2.4, twigs: 2.4, dampExposure: 0 });
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,

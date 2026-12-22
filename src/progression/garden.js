@@ -11,7 +11,6 @@ import { validQueue } from './operations.js';
 export { previewOperation, enqueueOperation } from './operations.js';
 
 export function initializeProgression(world) {
-  if (world.progress) return world;
   world.progress = { families: {}, queue: [], nextSeq: 1, lastResult: null, saveTick: world.tick };
   initializeSocial(world);
   world.bird = null;
@@ -29,8 +28,6 @@ export function initializeProgression(world) {
       family.blooms++;
     }
   }
-  for (const seed of world.flowerSeeds) if (seed.heritage) completeTraits(seed.heritage);
-  return world;
 }
 
 const decimal = input => typeof input === 'string' && /^(0|[1-9]\d*)$/.test(input);

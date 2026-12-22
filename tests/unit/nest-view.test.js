@@ -15,7 +15,7 @@ function garden(x = 12, y = 12) {
   world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: .6, moisture: .75, shade: 0, wear: 0, visits: 0, puddle: 0,
-    footprints: 0, litter: 0, twigs: 0 });
+    footprints: 0, twigs: 0 });
   // 寝床への寄り道を単独で確かめ、落葉寄せや他の観察対象を混ぜない。
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   world.abandonedNests = [];
