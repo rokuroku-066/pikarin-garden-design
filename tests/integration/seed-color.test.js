@@ -5,8 +5,8 @@ import { flowerOffspring } from '../../src/progression/lineage.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { neighbors, tileAt } from '../../src/simulation/spatial.js';
 import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -40,24 +40,16 @@ test('色相環は赤をまたいで短い側で混ざり、適湿からのず�
   assert.equal(yellow({ ...glow, strength: 0.5 }, { ...glow, strength: 0.5 }), yellow(glow));
 });
 
-test('計算版51・52は元の親色を選び、53では種ごとに混ぜる。形質・資源・乱数は同じ', () => {
+test('親の花色を種ごとに混ぜ、再開後も形質・資源・乱数が一致する', () => {
   const world = garden();
-  const old = [51, 52].map(simulationVersion => resume({ ...world, simulationVersion }));
   const current = resume(world);
-  for (const w of [world, ...old, current]) {
+  for (const w of [world, current]) {
     assert.equal(releaseFlowerSeeds(w, w.flowers[0]), 2);
     assert.equal(w.flowers[0].pollen, undefined);
     assert.deepEqual(resume(w), w);
   }
   assert.deepEqual(world, current);
-  const exceptColor = ({ heritage: { color, ...traits }, ...seed }) => ({ ...seed, ...traits });
-  for (const w of old) {
-    assert.ok(w.flowerSeeds.every(seed => ['#ff8080', '#ff80ff'].includes(seed.heritage.color)));
-    assert.deepEqual(w.flowerSeeds.map(exceptColor), current.flowerSeeds.map(exceptColor));
-    assert.equal(w.rngState, current.rngState);
-    assert.equal(w.flowers[0].reserve, current.flowers[0].reserve);
-  }
-  assert.deepEqual(old[0].flowerSeeds, old[1].flowerSeeds);
+  assert.ok(current.flowerSeeds.every(seed => !['#ff8080', '#ff80ff'].includes(seed.heritage.color)));
   assert.equal(new Set(current.flowerSeeds.map(seed => seed.heritage.color)).size, 2);
   assert.deepEqual(stepWorld(resume(current), 480), stepWorld(current, 480));
 });

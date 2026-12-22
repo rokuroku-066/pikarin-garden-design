@@ -6,8 +6,7 @@ import { chooseFlower, updatePollinators } from '../../src/simulation/pollinator
 import { petalOpening } from '../../src/simulation/petals.js';
 import { updateFireflies, FIREFLY_RADIUS } from '../../src/simulation/fireflies.js';
 import { reflectedPetals } from '../../src/rendering/fireflies.js';
-import { saveWorld, loadWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -32,7 +31,6 @@ test('昼咲きと夜咲きは木陰で開き方が逆転し、蝶は選んだ�
   w.butterflies = [b];
   w.butterflyTraffic.nextId = 1;
   const choose = () => chooseFlower(w, b, w.flowers);
-  assert.equal(chooseFlower({ ...w, simulationVersion: 54 }, b, w.flowers), night);
   assert.equal(choose(), day);
   assert.equal(petalOpening(w, day, 0), 0);
   assert.equal(petalOpening(w, night, 0), 1);
@@ -68,17 +66,16 @@ test('足あとに近い蛍の羽にだけ色が混ざる。端を越えて反�
   assert.equal(reflectedPetals(w, { x: FIREFLY_RADIUS + 1, y: 0 }), undefined);
 });
 
-test('光る足あとの草地へ寄り、先客がいれば分散する。以前の庭と消えたあとは同じ出現先', () => {
+test('光る足あとの草地へ寄り、先客がいれば分散する', () => {
   const w = createWorld();
   w.tick = 1800;
   const rng = w.rngState;
   const spot = tileAt(w, 0, 0);
   Object.assign(spot, { grass: .5, moisture: .5 });
   const light = { color: '#ff9588', strength: 1 };
-  function arrive(id, version, glow, other) {
+  function arrive(id, glow, other) {
     if (glow) spot.flowerGlow = light;
     else delete spot.flowerGlow;
-    w.simulationVersion = version;
     w.fireflies = other ? [structuredClone(other)] : [];
     w.fireflyTraffic = { nextArrivalTick: w.tick, nextId: id };
     updateFireflies(w);
@@ -86,19 +83,18 @@ test('光る足あとの草地へ寄り、先客がいれば分散する。以�
   }
   let hit = 0, crowded = 0;
   for (let id = 0; id < 300; id++) {
-    const previous = arrive(id, 54, true);
-    assert.deepEqual(arrive(id, 55, false), previous);
-    const current = arrive(id, 55, true);
-    assert.equal(current.remainingTicks, previous.remainingTicks);
+    const unlit = arrive(id, false);
+    const current = arrive(id, true);
+    assert.equal(current.remainingTicks, unlit.remainingTicks);
     assert.equal(w.rngState, rng);
     assert.deepEqual(spot.flowerGlow, light);
     if (current.x || current.y || !id) continue;
     if (!hit) resume(w);
     hit++;
-    const next = arrive(id, 55, true, { ...current, id: id - 1 });
+    const next = arrive(id, true, { ...current, id: id - 1 });
     if (!next.x && !next.y) crowded++;
     spot.grass = 0;
-    assert.notDeepEqual(arrive(id, 55, true).anchor, { x: 0, y: 0 });
+    assert.notDeepEqual(arrive(id, true).anchor, { x: 0, y: 0 });
     spot.grass = .5;
   }
   assert.ok(crowded > 0 && crowded < hit && hit < 300);

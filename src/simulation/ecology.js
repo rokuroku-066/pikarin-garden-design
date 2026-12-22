@@ -1,4 +1,4 @@
-import { clamp, WIDTH, PREVIOUS_WIDTH, PREVIOUS_HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT,
+import { clamp, WIDTH, INITIAL_WIDTH, INITIAL_HEIGHT,
   FLOWER_LIGHT_DECAY, FLOWER_LIGHT_USE, FLOWER_LIGHT_GAIN } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { distance, tileAt } from './spatial.js';
@@ -52,7 +52,6 @@ export function initializeGarden(world) {
       ? Math.max(0, ...world.trees.map(tree => 1 - distance(point, tree) / 3)) : 0;
     tile.puddle = 0;
     tile.footprints = 0;
-    tile.litter = 0;
     tile.twigs = proximity * 0.33;
   }
   world.flowers = placeInitialFlowers(world);
@@ -70,19 +69,25 @@ export function initializeGarden(world) {
   initializeBushes(world);
 }
 
+const MIDDLE_WIDTH = 40, MIDDLE_HEIGHT = 30;
+
+// 初期領域・その周囲・外周の三つに分け、マスごとに固定の水はけを与える。
+function drainageIndex(x, y) {
+  if (x < INITIAL_WIDTH && y < INITIAL_HEIGHT) return y * INITIAL_WIDTH + x;
+  const center = INITIAL_WIDTH * INITIAL_HEIGHT;
+  if (x < MIDDLE_WIDTH && y < MIDDLE_HEIGHT) return center + y * MIDDLE_WIDTH + x;
+  return center + MIDDLE_WIDTH * MIDDLE_HEIGHT + y * WIDTH + x;
+}
+
 function updateGround(world, light, season) {
   const rain = world.weather === 'rain';
-  const autumn = world.simulationVersion >= 57 && season.key === 'autumn';
+  const autumn = season.key === 'autumn';
   const rainfall = 0.015;
   const recovering = world.characters?.length === 0 && world.population.samples.some(sample => !sample.dry);
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
     if (tile.terrain !== 'land') continue;
-    // 地図を広げても同じ土地の水はけを保つため、追加時の幅を使う。
-    const x = index % world.width, y = Math.floor(index / world.width);
-    const fixedIndex = x < INITIAL_WIDTH && y < INITIAL_HEIGHT ? y * INITIAL_WIDTH + x
-      : INITIAL_WIDTH * INITIAL_HEIGHT + (x < PREVIOUS_WIDTH && y < PREVIOUS_HEIGHT
-        ? y * PREVIOUS_WIDTH + x : PREVIOUS_WIDTH * PREVIOUS_HEIGHT + y * WIDTH + x);
+    const fixedIndex = drainageIndex(index % world.width, Math.floor(index / world.width));
     const retention = 0.35 + ((Math.imul(fixedIndex + 1, 1103515245) >>> 0) % 1000) / 1540;
     // 通行や寝床で踏まれた場所には雨水が溜まりやすい。
     const rainRetention = retention + 0.20 * tile.wear * (1 - retention);
@@ -115,7 +120,7 @@ function updateGround(world, light, season) {
       const tile = tileAt(world, tree.x + dx, tree.y + dy);
       if (tile?.terrain !== 'land') continue;
       // 根に沿う排水はたまった雨水だけに働く。大きく健全な木の周りに乾いた足場が残る。
-      if (world.simulationVersion >= 56 && tree.growth >= 0.8 && tile.shade > 0) {
+      if (tree.growth >= 0.8 && tile.shade > 0) {
         tile.puddle -= tile.puddle * rainfall * tree.growth * tree.vitality;
       }
       const center = dx === 0 && dy === 0;

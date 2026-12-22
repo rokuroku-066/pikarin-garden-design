@@ -63,7 +63,7 @@ export function addGroundMaterial(tile, kind, amount, source) {
   mixMaterial(tile, 'twig', tile.twigs - before, before, source?.heritage);
 }
 
-/** 中立形は従来と一致。広葉は湿潤向き、細葉は乾燥向きになる小さな適性差。 */
+/** 広葉は湿潤向き、細葉は乾燥向きになる小さな適性差。 */
 function preferredWater(entity, ideal) {
   return ideal + (traitValue(entity, 'leafWidth') - 0.5) * 0.16;
 }

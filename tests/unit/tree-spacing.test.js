@@ -19,7 +19,7 @@ function clearing({ growth = 0.6, crowded = false } = {}) {
   world.tick = 600; world.weather = 'sunny';
   world.seeds = []; world.deadwood = []; world.bushes = []; world.flowers = []; world.abandonedNests = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, moisture: .58,
-    fertility: .8, grass: .2, wear: 0, footprints: 0, litter: 0, twigs: 0, puddle: 0 });
+    fertility: .8, grass: .2, wear: 0, footprints: 0, twigs: 0, puddle: 0 });
   world.trees = [tree(100, 20, growth)];
   if (crowded) world.trees.push(tree(101, 16), tree(102, 24));
   world.nextTreeId = 103;
@@ -96,12 +96,4 @@ test('4セル間隔だけでは許していた密集の隙間と通い道で発�
   tile.wear = 0; world.seeds = [structuredClone(seed)];
   for (let i = 0; i < 100 && !world.trees.length; i++) updateEnvironment(world);
   assert.equal(world.trees.length, 1); assert.equal(world.stats.germinations, 1);
-});
-
-test('地面に残った葉で草の成長を抑制しない（CHECK-93）', () => {
-  const dry = clearing(), thick = structuredClone(dry);
-  dry.trees = []; thick.trees = []; updateShade(dry); updateShade(thick);
-  for (const tile of thick.tiles) tile.litter = 1;
-  updateEnvironment(dry); updateEnvironment(thick);
-  assert.deepEqual(dry.tiles.map(tile => tile.grass), thick.tiles.map(tile => tile.grass));
 });

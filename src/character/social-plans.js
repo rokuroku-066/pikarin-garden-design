@@ -60,7 +60,7 @@ function plantingSites(world) {
 export function plantingPlan(world) {
   const s = world.social, c = world.character;
   const learned = Object.values(s.learned).some(list => list.length >= 3);
-  const favorite = world.simulationVersion >= 64 ? favoriteFlower(world.actor ?? world.characters[0]) : null;
+  const favorite = favoriteFlower(world.actor ?? world.characters[0]);
   const revisit = favorite?.visits >= 2 && distance(c, favorite) <= 6;
   if (!learned && !revisit) return null;
   const seeds = world.flowerSeeds.filter(seed => seed.flight === 0 && !seed.plantedBy

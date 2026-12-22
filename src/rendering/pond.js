@@ -153,7 +153,7 @@ export function drawPond(ctx, world, x, y, tile, h, time, palette, pattern, pad,
 /** 長雨では水没した低地からも隣へ広げる。岸の外では水の涸れた向きから引く。 */
 export function drawShallow(ctx, world, cell, x, y, tile, time, pattern) {
   if (!(cell.shallow > .035)) return;
-  const flood = world.simulationVersion >= 57 && world.seasons?.runoff > 20;
+  const flood = world.seasons?.runoff > 20;
   const connected = cell => cell?.terrain === 'water' || flood && cell?.shallow >= .6;
   const n = connected(neighbor(world, x, y - 1)), s = connected(neighbor(world, x, y + 1));
   const w = connected(neighbor(world, x - 1, y)), e = connected(neighbor(world, x + 1, y));

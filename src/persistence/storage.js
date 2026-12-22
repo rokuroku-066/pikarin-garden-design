@@ -1,13 +1,11 @@
 import {
-  WIDTH, HEIGHT, SAVE_VERSION, supportsSimulation,
+  WIDTH, HEIGHT, SAVE_VERSION, SIMULATION_VERSION,
   MAX_TREES, MAX_DEADWOOD, MAX_SEEDS, MAX_DIARY, MAX_MEMORY, MAX_EXPERIENCES, MAX_FLOWERS, MAX_BUSHES, MAX_ABANDONED_NESTS, NEST_MATERIAL_CAPACITY, FLOWER_LIGHT_CAPACITY, SEASONS,
 } from '../core/config.js';
 import { validateProgression } from '../progression/garden.js';
-import { expandWorld, previousMap } from '../simulation/expansion.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { actorView, bindPrimary } from '../simulation/actors.js';
 import { validPopulation } from '../simulation/population.js';
-import { restoreAppearances } from '../simulation/appearance.js';
 import { validateSocial } from '../character/social.js';
 import { validPersonality } from '../character/personality.js';
 import { validTreasures } from '../character/treasures.js';
@@ -23,12 +21,10 @@ import { validLandscape } from '../simulation/landscape.js';
 import { validCoevolution } from '../simulation/coevolution.js';
 import { validInvention } from '../character/invention.js';
 
-export const SAVE_KEY = 'pikarin-garden.v' + SAVE_VERSION + '.world';
-export const BACKUP_KEY = 'pikarin-garden.v' + SAVE_VERSION + '.backup';
-
 const ACTIONS = ['explore', 'walk', 'forage', 'carry', 'eat', 'sleep', 'sunbathe', 'shelter', 'rest'];
 const INTENTS = ['explore', 'forage', 'carry', 'sleep', 'sunbathe', 'shelter'];
-const GARDEN_ACTIONS = ['gather', 'build', 'inspect', 'shake'];
+const GARDEN_ACTIONS = ['gather', 'build', 'inspect', 'shake', 'relocate', 'chop', 'shareLight',
+  'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social', 'invent'];
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const STAT_KEYS = [
   'steps', 'meals', 'seedsDropped', 'germinations', 'matured',
@@ -153,12 +149,11 @@ export function validateWorld(world) {
     requireThat(isRecord(world), '世界');
     requireThat(!['root', 'actor', 'group'].some(key => Object.hasOwn(world, key)), '一時的な個体ビュー');
     requireThat(world.version === SAVE_VERSION, '保存形式の版（対応外）');
-    requireThat(supportsSimulation(world.simulationVersion), 'シミュレーションの版（対応外）');
+    requireThat(world.simulationVersion === SIMULATION_VERSION, 'シミュレーションの版（対応外）');
     inspectJson(world, new Set(), 0);
     text(world.id, '世界ID', 256);
     const { width, height } = world;
-    requireThat((width === WIDTH && height === HEIGHT)
-      || (world.simulationVersion < 64 && previousMap(world)), '地図サイズ');
+    requireThat(width === WIDTH && height === HEIGHT, '地図サイズ');
     integer(world.tick, 'tick');
     integer(world.rngState, '乱数状態', 0xffffffff);
     integer(world.nextTreeId, '次の木ID');
@@ -180,8 +175,7 @@ export function validateWorld(world) {
       for (const key of ['grass', 'moisture', 'fertility', 'wear', 'shade']) {
         number(tile[key], 0, 1, `地形.${key}`);
       }
-      for (const key of ['puddle', 'footprints', 'litter', 'twigs']) number(tile[key], 0, 1, `地形.${key}`);
-      requireThat(tile.litter === 0, '廃止した地上葉の在庫');
+      for (const key of ['puddle', 'footprints', 'twigs']) number(tile[key], 0, 1, `地形.${key}`);
       materialTraits(tile.materialTraits, '地形の材料形質');
       integer(tile.visits, '通行回数');
       requireThat(typeof tile.shore === 'boolean', '岸辺');
@@ -275,19 +269,15 @@ export function validateWorld(world) {
     validateEmergence(world, checks);
     validateFireflies(world, checks);
     for (const actor of world.characters) inspectCharacter(actorView(world, actor), checks);
-    if (world.simulationVersion >= 57) {
-      requireThat(validateOutings(world), '外出と来訪者');
-      requireThat(validateFriends(world), '仲良しと遊び');
-      requireThat(validateSeasons(world), '季節と天候');
-      requireThat(validateSettlements(world), '集落の建築');
-    }
-    if (world.simulationVersion >= 64) {
-      requireThat(validGatherings(world), '待ち合わせと建物の使い道');
-      requireThat(validLivingLight(world), '地面に残る光');
-      requireThat(validLandscape(world), '小川と植生、リスの貯蔵');
-      requireThat(validCoevolution(world), '花と生き物の関係');
-      requireThat(validInvention(world), '発見と手順の伝承');
-    }
+    requireThat(validateOutings(world), '外出と来訪者');
+    requireThat(validateFriends(world), '仲良しと遊び');
+    requireThat(validateSeasons(world), '季節と天候');
+    requireThat(validateSettlements(world), '集落の建築');
+    requireThat(validGatherings(world), '待ち合わせと建物の使い道');
+    requireThat(validLivingLight(world), '地面に残る光');
+    requireThat(validLandscape(world), '小川と植生、リスの貯蔵');
+    requireThat(validCoevolution(world), '花と生き物の関係');
+    requireThat(validInvention(world), '発見と手順の伝承');
     array(world.diary, MAX_DIARY, '日記');
     let previousTick = 0;
     for (const entry of world.diary) {
@@ -305,7 +295,6 @@ export function validateWorld(world) {
     integer(world.stats.flowersWithered, '統計.flowersWithered');
     for (const key of ['bushesBloomed', 'bushesSeeded', 'bushesWithered']) integer(world.stats[key], `統計.${key}`);
     integer(world.stats.nestMoves, '統計.nestMoves');
-    integer(world.stats.leafHeaps, '統計.leafHeaps');
     integer(world.stats.treesFelled, '統計.treesFelled');
     integer(world.stats.lightGifts, '統計.lightGifts');
     for (const key of ['nestFurnishings', 'nestTendings']) integer(world.stats[key], `統計.${key}`);
@@ -374,10 +363,8 @@ function inspectCharacter(world, checks) {
   const character = world.character;
   point({ x: character.previousX, y: character.previousY }, 'ぴかりんの前の位置');
   choice(character.facing, ['front', 'back', 'left', 'right'], '向き');
-  const additionalActions = [...GARDEN_ACTIONS, 'relocate', 'chop', 'shareLight', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social'];
-  if (world.simulationVersion >= 64) additionalActions.push('invent');
-  choice(character.action, [...ACTIONS, ...additionalActions], '行動');
-  choice(character.intent, [...INTENTS, ...additionalActions], '目的');
+  choice(character.action, [...ACTIONS, ...GARDEN_ACTIONS], '行動');
+  choice(character.intent, [...INTENTS, ...GARDEN_ACTIONS], '目的');
   choice(character.carrying, [null, 'fruit', 'leaf', 'twig'], '運んでいる物');
   if (character.fruitHeritage !== null) {
     heritage(character.fruitHeritage, '運ぶ実の継承形質', false);
@@ -406,7 +393,7 @@ function inspectCharacter(world, checks) {
   if (character.carryingFrom !== null) point(character.carryingFrom, '採集元');
   array(character.path, width * height, '経路');
   if (character.inspectKind === 'puddle') {
-    requireThat(world.simulationVersion >= 60 && character.intent === 'inspect'
+    requireThat(character.intent === 'inspect'
       && character.target && character.target.y < height - 1 && character.path.length <= 4, '水たまりの観察位置');
   }
   let previous = character;
@@ -415,7 +402,7 @@ function inspectCharacter(world, checks) {
     requireThat(Math.abs(previous.x - step.x) + Math.abs(previous.y - step.y) === 1, '経路の隣接');
     previous = step;
   }
-  if (additionalActions.includes(character.intent)) {
+  if (GARDEN_ACTIONS.includes(character.intent)) {
     requireThat(character.target !== null && previous.x === character.target.x
       && previous.y === character.target.y, '追加行動の目標と経路終点');
     if (character.intent === 'gather') requireThat(character.materialKind !== null, '採集材料の種類');
@@ -459,7 +446,7 @@ function inspectCharacter(world, checks) {
     // 消失した直後も保存可能。対象の実在・葉量は行動更新で再確認する。
   } else requireThat(character.gatherTarget === null, '採葉以外の対象');
   if (character.intent === 'gather' && character.materialKind === 'leaf') {
-    requireThat(plantSource || character.gatherSource === 'abandonedNest', '廃止した地上葉の採取');
+    requireThat(plantSource || character.gatherSource === 'abandonedNest', '葉の採取元');
   }
   if (character.cutTarget !== null) {
     point(character.cutTarget, '伐採する木の位置');
@@ -529,97 +516,11 @@ function inspectCharacter(world, checks) {
 export function unsupportedVersion(saved) {
   return isRecord(saved)
     && ((Number.isInteger(saved.version) && saved.version !== SAVE_VERSION)
-      || (Number.isInteger(saved.simulationVersion) && !supportsSimulation(saved.simulationVersion)));
+      || (Number.isInteger(saved.simulationVersion) && saved.simulationVersion !== SIMULATION_VERSION));
 }
 
 export function restoreWorld(world) {
   const result = validateWorld(world);
   if (!result.ok) return { world: null, error: result.error };
-  if (previousMap(world)) {
-    // 元の寸法で検証した保存を予備に残せるよう、拡張した地図だけを再開に使う。
-    try {
-      world = expandWorld({ ...world });
-    } catch (error) {
-      return { world: null, error: error.message };
-    }
-    const expanded = validateWorld(world);
-    if (!expanded.ok) return { world: null, error: expanded.error };
-  }
-  restoreAppearances(world);
   return { world: bindPrimary(world), error: null };
-}
-
-function decode(raw) {
-  let world;
-  try {
-    world = JSON.parse(raw);
-  } catch {
-    return { world: null, error: '保存データのJSONが破損しています。' };
-  }
-  return { ...restoreWorld(world), unsupported: unsupportedVersion(world) };
-}
-
-/** 前回の正常保存だけを予備へ退避する。書き込み失敗時に成功を返さない。 */
-export function saveWorld(world, storage) {
-  const validation = validateWorld(world);
-  if (!validation.ok) return validation;
-  try {
-    const previous = storage.getItem(SAVE_KEY);
-    const decoded = previous === null ? null : decode(previous);
-    if (decoded?.unsupported) {
-      return { ok: false, error: '対応していない版の保存データを保護するため、上書きしませんでした。' };
-    }
-    const serialized = JSON.stringify(world);
-    if (decoded?.world) {
-      storage.setItem(BACKUP_KEY, previous);
-    }
-    storage.setItem(SAVE_KEY, serialized);
-    return { ok: true };
-  } catch {
-    return { ok: false, error: '保存できませんでした。ブラウザの保存容量や保存の許可を確認してください。' };
-  }
-}
-
-/** 明示的なリセット用。無関係なキーを残し、復元元になる予備も削除する。 */
-export function resetWorld(storage) {
-  try {
-    storage.removeItem(BACKUP_KEY);
-    storage.removeItem(SAVE_KEY);
-    if (storage.getItem(SAVE_KEY) !== null || storage.getItem(BACKUP_KEY) !== null) {
-      throw new Error('保存データが残っています。');
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, error: 'リセットできませんでした。ブラウザの保存の許可を確認して、ページを再読み込みしてください。' };
-  }
-}
-
-/** 主保存に問題があれば予備を検証する。読み込みで既存データを書き換えない。 */
-export function loadWorld(storage) {
-  let primary;
-  let primaryError = null;
-  try {
-    primary = storage.getItem(SAVE_KEY);
-    if (primary !== null) {
-      const result = decode(primary);
-      if (result.world) return { world: result.world, error: null, source: 'primary' };
-      primaryError = result.error;
-    }
-  } catch {
-    primaryError = 'ブラウザの保存データを読み込めませんでした。';
-  }
-  try {
-    const backup = storage.getItem(BACKUP_KEY);
-    if (backup !== null) {
-      const result = decode(backup);
-      if (result.world) return {
-        world: result.world, source: 'backup',
-        error: `${primaryError ?? '主保存が見つかりませんでした。'} 前回の正常な保存から再開します。`,
-      };
-      return { world: null, source: null, error: `${primaryError ?? ''} 予備データも読み込めませんでした。${result.error}`.trim() };
-    }
-  } catch {
-    return { world: null, source: null, error: primaryError ?? '予備の保存データを読み込めませんでした。' };
-  }
-  return { world: null, source: null, error: primaryError };
 }

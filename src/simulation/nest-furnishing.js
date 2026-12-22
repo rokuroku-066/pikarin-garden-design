@@ -47,14 +47,11 @@ export function nestRoofProtection(world, nest = world.nest) {
 }
 
 export function initializeFurnishings(world) {
-  if (!world.nest.furnishings) world.nest.furnishings = emptyFurnishings();
-  for (const [key, initial] of [['nestTask', null], ['lastNestWorkTick', 0]]) {
-    if (world.character[key] === undefined) world.character[key] = initial;
-  }
-  for (const key of ['nestFurnishings', 'nestTendings']) {
-    if (world.stats[key] === undefined) world.stats[key] = 0;
-  }
-  return world;
+  world.nest.furnishings = emptyFurnishings();
+  world.character.nestTask = null;
+  world.character.lastNestWorkTick = 0;
+  world.stats.nestFurnishings = 0;
+  world.stats.nestTendings = 0;
 }
 
 function portionFor(nest, task) {

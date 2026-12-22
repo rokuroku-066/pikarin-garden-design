@@ -9,16 +9,12 @@ export async function bushObservationCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { describeAction } = await import('/src/ui/narrative.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [], finalStates = new Map();
     const require = (condition, label) => { if (!condition && failures.length < 40) failures.push(label); };
     const equal = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
     const samePixel = (a, b, p) => [0, 1, 2, 3].every(channel => a[p + channel] === b[p + channel]);
-    const memoryStorage = () => {
-      const values = new Map();
-      return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-    };
     const directions = [
       { name: 'east', label: '東側', from: { x: 20, y: 17 }, to: { x: 21, y: 16 }, facing: 'left' },
       { name: 'west', label: '西側', from: { x: 16, y: 17 }, to: { x: 15, y: 16 }, facing: 'right' },
@@ -33,7 +29,7 @@ export async function bushObservationCase(page, output) {
       world.nextBushId = 1;
       Object.assign(world.nest, { x: 4, y: 4, leaves: 0.8, twigs: 0.8, comfort: 0.8, dampExposure: 0 });
       for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, moisture: 0.6,
-        fertility: 0.6, grass: 0.25, wear: 0, visits: 0, shade: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        fertility: 0.6, grass: 0.25, wear: 0, visits: 0, shade: 0, puddle: 0, footprints: 0, twigs: 0 });
       Object.assign(world.character, direction.from, { facing: 'front', action: 'explore', intent: 'explore',
         target: { ...direction.from }, path: [], actionTicks: 12, moveCooldown: 0, hunger: 20, energy: 90, light: 90,
         wetness: 0, carrying: null, carryingFrom: null, materialKind: null, inspectKind: null,
@@ -78,11 +74,10 @@ export async function bushObservationCase(page, output) {
         require(describeAction(world) === '花の茂みのそばへ寄り道', `${label}: 歩行文言が一致しない`);
         render(world); sample('寄り道を開始');
 
-        // 歩行中の保存を実APIへ通し、同じ実進行と描画を再開する。
-        const walkingStorage = memoryStorage();
-        const walkingSaved = saveWorld(world, walkingStorage);
-        require(walkingSaved.ok, `${label}: 歩行中の保存失敗 ${walkingSaved.error ?? ''}`);
-        const walkingLoaded = loadWorld(walkingStorage);
+        // 歩行中の庭をJSONから復元し、同じ進行と描画になるか確かめる。
+        const walkingValidation = validateWorld(world);
+        require(walkingValidation.ok, `${label}: 歩行中の保存形式の検証失敗 ${walkingValidation.error ?? ''}`);
+        const walkingLoaded = restoreWorld(JSON.parse(JSON.stringify(world)));
         require(Boolean(walkingLoaded.world), `${label}: 歩行中の再開失敗 ${walkingLoaded.error ?? ''}`);
         if (!walkingLoaded.world) continue;
         const walkingResumed = walkingLoaded.world;
@@ -104,8 +99,9 @@ export async function bushObservationCase(page, output) {
         const looking = render(world); sample('対象へ向いて観察');
         require(equal(looking, render(world)), `${label}: 再描画が一致しない`);
 
-        const storage = memoryStorage(), saved = saveWorld(world, storage), loaded = loadWorld(storage);
-        require(saved.ok && Boolean(loaded.world), `${label}: 観察中の保存再開失敗 ${saved.error ?? loaded.error ?? ''}`);
+        const validation = validateWorld(world);
+        const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+        require(validation.ok && Boolean(loaded.world), `${label}: 観察中の保存再開失敗 ${validation.error ?? loaded.error ?? ''}`);
         if (!loaded.world) continue;
         const resumed = loaded.world;
         require(JSON.stringify(world) === JSON.stringify(resumed), `${label}: 観察中の再開で状態差`);

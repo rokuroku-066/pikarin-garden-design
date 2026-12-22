@@ -41,7 +41,7 @@ test('ふたりの記録は同じ群れで起きている間に増え、両方�
   assert.equal(minutesTogether(15), 180);
 });
 
-test('別の群れになった相手と再び同じ群れになった相手。光に還った子や旧版の記録は加えない', () => {
+test('別の群れになった相手と再び同じ群れになった相手。光に還った子の記録は加えない', () => {
   const { world, first, child } = storyGarden();
   world.friends.links.push({ a: 1, b: 2, times: 6, seen: 57600 }, { a: 1, b: 3, times: 6, seen: 57580 });
   const list = () => friendsOf(world, first);
@@ -53,9 +53,6 @@ test('別の群れになった相手と再び同じ群れになった相手。�
   assert.ok(list()[0].mutual);
   world.characters.pop();
   assert.equal(list().length, 1);
-  world.simulationVersion = 56;
-  delete world.friends;
-  assert.deepEqual(list(), []);
 });
 
 test('花が増えた直後の一組を自動観察に添え、カメラと字幕、世界を保つ', () => {

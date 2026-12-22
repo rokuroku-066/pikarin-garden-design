@@ -5,8 +5,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -20,7 +20,7 @@ function garden({ growth = 1, children = true } = {}) {
   const world = createWorld({ seed: 'branch-save-controlled', season: 'spring', climate: 'mild' });
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, moisture: .58, fertility: .9,
-    grass: .6, shade: 0, wear: 0, visits: 0, puddle: .2, footprints: 0, litter: 0, twigs: 0 });
+    grass: .6, shade: 0, wear: 0, visits: 0, puddle: .2, footprints: 0, twigs: 0 });
   world.trees = [{ id: 0, x: 14, y: 10, shape: 5, growth, fruit: 0, vitality: .95, exhaustion: .05 }];
   world.nextTreeId = 8; world.flowers = []; world.bushes = []; world.seeds = [];
   initializeTreeStructure(world.trees[0]);
@@ -81,12 +81,12 @@ test('新しい枝の出生順・追加情報を保存し、不正な親・方�
     const broken = structuredClone(current); mutate(broken[group][0]);
     const before = structuredClone(broken), raw = JSON.stringify(broken);
     assert.equal(validateWorld(broken).ok, false, `${group}/${name}`); assert.deepEqual(broken, before);
-    assert.equal(loadWorld(memoryStorage({ [SAVE_KEY]: raw })).world, null);
-    const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    assert.equal(loadWorld(memoryStorage({ primary: raw })).world, null);
+    const storage = memoryStorage({ primary: raw, backup });
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup'); assert.deepEqual(loaded.world, current);
     assert.equal(saveWorld(broken, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw); assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.equal(storage.primary, raw); assert.equal(storage.backup, backup);
   }
   for (const length of [NaN, Infinity, -Infinity]) {
     const broken = structuredClone(current); broken.trees[0].branches[2].length = length;

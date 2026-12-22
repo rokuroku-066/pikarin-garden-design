@@ -10,7 +10,7 @@ const GROWTH_INTERVAL = 200;
 export const GLOWING = 0.35;
 
 export function leaveLegacy(world, actor, flower) {
-  if (world.simulationVersion < 64 || !flower) return;
+  if (!flower) return;
   const c = actor.character;
   tileAt(world, c.x, c.y).legacyGlow = { id: actor.id, color: flower.color, strength: 1 };
   recordEventAt(world, 'legacy-glow', actor.id + '号の好きだった花の色が、土に残った。', c);

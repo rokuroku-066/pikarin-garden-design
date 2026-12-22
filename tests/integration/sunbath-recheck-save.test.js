@@ -6,15 +6,15 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { sunbathPose } from '../../src/character/sunbath-pose.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '陰になった日光浴の保存再開', season: 'spring' });
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: .6, moisture: .7, fertility: .7, wear: 0, visits: 0, puddle: 0,
-    footprints: 0, litter: 0, twigs: 0 });
+    footprints: 0, twigs: 0 });
   // 陰を手動で維持せず、以後の環境更新でも実在する3本が足元を覆う条件。
   world.trees = [[10, 10], [9, 10], [10, 9]].map(([x, y], id) => ({ id, x, y,
     shape: id * 111, growth: 1, vitality: 1, exhaustion: .05, fruit: 1 }));
@@ -25,7 +25,7 @@ function garden() {
   world.nextFlowerId = 1; world.bushes = []; world.seeds = [];
   Object.assign(world.nest, { x: 16, y: 12, leaves: 1.8, twigs: 2.4, comfort: .95, repairs: 19, dampExposure: .41 });
   world.abandonedNests = [{ x: 6, y: 4, leaves: 1.7, twigs: 2.2 }];
-  Object.assign(world.stats, { nestMoves: 2, nestBuilds: 26, leafHeaps: 8, inspections: 11 });
+  Object.assign(world.stats, { nestMoves: 2, nestBuilds: 26, inspections: 11 });
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     facing: 'front', action: 'sunbathe', intent: 'sunbathe', target: { x: 10, y: 10 },
     path: [], actionTicks: 18, moveCooldown: 0, lastDecisionTick: 560,

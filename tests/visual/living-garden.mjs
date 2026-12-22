@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createWorld } from '../../src/simulation/world.js';
-import { readGarden, seedGarden } from './saved-garden.mjs';
-import { waitUntil } from '../support/wait-until.js';
 
 export async function livingGardenCase(browser, origin, output) {
   const errors = [], checks = [];
@@ -12,17 +9,8 @@ export async function livingGardenCase(browser, origin, output) {
     try {
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
-      const world = createWorld();
-      world.simulationVersion = 63;
-      for (const key of ['invention', 'landscape', 'squares', 'coevolution']) delete world[key];
-      await seedGarden(page, origin, world);
       await page.goto(origin);
-      await page.locator('#settings').click({ timeout: 15000 });
-      await page.getByText('今の庭に新しい暮らしを取り入れる').click();
-      assert.equal((await readGarden(page)).world.simulationVersion, 63);
-      await page.getByText('計算版64に更新する').click();
-      await waitUntil(async () => (await readGarden(page)).world.simulationVersion === 64, '計算版の切り替え');
-      await page.keyboard.press('Escape');
+      await page.locator('#start-button:enabled').waitFor();
       const result = await page.evaluate(async compact => {
         const { createWorld, stepWorld } = await import('/src/simulation/world.js');
         const { createRenderer } = await import('/src/rendering/renderer.js');

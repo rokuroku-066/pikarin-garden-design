@@ -104,9 +104,6 @@ export async function appearanceCase(isolatedPage, output) {
             if (same(colored, cheek) || colored.some((v, i) => Boolean(v) !== Boolean(base[i]))) {
               throw new Error('黄色の濃淡が出ないか、輪郭が変わりました ' + label);
             }
-            if (!same(colored, frame(options, { ...look, appearance: { ...appearance, mark: 'star' } }))) {
-              throw new Error('古い記録の模様が残っています ' + label);
-            }
           }
         }
       }

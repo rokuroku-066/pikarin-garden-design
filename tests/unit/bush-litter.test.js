@@ -20,7 +20,7 @@ function nursery() {
   world.trees = []; world.flowers = []; world.seeds = [];
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', moisture: 0.34,
-    fertility: baseline, shade: 0, wear: 0, puddle: 0, litter: 0, twigs: 0 });
+    fertility: baseline, shade: 0, wear: 0, puddle: 0, twigs: 0 });
   world.bushes = [{ id: 0, x: 10, y: 10, shape: 431, kind: 0,
     growth: 1, vitality: 1, reserve: 0.65, phase: 'dormant', progress: 0 }];
   world.nextBushId = 1;
@@ -51,7 +51,6 @@ test('固定shapeから南縁を巡回し、水と範囲外を避け、全て不
     updateBushes(repeated, 0, cold);
     const [ex, ey] = fixture.expected, index = ey * world.width + ex;
     assert.ok(returned(world.tiles[index]) > 0, fixture.label);
-    assert.equal(world.tiles[index].litter, 0, fixture.label);
     near(returned(world.tiles[index]) + mass(plant), initial, fixture.label);
     assert.deepEqual(world.tiles.filter((_, i) => i !== index), tiles.filter((_, i) => i !== index), fixture.label);
     assert.equal(world.rngState, rng);
@@ -71,7 +70,6 @@ test('一定の健康な株と回復中の株は、時間や段階の進行だ�
   assert.ok(mass(recovering.bushes[0]) > initial);
   for (const world of [stable, recovering]) {
     assert.equal(returned(fallenAt(world)), 0);
-    assert.ok(world.tiles.every(tile => tile.litter === 0));
   }
 });
 
@@ -146,7 +144,6 @@ test('南縁の肥沃度の上限を守り、余りを別セルに移さない',
   tile.fertility = 0.95;
   const before = structuredClone(world.tiles);
   updateBushes(world, 1, warm);
-  assert.equal(tile.litter, 0);
   assert.equal(tile.fertility, 1);
   const index = 11 * world.width + 11;
   assert.deepEqual(world.tiles.filter((_, i) => i !== index), before.filter((_, i) => i !== index));
@@ -160,7 +157,6 @@ test('地面更新では減った葉がすぐ土に戻り、株を除いた後�
   const tile = fallenAt(world), fertility = tile.fertility;
   assert.ok(fertility > baseline);
   near(returned(tile) + mass(plant), initial, '失われた葉の量に応じて土が肥える');
-  assert.equal(tile.litter, 0);
   world.bushes = [];
   for (let i = 0; i < 40; i++) { world.tick += 20; updateGarden(world); }
   assert.equal(tile.fertility, fertility);

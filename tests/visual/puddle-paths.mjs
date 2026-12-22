@@ -10,7 +10,7 @@ export async function puddlePathsCase(page, output) {
     const { findPath, tileAt } = await import('/src/simulation/spatial.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const require = (condition, label) => { if (!condition) failures.push(label); };
@@ -20,7 +20,7 @@ export async function puddlePathsCase(page, output) {
     world.tick = 720; world.weather = 'sunny';
     world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.abandonedNests = [];
     for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .3,
-      wear: .1, visits: 0, moisture: .5, shade: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+      wear: .1, visits: 0, moisture: .5, shade: 0, puddle: 0, footprints: 0, twigs: 0 });
     Object.assign(world.nest, { x: 16, y: 10, leaves: .6, twigs: .6, dampExposure: 0 });
     Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
       action: 'walk', intent: 'sleep', target: { x: 16, y: 10 }, path: [], moveCooldown: 0,
@@ -64,10 +64,8 @@ export async function puddlePathsCase(page, output) {
       const visitedIndices = new Set(visited.map(p => p.y * state.width + p.x));
       require(state.tiles.every((t, i) => t.visits - initial.tiles[i].visits === (visitedIndices.has(i) ? 1 : 0)), `${kind}: 歩いていないセルへ訪問を記録`);
       require(visited.every(p => tileAt(state, p.x, p.y).wear > .14), `${kind}: 実歩行で道の表示量に達しない`);
-      const store = new Map(), storage = { getItem: k => store.get(k) ?? null,
-        setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
-      require(saveWorld(checkpoint.world, storage).ok, `${kind}: 途中保存失敗`);
-      const resumed = loadWorld(storage).world;
+      require(validateWorld(checkpoint.world).ok, `${kind}: 途中保存形式の検証失敗`);
+      const resumed = restoreWorld(JSON.parse(JSON.stringify(checkpoint.world))).world;
       require(!!resumed, `${kind}: 途中再開失敗`);
       if (resumed) {
         stepWorld(resumed, elapsed - checkpoint.tick);

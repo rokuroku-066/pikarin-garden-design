@@ -1,30 +1,11 @@
-import { restoreWorld, unsupportedVersion, validateWorld } from './storage.js';
+import { unsupportedVersion, validateWorld } from './storage.js';
+import { chooseSnapshot, readSnapshot, snapshot } from './snapshots.js';
 import { createWriter, openGardenDatabase, readSnapshots, requested, transact } from './database.js';
 import { decodeBackup, encodeBackup } from './backup.js';
 
 const UNAVAILABLE = 'ブラウザの保存領域を利用できません。';
 const READ_ONLY = '別のタブで庭を開いているため、閲覧専用です。';
 const FAILED = '保存できませんでした。ブラウザの保存容量や保存の許可を確認してください。';
-
-const timestamp = value => Number.isSafeInteger(value) && value >= 0;
-
-function snapshot(world, generation, now) {
-  return { generation, savedAt: now, world };
-}
-
-function readSnapshot(saved) {
-  if (!saved || !timestamp(saved.generation) || !saved.generation || !timestamp(saved.savedAt)) return null;
-  return restoreWorld(saved.world).world;
-}
-
-function chooseSnapshot({ primary, backup }) {
-  if (primary === undefined && backup === undefined) return { world: null, source: null, error: null };
-  const world = readSnapshot(primary);
-  if (world) return { saved: primary, world, source: 'primary' };
-  const fallback = readSnapshot(backup);
-  if (fallback) return { saved: backup, world: fallback, source: 'backup', unsupported: unsupportedVersion(primary?.world) };
-  return { error: '主保存と予備から庭を復元できませんでした。データを書き出すか、バックアップから復元してください。' };
-}
 
 export function createGardenSession({ onNotice = () => {}, onReadOnly = () => {} } = {}) {
   let database;

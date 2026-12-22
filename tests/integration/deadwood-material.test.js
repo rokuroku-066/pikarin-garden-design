@@ -11,7 +11,7 @@ test('倒木から実際に地面へ戻った小枝だけを採り、運んで�
   const world = createWorld({ seed: '倒木だけの材料循環', season: 'spring' });
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: 0.8, fertility: 0.5, shade: 0, wear: 0, grass: 0.5,
-    puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0, footprints: 0, twigs: 0 });
   world.trees = []; world.seeds = []; world.flowers = []; world.bushes = []; world.deadwood = [];
   world.tick = 600; world.weather = 'sunny';
   Object.assign(world.nest, { x: 10, y: 10, leaves: 1, twigs: 0, repairs: 0 });

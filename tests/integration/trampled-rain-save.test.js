@@ -4,8 +4,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function walking({ weather = 'rain', puddle = 0.68 } = {}) {
   const world = createWorld({ seed: '踏まれた庭の保存', climate: 'wet' });

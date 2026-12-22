@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { TICK_MS } from '../../src/core/config.js';
-import { stepWorld } from '../../src/simulation/world.js';
-import { garden53, previousGarden } from '../support/previous-garden.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 
 async function sparkCounts(page) {
   return page.evaluate(async () => {
@@ -59,8 +58,8 @@ async function replay(page, world) {
 }
 
 export async function habitMomentsCase(isolatedPage, screenshot, width) {
-  // 旧地図で覚えた実の持ち上げと、再開直後に覚える花へのおじぎを比べる。
-  const world = stepWorld(previousGarden(garden53()), 5999);
+  // すでに覚えた実の持ち上げと、再開直後に覚える花へのおじぎを比べる。
+  const world = stepWorld(createWorld(), 12005);
   const [actor] = world.characters;
   // 習得後に光に還った仲間の画面でも同じ絵を確認するため寿命までの時間だけ短縮。
   actor.ageTicks = actor.lifespan - 6;
@@ -80,9 +79,9 @@ export async function habitMomentsCase(isolatedPage, screenshot, width) {
     await press(page.locator('#memories'));
     await tab('癖と宝物');
     assert.equal(await bow.count(), 0);
-    assert.match(await fruit.textContent(), /二度.*3日目の昼.*晴れ/);
+    assert.match(await fruit.textContent(), /二度.*3日目の昼.*雨/);
     await page.clock.runFor(TICK_MS);
-    assert.match(await bow.textContent(), /ぺこり.*さんご色.*3日目の夕方.*くもり/);
+    assert.match(await bow.textContent(), /二度おじぎ.*あんず色.*6日目の朝.*晴れ/);
     assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     const original = await picture();
     stepWorld(world);

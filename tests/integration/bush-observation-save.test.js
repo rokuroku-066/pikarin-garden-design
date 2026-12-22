@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath } from '../../src/simulation/spatial.js';
 
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function observing(arrived = false) {
   const world = createWorld({ seed: 'bush-observation-resume' });
   world.tick = 600; world.weather = 'sunny';
   world.trees = []; world.flowers = []; world.seeds = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.7,
-    moisture: 0.52, fertility: 0.8, wear: 0, shade: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    moisture: 0.52, fertility: 0.8, wear: 0, shade: 0, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 30, y: 20, leaves: 1, twigs: 1, comfort: 1, dampExposure: 0 });
   world.bushes = [{ id: 0, x: 15, y: 10, shape: 5417, kind: 1, growth: 0.8,
     vitality: 0.8, reserve: 0.8, phase: 'bloom', progress: 0.2 }];
@@ -43,11 +43,11 @@ test('観察対象・目標・経路が壊れた現行版を保存せず、正�
     w => { w.character.path[0] = { x: 20, y: 20 }; },
   ]) {
     const broken = structuredClone(valid); mutate(broken);
-    const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+    const raw = JSON.stringify(broken), storage = memoryStorage({ primary: raw, backup });
     assert.equal(validateWorld(broken).ok, false, String(mutate));
     assert.equal(saveWorld(broken, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), raw);
-    assert.equal(storage.getItem(BACKUP_KEY), backup);
+    assert.equal(storage.primary, raw);
+    assert.equal(storage.backup, backup);
     const recovered = loadWorld(storage);
     assert.equal(recovered.source, 'backup');
     assert.deepEqual(recovered.world, valid);

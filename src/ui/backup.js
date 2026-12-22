@@ -1,3 +1,4 @@
+import { HEIGHT, SAVE_VERSION, SIMULATION_VERSION, WIDTH } from '../core/config.js';
 import { createRenderer } from '../rendering/renderer.js';
 
 export function download(blob, name) {
@@ -22,7 +23,9 @@ export function manageGarden(session, loaded) {
   panel.hidden = false;
   if (loaded.error) error.textContent = loaded.error;
   const locked = session.readOnly;
-  if (locked) byId('manage-info').textContent = 'ほかのタブで庭を開いています。そちらを閉じてから、もう一度開いてください。';
+  byId('manage-info').textContent = locked
+    ? 'ほかのタブで庭を開いています。そちらを閉じてから、もう一度開いてください。'
+    : `庭と思い出をひとつのファイルに保存できます。復元できるのは保存形式v${SAVE_VERSION}、計算版${SIMULATION_VERSION}、${WIDTH}×${HEIGHT}マスの庭です。`;
   file.disabled = byId('delete-button').disabled = locked;
 
   function confirm(action) {

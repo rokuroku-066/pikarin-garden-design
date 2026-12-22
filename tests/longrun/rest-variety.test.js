@@ -75,27 +75,20 @@ function summarize(samples) {
   return result;
 }
 
-test('3気候・2たねで初代の6日間の休息と次の行き先を計算版59・60で比べる', context => {
-  const before = [], after = [];
+test('3気候・2たねで初代の6日間の休息と次の行き先を調べる', context => {
+  const samples = [];
   for (const climate of ['mild', 'dry', 'wet']) {
     for (const seed of [DEFAULT_CONFIG.seed, 'wet-rain']) {
-      const world = createWorld({ climate, seed });
-      const previous = structuredClone(world);
-      previous.simulationVersion = 59;
-      world.simulationVersion = 60;
-      const old = observe(previous), current = observe(world);
-      context.diagnostic(JSON.stringify({ climate, seed, v59: summarize([old]), v60: summarize([current]) }));
-      for (const sample of [old, current]) {
-        assert.ok(sample.meals && sample.steps && sample.runs.some(run => run.action === 'sleep'));
-        assert.ok(sample.longestStay < TICKS_PER_DAY, '丸一日同じ場所に留まった');
-      }
-      before.push(old);
-      after.push(current);
+      const sample = observe(createWorld({ climate, seed }));
+      context.diagnostic(JSON.stringify({ climate, seed, ...summarize([sample]) }));
+      assert.ok(sample.meals && sample.steps && sample.runs.some(run => run.action === 'sleep'));
+      assert.ok(sample.longestStay < TICKS_PER_DAY, '丸一日同じ場所に留まった');
+      samples.push(sample);
     }
   }
-  // 天候や仲間の増え方が途中から異なるので、庭ごとの短縮は求めない。
-  const v59 = summarize(before), v60 = summarize(after);
-  context.diagnostic(JSON.stringify({ gardens: before.length, v59, v60 }));
-  assert.ok(v60.restSeconds.over30 < v59.restSeconds.over30, '6庭で同じ休息が30秒を超えて続く時間が減る');
-  assert.ok(v60.restSeconds.total < v59.restSeconds.total, '6庭の休息総時間が減る');
+  const summary = summarize(samples);
+  context.diagnostic(JSON.stringify({ gardens: samples.length, ...summary }));
+  for (const action of RESTS) {
+    assert.ok(Object.keys(summary[action].next).length > 1, action + 'を終えて複数の行動に移る');
+  }
 });

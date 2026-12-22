@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 test('花・雨・寝床・寄り道の壊れた保存を拒否し、正常データを守る', () => {
   for (const mutate of [
@@ -16,7 +16,7 @@ test('花・雨・寝床・寄り道の壊れた保存を拒否し、正常デ�
     w => { w.flowers[0].id = w.nextFlowerId; },
     w => { w.tiles[0].puddle = -1; },
     w => { delete w.tiles[0].footprints; },
-    w => { w.tiles[0].litter = NaN; },
+    w => { w.tiles[0].twigs = NaN; },
     w => { w.nest.leaves = NEST_MATERIAL_CAPACITY + 0.1; },
     w => { w.nest.repairs = 0.5; },
     w => { w.character.materialKind = 'stone'; },
@@ -28,11 +28,11 @@ test('花・雨・寝床・寄り道の壊れた保存を拒否し、正常デ�
     const world = createWorld({ seed: '追加状態の保存検査' });
     const storage = memoryStorage();
     assert.equal(saveWorld(world, storage).ok, true);
-    const raw = storage.getItem(SAVE_KEY);
+    const raw = storage.primary;
     mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), raw);
+    assert.equal(storage.primary, raw);
   }
 });
 

@@ -121,8 +121,6 @@ test('両端に離れた実を一軒分にまとめず、近くに実りが集�
   assert.ok(foragingGrounds(w, together).expansion > 0);
   const partial = supply({ x: 43, y: 35 }, { x: 45, y: 0 });
   assert.ok(foragingGrounds(w, partial).expansion > 0, '一軒の平均に届かなくても家族の食料は足りる');
-  w.simulationVersion = 61;
-  assert.ok(foragingGrounds(w, separated).expansion > 0, '旧版では庭全体の余りを合算する');
   assert.deepEqual(separated, before);
 });
 
@@ -143,8 +141,6 @@ test('満員での同居は食料だけでなく世代交代の余裕に応じ�
   assert.equal(busy.expansion, 0);
   Object.assign(w.nest, { leaves: 1, twigs: 1, comfort: 1 });
   assert.ok(nursery(w, w.nest, w.characters.slice(0, 3), busy).support > 0);
-  w.simulationVersion = 63;
-  assert.equal(grounds(11).expansion, 1);
 });
 
 test('縁が水浸しなら材料のある寝床の中央で子を迎え、敷面まで濡れたら見送る', () => {
@@ -163,21 +159,21 @@ test('縁が水浸しなら材料のある寝床の中央で子を迎え、敷�
   assert.equal(home(), null);
 });
 
-test('成木の根元と隣の木陰で雨水が引き、苗・木陰の外・以前の計算版では変わらない', () => {
+test('成木の根元と隣の木陰で雨水が引き、苗・木陰の外では変わらない', () => {
   const w = createWorld();
   const tree = w.trees[0];
   w.trees = [tree];
   const [under, open] = neighbors(w, tree.x, tree.y);
   const at = (world, point) => tileAt(world, point.x, point.y);
   for (const p of [tree, under, open]) Object.assign(at(w, p), { puddle: 0.6, shade: p === open ? 0 : 0.5 });
-  const old = structuredClone(w), sapling = structuredClone(w);
-  old.simulationVersion = 55;
+  const bare = structuredClone(w), sapling = structuredClone(w);
+  bare.trees = [];
   sapling.trees[0].growth = 0.4;
-  for (const world of [w, old, sapling]) updateGarden(world);
+  for (const world of [w, bare, sapling]) updateGarden(world);
   for (const p of [tree, under]) {
-    assert.ok(at(w, p).puddle < at(old, p).puddle);
-    assert.equal(at(sapling, p).puddle, at(old, p).puddle);
+    assert.ok(at(w, p).puddle < at(bare, p).puddle);
+    assert.equal(at(sapling, p).puddle, at(bare, p).puddle);
   }
-  assert.equal(at(w, open).puddle, at(old, open).puddle);
-  assert.deepEqual(w.hydrology, old.hydrology);
+  assert.equal(at(w, open).puddle, at(bare, open).puddle);
+  assert.deepEqual(w.hydrology, bare.hydrology);
 });

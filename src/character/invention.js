@@ -19,9 +19,8 @@ import { compareScene, compose, discourage, learn, notice, observeMethod, usesTw
 const MARK_LIMIT = 16;
 const CALL_LENGTH = 60;
 const RETENTION = TICKS_PER_DAY * 4;
-const enabled = world => world.simulationVersion >= 64;
 const pioneer = (world, actor) => hashString(world.config.seed + ':pioneer:' + actor.id) % 9 === 0;
-const learner = (world, actor) => actor && enabled(world) && world.invention?.learners.find(row => row.id === actor.id);
+const learner = (world, actor) => actor && world.invention?.learners.find(row => row.id === actor.id);
 const labels = {
   walk: '道を探す', dance: '回る', sun: '日を浴びる', call: '光で呼ぶ', glow: '花に光を分ける',
   pick: '小枝を拾う', carry: '小枝を運ぶ', line: '小枝を並べる', cross: '小枝を組む', repair: '寝床を直す',
@@ -42,7 +41,7 @@ const safe = world => world.weather !== 'rain' && dayInfo(world).phase !== '夜'
   && !world.group?.split?.builders.includes(world.actor.id);
 
 export function initializeInvention(world) {
-  if (enabled(world)) world.invention = { learners: [], marks: [], calls: [] };
+  world.invention = { learners: [], marks: [], calls: [] };
 }
 
 export function inventionPlaceScore(world, p, tile) {
@@ -306,7 +305,6 @@ export function inventionSummary(world, actor) {
 }
 
 export function updateInvention(world) {
-  if (!enabled(world)) return;
   const { invention, tick, characters } = world;
   const lives = item => characters.some(actor => actor.id === item.id);
   if (invention.learners.length > characters.length || world.population.history.at(-1)?.deathTick === tick) {
@@ -372,7 +370,6 @@ function validTask(row, c, watch, person) {
 }
 
 export function validInvention(world) {
-  if (!enabled(world)) return true;
   const data = world.invention;
   const count = n => Number.isSafeInteger(n) && n >= 0;
   const past = tick => count(tick) && tick <= world.tick;

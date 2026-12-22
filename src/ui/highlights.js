@@ -113,7 +113,7 @@ export function chooseHighlight(camera, world) {
   if (guest) shots.push(guest);
   const night = nightHighlight(world, tour) ?? moonHighlight(world, tour);
   if (night) shots.push(night);
-  const wave = world.simulationVersion >= 57 && world.seasons?.wave;
+  const wave = world.seasons.wave;
   if (wave) {
     const active = world.flowers.filter(f => {
       const age = waveAge(wave, f.id, world.tick);

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepWorld } from '../../src/simulation/world.js';
 
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { furnishingWorld, atNestWork } from '../support/nest-furnishing-fixtures.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function roofWorld() {
   const world = furnishingWorld();
@@ -46,10 +46,10 @@ test('CHECK-90: 屋根の不足/過量/葉内訳と不正工程を拒否し、�
   ];
   for (const mutate of invalid) {
     const world = roofWorld(); mutate(world);
-    const storage = memoryStorage({ [SAVE_KEY]: 'preserve', [BACKUP_KEY]: 'backup' });
+    const storage = memoryStorage({ primary: 'preserve', backup: 'backup' });
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false, String(mutate));
-    assert.equal(storage.getItem(SAVE_KEY), 'preserve'); assert.equal(storage.getItem(BACKUP_KEY), 'backup');
+    assert.equal(storage.primary, 'preserve'); assert.equal(storage.backup, 'backup');
   }
   const unsupported = roofWorld(); unsupported.nest.furnishings.frame = 0;
   unsupported.abandonedNests = [{ x: 2, y: 2, leaves: .2, twigs: 0,

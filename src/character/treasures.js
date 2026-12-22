@@ -101,7 +101,7 @@ export function updateTreasures(world) {
   if (t.items.length && canView(world)) {
     if (t.items.some(item => item.viewedAt !== undefined && tick - item.viewedAt < VIEW_INTERVAL)) return;
     const item = t.items.reduce((a, b) => (a.viewedAt ?? -1) <= (b.viewedAt ?? -1) ? a : b);
-    if (world.simulationVersion >= 59) tieBead(world, item);
+    tieBead(world, item);
     item.viewedAt = tick;
     t.viewing = { kind: item.kind, until: tick + VIEW_TICKS };
     const bead = newTreasureBead(world);
@@ -122,7 +122,7 @@ export function updateTreasures(world) {
 function validBeads(world, item) {
   const { beads, viewedAt } = item;
   if (beads === undefined) return true;
-  if (world.simulationVersion < 59 || viewedAt === undefined
+  if (viewedAt === undefined
     || !Array.isArray(beads) || !beads.length || beads.length > MAX_BEADS) return false;
   let after = item.tick;
   for (const bead of beads) {

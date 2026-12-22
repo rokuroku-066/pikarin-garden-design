@@ -11,16 +11,16 @@ export async function nestWorkCase(page, output) {
     const { updateNestComfort } = await import('/src/simulation/homes.js');
     const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
     const { plantLeafStock } = await import('/src/character/plant-leaves.js');
-    const { validateWorld, saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], scenes = [], poses = [], episodes = [], renderChecks = [];
     const check = (ok, label) => { if (!ok && failures.length < 80) failures.push(label); };
     const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     const samePixel = (a, b, p) => [0, 1, 2, 3].every(c => a[p + c] === b[p + c]);
-    const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
     const restored = world => {
-      const store = memory(); check(saveWorld(world, store).ok, '途中状態の実保存');
-      const loaded = loadWorld(store); check(loaded.world && !loaded.error, '途中状態の実読込');
+      check(validateWorld(world).ok, '途中状態の保存形式');
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(loaded.world && !loaded.error, '途中状態の復元');
       return loaded.world;
     };
     const aw = 96, ah = 88, ax = 48, ay = 64;
@@ -126,7 +126,7 @@ export async function nestWorkCase(page, output) {
       w.tick = 601; w.weather = 'sunny'; w.weatherTicks = 1000;
       w.trees = []; w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       for (const t of w.tiles) Object.assign(t, { terrain: 'land', shore: false, grass: .2, moisture: .5, fertility: .4,
-        shade: 0, wear: 0, visits: 0, footprints: 0, puddle: 0, litter: 0, twigs: 0 });
+        shade: 0, wear: 0, visits: 0, footprints: 0, puddle: 0, twigs: 0 });
       Object.assign(w.nest, { ...home, leaves: 1.6, twigs: 1.6, repairs: 0, dampExposure: 0 }); updateNestComfort(w);
       Object.assign(w.character, { ...source, previousX: source.x, previousY: source.y, facing: 'right', action: 'gather', intent: 'gather',
         target: { ...source }, path: [], actionTicks: 0, moveCooldown: 0, carrying: null, carryingFrom: null, materialKind: kind,
@@ -239,7 +239,7 @@ export async function nestWorkCase(page, output) {
           const pixels = render(sample.world); check(equal(pixels, render(sample.world)), `${size}/${sample.kind}/${sample.label}: 全画面再描画`);
           if (sample.label === 'build-12') {
             const loaded = restored(sample.world);
-            if (loaded) check(equal(pixels, render(loaded)), `${size}/${sample.kind}: 実保存再開後の全画面一致`);
+            if (loaded) check(equal(pixels, render(loaded)), `${size}/${sample.kind}: JSONからの再開後の全画面一致`);
           }
           const options = { ...sample.world.character, visualTime: 0, moving: sample.world.character.path.length > 0,
             emotion: sample.label.endsWith('completed') ? 'proud' : null,
@@ -331,7 +331,7 @@ export async function nestWorkCase(page, output) {
       } finally { document.createElement = originalCreate; }
     }
     return { failures, poses, episodes, renderChecks, actorDraws, scenes,
-      scope: '制御配置・実stepWorldと実保存再開。全進捗の原形/束/時刻不変、通常compactの全画面再現と遮蔽。' };
+      scope: '制御配置・実stepWorldとJSONからの再開。全進捗の原形/束/時刻不変、通常compactの全画面再現と遮蔽。' };
   });
   await mkdir(output, { recursive: true });
   for (const scene of facts.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));

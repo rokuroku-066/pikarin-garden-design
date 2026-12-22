@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { validateWorld } from '../../src/persistence/storage.js';
@@ -17,7 +17,7 @@ async function controlled(page) {
     const { releaseFlowerSeeds } = await import('/src/simulation/dispersal.js');
     const { updateFlowers } = await import('/src/simulation/ecology.js');
     const { neutralHeritage } = await import('/src/simulation/heritage.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, message) => { if (!ok && failures.length < 60) failures.push(message); };
@@ -43,7 +43,7 @@ async function controlled(page) {
         const cell = world.tiles[y * world.width + x], water = x >= 27 && y >= 4 && y <= 24;
         Object.assign(cell, { terrain: water ? 'water' : 'land', shore: false,
           grass: water ? 0 : .15, moisture: water ? 1 : .52, fertility: .8, shade: 0,
-          wear: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0, shallow: 0 });
+          wear: 0, twigs: 0, puddle: 0, footprints: 0, shallow: 0 });
       }
       for (let y = 4; y <= 24; y++) world.tiles[y * world.width + 26].shore = true;
       Object.assign(world.nest, { x: 18, y: 20 });
@@ -55,10 +55,9 @@ async function controlled(page) {
       return world;
     };
     const resume = world => {
-      const data = new Map(), storage = { getItem: key => data.get(key) ?? null,
-        setItem: (key, value) => data.set(key, String(value)) };
-      const saved = saveWorld(world, storage), loaded = loadWorld(storage);
-      check(saved.ok && Boolean(loaded.world), `保存再開: ${saved.error ?? loaded.error ?? ''}`);
+      const validation = validateWorld(world);
+      const loaded = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(validation.ok && Boolean(loaded.world), `保存再開: ${validation.error ?? loaded.error ?? ''}`);
       if (loaded.world) check(JSON.stringify(loaded.world) === JSON.stringify(world), '保存で世界/RNGが変わる');
       return loaded.world;
     };
@@ -118,24 +117,6 @@ async function controlled(page) {
         if (previous) check(difference(previous, pixels).length > 30, `${size}: 浅瀬${shallow}の幅`);
         previous = pixels;
       }
-      const winter = fixture(); winter.config.season = 'winter'; winter.weather = 'rain';
-      winter.simulationVersion = 56;
-      delete winter.seasons;
-      winter.nest.leaves = 1.8; winter.nest.twigs = 1.2;
-      winter.tiles[12 * winter.width + 10].footprints = .7;
-      for (let i = 0; i < 80; i++) updateHydrology(winter);
-      check(winter.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${size}: 旧版では冬の雨でも雪項目を作らない`);
-      check(winter.hydrology.level > .4 && winter.tiles.some(cell => cell.shallow > 0), `${size}: 冬の雨も池と浅瀬へ届く`);
-      rainStrokes = 0;
-      const winterPixels = capture('winter rain v56', winter, winter.nest);
-      check(rainStrokes > 0, `${size}: 旧版は冬にも雨線を描く`);
-      // 旧値を渡す描画単独の診断。現行保存では拒否され、表示へも作用しない。
-      const obsolete = structuredClone(winter);
-      for (const cell of obsolete.tiles) cell.snow = cell.terrain === 'land' ? .8 : 0;
-      check(equal(winterPixels, render(obsolete)), `${size}: 旧雪値が地面/足跡/寝床を再表示しない`);
-      const restoredWinter = resume(winter);
-      if (restoredWinter) check(equal(winterPixels, render(restoredWinter)), `${size}: 冬の雨の保存再開一致`);
-
       const snow = fixture(); snow.config.season = 'winter'; snow.weather = 'rain';
       rainStrokes = 0;
       const startSnow = render(snow);
@@ -151,6 +132,7 @@ async function controlled(page) {
       for (let i = 0; i < 44; i++) { rain.tick += 20; updateSeasons(rain); updateHydrology(rain); }
       check(rain.tiles.some(cell => !cell.shore && cell.shallow > .3), `${size}: 岸を越える増水`);
       capture('flood', rain, { x: 25, y: 12 });
+      check(rainStrokes > 0, size + ': 雨線を描く');
       const sunny = fixture(); sunny.weather = 'rain'; updateSeasons(sunny);
       sunny.weather = 'sunny'; sunny.tick++; updateSeasons(sunny); sunny.tick += 32;
       const rainbow = capture('rainbow', sunny, { x: 24, y: 7 });
@@ -248,20 +230,6 @@ async function naturalSnapshots(output) {
   const observations = [], snapshots = [];
   const folder = resolve(output, 'emergence-natural');
   await mkdir(folder, { recursive: true });
-  // 描画だけの改良では、確認済みの自然保存を再利用し新しい実行日数へ加算しない。
-  if (process.env.EMERGENCE_REUSE_NATURAL === '1') {
-    const recorded = JSON.parse(await readFile(resolve(folder, 'observations.json'), 'utf8'));
-    for (const observation of recorded) for (const label of observation.captured) {
-      const name = `${observation.climate}-${label}`;
-      const raw = await readFile(resolve(folder, `${name}.json`), 'utf8');
-      const world = JSON.parse(raw);
-      const result = validateWorld(world);
-      assert.equal(result.ok, true, `${name}: ${result.error}`);
-      snapshots.push({ name, world });
-    }
-    return { observations: recorded, snapshots, source: 'saved-natural-states',
-      note: '記録された頻度は収録当時の計算版。現行の自然頻度とは扱わない。' };
-  }
   for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed: 'ぴかりんの庭', climate, terrain: 'waterside' });
     const samples = [], captured = new Set();
@@ -274,7 +242,6 @@ async function naturalSnapshots(output) {
       stepWorld(world, 400);
       const result = validateWorld(world);
       assert.equal(result.ok, true, `${climate}/${world.tick}: ${result.error}`);
-      assert.ok(world.tiles.every(cell => !Object.hasOwn(cell, 'snow')), `${climate}: 旧式のマスごとの積雪量は持たない`);
       const sample = { tick: world.tick, day: world.tick / TICKS_PER_DAY,
         seeds: world.flowerSeeds.length, flyingSeeds: world.flowerSeeds.filter(seed => seed.flight > 0).length,
         flyingButterflies: world.butterflies.filter(b => b.phase === 'wander' || b.phase === 'leave'
@@ -294,9 +261,8 @@ async function naturalSnapshots(output) {
       maxShallow: Math.max(...samples.map(sample => sample.shallow)),
       stats: world.stats, samples });
   }
-  for (const snapshot of snapshots) await writeFile(resolve(folder, `${snapshot.name}.json`), JSON.stringify(snapshot.world));
   await writeFile(resolve(folder, 'observations.json'), JSON.stringify(observations, null, 2));
-  return { observations, snapshots, source: 'new-natural-run' };
+  return { observations, snapshots };
 }
 
 async function naturalImages(page, snapshots) {
@@ -327,7 +293,6 @@ export async function emergenceCase(page, output) {
   const images = await naturalImages(page, natural.snapshots);
   for (const scene of images.scenes) await writeFile(resolve(output, `${scene.name}.png`), Buffer.from(scene.data.split(',')[1], 'base64'));
   const result = { failures: [...facts.failures, ...images.failures], controlled: facts.checks,
-    naturalSource: natural.source, naturalNote: natural.note,
     natural: natural.observations.map(({ samples, ...summary }) => summary),
     scenes: [...facts.scenes, ...images.scenes].map(scene => scene.name) };
   await writeFile(resolve(output, 'emergence-results.json'), JSON.stringify(result, null, 2));

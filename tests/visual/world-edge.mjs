@@ -25,7 +25,7 @@ export async function worldEdgeCase(page, output) {
       w.tick = 600; w.weather = 'sunny'; w.weatherTicks = 1000;
       w.trees = []; w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: .5, fertility: .6,
-        grass: .3, shade: 0, wear: .1, footprints: 0, litter: 0, twigs: .2, puddle: 0 });
+        grass: .3, shade: 0, wear: .1, footprints: 0, twigs: .2, puddle: 0 });
       Object.assign(w.nest, { x: 22, y: 22, leaves: 2.4, twigs: 2.4, comfort: 1, dampExposure: 0 });
       Object.assign(w.character, { x: 12, y: 12, previousX: 12, previousY: 12, facing: 'front', action: 'rest', intent: 'rest',
         target: null, path: [], actionTicks: 0, carrying: null, carryingFrom: null, materialKind: null,

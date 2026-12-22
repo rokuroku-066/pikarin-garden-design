@@ -21,7 +21,7 @@ const at = (a, b) => !!a && !!b && !distance(a, b);
 const dry = (world, p) => surfaceWater(tileAt(world, p.x, p.y)) <= 0.22;
 
 export function initializeSettlements(world) {
-  if (world.simulationVersion >= 57) world.settlements = [];
+  world.settlements = [];
 }
 
 export function construction(world, id) {
@@ -70,7 +70,7 @@ export function renovationMaker(world, id) {
 }
 
 export function renovationSite(world, id) {
-  if (world.simulationVersion < 58 || !id) return null;
+  if (!id) return null;
   return world.settlements?.find(site => {
     const last = site.renovations?.at(-1);
     return site.renovator?.id === id || last?.id === id && world.tick - last.tick < 32;
@@ -132,7 +132,6 @@ function updateRenovation(world, site) {
 
 function validRenovations(world, site, lastDay) {
   const { renovations: work, renovator: job } = site;
-  if (world.simulationVersion < 58) return work === undefined && job === undefined;
   if (!Array.isArray(work) || work.length > ADDITIONS.length) return false;
   if (site.parts.length < PARTS.length) return !work.length && job === null;
   // 先頭の増築が順に押し出されるので、未交換の箇所は交換した数から始まる。
@@ -211,7 +210,7 @@ function selectSite(world) {
 // 寝床の敷面に余った材料だけを使う。枕や屋根を解体して持ち出さない。
 export function tryConstruction(world, start) {
   const { actor, group, character: c, nest, settlements } = world;
-  if (world.simulationVersion < 57 || !actor || stageOf(actor) !== 'adult' || group.split || c.carrying
+  if (!actor || stageOf(actor) !== 'adult' || group.split || c.carrying
     || c.hunger >= 40 || c.energy < 45 || c.light < 50 || world.weather === 'rain' || !daylight(world)
     || distance(c, nest) > 8 || world.social.task || world.social.invitationUntil > world.tick) return false;
   // 採食先を見失っている間は、補修後の余りも寝床に残す。
@@ -229,8 +228,7 @@ export function tryConstruction(world, start) {
   if (!start(world, 'build', target)) return false;
   if (!site) {
     site = { ...point(target), home: point(nest), groupId: group.id, kind: design(world, nest),
-      parts: [], materialTraits: materialProfile() };
-    if (world.simulationVersion >= 58) Object.assign(site, { renovations: [], renovator: null });
+      parts: [], materialTraits: materialProfile(), renovations: [], renovator: null };
     settlements.push(site);
   }
   site.builder = actor.id;
@@ -276,13 +274,12 @@ export function deliverConstruction(world) {
 
 // 手元の束は通常の建築中断・死亡処理が精算する。ここでは現地に届いた分だけを扱う。
 export function updateSettlements(world) {
-  if (world.simulationVersion < 57) return;
   for (let i = world.settlements.length - 1; i >= 0; i--) {
     const site = world.settlements[i];
     const home = world.nests.find(n => n.id === site.groupId);
     if (site.builder && !underway(site, world.characters.find(a => a.id === site.builder))) site.builder = null;
     if (at(home, site.home) && (site.parts.length || site.builder)) {
-      if (world.simulationVersion >= 58 && site.parts.length === PARTS.length) updateRenovation(world, site);
+      if (site.parts.length === PARTS.length) updateRenovation(world, site);
       continue;
     }
     if (site.parts.length) returnNestMaterials(world, {
@@ -294,7 +291,6 @@ export function updateSettlements(world) {
 }
 
 export function validateSettlements(world) {
-  if (world.simulationVersion < 57) return true;
   const sites = world.settlements;
   if (!Array.isArray(sites) || sites.length > world.groups.length) return false;
   const level = n => Number.isFinite(n) && n >= 0 && n <= 1;

@@ -5,8 +5,7 @@ import { describeAction } from '../../src/ui/narrative.js';
 import { rememberSuccess } from '../../src/character/experience.js';
 import { createCharacterMotion } from '../../src/rendering/motion.js';
 import { createObservationUI } from '../../src/ui/observation.js';
-import { saveWorld, loadWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function budObservation() {
   const world = createWorld({ seed: '眺めているつぼみの字幕' });
@@ -96,7 +95,7 @@ test('同tickで補間が終わっても、共有poseから行動文とariaが�
   assert.equal(JSON.stringify(world), before);
 });
 
-test('到着した同じ小花のつぼみだけを伝え、旧隣接と横3セル・雨中観察でも世界を変えない（CHECK-66）', () => {
+test('到着した同じ小花のつぼみだけを伝え、隣接と横3セル・雨中観察でも世界を変えない（CHECK-66）', () => {
   for (const [x, y] of [[10, 9], [9, 10], [11, 10], [10, 11], [10, 10], [7, 10], [13, 10]]) {
     for (const weather of ['sunny', 'rain']) {
       const world = budObservation(); world.weather = weather;
@@ -109,7 +108,7 @@ test('到着した同じ小花のつぼみだけを伝え、旧隣接と横3セ�
   }
 });
 
-test('補間・未到着・不明ID・花後・別対象では、近くのつぼみを推測せず従来の文を保つ', () => {
+test('補間・未到着・不明ID・花後・別対象では、近くのつぼみを推測せず行動に合った文を出す', () => {
   const cases = [
     ['補間中', () => {}, { moving: true }, '花のそばへ寄り道'],
     ['歩行中', w => { w.character.action = 'walk'; }, undefined, '花のそばへ寄り道'],

@@ -5,7 +5,6 @@ import { restoreWorld } from '../../src/persistence/storage.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { ADULT_AGE } from '../../src/simulation/actors.js';
 import { stepWorld } from '../../src/simulation/world.js';
-import { PHOTO_LABEL_HEIGHT } from '../../src/ui/backup.js';
 import { familyStory, familyStories } from '../../src/ui/family-story.js';
 import { photoCrop, previousSeasonPhoto } from '../../src/ui/year-photos.js';
 import { storyGarden } from '../support/story-garden.js';
@@ -105,11 +104,6 @@ test('地図の四隅でも撮影範囲はそろい、写真の説明欄が写�
   const layout = gardenSceneLayout(world);
   const full = photoCrop(layout);
   assert.equal(full.height, layout.pixelHeight);
-  const old = photoCrop(layout, null, true);
-  assert.equal(old.height, full.height - PHOTO_LABEL_HEIGHT);
-  assert.equal(photoCrop(layout, { x: 0, y: world.height - 1 }, true), null);
-  const near = photoCrop(layout, { x: 0, y: world.height - 3 }, true);
-  assert.equal(near.y + near.height, old.height);
   const center = photoCrop(layout, world.nest);
   for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
     const area = photoCrop(layout, { x, y });

@@ -4,8 +4,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resting(action = 'sleep', elapsed = 279) {
   const w = createWorld(), c = w.character;
@@ -43,12 +42,11 @@ test('十分に眠ると夜でも活動を再開し、近くの蛍がいれば�
   assert.ok(!w.diary.some(e => e.type === 'chase-firefly'));
 });
 
-test('短い眠りや体調不良、雨、明け方、旧版では新しい起床判定で目を覚まさない', () => {
+test('短い眠りや体調不良、雨、明け方には早めに目を覚まさない', () => {
   for (const change of [
     w => w.character.actionTicks = 259, w => w.character.energy = 96,
     w => w.characters[0].health = 75, w => w.characters[0].ageTicks = 100,
     w => w.character.light = 30, w => w.weather = 'rain', w => w.tick = 2100,
-    w => w.simulationVersion = 59,
     w => { w.character.hunger = 50; w.trees = []; },
   ]) {
     const w = resting();
@@ -114,7 +112,7 @@ test('日光浴は実際に光を蓄えてから切り上げ、雨の下でも�
     c.sunbathRecorded = true;
     c.sunbathGain = 9;
     for (const change of [
-      v => v.simulationVersion = 59, v => v.character.light = 55, v => v.character.actionTicks = 98,
+      v => v.character.light = 55, v => v.character.actionTicks = 98,
       v => Object.assign(v.character, { sunbathGain: 0, sunbathRecorded: false }),
     ]) {
       const copy = structuredClone(w);

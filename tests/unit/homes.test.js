@@ -5,7 +5,7 @@ import { stepCharacter } from '../../src/character/behavior.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { MAX_ABANDONED_NESTS } from '../../src/core/config.js';
-import { initializeHomes, updateHomeExperience, relocationCandidates, canRelocateTo,
+import { updateHomeExperience, relocationCandidates, canRelocateTo,
   completeRelocation, updateAbandonedNests, neutralArchitecture } from '../../src/simulation/homes.js';
 
 const HOME = { x: 10, y: 10 };
@@ -17,7 +17,7 @@ function garden() {
   const world = createWorld({ seed: '寝床の移転を確認', season: 'spring' });
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: 0, shade: 0, wear: 0, moisture: 0.5, fertility: 0.3, puddle: 0,
-    footprints: 0, litter: 0, twigs: 0 });
+    footprints: 0, twigs: 0 });
   world.trees = []; world.flowers = []; world.bushes = [];
   world.tick = 600; world.weather = 'sunny';
   Object.assign(world.nest, HOME, { leaves: 0.8, twigs: 0.6, repairs: 7, dampExposure: 0.8 });
@@ -50,19 +50,11 @@ function arrived(world, point = DESTINATION) {
     target: { ...point }, path: [], action: 'relocate', intent: 'relocate', actionTicks: 32 });
 }
 
-test('旧世界の初期化は追加状態だけを補い、経験・旧居・乱数を作り直さない', () => {
-  const world = garden();
-  delete world.nest.dampExposure; delete world.abandonedNests; delete world.stats.nestMoves;
-  const expected = structuredClone(world);
-  expected.nest.dampExposure = 0; expected.abandonedNests = []; expected.stats.nestMoves = 0;
-  initializeHomes(world);
-  assert.deepEqual(world, expected);
-  world.nest.dampExposure = 0.7;
-  world.stats.nestMoves = 2;
-  world.abandonedNests = [{ x: 2, y: 2, leaves: 0.4, twigs: 0.2 }];
-  const initialized = structuredClone(world);
-  initializeHomes(world);
-  assert.deepEqual(world, initialized);
+test('寝床は濡れや移転の記録、旧居のない状態で始まる', () => {
+  const world = createWorld();
+  assert.equal(world.nest.dampExposure, 0);
+  assert.deepEqual(world.abandonedNests, []);
+  assert.equal(world.stats.nestMoves, 0);
 });
 
 test('寝床の濡れは近傍2セルで経験し、離れた場所からは推測しない', () => {
@@ -145,10 +137,6 @@ test('他家や建設予定地の隣には引っ越せるが、同じ敷地に�
     Object.assign(planned ? site : neighbor, DESTINATION);
     assert.equal(completeRelocation(world), false);
     assert.equal(world.stats.nestMoves, 0);
-
-    world.simulationVersion = 60;
-    Object.assign(planned ? site : neighbor, { x: 15 });
-    assert.equal(canRelocateTo(world, DESTINATION), false);
   }
 });
 
@@ -395,7 +383,7 @@ test('旧居の上限超過では最古の材料だけを元の地面へ戻し�
     { x: 4, y: 1, leaves: 0.6, twigs: 0.5 },
   ];
   const oldGround = tileAt(world, 1, 1);
-  Object.assign(oldGround, { litter: 0, twigs: 0.95, fertility: 0.3 });
+  Object.assign(oldGround, { twigs: 0.95, fertility: 0.3 });
   const surviving = structuredClone(world.abandonedNests.slice(1));
   arrived(world);
   assert.equal(completeRelocation(world), true);
@@ -403,10 +391,8 @@ test('旧居の上限超過では最古の材料だけを元の地面へ戻し�
   assert.deepEqual(world.abandonedNests.slice(0, 3), surviving);
   assert.deepEqual(world.abandonedNests[3], { ...HOME, leaves: 0.8, twigs: 0.6,
     architecture: neutralArchitecture(), materialTraits: { leafWidth: .5, branchSpread: .5 } });
-  assert.equal(oldGround.litter, 0); assert.equal(oldGround.twigs, 1);
+  assert.equal(oldGround.twigs, 1);
   close(oldGround.fertility, 0.3 + (0.3 + 0.15) * 0.06);
-  assert.equal(tileAt(world, HOME.x, HOME.y).litter, 0);
-  assert.equal(tileAt(world, DESTINATION.x, DESTINATION.y).litter, 0);
 });
 
 test('上限いっぱいでも旧居の再利用を先に除き、その場の材料だけを引き継ぐ', () => {
@@ -431,7 +417,7 @@ test('上限いっぱいでも旧居の再利用を先に除き、その場の�
   const materialAfter = world.nest.leaves + world.nest.twigs
     + world.abandonedNests.reduce((sum, site) => sum + site.leaves + site.twigs, 0);
   close(materialAfter, materialBefore, '材料の総量を保存する');
-  assert.equal(world.tiles.reduce((sum, tile) => sum + tile.litter + tile.twigs, 0), 0);
+  assert.equal(world.tiles.reduce((sum, tile) => sum + tile.twigs, 0), 0);
 });
 
 test('旧居は雨の時ほど早く風化し、失われた量だけ同じセルの土へ戻る', () => {
@@ -445,7 +431,6 @@ test('旧居は雨の時ほど早く風化し、失われた量だけ同じセ�
     close(world.abandonedNests[0].leaves, 0.4 - leavesLost);
     close(world.abandonedNests[0].twigs, 0.3 - twigsLost);
     close(tileAt(world, 2, 2).fertility, 0.3 + (leavesLost + twigsLost) * 0.06);
-    assert.equal(tileAt(world, 2, 2).litter, 0);
     assert.deepEqual(world.nest, beforeNest);
     assert.equal(world.rngState, rng);
   }

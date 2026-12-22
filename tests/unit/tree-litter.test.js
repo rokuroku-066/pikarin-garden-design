@@ -11,7 +11,7 @@ function garden(direction = null, length = 1) {
   world.tick = 612; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .65, fertility: baseline, grass: .5, shade: 0, wear: 0,
-    litter: 0, twigs: .2, puddle: 0, footprints: 0 });
+    twigs: .2, puddle: 0, footprints: 0 });
   world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
   const tree = { id: 0, x: 10, y: 10, growth: 1, vitality: 1, exhaustion: .2, fruit: 2, shape: 1234 };
   initializeTreeStructure(tree);
@@ -49,7 +49,6 @@ test('主枝だけの木と長さ0の子枝では、根元と上下左右に同�
         close(tileAt(world, x, y).fertility - baseline, center * .6);
       }
       close(total(world), center * 3.4);
-      assert.ok(world.tiles.every(tile => tile.litter === 0));
     }
     assert.deepEqual(zero.tiles, main.tiles);
     assert.equal(zero.rngState, main.rngState);

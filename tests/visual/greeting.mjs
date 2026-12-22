@@ -4,21 +4,19 @@ import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { TICK_MS } from '../../src/core/config.js';
 
 export async function greetingCase(isolatedPage, screenshot, width) {
-  // 保存版52の親子が水辺で出会う場面。子は小石を持ち帰る途中。
-  const world = createWorld();
-  world.simulationVersion = 52;
-  stepWorld(world, 13271);
+  // 親子が出会う場面。子は小石を持ち帰る途中。
+  const world = stepWorld(createWorld(), 6071);
   const compact = width < 384;
   const scene = gardenSceneLayout(world, { compact });
   const pair = scene.figures.filter(f => f.wave);
   assert.equal(pair.length, 2);
-  assert.equal(world.characters.find(a => a.id === 4).treasures.carrying.kind, 'stone');
+  assert.equal(world.characters.find(a => a.id === 3).treasures.carrying.kind, 'stone');
   const { page, context } = await isolatedPage({ width, height: 800 }, {
     world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
   });
   try {
     const caption = page.locator('#current-action');
-    assert.match(await caption.textContent(), /1号.*子の4号と、手を振って/);
+    assert.match(await caption.textContent(), /1号.*子の3号と、手を振って/);
     const facts = await page.locator('#garden').evaluate((canvas, figures) => {
       const box = canvas.getBoundingClientRect();
       const scale = box.width / canvas.width;

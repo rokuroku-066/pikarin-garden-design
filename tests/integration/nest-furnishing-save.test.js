@@ -4,8 +4,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 
 import { FURNISHING_TASKS } from '../../src/simulation/nest-furnishing.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const empty = () => ({ pillow: 0, mat: 0, frame: 0, decor: 0, roof: 0, loft: 0, order: 0 });
 
@@ -22,7 +22,7 @@ function furnished() {
   world.tick = 601; world.weather = 'sunny';
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .8,
-    moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 14, y: 10, leaves: 2, twigs: 2, repairs: 3, dampExposure: 0,
     furnishings: { pillow: .16, mat: .12, frame: .24, decor: .08, roof: 0, loft: .2, order: .2 } });
   Object.assign(world.character, { x: 14, y: 9, previousX: 14, previousY: 9,
@@ -68,10 +68,10 @@ test('仕立ての欠落・過量・総量を超える内訳と矛盾する作�
   ];
   for (const mutate of invalid) {
     const world = furnished(); mutate(world);
-    const store = memoryStorage({ [SAVE_KEY]: 'preserve', [BACKUP_KEY]: 'backup' });
+    const store = memoryStorage({ primary: 'preserve', backup: 'backup' });
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, store).ok, false, String(mutate));
-    assert.equal(store.getItem(SAVE_KEY), 'preserve'); assert.equal(store.getItem(BACKUP_KEY), 'backup');
+    assert.equal(store.primary, 'preserve'); assert.equal(store.backup, 'backup');
   }
   const sparse = furnished();
   sparse.abandonedNests = [{ x: 1, y: 1, leaves: .1, twigs: .1 }];

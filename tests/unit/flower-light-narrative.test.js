@@ -4,15 +4,15 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { createObservationUI } from '../../src/ui/observation.js';
 import { createCharacterMotion } from '../../src/rendering/motion.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function fixture() {
   const w = createWorld({ seed: '小花へ光を分ける字幕', season: 'spring', speed: 1 });
   w.tick = 601; w.weather = 'sunny'; w.weatherTicks = 1000;
   w.trees = []; w.bushes = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
   for (const t of w.tiles) Object.assign(t, { terrain: 'land', shore: false, moisture: .55,
-    fertility: .7, shade: 0, puddle: 0, wear: 0, litter: 0 });
+    fertility: .7, shade: 0, puddle: 0, wear: 0 });
   w.flowers = [{ id: 0, x: 13, y: 10, kind: 0, phase: 'bud', progress: .6,
     vitality: .8, reserve: .7, lightReserve: 0 }];
   w.nextFlowerId = 1;

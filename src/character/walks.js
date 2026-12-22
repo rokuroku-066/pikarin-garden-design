@@ -56,7 +56,7 @@ export function scenery(world, point) {
 
 // 行きはいつもの場所へ。帰りの寄り道だけ、前回の終点と今日最初に寄る場所を基準に比べる。
 function nextStop(world, places, first) {
-  const previous = world.simulationVersion >= 59 && world.social.choices.find(item => item.kind === 'stroll');
+  const previous = world.social.choices.find(item => item.kind === 'stroll');
   const start = previous && scenery(world, first);
   let best, highest = -Infinity;
   for (const { point, score } of places) {

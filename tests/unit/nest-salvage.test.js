@@ -8,7 +8,6 @@ import { distance, findPath, tileAt } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
 
-const fields = kind => kind === 'leaf' ? ['leaves', 'litter'] : ['twigs', 'twigs'];
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≈ ${expected}`);
 
 function garden(kind = 'leaf', amount = .48) {
@@ -18,7 +17,7 @@ function garden(kind = 'leaf', amount = .48) {
   world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .8, fertility: .4, shade: 0, grass: .6, wear: 0, visits: 0,
-    puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0, footprints: 0, twigs: 0 });
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   Object.assign(world.nest, { x: 10, y: 10, leaves: kind === 'leaf' ? 0 : NEST_MATERIAL_CAPACITY,
     twigs: kind === 'twig' ? 0 : NEST_MATERIAL_CAPACITY, repairs: 0, dampExposure: 0 });
@@ -51,7 +50,7 @@ function arrived(world, source = 'abandonedNest') {
 
 test('旧居の葉/枝を実歩行で訪ね、到着後12tickで一束だけ採り、24tickかけて新居へ組み込む（CHECK-49）', () => {
   for (const kind of ['leaf', 'twig']) {
-    const world = garden(kind), [stockField, groundField] = fields(kind), old = world.abandonedNests[0];
+    const world = garden(kind), stockField = kind === 'leaf' ? 'leaves' : 'twigs', old = world.abandonedNests[0];
     const rng = world.rngState, ground = tileAt(world, old.x, old.y);
     advance(world);
     assert.equal(world.character.intent, 'gather'); assert.equal(world.character.gatherSource, 'abandonedNest');
@@ -65,7 +64,7 @@ test('旧居の葉/枝を実歩行で訪ね、到着後12tickで一束だけ採�
     advance(world, 11);
     assert.equal(old[stockField], .48); assert.equal(world.stats.materialsGathered, 0);
     advance(world);
-    close(old[stockField], .32); assert.equal(ground[groundField], 0); assert.equal(ground.fertility, .4);
+    close(old[stockField], .32); assert.equal(ground.twigs, 0); assert.equal(ground.fertility, .4);
     assert.equal(world.character.carrying, kind); assert.equal(world.character.gatherSource, null);
     assert.deepEqual(world.character.carryingFrom, { x: 12, y: 10 });
     assert.equal(world.character.intent, 'build'); assert.equal(world.stats.materialsGathered, 1);
@@ -77,7 +76,7 @@ test('旧居の葉/枝を実歩行で訪ね、到着後12tickで一束だけ採�
     advance(world, 23); assert.equal(world.nest[stockField], 0);
     advance(world); close(world.nest[stockField], .16);
     assert.equal(world.character.carrying, null); assert.equal(world.stats.nestBuilds, 1);
-    close(old[stockField] + ground[groundField] + world.nest[stockField], .48);
+    close(old[stockField] + ground.twigs + world.nest[stockField], .48);
     advance(world, 10); assert.equal(world.stats.materialsGathered, 1); assert.equal(world.stats.nestBuilds, 1);
     assert.deepEqual(validateWorld(world), { ok: true });
   }
@@ -126,14 +125,12 @@ test('空腹・疲労・光不足・雨は採取前も所持後も優先され�
     const world = garden(); arrived(world);
     if (carrying) advance(world);
     const old = world.abandonedNests[0].leaves, foot = tileAt(world, 12, 10);
-    foot.litter = 0;
     if (reason === 'rain') world.weather = 'rain';
     else world.character[reason] = reason === 'hunger' ? 60 : 10;
     advance(world);
     assert.equal(world.character.carrying, null); assert.equal(world.character.gatherSource, null);
     assert.equal(world.abandonedNests[0].leaves, old); assert.equal(world.stats.nestBuilds, 0);
     assert.equal(world.stats.materialsGathered, carrying ? 1 : 0);
-    assert.equal(foot.litter, 0);
     close(foot.fertility, .4 + (carrying ? .16 * .06 : 0));
     const fertility = foot.fertility; advance(world);
     assert.equal(foot.fertility, fertility, '既に返した束を二重返却しない');
@@ -211,7 +208,6 @@ test('旧居回収は出発時の空腹余裕が48に達する境界で見送り
       assert.ok(world.character.hunger < 48, '空腹中断より前に実際の組み込みを終える');
       assert.equal(world.stats.materialsGathered, 1); assert.equal(world.character.carrying, null);
       close(world.nest.leaves, .16); close(world.abandonedNests[0].leaves, .32);
-      assert.equal(tileAt(world, 12, 10).litter, 0, '中断返却ではなく寝床へ運び切った');
     } else {
       if (offset === 0) assert.equal(world.character.hunger, 46.215);
       assert.notEqual(world.character.intent, 'gather'); assert.equal(world.character.gatherSource, null);
@@ -268,6 +264,5 @@ test('旧居への往復を見積もって次候補へ進み、採取途中は�
   assert.equal(underway.character.gatherSource, null, '空腹になる前に採取を完了する');
   until(underway, () => underway.character.carrying === null);
   assert.equal(underway.stats.nestBuilds, 0); assert.equal(underway.stats.materialsGathered, 1);
-  close(underway.tiles.reduce((sum, tile) => sum + tile.litter, 0), 0);
   assert.deepEqual(validateWorld(underway), { ok: true });
 });

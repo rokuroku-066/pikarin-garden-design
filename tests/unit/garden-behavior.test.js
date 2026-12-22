@@ -5,14 +5,14 @@ import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { updateNestComfort } from '../../src/simulation/ecology.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '寝床と寄り道', season: 'spring' });
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    moisture: 0.5, shade: 0, grass: 0.5, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    moisture: 0.5, shade: 0, grass: 0.5, puddle: 0, footprints: 0, twigs: 0 });
   world.trees = [];
   world.flowers = [];
   world.tick = 600;
@@ -58,7 +58,7 @@ function inspecting(world, kind = 'flower') {
 function carryingTwigs(footAmount = 1, island = false) {
   const world = garden();
   world.bushes = []; world.seeds = [];
-  for (const tile of world.tiles) Object.assign(tile, { litter: 0, twigs: 1, fertility: 0.3 });
+  for (const tile of world.tiles) Object.assign(tile, { twigs: 1, fertility: 0.3 });
   Object.assign(world.nest, { leaves: 1, twigs: 0 });
   updateNestComfort(world);
   Object.assign(world.character, { x: 20, y: 10, previousX: 20, previousY: 10 });

@@ -17,14 +17,13 @@ export async function deadwoodCase(page, output) {
       for (let i = 0; i < a.length; i += 4) if ([0, 1, 2, 3].some(c => a[i + c] !== b[i + c])) points.push(i / 4);
       return points;
     };
-    const memory = () => { const values = new Map(); return { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) }; };
     function fixture(season = 'spring') {
       const world = createWorld({ seed: '同じ根元に残る倒木', terrain: 'meadow', climate: 'mild', season });
       world.tick = 600; world.weather = 'sunny';
       world.trees = []; world.flowers = []; world.seeds = []; world.bushes = []; world.abandonedNests = [];
       world.deadwood = []; world.nextTreeId = 2;
       for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, moisture: 0.5,
-        fertility: 0.6, grass: 0.2, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+        fertility: 0.6, grass: 0.2, shade: 0, wear: 0, visits: 0, puddle: 0, footprints: 0, twigs: 0 });
       Object.assign(world.nest, { x: 4, y: 4, leaves: 0.8, twigs: 0.8, comfort: 0.8, dampExposure: 0 });
       Object.assign(world.character, { x: 4, y: 4, previousX: 4, previousY: 4, facing: 'front', action: 'explore', intent: 'explore',
         path: [], target: null, carrying: null, carryingFrom: null, materialKind: null, inspectKind: null, actionTicks: 0, moveCooldown: 0,
@@ -89,8 +88,8 @@ export async function deadwoodCase(page, output) {
             else {
               require(storage.validateWorld(world).ok, `${size}/${season}: 制御保存形式`);
               require(points.length > 0, `${size}/${season}/${remaining}: 倒木が見えない`);
-              const cache = memory(), saved = storage.saveWorld(world, cache), loaded = storage.loadWorld(cache);
-              require(saved.ok && Boolean(loaded.world), `${size}/${season}/${remaining}: 保存再開`);
+              const loaded = storage.restoreWorld(JSON.parse(JSON.stringify(world)));
+              require(Boolean(loaded.world), `${size}/${season}/${remaining}: 保存再開`);
               if (loaded.world) require(equal(pixels, render(loaded.world)), `${size}/${season}/${remaining}: 再開画素差`);
             }
             samples.push({ remaining, pixels: points.length });

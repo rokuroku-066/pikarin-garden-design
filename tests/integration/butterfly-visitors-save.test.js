@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-
 import { updatePollinators } from '../../src/simulation/pollinators.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function visitorGarden() {
   const world = createWorld({ seed: '蝶の訪問保存', season: 'summer', terrain: 'waterside' });
@@ -68,8 +67,6 @@ test('CHECK-98/100: 登場待ち・外縁・徘徊・訪花・退出と無人期
   }
 });
 
-/** 訪問状態の追加前へ投影する。雪の廃止だけは別途除いて比較する。 */
-
 test('CHECK-100: 訪問の欠損・位置/期限/ID・工程の矛盾を拒否し、破損原文と予備を保護する', () => {
   const states = lifecycleSnapshots();
   const cases = [
@@ -112,18 +109,18 @@ test('CHECK-100: 訪問の欠損・位置/期限/ID・工程の矛盾を拒否�
     const label = `${phase}: ${String(mutate)}`;
     assert.equal(validateWorld(world).ok, false, label);
     const badRaw = JSON.stringify(world);
-    const storage = memoryStorage({ [SAVE_KEY]: badRaw, [BACKUP_KEY]: goodRaw });
+    const storage = memoryStorage({ primary: badRaw, backup: goodRaw });
     assert.equal(saveWorld(world, storage).ok, false, label);
-    assert.equal(storage.getItem(SAVE_KEY), badRaw, label);
-    assert.equal(storage.getItem(BACKUP_KEY), goodRaw, label);
+    assert.equal(storage.primary, badRaw, label);
+    assert.equal(storage.backup, goodRaw, label);
     const recovered = loadWorld(storage);
     assert.equal(recovered.source, 'backup', label);
     assert.deepEqual(recovered.world, states.get('waiting'), label);
-    assert.equal(storage.getItem(SAVE_KEY), badRaw, label);
-    assert.equal(storage.getItem(BACKUP_KEY), goodRaw, label);
-    const bothBad = memoryStorage({ [SAVE_KEY]: badRaw, [BACKUP_KEY]: badRaw });
+    assert.equal(storage.primary, badRaw, label);
+    assert.equal(storage.backup, goodRaw, label);
+    const bothBad = memoryStorage({ primary: badRaw, backup: badRaw });
     assert.equal(loadWorld(bothBad).world, null, label);
-    assert.equal(bothBad.getItem(SAVE_KEY), badRaw, label);
-    assert.equal(bothBad.getItem(BACKUP_KEY), badRaw, label);
+    assert.equal(bothBad.primary, badRaw, label);
+    assert.equal(bothBad.backup, badRaw, label);
   }
 });

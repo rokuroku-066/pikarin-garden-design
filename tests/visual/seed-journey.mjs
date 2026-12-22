@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { TICK_MS } from '../../src/core/config.js';
 import { validateWorld } from '../../src/persistence/storage.js';
-import { stepWorld } from '../../src/simulation/world.js';
-import { garden53 } from '../support/previous-garden.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
-// 標準のたね・乾いた庭で1号が8歩運んだ種。花の地図でも同じ開花を追う。
-export const journeyBloomTick = 6040;
+// 森で1号が運んだ種。花の地図でも同じ開花を追う。
+export const journeyBloomTick = 13260;
 
 async function seedPixels(page, world) {
   return page.evaluate(async w => {
@@ -29,7 +28,7 @@ async function seedPixels(page, world) {
 }
 
 export async function seedJourneyCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(garden53({ climate: 'dry' }), 835);
+  const world = stepWorld(createWorld({ terrain: 'grove' }), 8972);
   const seed = world.characters[0].travellingSeed;
   assert.ok(seed, '歩行中の1号の毛に種がついている');
   const compact = width < 384;
@@ -73,7 +72,7 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
     const content = page.locator('#sheet-content');
     const card = content.locator('.seed-journey');
     assert.equal(await card.getAttribute('data-flower'), String(flower.id));
-    assert.match(await card.textContent(), /あんず色の花.*1日目.*3日目/);
+    assert.match(await card.textContent(), /桃色の花.*4日目.*6日目/);
     assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     drawing = await illustration(card);
     await screenshot(page, 'journey-family-' + width);
@@ -117,7 +116,7 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
     const note = content.locator('article').filter({ hasText: '毛にくっついて旅した種' });
     await press(note.getByRole('button', { name: '1号の家系図' }));
     const card = content.locator('.seed-journey');
-    assert.match(await card.textContent(), /今は別の株.*光に還ったあと.*あんず色/);
+    assert.match(await card.textContent(), /今は別の株.*光に還ったあと.*桃色/);
     assert.equal(await illustration(card), drawing, '以前の色と運び手の絵が残る');
     await card.scrollIntoViewIfNeeded();
     await screenshot(restored, 'journey-past-' + width);

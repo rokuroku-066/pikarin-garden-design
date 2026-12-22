@@ -8,9 +8,9 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { canStoreFruitAt } from '../../src/character/food-cache.js';
 import { openPlantingSite } from '../../src/progression/lineage.js';
 import { addSettlements, paintSettlement } from '../../src/rendering/settlements.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { finishBuilding, startBuilding } from '../support/building.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import { chooseHighlight, startHighlights } from '../../src/ui/highlights.js';
 import { storyPicture } from '../../src/ui/story-picture.js';
 
@@ -45,30 +45,28 @@ test('集落の敷地はほかの用途と重複せず、運搬途中と組み�
 });
 
 test('完成記録と現物の時刻・作り手・群れ・場所を照合し、短い間だけ全体像を映す', () => {
-  for (const version of [57, 58]) {
-    const w = resume(finishBuilding(version));
-    const before = structuredClone(w);
-    const camera = { actorId: 1 };
-    startHighlights(camera);
-    chooseHighlight(camera, w);
-    assert.equal(camera.tour.shot.story, 'completion');
-    assert.equal(camera.tour.shot.caption, w.records.memories.findLast(e => e.type === 'settlement').text);
-    assert.equal(storyPicture(w, camera).site, w.settlements[0]);
-    assert.deepEqual(w, before);
-    for (const key of ['actorId', 'x', 'y', 'tick', 'groupId']) {
-      const copy = structuredClone(w);
-      copy.records.memories.findLast(e => e.type === 'settlement')[key]++;
-      assert.equal(storyPicture(copy, camera), undefined);
-    }
-    for (const key of ['center', 'overview', 'selection', 'right', 'bottom']) {
-      assert.equal(storyPicture(w, { ...camera, [key]: 1 }), undefined);
-    }
-    assert.equal(storyPicture(w, { actorId: 1, tour: { shot: { key: 1, story: 'birth' } } }), undefined);
-    w.tick += 31;
-    assert.equal(storyPicture(w, camera).label, '完成！');
-    w.tick++;
-    assert.equal(storyPicture(w, camera), undefined);
+  const w = resume(finishBuilding());
+  const before = structuredClone(w);
+  const camera = { actorId: 1 };
+  startHighlights(camera);
+  chooseHighlight(camera, w);
+  assert.equal(camera.tour.shot.story, 'completion');
+  assert.equal(camera.tour.shot.caption, w.records.memories.findLast(e => e.type === 'settlement').text);
+  assert.equal(storyPicture(w, camera).site, w.settlements[0]);
+  assert.deepEqual(w, before);
+  for (const key of ['actorId', 'x', 'y', 'tick', 'groupId']) {
+    const copy = structuredClone(w);
+    copy.records.memories.findLast(e => e.type === 'settlement')[key]++;
+    assert.equal(storyPicture(copy, camera), undefined);
   }
+  for (const key of ['center', 'overview', 'selection', 'right', 'bottom']) {
+    assert.equal(storyPicture(w, { ...camera, [key]: 1 }), undefined);
+  }
+  assert.equal(storyPicture(w, { actorId: 1, tour: { shot: { key: 1, story: 'birth' } } }), undefined);
+  w.tick += 31;
+  assert.equal(storyPicture(w, camera).label, '完成！');
+  w.tick++;
+  assert.equal(storyPicture(w, camera), undefined);
 });
 
 test('一日一束ずつ四工程で完成し、移転で敷地の実材料だけが地面へ一度戻る', () => {
@@ -84,8 +82,8 @@ test('一日一束ずつ四工程で完成し、移転で敷地の実材料だ�
   assert.equal(tile.fertility, 0.5 + 0.32 * 0.06);
 });
 
-function pauseNearSite(version) {
-  const w = finishBuilding(version), [{ x, y }] = w.settlements;
+function pauseNearSite() {
+  const w = finishBuilding(), [{ x, y }] = w.settlements;
   w.tick = 4 * TICKS_PER_DAY + 600;
   // 足を止めている間は宝物を拾いに行かない体内光にそろえる。
   Object.assign(w.character, { x, y, previousX: x, previousY: y, target: { x, y }, path: [],
@@ -93,8 +91,8 @@ function pauseNearSite(version) {
   return w;
 }
 
-test('増築途中の復元と雨での中断。版57の探索と経路・乱数・作業時間・材料は変わらない', () => {
-  const w = pauseNearSite(), old = pauseNearSite(57), [site] = w.settlements;
+test('増築途中の復元と雨での中断、完成した時刻と作り手の記録', () => {
+  const w = pauseNearSite(), [site] = w.settlements;
   stepWorld(w, 4);
   assert.match(constructionCaption(w, 1), /縁台を組んで/);
   assert.equal(storyPicture(w, { actorId: 1 }).slot, 0);
@@ -119,11 +117,6 @@ test('増築途中の復元と雨での中断。版57の探索と経路・乱数
   assert.equal(storyPicture(w, { actorId: 1 }).label, '縁台が完成！');
   assert.equal(w.diary.filter(e => e.type === 'renovation').length, 1);
   assert.deepEqual(site.renovations, [{ slot: 0, id: 1, tick: w.tick, remade: false }]);
-  stepWorld(old, 8);
-  assert.equal(old.settlements[0].renovations, undefined);
-  assert.equal(constructionCaption(old, 1), null);
-  assert.deepEqual(validateWorld(old), { ok: true });
-  for (const key of ['rngState', 'characters', 'nests', 'population']) assert.deepEqual(w[key], old[key]);
   stepWorld(w, 32);
   assert.equal(constructionCaption(w, 1), null);
 });

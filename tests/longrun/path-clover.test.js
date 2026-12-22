@@ -4,8 +4,7 @@ import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../../src/core/config.j
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { cloverExclusions, pathClover, PATH_WEAR } from '../../src/rendering/path-clover.js';
 import { hash, seedNumber } from '../../src/rendering/renderer.js';
-import { loadWorld, saveWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const days = DAYS_PER_SEASON * SEASONS.length;
 

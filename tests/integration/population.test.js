@@ -9,9 +9,8 @@ import { watchBird } from '../../src/simulation/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/simulation/population.js';
 import { enqueueOperation, applyOperations } from '../../src/progression/operations.js';
-import { validateWorld, saveWorld, loadWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
-import { garden53, garden55, garden59 } from '../support/previous-garden.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function resume(world) {
   const storage = memoryStorage();
@@ -21,64 +20,6 @@ function resume(world) {
   assert.deepEqual(restored.world, world);
   return restored.world;
 }
-
-test('計算版53の庭は保存から再開しても初産の日まで元の乱数列を保つ', () => {
-  const world = resume(stepWorld(garden53(), DAY));
-  stepWorld(world, 2 * DAY);
-  assert.equal(world.simulationVersion, 53);
-  assert.equal(world.rngState, 1464706803);
-  assert.equal(world.population.rngState, 4246276591);
-});
-
-test('計算版55の庭は保存から再開しても出生・独立・合流の順と乱数列を保つ', () => {
-  const world = resume(stepWorld(garden55(), 6 * DAY));
-  stepWorld(world, 2 * DAY);
-  assert.equal(world.simulationVersion, 55);
-  assert.deepEqual(world.characters.map(a => a.parents), [[], [], [1, 2], [3, 1], [4, 3]]);
-  assert.deepEqual(world.characters.map(a => a.groupId), [1, 2, 2, 1, 1]);
-  assert.deepEqual(world.nests.map(n => [n.x, n.y]), [[17, 12], [20, 4]]);
-  assert.equal(world.rngState, 255173546);
-  assert.equal(world.population.rngState, 2598958069);
-
-  const reunited = stepWorld(resume(world), 4 * DAY);
-  assert.deepEqual(reunited.characters.map(a => [a.id, a.groupId]), [[3, 1], [4, 1], [5, 1]]);
-  assert.deepEqual(reunited.nests.map(n => n.id), [1]);
-  assert.equal(reunited.rngState, 1318978218);
-  assert.equal(reunited.population.rngState, 135556586);
-});
-
-test('計算版59の庭は休息中から再開しても初産まで元の行動と乱数列を保つ', () => {
-  const world = resume(stepWorld(garden59(), 1800));
-  assert.equal(world.character.action, 'sleep');
-  stepWorld(world, 2 * DAY - world.tick);
-  assert.deepEqual(world.characters.map(a => a.origin), ['founder', 'visitor', 'birth']);
-  assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 1935352109);
-});
-
-test('計算版60の庭は4匹になった朝から再開しても5匹目を待つ間は独立せず元の乱数列を保つ', () => {
-  const garden = createWorld();
-  garden.simulationVersion = 60;
-  const world = resume(stepWorld(garden, 4 * DAY));
-  assert.equal(world.characters.length, 4);
-  stepWorld(world, 2 * DAY);
-  assert.equal(world.simulationVersion, 60);
-  assert.deepEqual(world.characters.map(a => a.groupId), [1, 1, 1, 1]);
-  assert.equal(world.population.nextGroupId, 2);
-  assert.equal(world.groups[0].split, null);
-  assert.equal(world.rngState, 2249500483);
-  assert.equal(world.population.rngState, 3422617330);
-});
-
-test('計算版61で小鳥が飛来する前に再開しても、独立後まで木の分布と乱数列を保つ', () => {
-  const garden = createWorld();
-  garden.simulationVersion = 61;
-  const w = stepWorld(resume(stepWorld(garden, 199)), 5 * DAY - 199);
-  assert.equal(w.simulationVersion, 61);
-  assert.equal(w.trees.length, 23);
-  assert.deepEqual(w.nests.map(n => [n.x, n.y]), [[9, 15], [21, 13]]);
-  assert.equal(w.rngState, 429497821);
-});
 
 function resumeSplit(w) {
   const group = w.groups[0];
@@ -98,18 +39,15 @@ function resumeSplit(w) {
   return { builders, x, y };
 }
 
-for (const version of [63, 64]) test(`計算版${version}の標準の庭では4匹のうちに独立し、運搬途中から再開しても同じ場所に二人が住む`, () => {
+test('標準の庭では4匹のうちに独立し、運搬途中から再開しても同じ場所に二人が住む', () => {
   const w = createWorld();
-  w.simulationVersion = version;
   stepWorld(w, 4 * DAY);
-  if (version === 64) {
-    // 最初の候補には運搬中に雨水が流れ込む。運び終えた小枝を残し、別の土地を探し直す。
-    const failed = resumeSplit(w);
-    const tile = tileAt(w, failed.x, failed.y);
-    assert.equal(w.groups.length, 1);
-    assert.ok(tile.puddle > .22);
-    assert.ok(tile.twigs >= LEAF_BUNDLE);
-  }
+  // 最初の候補には運搬中に雨水が流れ込む。運び終えた小枝を残し、別の土地を探し直す。
+  const failed = resumeSplit(w);
+  const tile = tileAt(w, failed.x, failed.y);
+  assert.equal(w.groups.length, 1);
+  assert.ok(tile.puddle > .22);
+  assert.ok(tile.twigs >= LEAF_BUNDLE);
   const { builders, x, y } = resumeSplit(w);
   assert.equal(w.groups.length, 2);
   assert.deepEqual([w.nests[1].x, w.nests[1].y], [x, y]);
@@ -169,15 +107,6 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   assert.deepEqual(validateWorld(world), { ok: true });
 });
 
-test('計算版63の初産では以前の庭と同じ乱数列を保つ', () => {
-  const w = createWorld();
-  w.simulationVersion = 63;
-  for (const key of ['landscape', 'squares', 'invention', 'coevolution']) delete w[key];
-  stepWorld(w, 2 * DAY);
-  assert.equal(w.rngState, 4253302507);
-  assert.equal(w.population.rngState, 4246276591);
-});
-
 test('同じ黄色の親からも大きめの変異で違う濃さの子が生まれ、再開後も色を保つ', () => {
   const world = stepWorld(pair(), DAY - 1);
   world.characters[1].traits.hue = world.characters[0].traits.hue;
@@ -191,10 +120,8 @@ test('同じ黄色の親からも大きめの変異で違う濃さの子が生�
   assert.deepEqual(resume(restored), world);
 });
 
-test('頬と体格の記録がない庭も、先に光に還った親から孫まで同じ姿で再開する', () => {
-  // 旧版の試料は花色の玉が結ばれる前の計算で三世代まで進める。
+test('先に光に還った親から孫まで、頬と体格の記録を保ったまま再開する', () => {
   const world = createWorld();
-  world.simulationVersion = 58;
   stepWorld(world, 5 * DAY);
   assert.equal(world.characters[3].generation, 2);
   for (const actor of world.characters.slice(0, 2).reverse()) {
@@ -202,31 +129,19 @@ test('頬と体格の記録がない庭も、先に光に還った親から孫�
     stepWorld(world);
     assert.deepEqual(world.population.history.at(-1).traits.appearance, actor.traits.appearance);
   }
-  for (const version of [51, 52]) {
-    world.simulationVersion = version;
-    const old = structuredClone(world);
-    for (const actor of [...old.characters, ...old.population.history]) delete actor.traits.appearance;
-    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(old) });
-    const restored = loadWorld(storage);
-    assert.equal(restored.source, 'primary');
-    assert.deepEqual(restored.world, world);
-    assert.deepEqual(stepWorld(resume(restored.world), 100), stepWorld(structuredClone(world), 100));
-  }
+  assert.deepEqual(stepWorld(resume(world), 100), stepWorld(world, 100));
 });
 
-test('外見の一部欠落・未知の特徴・初代の変更は拒み、予備に記録された姿を保つ', () => {
+test('外見の欠落・未知の特徴・初代の変更は拒み、予備に記録された姿を保つ', () => {
   const world = pair();
   const visitor = world.characters[1];
   visitor.traits.appearance = { cheek: 'peach', size: 'small' };
   visitor.ageTicks = visitor.lifespan - 1;
   stepWorld(world);
-  // 以前の記録から頭の模様だけを取り除き、存命の子と履歴のどちらも再抽選しない。
-  const old = structuredClone(world);
-  old.characters[0].traits.appearance.mark = 'plain';
-  old.population.history[0].traits.appearance.mark = 'leaves';
-  const backup = JSON.stringify(old);
-  assert.deepEqual(loadWorld(memoryStorage({ [SAVE_KEY]: backup })).world, world);
+  const backup = JSON.stringify(world);
+  assert.deepEqual(loadWorld(memoryStorage({ primary: backup })).world, world);
   for (const corrupt of [
+    (a, b) => { delete a.appearance; delete b.appearance; }, (a, b) => { b.appearance.mark = 'leaves'; },
     (a, b) => { delete b.appearance; }, a => { delete a.appearance; },
     (a, b) => { delete b.appearance.cheek; }, (a, b) => { b.appearance = null; },
     (a, b) => { delete b.appearance.size; }, (a, b) => { b.appearance.size = 'giant'; },
@@ -235,7 +150,7 @@ test('外見の一部欠落・未知の特徴・初代の変更は拒み、予�
   ]) {
     const broken = structuredClone(world);
     corrupt(broken.characters[0].traits, broken.population.history[0].traits);
-    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(broken), [BACKUP_KEY]: backup });
+    const storage = memoryStorage({ primary: JSON.stringify(broken), backup });
     const restored = loadWorld(storage);
     assert.equal(restored.source, 'backup', String(corrupt));
     assert.deepEqual(restored.world, world);

@@ -9,7 +9,7 @@ export function furnishingWorld() {
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   world.abandonedNests = []; world.diary = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
-    grass: .5, wear: 0, puddle: 0, shade: 0, litter: 0, twigs: 0, moisture: .4 });
+    grass: .5, wear: 0, puddle: 0, shade: 0, twigs: 0, moisture: .4 });
   Object.assign(world.nest, { x: 10, y: 10, leaves: 1.6, twigs: 1.4,
     furnishings: { ...emptyFurnishings(), loft: .8, order: .8 }, dampExposure: 0 });
   Object.assign(world.character, { x: 12, y: 10, previousX: 12, previousY: 10,

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { stepWorld } from '../../src/simulation/world.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function walking() {
   const world = flowerLightGarden();
@@ -19,9 +19,9 @@ function walking() {
 function resume(world) {
   const storage = memoryStorage();
   assert.deepEqual(saveWorld(world, storage), { ok: true });
-  const raw = storage.getItem(SAVE_KEY), loaded = loadWorld(storage);
+  const raw = storage.primary, loaded = loadWorld(storage);
   assert.deepEqual(loaded.world, world);
-  assert.equal(storage.getItem(SAVE_KEY), raw);
+  assert.equal(storage.primary, raw);
   return loaded.world;
 }
 
@@ -47,8 +47,8 @@ test('受取上限・対象・手ぶら・横3足場・経路・実績の破損�
   for (const [label, mutate] of malformed) {
     const bad = walking(); mutate(bad);
     assert.equal(validateWorld(bad).ok, false, label);
-    const storage = memoryStorage({ [SAVE_KEY]: 'preserve' });
-    assert.equal(saveWorld(bad, storage).ok, false, label); assert.equal(storage.getItem(SAVE_KEY), 'preserve');
+    const storage = memoryStorage({ primary: 'preserve' });
+    assert.equal(saveWorld(bad, storage).ok, false, label); assert.equal(storage.primary, 'preserve');
   }
 });
 

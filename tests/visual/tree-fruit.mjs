@@ -8,7 +8,7 @@ export async function treeFruitCase(page, output) {
     const { createWorld } = await import('/src/simulation/world.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
-    const { validateWorld, saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const require = (condition, label) => { if (!condition) failures.push(label); };
@@ -27,7 +27,7 @@ export async function treeFruitCase(page, output) {
           ...(structured ? [{ parent: 0, direction: 5, length: .9 }, { parent: 1, direction: 7, length: .7 }] : [])] }];
       world.nextTreeId = 1; world.bushes = []; world.flowers = []; world.seeds = []; world.deadwood = []; world.abandonedNests = [];
       for (const cell of world.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: .2,
-        moisture: .6, fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+        moisture: .6, fertility: .6, shade: 0, wear: 0, visits: 0, twigs: 0, puddle: 0, footprints: 0 });
       Object.assign(world.nest, { x: 4, y: 4, leaves: .8, twigs: .8, comfort: .8, repairs: 0, dampExposure: 0 });
       Object.assign(world.character, { x: 4, y: 4, previousX: 4, previousY: 4, facing: 'front',
         action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0, moveCooldown: 0,
@@ -103,9 +103,9 @@ export async function treeFruitCase(page, output) {
         const bodyOverlap = [...footprint].filter(p => body.has(p)).length;
         require(bodyOverlap > 0, `${size}: 未熟実と主役が実際に重なる検査配置`);
         require(changes.length > 0 && changes.every(p => footprint.has(p)), `${size}: 遮蔽時に実以外の透過率が変化`);
-        const data = new Map(), memory = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
-        const saved = saveWorld(overlap, memory), loaded = loadWorld(memory);
-        require(saved.ok && Boolean(loaded.world) && equal(green.pixels, render(loaded.world).pixels), `${size}: 未熟実と遮蔽の保存再開差`);
+        const validation = validateWorld(overlap);
+        const loaded = restoreWorld(JSON.parse(JSON.stringify(overlap)));
+        require(validation.ok && Boolean(loaded.world) && equal(green.pixels, render(loaded.world).pixels), `${size}: 未熟実と遮蔽の保存再開差`);
         const sheet = document.createElement('canvas'); sheet.width = 5 * 144; sheet.height = 2 * 214;
         const s = sheet.getContext('2d'); s.imageSmoothingEnabled = false; s.fillStyle = '#edf0e2'; s.fillRect(0, 0, sheet.width, sheet.height);
         const source = document.createElement('canvas'); source.width = canvas.width; source.height = canvas.height;

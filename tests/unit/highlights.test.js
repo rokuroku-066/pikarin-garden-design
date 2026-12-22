@@ -33,7 +33,6 @@ test('全員が休む間は同じ姿を巡回せず、来訪者を紹介した�
 
 test('最近映した子の短い寄り道も休息に埋もれず、終了時に元の追従へ戻る', () => {
   const { world, camera, watch } = watchRest('sunbathe');
-  world.simulationVersion = 51;
   const [first, second] = world.characters;
   assert.equal(watch(100), 2);
   first.character.action = 'walk';

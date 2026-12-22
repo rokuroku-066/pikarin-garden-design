@@ -47,7 +47,6 @@ function addMidge(objects, anchor, tile, time, phase, rise) {
 }
 
 export function addCoevolution(objects, world, tile, time) {
-  if (!(world.simulationVersion >= 64)) return;
   const heron = world.coevolution.heron;
   const frog = world.outings.guest;
   if (heron) {

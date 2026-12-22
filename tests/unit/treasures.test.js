@@ -68,7 +68,7 @@ test('宝物を眺めるたびに花色を結び、最初の一粒と新しい�
   assert.equal(w.rngState, rng);
 });
 
-test('拾う前の記憶と計算版58の庭では玉を結ばない。結んでから中断しても再開できる', () => {
+test('拾う前の記憶では玉を結ばない。結んでから中断しても再開できる', () => {
   const w = collected();
   const flower = w.flowers.find(f => f.phase === 'bloom');
   w.tick = 5;
@@ -76,10 +76,6 @@ test('拾う前の記憶と計算版58の庭では玉を結ばない。結んで
   assert.equal(admire(w, null, 100), null);
   w.tick += 12;
   updateTreasures(w);
-  const legacy = bindPrimary(structuredClone(w));
-  legacy.simulationVersion = 58;
-  assert.equal(admire(legacy, flower, 700), null);
-  assert.equal(legacy.treasures.items[0].beads, undefined);
   const bead = admire(w, flower, 700);
   assert.ok(bead);
   assert.deepEqual(validateWorld(w), { ok: true });
@@ -106,9 +102,6 @@ test('不明な株、場所、色、時刻、個数の矛盾する玉を保存�
     assert.equal(validateWorld(w).ok, false);
   }
   item.beads = [bead];
-  w.simulationVersion = 58;
-  assert.equal(validTreasures(w), false);
-  w.simulationVersion = 59;
   w.flowers = w.flowers.filter(f => f.id !== bead.id);
   assert.ok(validTreasures(w), '過去に訪ねた株がなくなっても色を保つ');
   w.treasures.carrying = w.treasures.items.pop();

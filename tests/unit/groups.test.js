@@ -44,10 +44,6 @@ function crowded() {
 
 test('一つの群れで縁が埋まり続けると、次の出生を待たずに二人が独立を計画する', () => {
   const w = readyToSplit(4);
-  const previous = structuredClone(w);
-  previous.simulationVersion = 60;
-  updateGroups(previous);
-  assert.equal(previous.groups[0].split, null);
   const before = structuredClone({ nests: w.nests, population: w.population, rng: w.rngState });
   w.groups[0].crowdedTicks = 0;
   for (w.tick = 420; w.tick < 700; w.tick += 20) updateGroups(w);

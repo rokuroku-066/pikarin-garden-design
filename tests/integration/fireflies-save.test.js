@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { initializeFireflies, updateFireflies, MAX_FIREFLIES, FIREFLY_MAX_GAP, FIREFLY_MAX_LIFETIME, FIREFLY_FADE_TICKS, FIREFLY_MAX_ROAM, FIREFLY_RADIUS } from '../../src/simulation/fireflies.js';
 import { SIMULATION_VERSION, TICKS_PER_DAY } from '../../src/core/config.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 // 出現・飛行・消灯は実更新から採取する。保存後の未来は環境/暮らしを含めて通常更新する。
 function lifecycleSnapshots() {
@@ -108,16 +108,16 @@ test('CHECK-102: 蛍の欠損・範囲・重複・工程矛盾を拒否し、破
     const detail = `${label}: ${String(mutate)}`;
     assert.equal(validateWorld(world).ok, false, detail);
     const badRaw = JSON.stringify(world);
-    const storage = memoryStorage({ [SAVE_KEY]: badRaw, [BACKUP_KEY]: goodRaw });
+    const storage = memoryStorage({ primary: badRaw, backup: goodRaw });
     assert.equal(saveWorld(world, storage).ok, false, detail);
     const loaded = loadWorld(storage);
     assert.equal(loaded.source, 'backup', detail);
     assert.deepEqual(loaded.world, good, detail);
-    assert.equal(storage.getItem(SAVE_KEY), badRaw, detail);
-    assert.equal(storage.getItem(BACKUP_KEY), goodRaw, detail);
-    const noBackup = memoryStorage({ [SAVE_KEY]: badRaw });
+    assert.equal(storage.primary, badRaw, detail);
+    assert.equal(storage.backup, goodRaw, detail);
+    const noBackup = memoryStorage({ primary: badRaw });
     assert.equal(loadWorld(noBackup).world, null, detail);
-    assert.equal(noBackup.getItem(SAVE_KEY), badRaw, detail);
+    assert.equal(noBackup.primary, badRaw, detail);
   }
 });
 
@@ -125,13 +125,13 @@ test('CHECK-102: 蛍のいる未来版を読込・上書きせず、正常な予
   const good = lifecycleSnapshots().get('flying');
   const future = structuredClone(good); future.simulationVersion = SIMULATION_VERSION + 1;
   const raw = JSON.stringify(future), backup = JSON.stringify(good);
-  const storage = memoryStorage({ [SAVE_KEY]: raw, [BACKUP_KEY]: backup });
+  const storage = memoryStorage({ primary: raw, backup });
   const loaded = loadWorld(storage);
   assert.equal(loaded.source, 'backup');
   assert.deepEqual(loaded.world, good);
   assert.equal(saveWorld(loaded.world, storage).ok, false);
-  assert.equal(storage.getItem(SAVE_KEY), raw);
-  assert.equal(storage.getItem(BACKUP_KEY), backup);
+  assert.equal(storage.primary, raw);
+  assert.equal(storage.backup, backup);
 });
 
 test('CHECK-102: 複数気候の自然な夜に出現と消灯が続き、保存と個体数の上限を保つ', () => {

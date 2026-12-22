@@ -41,7 +41,7 @@ function habitat(world, id) {
     const tile = world.tiles[index];
     if (tile.terrain === 'land' && (tile.shore || (tile.grass > 0.18 && tile.moisture > 0.25))) {
       candidates.push(index);
-      if (world.simulationVersion >= 55 && tile.flowerGlow) {
+      if (tile.flowerGlow) {
         const x = index % world.width, y = Math.floor(index / world.width);
         // 飛び回る途中の一瞬の位置ではなく、各蛍の生息地点から届く範囲で数える。
         let visitors = 0;
@@ -54,7 +54,7 @@ function habitat(world, id) {
     }
   }
   if (!candidates.length) return null;
-  // 光がないときは旧版と同じ場所。光の近くに先客が増すと、普通の草地にも散る。
+  // 光の近くに先客が増すと、普通の草地にも散る。
   const pick = fireflyHash(world, id, 'trail') / 4294967296 * (total + 2 * FIREFLY_RADIUS);
   const index = trails.find(trail => pick < trail.total)?.index
     ?? candidates[fireflyHash(world, id, 'habitat') % candidates.length];

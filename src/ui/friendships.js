@@ -17,7 +17,7 @@ function duration(minutes) {
 
 export function showFriendships(world, content, selectActor) {
   const { actor } = world;
-  if (world.simulationVersion < 57 || !actor) return;
+  if (!actor) return;
   const card = el('section', '', 'friendship');
   const picture = el('canvas'), frame = el('div'), note = el('small'), info = el('div');
   picture.setAttribute('role', 'img');

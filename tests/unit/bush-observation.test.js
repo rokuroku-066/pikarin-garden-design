@@ -10,7 +10,7 @@ function garden() {
   const world = createWorld({ seed: '咲く茂みへ寄り道', season: 'spring' });
   world.tick = 600; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.7,
-    shade: 0, moisture: 0.5, wear: 0, visits: 0, puddle: 0, litter: 0, twigs: 0 });
+    shade: 0, moisture: 0.5, wear: 0, visits: 0, puddle: 0, twigs: 0 });
   world.trees = []; world.flowers = []; world.seeds = [];
   world.bushes = [{ id: 0, x: 12, y: 10, shape: 431, kind: 1, growth: 0.8, vitality: 0.9,
     reserve: 0.8, phase: 'bloom', progress: 0.4 }];

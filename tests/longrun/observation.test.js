@@ -8,21 +8,17 @@ import { startHighlights, chooseHighlight } from '../../src/ui/highlights.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { scenery } from '../../src/character/walks.js';
 import { newTreasureBead } from '../../src/character/treasures.js';
-import { garden59 } from '../support/previous-garden.js';
 
 const year = TICKS_PER_DAY * DAYS_PER_SEASON * SEASONS.length;
-const waterside = { seed: 'wet-rain', climate: 'wet', terrain: 'waterside' };
 const scenarios = [
-  { name: 'mild', create: () => createWorld(), expectRenovation: true },
-  { name: 'dry', create: () => createWorld({ seed: 'dry-2', climate: 'dry', terrain: 'grove' }), expectRenovation: true },
-  // 同じ水辺で増築まで進む旧版と、建物が未完成のまま群れが移る新版を見比べる。
-  { name: 'wet', create: () => createWorld(waterside), expectRenovation: false },
-  { name: 'wet 計算版59', create: () => garden59(waterside), expectRenovation: true },
+  { name: 'mild', expectRenovation: true },
+  { name: 'dry', config: { seed: 'dry-2', climate: 'dry', terrain: 'grove' }, expectRenovation: true },
+  { name: 'wet', config: { seed: 'wet-rain', climate: 'wet', terrain: 'waterside' }, expectRenovation: false },
 ];
 
-for (const { name, create, expectRenovation } of scenarios) {
+for (const { name, config, expectRenovation } of scenarios) {
   test(name + ' 自動観察の5年間、再紹介・同一場面・代替わりと見どころ', t => {
-    const world = create();
+    const world = createWorld(config);
     const camera = { actorId: 1 };
     startHighlights(camera);
     chooseHighlight(camera, world);

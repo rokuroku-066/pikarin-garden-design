@@ -8,19 +8,15 @@ export const WAVE_GLOW = 40;
 export const RAIN_CAPACITY = 44;
 
 export function initializeSeasons(world) {
-  if (world.simulationVersion >= 57) {
-    world.seasons = { precipitation: null, rainbow: null, snow: 0, runoff: 0, wave: null };
-  }
+  world.seasons = { precipitation: null, rainbow: null, snow: 0, runoff: 0, wave: null };
 }
 
-export const isSnowing = world => world.simulationVersion >= 57 && world.weather === 'rain'
-  && seasonInfo(world).key === 'winter';
+export const isSnowing = world => world.weather === 'rain' && seasonInfo(world).key === 'winter';
 
 export function updateSeasons(world) {
-  if (!(world.simulationVersion >= 57)) return;
   const s = world.seasons;
   const wet = world.weather === 'rain';
-  const snowing = wet && isSnowing(world);
+  const snowing = isSnowing(world);
   if (s.precipitation === 'rain' && world.weather === 'sunny' && daylight(world)) {
     s.rainbow = world.tick;
     recordEvent(world, 'rainbow', '雨が上がって、庭に大きな虹がかかった。');
@@ -53,7 +49,6 @@ export function fadeSeasonGround(tile, tick, autumn, rain) {
 }
 
 export function stepOnSeasonGround(world, { x, y }) {
-  if (!(world.simulationVersion >= 57)) return;
   const tile = world.tiles[y * world.width + x];
   if (tile?.terrain !== 'land' || tile.shallow > .035) return;
   if (world.seasons.snow >= .12) tile.snowStep = world.tick;
@@ -62,7 +57,7 @@ export function stepOnSeasonGround(world, { x, y }) {
 
 // 十分な同化量を継続して得られた木だけを大樹にする。候補は木の更新順。
 export function growLandmark(world, tree, tile, assimilation, room) {
-  if (!(world.simulationVersion >= 57) || tree.growth < .9 || tree.giant === 1 || tree.vitality < .8
+  if (tree.growth < .9 || tree.giant === 1 || tree.vitality < .8
     || tile.fertility < .56 || assimilation < .53 || room < .8) return;
   if (!tree.giant && world.trees.some(other => other.giant && Math.hypot(other.x - tree.x, other.y - tree.y) < 14)) return;
   tree.giant = clamp((tree.giant ?? 0) + assimilation * .006);
@@ -81,7 +76,6 @@ const waveDuration = ids => (ids.length - 1) * ENVIRONMENT_INTERVAL + WAVE_GLOW;
 
 // 花だけを環境更新で進めた場合にも、開花の順番が残り続けないようにする。
 export function bloomWave(world, growing, light) {
-  if (!(world.simulationVersion >= 57)) return null;
   const s = world.seasons;
   if (s.wave && world.tick - s.wave.start < waveDuration(s.wave.ids)) return s.wave;
   s.wave = null;
@@ -113,7 +107,6 @@ export function applyBloomWave(wave, tick, current, light) {
 }
 
 export function validateSeasons(world) {
-  if (!(world.simulationVersion >= 57)) return true;
   const s = world.seasons;
   const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;
   const recent = (tick, limit) => Number.isSafeInteger(tick) && tick >= 0 && tick <= world.tick && world.tick - tick < limit;

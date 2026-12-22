@@ -16,7 +16,7 @@ function garden() {
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: .5, moisture: .5, fertility: .4, shade: 0, wear: 0, visits: 0,
-    puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0, footprints: 0, twigs: 0 });
   world.trees = []; world.deadwood = []; world.bushes = []; world.flowers = []; world.seeds = [];
   world.abandonedNests = [];
   Object.assign(world.nest, HOME, { leaves: 0, twigs: 2.4, repairs: 0, dampExposure: 0 });
@@ -129,7 +129,6 @@ test('北での空腹/雨/満床は足元へ一度だけ返し、一束分の空
     advance(world);
     assert.equal(world.stats.nestBuilds, 0); assert.equal(world.nest.leaves, amount);
     assert.equal(world.character.carrying, null); close(tileAt(world, NORTH.x, NORTH.y).fertility, .4 + .06 * BUNDLE);
-    assert.equal(tileAt(world, HOME.x, HOME.y).litter, 0);
     advance(world); close(tileAt(world, NORTH.x, NORTH.y).fertility, .4 + .06 * BUNDLE);
   }
   const exact = garden(); carrying(exact); exact.nest.leaves = 2.24;

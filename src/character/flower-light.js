@@ -9,10 +9,9 @@ export const LIGHT_GIFT_MAX = 8;
 export const LIGHT_GIFT_RATIO = 0.02;
 
 export function initializeFlowerLight(world) {
-  for (const flower of world.flowers) if (flower.lightReserve === undefined) flower.lightReserve = 0;
-  if (world.character.lightTarget === undefined) world.character.lightTarget = null;
-  if (world.stats.lightGifts === undefined) world.stats.lightGifts = 0;
-  return world;
+  for (const flower of world.flowers) flower.lightReserve = 0;
+  world.character.lightTarget = null;
+  world.stats.lightGifts = 0;
 }
 
 export function isLightSharingPoint(flower, point) {

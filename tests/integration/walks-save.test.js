@@ -4,8 +4,8 @@ import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { scenery, strollPlan } from '../../src/character/walks.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function familiarPlaces() {
   const world = createWorld({ seed: 'みちくさ' });
@@ -36,7 +36,7 @@ function resume(world) {
   return loadWorld(storage).world;
 }
 
-test('散歩を完走した子は一か所目を保ち、次は前回の終点から離れた木陰へ。旧版と再開も比較する', () => {
+test('散歩を完走した子は一か所目を保ち、次は前回の終点から離れた木陰へ', () => {
   const original = stepWorld(familiarPlaces(), 60);
   const world = resume(original);
   assert.deepEqual(world, original);
@@ -53,9 +53,6 @@ test('散歩を完走した子は一か所目を保ち、次は前回の終点�
   const before = structuredClone(world);
   assert.deepEqual(strollPlan(world).stops, [first, shade]);
   assert.deepEqual(world, before);
-  world.simulationVersion = 58;
-  assert.deepEqual(strollPlan(world).stops, [first, previous]);
-  world.simulationVersion = 59;
   tileAt(world, 12, 9).puddle = 1;
   assert.deepEqual(strollPlan(world).stops, [first, previous]);
 });

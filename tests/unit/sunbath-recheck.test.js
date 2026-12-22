@@ -12,7 +12,7 @@ function waiting() {
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: .6, moisture: .75, shade: 1, wear: 0, visits: 0, puddle: 0,
-    footprints: 0, litter: 0, twigs: 0 });
+    footprints: 0, twigs: 0 });
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     facing: 'front', action: 'sunbathe', intent: 'sunbathe', target: { x: 10, y: 10 },

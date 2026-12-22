@@ -77,7 +77,7 @@ export function home(world, content, { focus, open }) {
   const colors = el('article', '', 'roof-flowers');
   const project = el('article');
   const visit = button('', () => {
-    const site = world.settlements?.find(s => s.groupId === nest.id);
+    const site = world.settlements.find(s => s.groupId === nest.id);
     if (site) focus(site, BUILDINGS[site.kind]);
   });
   const progress = el('small');
@@ -92,7 +92,7 @@ export function home(world, content, { focus, open }) {
     if (nest !== world.nest) return open('home');
     if (tick === world.tick) return;
     tick = world.tick;
-    const site = world.settlements?.find(s => s.groupId === nest.id);
+    const site = world.settlements.find(s => s.groupId === nest.id);
     project.hidden = !site;
     if (site) {
       visit.textContent = BUILDINGS[site.kind] + pos(site);
@@ -170,28 +170,26 @@ export function inspect(world, content, actions, point) {
   const tile = tileAt(world, point.x, point.y);
   const at = here(point);
   const nest = world.nests.some(at);
-  const site = world.settlements?.find(at);
+  const site = world.settlements.find(at);
   const updates = [];
-  if (world.simulationVersion >= 64) {
-    const details = el('article');
-    content.append(details);
-    const describe = () => {
-      const place = world.squares.find(at);
-      const mark = world.invention.marks.find(at);
-      const glow = tile.legacyGlow;
-      const text = [
-        place && place.founders.join('号と') + '号の待ち合わせ場所' + (place.open ? 'から生まれた広場' : ''),
-        mark && mark.id + '号が小枝を' + (mark.shape === 'line' ? '並べた' : '組んだ') + '目印',
-        glow && glow.id + '号の好きだった' + (flowerColorName(glow.color) ?? '花') + 'の光が残る土',
-        tile.lightGrass?.strength >= GLOWING && '夜も光る草が根づいています',
-        landscapeDetail(world, point), coevolutionDetail(world, point, blossomName),
-      ].filter(Boolean).join('。');
-      if (details.textContent !== text) details.textContent = text;
-      details.hidden = !text;
-    };
-    describe();
-    updates.push(describe);
-  }
+  const details = el('article');
+  content.append(details);
+  const describe = () => {
+    const place = world.squares.find(at);
+    const mark = world.invention.marks.find(at);
+    const glow = tile.legacyGlow;
+    const text = [
+      place && place.founders.join('号と') + '号の待ち合わせ場所' + (place.open ? 'から生まれた広場' : ''),
+      mark && mark.id + '号が小枝を' + (mark.shape === 'line' ? '並べた' : '組んだ') + '目印',
+      glow && glow.id + '号の好きだった' + (flowerColorName(glow.color) ?? '花') + 'の光が残る土',
+      tile.lightGrass?.strength >= GLOWING && '夜も光る草が根づいています',
+      landscapeDetail(world, point), coevolutionDetail(world, point, blossomName),
+    ].filter(Boolean).join('。');
+    if (details.textContent !== text) details.textContent = text;
+    details.hidden = !text;
+  };
+  describe();
+  updates.push(describe);
   if (site || world.foodCaches?.some(at)) {
     const info = el('article');
     const title = el('h3'), detail = el('p');
@@ -199,7 +197,7 @@ export function inspect(world, content, actions, point) {
     const updateWorkshop = workshop(world, info, open);
     content.append(info);
     const refresh = () => {
-      const current = world.settlements?.find(at), cache = world.foodCaches.find(at);
+      const current = world.settlements.find(at), cache = world.foodCaches.find(at);
       info.hidden = !current && !cache;
       if (info.hidden) return;
       title.textContent = current ? BUILDINGS[current.kind] : '木の実の貯蔵庫';

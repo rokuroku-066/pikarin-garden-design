@@ -7,15 +7,10 @@ import { openStoragePage, readGarden, savedWorld, seedGarden } from './saved-gar
 const OTHER_KEY = 'reset-check.unrelated';
 const OTHER_VALUE = 'この保存は残す';
 
-const OLD_KEY = 'pikarin-garden.v1.world';
-const OLD_VALUE = JSON.stringify({ version: 1, simulationVersion: 43 });
-
 async function openContext(browser, origin) {
   const context = await browser.newContext({
     viewport: { width: 1200, height: 900 },
-    storageState: { cookies: [], origins: [{ origin, localStorage: Object.entries({
-      [OTHER_KEY]: OTHER_VALUE, [OLD_KEY]: OLD_VALUE,
-    }).map(([name, value]) => ({ name, value })) }] },
+    storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: OTHER_KEY, value: OTHER_VALUE }] }] },
   });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -33,8 +28,8 @@ async function readyForSetup(page) {
 }
 
 async function assertEmptySaves(page) {
-  const values = await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [OLD_KEY, OTHER_KEY]);
-  assert.deepEqual(values, [OLD_VALUE, OTHER_VALUE], 'v4のリセットで旧版や無関係な保存に触れない');
+  const value = await page.evaluate(key => localStorage.getItem(key), OTHER_KEY);
+  assert.equal(value, OTHER_VALUE, 'リセットで無関係な保存に触れない');
   assert.equal(await readGarden(page), undefined);
   assert.equal(await readGarden(page, 'backup'), undefined);
 }
@@ -61,6 +56,7 @@ export async function resetNavigationCase(browser, origin, output) {
     const response = await page.goto(`${origin}/reset?from=address-bar#reset`, { waitUntil: 'load' });
     assert.equal(response.status(), 200, '/resetを直接開ける');
     await page.locator('#manage-panel').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#manage-info').textContent(), /保存形式v4、計算版64、48×36マス/);
     assert.equal(await page.locator('#export-button').isVisible(), true);
     await page.locator('#delete-button').click();
     await page.locator('#cancel-delete').click();
@@ -131,11 +127,12 @@ export async function resetNavigationCase(browser, origin, output) {
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 
+  const snapshot = world => ({ world, generation: 1, savedAt: Date.now() });
   const fixtures = [
     ['空の保存', {}],
-    ['予備のみ', { backup: { world: primary } }],
+    ['予備のみ', { backup: snapshot(primary) }],
     ['破損保存', { primary: '{broken', backup: '{broken-backup' }],
-    ['未来版保存', { primary: { world: { ...primary, simulationVersion: primary.simulationVersion + 1 } } }],
+    ['未来版保存', { primary: snapshot({ ...primary, simulationVersion: primary.simulationVersion + 1 }) }],
   ];
   for (const [name, values] of fixtures) {
     const { context: fixtureContext, page: fixturePage, errors: fixtureErrors } =

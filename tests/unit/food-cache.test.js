@@ -16,7 +16,7 @@ function garden() {
   world.tick = 600;
   world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.5,
-    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, litter: 0, twigs: 0 });
+    moisture: 0.45, fertility: 0.5, shade: 0, wear: 0, puddle: 0, shallow: 0, twigs: 0 });
   const tree = { ...world.trees[0], x: 12, y: 10, fruit: 3, growth: 1, vitality: 1 };
   world.trees = [tree]; world.flowers = []; world.bushes = []; world.seeds = [];
   Object.assign(world.nest, { x: 10, y: 10, leaves: 0, twigs: 0, comfort: 0 });
@@ -197,14 +197,14 @@ test('新しい庭には備蓄も採取の予約もない', () => {
   assert.equal(world.character.lastCacheTick, world.tick);
 });
 
-test('CHECK-106: 冬の降水は計算版57で雪、従来の庭では雨。字幕で状態を変えない', () => {
+test('CHECK-106: 冬の降水は雪、春は雨。字幕で状態を変えない', () => {
   const world = garden();
   world.config.season = 'winter'; world.tick = 1600; world.weather = 'rain';
   Object.assign(world.character, { action: 'shelter', intent: 'shelter', target: { x: 10, y: 10 }, path: [] });
-  assert.match(describeAction(world), /雪/);
-  world.simulationVersion = 56;
   const snapshot = structuredClone(world);
+  assert.match(describeAction(world), /雪/);
+  assert.deepEqual(world, snapshot);
+  world.config.season = 'spring';
   assert.match(describeAction(world), /雨/);
   assert.doesNotMatch(describeAction(world), /雪/);
-  assert.deepEqual(world, snapshot);
 });

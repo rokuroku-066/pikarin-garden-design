@@ -12,7 +12,7 @@ function garden() {
   const w = createWorld({ seed: '世代の材料と寝床', season: 'spring' });
   w.tick = 600; w.weather = 'sunny';
   for (const tile of w.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: .6,
-    moisture: .5, fertility: .4, shade: 0, wear: 0, puddle: 0, litter: 0, twigs: 0 });
+    moisture: .5, fertility: .4, shade: 0, wear: 0, puddle: 0, twigs: 0 });
   w.trees = []; w.flowers = []; w.bushes = []; w.seeds = []; w.deadwood = [];
   Object.assign(w.nest, { x: 10, y: 10, leaves: .4, twigs: .4, dampExposure: 0 });
   Object.assign(w.character, { x: 10, y: 10, previousX: 10, previousY: 10,
@@ -80,11 +80,11 @@ test('CHECK-83: 実地採取した葉の特徴が一束へ移り、組み込み�
 
 test('CHECK-83: 中断した葉は足元の土へ還元し、地上の特徴を混合しない', () => {
   const w = garden(), ground = tileAt(w, 10, 9);
-  ground.litter = 0; ground.materialTraits.leafWidth = 0;
+  ground.materialTraits.leafWidth = 0;
   Object.assign(w.character, { carrying: 'leaf', materialKind: 'leaf', carryingFrom: { x: 12, y: 10 },
     carriedTraits: { leafWidth: 1, branchSpread: .5 }, hunger: 60 });
   act(w, 'build', { x: 10, y: 9 }, 23);
-  close(ground.litter, 0); close(ground.materialTraits.leafWidth, 0);
+  close(ground.materialTraits.leafWidth, 0);
   assert.equal(w.character.carriedTraits, null);
   assert.equal(w.nest.leaves, .4);
   close(ground.fertility, .4 + .16 * .06);

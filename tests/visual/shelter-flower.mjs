@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { stepWorld } from '../../src/simulation/world.js';
-import { garden53 } from '../support/previous-garden.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
 // 実際の雨宿りで二人の頭上だけを読む。庭の小花や足元の花あかりは数えない。
@@ -39,8 +38,8 @@ async function checkFlower(page, world, region, color, flowerId) {
 }
 
 export async function shelterFlowerCase(isolatedPage, screenshot, width) {
-  // 1号と2号がそれぞれさんご色の花を眺め、同じ木の下で雨宿りしてひと息つく。
-  const world = stepWorld(garden53(), 3545);
+  // 1号と2号がそれぞれ空色の花を眺め、同じ木の下で雨宿りしてひと息つく。
+  const world = stepWorld(createWorld(), 7949);
   const compact = width < 384;
   const layout = gardenSceneLayout(world, { compact });
   const pair = layout.figures.filter(figure => [1, 2].includes(figure.id));
@@ -50,8 +49,8 @@ export async function shelterFlowerCase(isolatedPage, screenshot, width) {
   try {
     const press = selector => compact ? page.locator(selector).tap() : page.locator(selector).click();
     const caption = page.locator('#current-action');
-    assert.match(await caption.textContent(), /ぴかりん1号.*2号と、あのさんご色の花を思い出しています/);
-    const checks = await checkFlower(page, world, [x - 14, y - 24, 29, 24], '#ff9588', layout.sharedFlower.id);
+    assert.match(await caption.textContent(), /ぴかりん1号.*2号と、あの空色の花を思い出しています/);
+    const checks = await checkFlower(page, world, [x - 14, y - 24, 29, 24], '#9ddfff', layout.sharedFlower.id);
     assert(checks.unchanged && checks.identical, '同時刻の再描画で世界・乱数・画素が一致する');
     assert(checks.shared > 0 && checks.live > 0, '二人の頭上に覚えている色の花が浮かぶ');
     assert.equal(checks.separate, 0);
@@ -59,7 +58,7 @@ export async function shelterFlowerCase(isolatedPage, screenshot, width) {
     await press('#companions');
     await press('[data-actor="2"]');
     await press('#close-sheet');
-    assert.match(await caption.textContent(), /ぴかりん2号.*1号と、あのさんご色の花を思い出しています/);
+    assert.match(await caption.textContent(), /ぴかりん2号.*1号と、あの空色の花を思い出しています/);
     const box = await page.locator('#garden').boundingBox();
     for (const { point } of pair) {
       const center = box.x + (layout.offsetX + point.x) * box.width / layout.pixelWidth;

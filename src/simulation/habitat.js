@@ -107,11 +107,11 @@ export function foragingGrounds(world, sources) {
   const distant = sources.reduce((sum, s) => sum + s.stock, 0) - near;
   if (distant * world.nests.length < near) return { supply, expansion: 0 };
   const meals = MEALS_PER_DAY * ADULT_AGE / TICKS_PER_DAY;
-  const local = world.simulationVersion >= 62 && world.nests.length > 1 ? bestSurplus(world, sources) : distant;
+  const local = world.nests.length > 1 ? bestSurplus(world, sources) : distant;
   const spare = Math.min(local, reserve(world) - world.characters.length * meals);
   // 新居に移る二人の分を残して、子一人の成長にどれだけ充てられるか。
   const food = clamp(spare / meals - 2);
-  if (world.simulationVersion < 64 || !food) return { supply, expansion: food };
+  if (!food) return { supply, expansion: food };
   // 一日に一度の受け入れ機会を、今いる住人の世代交代と新居の両方で使う。
   const turnover = world.characters.reduce((sum, a) => sum + TICKS_PER_DAY / a.lifespan, 0);
   const opportunities = (1 - turnover) * ELDER_AGE / TICKS_PER_DAY;

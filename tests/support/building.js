@@ -3,9 +3,8 @@ import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { construction, constructionCaption } from '../../src/simulation/settlements.js';
 
-export function startBuilding(terrain = 'meadow', version) {
+export function startBuilding(terrain = 'meadow') {
   const w = createWorld({ terrain });
-  if (version) w.simulationVersion = version;
   w.nest.leaves = w.nest.twigs = 1.4;
   stepWorld(w);
   const site = construction(w, 1);
@@ -17,8 +16,8 @@ export function startBuilding(terrain = 'meadow', version) {
   return w;
 }
 
-export function finishBuilding(version) {
-  const w = startBuilding('meadow', version), [site] = w.settlements;
+export function finishBuilding() {
+  const w = startBuilding(), [site] = w.settlements;
   for (let i = 0; i < 4; i++) {
     if (i) {
       // この朝の着工に必要な在庫を維持し、時間帯と作業間隔を前の朝とそろえる。

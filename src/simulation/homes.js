@@ -12,13 +12,6 @@ const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
   weave: 0.5, aspect: 0.5, wet: [0, 0, 0, 0] });
 
-export function initializeNestArchitecture(world) {
-  for (const nest of [world.nest, ...(world.abandonedNests ?? [])]) {
-    if (!nest.architecture) nest.architecture = neutralArchitecture();
-  }
-  return world;
-}
-
 /** 実際に組み込んだ材料と、その場所で経験した濡れから配置を更新する。 */
 export function recordNestRepair(world, kind, profile, amount) {
   if (!(amount > 0)) return;
@@ -34,10 +27,9 @@ export function recordNestRepair(world, kind, profile, amount) {
 }
 
 export function initializeHomes(world) {
-  world.nest.dampExposure ??= 0;
-  world.abandonedNests ??= [];
-  world.stats.nestMoves ??= 0;
-  return world;
+  world.nest.dampExposure = 0;
+  world.abandonedNests = [];
+  world.stats.nestMoves = 0;
 }
 
 export function updateNestComfort(world) {
@@ -77,7 +69,6 @@ export function updateHomeExperience(world) {
 
 // 濡れた自宅の周りは避ける。他家や建設予定地とは敷地そのものだけ重ねない。
 function hasRelocationSpace(world, point) {
-  if (world.simulationVersion < 61) return distanceToHome(world, point) >= 4;
   return distance(world.nest, point) >= 4 && distanceToHome(world, point) > 0
     && !world.groups.some(g => g.split && !distance(point, g.split));
 }
@@ -85,7 +76,6 @@ function hasRelocationSpace(world, point) {
 export function canRelocateTo(world, point) {
   if (!point || !(world.nest.dampExposure >= 0.55) || !isWalkable(world, point.x, point.y)
     || !hasRelocationSpace(world, point)) return false;
-  if (world.simulationVersion < 61 && world.groups?.some(g => g.split && distance(point, g.split) < 4)) return false;
   if (fixtureAt(world, point) || world.foodCaches?.some(cache => !distance(cache, point))) return false;
   const tile = tileAt(world, point.x, point.y);
   if (surfaceWater(tile) > 0.22 || world.nest.dampExposure - surfaceWater(tile) < 0.35
@@ -95,7 +85,7 @@ export function canRelocateTo(world, point) {
 
 function relocationFoodScore(world) {
   const food = world.character.memory.filter(memory => memory.fruit >= 1);
-  if (world.simulationVersion >= 61 && food.length) {
+  if (food.length) {
     const competitors = competingHomes(world, world.nest);
     if (competitors.length) {
       // 記憶の量で乾きの重みが変わらないよう、取り分の増加を比率で比べる。

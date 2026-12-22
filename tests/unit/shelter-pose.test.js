@@ -5,8 +5,8 @@ import { actorView } from '../../src/simulation/actors.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function shelter() {
   const world = createWorld({ seed: 'shelter-pose-boundaries' });
@@ -182,7 +182,7 @@ test('現在の健全な花・成熟した茂み・水面・水たまりだけ�
   }
 });
 
-test('優先側がない時は従来の最寄りを配列順によらず選び、消失後は見回しへ戻る', () => {
+test('優先側がない時は最寄りを配列順によらず選び、消失後は見回しへ戻る', () => {
   const world = shelter();
   flower(world, { id: 0, x: 12, y: 9 });
   flower(world, { id: 1, x: 11, y: 9 });
@@ -227,7 +227,7 @@ test('4種類とも近い北側より見えやすい南・左右を優先し、�
   }
 });
 
-test('優先側の中では最寄り、同距離は旧y/x順で固定し、配列の順序に依存しない', () => {
+test('優先側の中では最寄り、同距離はy/x順で固定し、配列の順序に依存しない', () => {
   for (const kind of ['water', 'puddle', 'flower', 'bush']) {
     const world = shelter();
     subject(world, kind, { x: 10, y: 9 }, 0);
@@ -258,7 +258,7 @@ test('優先側が消失・不適格になれば有効な北側へ戻り、実�
     const preferred = subject(world, kind, far, 1);
     assert.deepEqual(shelterPose(world).target, far, kind);
     invalidate(preferred);
-    assert.deepEqual(shelterPose(world).target, near, kind + ': 不適格なら従来の対象');
+    assert.deepEqual(shelterPose(world).target, near, kind + ': 不適格なら北側の対象');
     if (kind === 'flower') world.flowers = [];
     else if (kind === 'bush') world.bushes = [];
     else {

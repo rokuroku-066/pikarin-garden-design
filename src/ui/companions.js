@@ -267,7 +267,7 @@ export function companions(world, content, { selectActor, open }, ids) {
       text.append(el('strong', actorName(actor.id) + (selected ? '　観察中' : '')));
       const kin = relation(world.actor, actor);
       if (kin) text.append(el('span', world.actor.id + '号の' + kin, 'relation'));
-      if (!ids && world.simulationVersion >= 57) {
+      if (!ids) {
         const bond = el('span', '', 'relation friend-label');
         bond.hidden = true;
         text.append(bond);

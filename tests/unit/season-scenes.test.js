@@ -114,18 +114,6 @@ test('つぼみから西→東の順に実際に開花し、途中で育たな�
   }
 });
 
-test('旧版では冬の雨、岸だけの浅瀬と一株ごとの開花を保つ', () => {
-  const w = readyPatch();
-  w.simulationVersion = 56;
-  delete w.seasons;
-  updateFlowers(w);
-  assert.equal(w.stats.flowersBloomed, 0);
-  w.config.season = 'winter';
-  weather(w, 'rain', 50);
-  assert.equal(isSnowing(w), false);
-  assert.ok(!w.seasons && !w.tiles.some(t => !t.shore && t.shallow));
-});
-
 function pixels(draw) {
   const dots = [];
   draw({ save() {}, restore() {}, fillRect(...args) {

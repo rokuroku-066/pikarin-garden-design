@@ -3,10 +3,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { savedWorld } from './saved-garden.mjs';
 
 export async function parentApproachCase(isolatedPage, screenshot, width) {
-  // 1号の隣まで歩いた3号。到着した向きは後ろ、手前の木で親の顔が隠れやすい。
-  const world = createWorld({ climate: 'dry' });
-  world.simulationVersion = 54;
-  stepWorld(world, 8455);
+  // 1号のそばに到着した3号。
+  const world = stepWorld(createWorld({ climate: 'dry' }), 5430);
   const compact = width < 384;
   const { page, context } = await isolatedPage({ width, height: 800 }, {
     world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
@@ -40,6 +38,8 @@ export async function parentApproachCase(isolatedPage, screenshot, width) {
           const w = structuredClone(world);
           w.characters.find(a => a.id === 3).character.actionTicks = tick;
           const layout = gardenSceneLayout(w, { compact, actorId: 3 });
+          // 狭幅では親の体が左手にかかる。親子の配置を確定してから、手足の画素比較だけ子に絞る。
+          layout.figures = layout.figures.filter(figure => figure.focused);
           const snapshot = JSON.stringify(w);
           renderer.render(w, time, null, { layout });
           if (JSON.stringify(w) !== snapshot) throw new Error('親子の描画で世界が変わった');

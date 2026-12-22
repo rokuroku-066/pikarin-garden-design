@@ -5,8 +5,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
-import { loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const HOME = { x: 10, y: 10 }, NORTH = { x: 10, y: 9 }, SOURCE = { x: 13, y: 10 };
 function branches(first, second) {
@@ -20,7 +20,7 @@ function garden(kind = 'leaf') {
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .58, fertility: .6, grass: .6, shade: .12, wear: 0, visits: 0,
-    puddle: .1, footprints: 0, litter: 0, twigs: 0 });
+    puddle: .1, footprints: 0, twigs: 0 });
   world.trees = [
     { id: 5, x: 25, y: 21, shape: 0xffffffff, growth: 1, fruit: 3.25, vitality: .8,
       exhaustion: .2, branches: branches(2, 6) },
@@ -36,7 +36,7 @@ function garden(kind = 'leaf') {
   Object.assign(world.nest, HOME, { leaves: kind === 'leaf' ? 0 : 2.4,
     twigs: kind === 'twig' ? 0 : 2.4, repairs: 7, dampExposure: .13 });
   world.abandonedNests = [{ x: 28, y: 20, leaves: 1.6, twigs: 2.2 }];
-  Object.assign(world.stats, { nestMoves: 3, nestBuilds: 7, leafHeaps: 8, inspections: 11, treesFelled: 2 });
+  Object.assign(world.stats, { nestMoves: 3, nestBuilds: 7, inspections: 11, treesFelled: 2 });
   Object.assign(world.character, HOME, { previousX: 10, previousY: 10, facing: 'left',
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
     hunger: 15, energy: 90, light: 90, wetness: .2, moveCooldown: 0,
@@ -74,11 +74,11 @@ function resume(world) {
 
 test('実採取から北1セルへ運び、到着・組込み直前/完了の再開が連続進行と一致する（CHECK-61）', () => {
   for (const kind of ['leaf', 'twig']) {
-    const initial = garden(kind), field = kind === 'leaf' ? 'litter' : 'twigs';
+    const initial = garden(kind);
     if (kind === 'leaf') {
       const tree = { id: initial.nextTreeId++, x: SOURCE.x + 1, y: SOURCE.y, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
       initializeTreeStructure(tree); initial.trees.push(tree);
-    } else tileAt(initial, SOURCE.x, SOURCE.y)[field] = .8;
+    } else tileAt(initial, SOURCE.x, SOURCE.y).twigs = .8;
     const world = structuredClone(initial), checkpoints = new Map();
     const remember = (stage, offset) => {
       if (!checkpoints.has(stage)) checkpoints.set(stage, { offset, world: structuredClone(world) });
@@ -120,12 +120,12 @@ test('北での作業中断と満量時の足元返却は保存再開後も一�
     Object.assign(c, NORTH, { previousX: NORTH.x, previousY: NORTH.y, target: { ...NORTH }, facing: 'front' });
     if (reason === 'hungry') c.hunger = 60;
     else world.nest[kind === 'leaf' ? 'leaves' : 'twigs'] = 2.4;
-    const foot = tileAt(world, NORTH.x, NORTH.y), field = kind === 'leaf' ? 'litter' : 'twigs';
-    foot[field] = kind === 'leaf' ? 0 : .95;
+    const foot = tileAt(world, NORTH.x, NORTH.y);
+    foot.twigs = kind === 'leaf' ? 0 : .95;
     const before = foot.fertility, builds = world.stats.nestBuilds, restored = resume(world);
     stepWorld(world); stepWorld(restored);
     assert.deepEqual(restored, world); assert.equal(world.character.carrying, null);
-    assert.equal(foot[field], kind === 'leaf' ? 0 : 1);
+    assert.equal(foot.twigs, kind === 'leaf' ? 0 : 1);
     assert.ok(Math.abs(foot.fertility - before - (kind === 'leaf' ? .16 : .11) * .06) < 1e-10);
     assert.equal(world.stats.nestBuilds, builds);
     const returned = resume(world); stepWorld(world, 30); stepWorld(returned, 30);

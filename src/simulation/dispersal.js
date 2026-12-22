@@ -34,7 +34,7 @@ export function gardenWind(world) {
       if (along < 0 || along > 5 || across > 2) continue;
       shelter += (1 - along / 6) * (1 - across / 3) * plant.growth * plant.vitality * 0.5;
       // 葉の茂った低木の風下は、地面近くを飛ぶ綿毛がとどまりやすい。
-      if (world.simulationVersion >= 64 && plant.reserve > .2 && plant.growth > .55 && along > 0) {
+      if (plant.reserve > .2 && plant.growth > .55 && along > 0) {
         shelter += (1 - along / 6) * (1 - across / 3) * plant.growth * plant.vitality * .55;
       }
     }
@@ -51,12 +51,10 @@ export function windAt(world, point = world.nest) {
 export function seedDrift(world, seed) {
   const wind = windAt(world, seed);
   let speed = wind.strength;
-  if (world.simulationVersion >= 54) {
-    const tile = tileAt(world, Math.round(seed.x), Math.round(seed.y));
-    if (tile?.terrain === 'land') {
-      const opening = (1 - tile.grass) * (1 - tile.puddle);
-      speed *= 1 + opening * (1 + traitValue(seed, 'height')) * seed.flight / FLOWER_SEED_FLIGHT;
-    }
+  const tile = tileAt(world, Math.round(seed.x), Math.round(seed.y));
+  if (tile?.terrain === 'land') {
+    const opening = (1 - tile.grass) * (1 - tile.puddle);
+    speed *= 1 + opening * (1 + traitValue(seed, 'height')) * seed.flight / FLOWER_SEED_FLIGHT;
   }
   // 同じ株の種も完全には重ならない。横ずれはIDから決まり乱数列を消費しない。
   const cross = (seed.id % 3 - 1) * 0.075;

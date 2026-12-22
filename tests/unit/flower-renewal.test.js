@@ -19,7 +19,7 @@ const winter = { temperature: 2, growthFactor: 0.2 };
 function nursery() {
   const world = createWorld({ seed: '花の根の蓄え' });
   for (const tile of world.tiles) if (tile.terrain === 'land') {
-    Object.assign(tile, { moisture: 0.34, fertility: 0.8, shade: 0, wear: 0, puddle: 0, litter: 0 });
+    Object.assign(tile, { moisture: 0.34, fertility: 0.8, shade: 0, wear: 0, puddle: 0 });
   }
   world.flowers = [{ lightReserve: 0, id: 0, x: 10, y: 10, kind: 0,
     phase: 'dormant', progress: 0, vitality: 0.75, reserve: 0.65 }];
@@ -103,13 +103,11 @@ test('一時的な踏圧の後には蓄えが回復し、長く続いた踏圧�
   assert.ok(recovered.flowers.find(flower => flower.id === 0).reserve > depleted);
   assert.equal(harmed.flowers.length, 0);
   assert.equal(harmed.stats.flowersWithered, 1);
-  assert.equal(tileAt(harmed, 10, 10).litter, 0);
   assert.equal(tileAt(harmed, 10, 10).fertility, Math.min(1, beforeFertility + 0.04 * 0.06));
   assert.equal(harmed.diary.filter(event => event.type === 'flower-wither').length, 1);
   assert.match(harmed.diary.at(-1).text, /11, 11/);
   updateFlowers(harmed, 1, spring);
   assert.equal(harmed.stats.flowersWithered, 1, '同じ株の枯死を二重計上しない');
-  assert.equal(tileAt(harmed, 10, 10).litter, 0);
   assert.equal(tileAt(harmed, 10, 10).fertility, Math.min(1, beforeFertility + 0.04 * 0.06));
 });
 

@@ -11,15 +11,16 @@ export async function mealPoseCase(page, output) {
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const { createCharacterMotion } = await import('/src/rendering/motion.js');
     const { mealPose } = await import('/src/character/meal-pose.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], scenes = [], checks = [], precision = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
     const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-    const memory = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) }; };
     const resume = world => {
-      const store = memory(); check(saveWorld(world, store).ok, '食事途中の保存');
-      const result = loadWorld(store); check(result.world && !result.error, '食事途中の読込'); return result.world;
+      check(validateWorld(world).ok, '食事途中の保存形式');
+      const result = restoreWorld(JSON.parse(JSON.stringify(world)));
+      check(result.world && !result.error, '食事途中の読込');
+      return result.world;
     };
     function fixture(x = 15, facing = 'back', covered = false) {
       const world = createWorld({ seed: '食事の向きと実の読み取り', season: 'spring' });

@@ -9,7 +9,7 @@ export async function gardenClearingsCase(page, output) {
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites, drawPikarin } = await import('/src/rendering/pikarin.js');
     const { initializeTreeStructure } = await import('/src/simulation/tree-structure.js');
-    const { saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], checks = [], scenes = [];
     const check = (ok, label) => { if (!ok) failures.push(label); };
@@ -28,7 +28,7 @@ export async function gardenClearingsCase(page, output) {
       const w = createWorld({ seed: '木立の輪郭と採葉', season: 'spring' });
       w.tick = 600; w.weather = 'sunny';
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: .2,
-        moisture: .5, fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+        moisture: .5, fertility: .6, shade: 0, wear: 0, visits: 0, twigs: 0, puddle: 0, footprints: 0 });
       w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       // 輪郭と地表の対照に、新しい移動物体の有無による画素差を混ぜない。
       w.butterflies = []; w.flowerSeeds = []; w.foodCaches = [];
@@ -82,9 +82,9 @@ export async function gardenClearingsCase(page, output) {
           check(same(pixels, render(variant)), `${size}/${label}: 再描画差`);
           const identity = structuredClone(variant); identity.trees[0].heritage.family = 987; identity.trees[0].heritage.generation = 90;
           check(same(pixels, render(identity)), `${size}/${label}: 世代番号だけで輪郭が変化`);
-          const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
-          const saved = saveWorld(variant, storage), loaded = loadWorld(storage);
-          check(saved.ok && loaded.world && same(pixels, render(loaded.world)), `${size}/${label}: 保存再開差 ${saved.error ?? loaded.error ?? ''}`);
+          const validation = validateWorld(variant);
+          const loaded = restoreWorld(JSON.parse(JSON.stringify(variant)));
+          check(validation.ok && loaded.world && same(pixels, render(loaded.world)), `${size}/${label}: 保存再開差 ${validation.error ?? loaded.error ?? ''}`);
         }
         check(forms[0].height >= adult * 1.55 && forms[0].height <= adult * 1.85,
           `${size}: 標準の成木とぴかりんの高さの比率`);
@@ -145,9 +145,7 @@ export async function gardenClearingsCase(page, output) {
         check(!same(frames[3].pixels, frames[4].pixels), `${size}: 枝の方向差`);
         const onlyGround = structuredClone(noTree); onlyGround.character = null; onlyGround.nest.leaves = 0; onlyGround.nest.twigs = 0;
         const clean = render(onlyGround);
-        for (const cell of onlyGround.tiles) cell.litter = 1;
-        check(same(clean, render(onlyGround)), `${size}: 地上葉を描いている`);
-        for (const cell of onlyGround.tiles) { cell.litter = 0; cell.twigs = .9; cell.footprints = .8; }
+        for (const cell of onlyGround.tiles) { cell.twigs = .9; cell.footprints = .8; }
         check(!same(clean, render(onlyGround)), `${size}: 小枝/足跡まで消した`);
         const overlap = structuredClone(w); Object.assign(overlap.character, { x: 16, y: 14, previousX: 16, previousY: 14 });
         for (const vitality of [0, .1, .54, 1]) {

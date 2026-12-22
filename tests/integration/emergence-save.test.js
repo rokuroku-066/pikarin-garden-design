@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
-import { saveWorld, loadWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function activeWorld() {
   const world = createWorld({ seed: '風と冬の雨の途中再開', season: 'winter', terrain: 'waterside' });
@@ -39,10 +39,10 @@ test('CHECK-100/105: 飛行種/着地種/蝶の到着直前/冬の雨と浅瀬�
   }
 });
 
-test('CHECK-100: 新状態の欠損・範囲外・ID重複・不整合を拒否し主保存と予備を保護する', () => {
+test('CHECK-100: 保存項目の欠損・範囲外・ID重複・不整合を拒否し主保存と予備を保護する', () => {
   for (const mutate of [
     w => { delete w.hydrology; }, w => { w.hydrology.level = 1.1; },
-    w => { w.tiles[0].snow = 0; }, w => { w.tiles[0].snow = NaN; },
+    w => { delete w.seasons.snow; }, w => { w.seasons.snow = NaN; },
     w => { w.tiles.find(t => !t.shore).shallow = .2; },
     w => { w.flowerSeeds.push(structuredClone(w.flowerSeeds[0])); },
     w => { w.flowerSeeds[0].x = -1; }, w => { w.flowerSeeds[0].flight = 241; },
@@ -55,9 +55,9 @@ test('CHECK-100: 新状態の欠損・範囲外・ID重複・不整合を拒否�
     w => { w.stats.windSeedsReleased = -1; }, w => { delete w.stats.butterflyVisits; },
   ]) {
     const world = activeWorld(); mutate(world);
-    const storage = memoryStorage({ [SAVE_KEY]: 'keep', [BACKUP_KEY]: 'backup' });
+    const storage = memoryStorage({ primary: 'keep', backup: 'backup' });
     assert.equal(validateWorld(world).ok, false, String(mutate));
     assert.equal(saveWorld(world, storage).ok, false);
-    assert.equal(storage.getItem(SAVE_KEY), 'keep'); assert.equal(storage.getItem(BACKUP_KEY), 'backup');
+    assert.equal(storage.primary, 'keep'); assert.equal(storage.backup, 'backup');
   }
 });

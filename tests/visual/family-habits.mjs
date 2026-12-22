@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { stepWorld } from '../../src/simulation/world.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS } from '../../src/core/config.js';
-import { garden53, previousGarden } from '../support/previous-garden.js';
 
 // コマ列を左右に分け、親と子の両方に動きがあることを画素で確かめる。
 async function frameFacts(card) {
@@ -58,13 +57,13 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
   const open = world => isolatedPage({ width, height: 800 }, {
     world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',
   });
-  // 旧地図で実の持ち方を見た瞬間から再開し、拡張後も二人の頭上にハートを描く。
-  await checkHearts(open, stepWorld(previousGarden(garden53({ climate: 'dry' })), 5063), /1号.*3号.*実の持ち方/, 2,
+  // 実の持ち方を見た瞬間から再開し、頭上に二人分の空きがあるときだけハートを描く。
+  await checkHearts(open, stepWorld(createWorld({ climate: 'wet' }), 5372), /1号.*3号.*実の持ち方/, compact ? 2 : 0,
     page => screenshot(page, 'family-watching-' + width));
   // おじぎを見た時、狭幅では子のハートが親の体に重なるため両方を隠す。字幕は残る。
-  const world = stepWorld(previousGarden(garden53({ climate: 'wet' })), 5153);
+  const world = stepWorld(createWorld({ terrain: 'grove' }), 5323);
   await checkHearts(open, world, /1号.*3号.*おじぎ/, compact ? 0 : 2);
-  stepWorld(world, 12788 - world.tick);
+  stepWorld(world, 10921 - world.tick);
   const { page, context } = await open(world);
   try {
     const press = locator => compact ? locator.tap() : locator.click();
@@ -75,14 +74,14 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     const current = content.locator('.kin-tree > article > h3').first();
     await press(page.locator('#companions'));
     const child = content.locator('[data-actor="3"]');
-    assert.equal(await child.locator('.relation').textContent(), '1号の子');
+    assert.equal(await child.locator('.relation:not(.friend-label)').textContent(), '1号の子');
     await press(child);
     await press(content.getByRole('button', { name: '癖と宝物', exact: true }));
     assert.equal(await bow.count(), 0);
     await page.clock.runFor(TICK_MS);
     assert.match(await page.locator('#current-action').textContent(), /ぴかりん3号.*1号/);
     await bow.scrollIntoViewIfNeeded();
-    assert.match(await bow.textContent(), /3日目.*6日目/);
+    assert.match(await bow.textContent(), /3日目.*5日目/);
     const frames = await frameFacts(bow);
     assert(frames.count > 1 && frames.movement.every(Boolean), 'おじぎを親子で見比べられる');
     assert.equal(frames.animated, !compact);
@@ -103,16 +102,16 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     await fits();
     await screenshot(page, 'family-links-' + width);
     await bow.scrollIntoViewIfNeeded();
-    assert.match(await bow.textContent(), /3日目.*6日目/);
+    assert.match(await bow.textContent(), /3日目.*5日目/);
     await screenshot(page, 'family-tree-habits-' + width);
     await press(bow.getByRole('button', { name: '見かけた場所', exact: true }));
     assert(await page.locator('#sheet').isHidden());
     assert.match(await page.locator('#message').textContent(), /3号.*1号.*おじぎ/);
     await press(page.locator('#follow'));
     await press(page.locator('#companions'));
-    assert.equal(await content.locator('[data-actor="1"] .relation').textContent(), '3号の親');
+    assert.equal(await content.locator('[data-actor="1"] .relation:not(.friend-label)').textContent(), '3号の親');
     // 4号は3号と親を一人共有し、同時に3号の子でもある。
-    assert.equal(await content.locator('[data-actor="4"] .relation').textContent(), '3号の子');
+    assert.equal(await content.locator('[data-actor="4"] .relation:not(.friend-label)').textContent(), '3号の子');
     await fits();
     await screenshot(page, 'family-relations-' + width);
     await press(content.locator('[data-actor="4"]'));

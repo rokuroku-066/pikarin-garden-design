@@ -88,7 +88,7 @@ function summerLight(ctx, { point: { x, y }, scale }, strength, time) {
 
 /** 住人や株より奥に描き、顔や行動の対象に重ねない。 */
 export function drawSeasonLife(ctx, world, scene, season, time, drawings) {
-  if (!(world.simulationVersion >= 57) || !world.seasons || world.seasons.snow > 0) return;
+  if (world.seasons.snow > 0) return;
   if (season.key === 'spring' && Array.isArray(world.flowers)) {
     for (const flower of world.flowers) {
       if (flower?.phase !== 'bloom' || !Number.isFinite(flower.x) || !Number.isFinite(flower.y)) continue;
@@ -104,7 +104,7 @@ export function drawSeasonLife(ctx, world, scene, season, time, drawings) {
 
 /** 庭の最前面に、Canvas上の表示範囲に合わせて虹を描く。 */
 export function drawRainbow(ctx, world, scene, bounds) {
-  if (world.simulationVersion < 57 || world.seasons?.rainbow == null) return;
+  if (world.seasons.rainbow == null) return;
   const age = world.tick - world.seasons.rainbow;
   const fade = clamp(Math.min(age / 12, (RAINBOW_TICKS - age) / 45));
   if (fade <= 0) return;
@@ -200,7 +200,7 @@ function leafPile(ctx, cell, tile, px, py, h, lift, airborne) {
 }
 
 export function drawSeasonGround(ctx, world, cell, x, y, tile, h, time) {
-  if (!(world.simulationVersion >= 57) || !world.seasons || cell.shallow > .035) return;
+  if (cell.shallow > .035) return;
   const snow = world.seasons.snow;
   if (!snow && !cell.leafCover) return;
   const land = x >= 0 && x < world.width && y >= 0 && y < world.height;
@@ -222,8 +222,8 @@ export function drawSeasonGround(ctx, world, cell, x, y, tile, h, time) {
 }
 
 export function drawTreeSnow(ctx, world, structure) {
-  const snow = world.seasons?.snow;
-  if (!(world.simulationVersion >= 57) || !(snow > .05)) return;
+  const snow = world.seasons.snow;
+  if (snow <= .05) return;
   for (const { x, y, rx, ry } of structure.clusters) {
     if (rx < 2 || ry < 2) continue;
     const cap = Math.max(1, Math.round(rx * .8 * Math.sqrt(snow)));
@@ -240,8 +240,8 @@ export function drawTreeSnow(ctx, world, structure) {
 }
 
 export function drawRoofSnow(ctx, world, px, py, h) {
-  const snow = world?.seasons?.snow;
-  if (!(world?.simulationVersion >= 57) || !(snow > .05)) return;
+  const snow = world.seasons.snow;
+  if (snow <= .05) return;
   const depth = Math.ceil(snow * 3);
   box(ctx, '#bcd8ef', px - 3, py - 1, 6);
   box(ctx, '#f7fcff', px - 2, py - depth - 1, 5, depth);
@@ -250,7 +250,7 @@ export function drawRoofSnow(ctx, world, px, py, h) {
 
 /** 実際に開いた花に限り、花弁の色と金色の花粉が外向きに広がる。 */
 export function drawBloomWave(ctx, world, flower, tile, time) {
-  if (!(world.simulationVersion >= 57) || !world.seasons?.wave || flower.phase !== 'bloom') return;
+  if (!world.seasons.wave || flower.phase !== 'bloom') return;
   const age = waveAge(world.seasons.wave, flower.id, world.tick);
   if (!(age >= 0 && age < WAVE_GLOW)) return;
   const t = time > 0 ? age / WAVE_GLOW : .35;

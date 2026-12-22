@@ -213,7 +213,7 @@ export function updateEnvironment(world) {
       seedSpace = prepareTreeSpace(world.trees);
       world.stats.germinations += 1;
       tile.fertility = clamp(tile.fertility - 0.02);
-      const hidden = world.simulationVersion >= 64 && seed.buriedAt !== undefined;
+      const hidden = seed.buriedAt !== undefined;
       recordEventAt(world, hidden ? 'squirrel-sprout' : 'sprout', hidden ? 'リスが隠した場所から果樹の芽が出た。'
         : `種から芽が出た（${seed.x + 1}, ${seed.y + 1}）。`, seed, { treeId: world.trees.at(-1).id });
     } else if (seed.age < TICKS_PER_DAY * 12) {

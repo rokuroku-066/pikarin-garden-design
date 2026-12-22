@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baseHabitStyle } from '../../src/character/family-habits.js';
-import { BACKUP_KEY, SAVE_KEY, loadWorld, saveWorld, validateWorld } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 // 親が先に実を持ち上げ、子が自分で覚えるまでの間に光に還る。
 function familyMeal() {
@@ -67,7 +67,7 @@ function rejectChanges(world, changes) {
     const p = child.personality ?? child;
     change(p.familyHabits.fruit, child, copy);
     assert.match(validateWorld(copy).error, /家系/, String(change));
-    const loaded = loadWorld(memoryStorage({ [SAVE_KEY]: JSON.stringify(copy), [BACKUP_KEY]: backup }));
+    const loaded = loadWorld(memoryStorage({ primary: JSON.stringify(copy), backup }));
     assert.equal(loaded.source, 'backup', String(change));
     assert.deepEqual(loaded.world, world);
   }

@@ -31,7 +31,7 @@ function compareChoice(world, b, trails, stats) {
   const withoutGlow = { ...world, tiles: tiles.map(t => t.flowerGlow ? { ...t, flowerGlow: undefined } : t) };
   const alwaysOpen = available.map(f => ({ ...f, heritage: { ...f.heritage, bloomTime: 'any' } }));
   const withoutPreference = { ...world, tiles, coevolution: { ...world.coevolution, visitor: null } };
-  // 計算版を戻すと花弁と蝶の好みが同時に外れるので、他の条件を保って一つずつ比べる。
+  // 花弁、蜜、蝶の好みは、ほかの条件をそろえて一つずつ比べる。
   const changed = [];
   if (chooseFlower(withoutGlow, b, available).id !== b.targetFlowerId) changed.push(stats.glow);
   if (chooseFlower({ ...world, tiles }, b, alwaysOpen).id !== b.targetFlowerId) changed.push(stats.opening);

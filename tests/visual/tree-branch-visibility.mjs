@@ -8,7 +8,7 @@ export async function treeBranchVisibilityCase(page, output) {
     const { createWorld } = await import('/src/simulation/world.js');
     const { createRenderer } = await import('/src/rendering/renderer.js');
     const { loadPikarinSprites } = await import('/src/rendering/pikarin.js');
-    const { validateWorld, saveWorld, loadWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     const { leaveDeadwood } = await import('/src/simulation/deadwood.js');
     await loadPikarinSprites();
     const failures = [], checks = [], frameChecks = [], deadwoodChecks = [], scenes = [];
@@ -28,7 +28,7 @@ export async function treeBranchVisibilityCase(page, output) {
       const w = createWorld({ seed: 'tiny-occlusion', season: 'summer' });
       w.tick = 600; w.weather = 'sunny'; w.bushes = []; w.flowers = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
       for (const cell of w.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: .15, moisture: .6,
-        fertility: .6, shade: 0, wear: 0, visits: 0, litter: 0, twigs: 0, puddle: 0, footprints: 0 });
+        fertility: .6, shade: 0, wear: 0, visits: 0, twigs: 0, puddle: 0, footprints: 0 });
       Object.assign(w.nest, { x: 3, y: 3, leaves: 1.6, twigs: 1.6, comfort: 1, repairs: 0, dampExposure: 0 });
       Object.assign(w.character, { x: 20, y: 16, previousX: 20, previousY: 16, facing: 'front', action: 'explore',
         intent: 'explore', target: null, path: [], actionTicks: 0, moveCooldown: 0, hunger: 15, energy: 90, light: 90,
@@ -132,10 +132,8 @@ export async function treeBranchVisibilityCase(page, output) {
         const northPixels = render(north, label), southPixels = render(south, label);
         const branchesVisible = differences(before, northPixels);
         const directionDifference = differences(northPixels, southPixels);
-        const values = new Map(), storage = { getItem: key => values.get(key) ?? null,
-          setItem: (key, value) => values.set(key, value) };
-        require(saveWorld(north, storage).ok, `${label}: 保存`);
-        const resumed = loadWorld(storage).world;
+        require(validateWorld(north).ok, `${label}: 保存`);
+        const resumed = restoreWorld(JSON.parse(JSON.stringify(north))).world;
         require(JSON.stringify(resumed) === JSON.stringify(north), `${label}: 保存状態`);
         require(equal(northPixels, render(resumed, label)), `${label}: 再開画素`);
         deadwoodChecks.push({ size, shape, remaining, tinyPixels: differences(before, after), branchesVisible, directionDifference });

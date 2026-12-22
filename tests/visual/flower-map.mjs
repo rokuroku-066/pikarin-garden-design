@@ -4,13 +4,14 @@ import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { saveOnLeave } from './saved-garden.mjs';
 import { journeyBloomTick } from './seed-journey.mjs';
-import { garden53 } from '../support/previous-garden.js';
 
 export async function flowerRelativesCase(isolatedPage) {
   // 形質のない株と、それを親に持つ株を用意した表示用試料。
   const world = createWorld();
   const [parent, child] = world.flowers.filter(f => f.phase === 'bloom');
   delete parent.heritage;
+  // 幅1280pxでは操作欄を持ち上げないと選択枠が隠れるよう、右下に置く。
+  parent.x = world.width - 8;
   parent.y = world.height - 2;
   child.parents = [parent.id];
   const { page, context } = await isolatedPage({ width: 667, height: 375 }, { world });
@@ -42,6 +43,7 @@ export async function flowerRelativesCase(isolatedPage) {
       const top = garden.y + (layout.offsetY + parent.y * layout.tile - 1) * garden.height / layout.pixelHeight;
       for (const selector of ['#observation-panel', '#tools']) {
         const box = await page.locator(selector).boundingBox();
+        if (width === 1280) assert(box, selector + 'が表示される');
         if (box) assert(box.y + box.height <= top, width + 'pxで' + selector + 'の下端 ' + (box.y + box.height)
           + ' が選択枠の上端 ' + top + ' にかからない');
       }
@@ -52,7 +54,7 @@ export async function flowerRelativesCase(isolatedPage) {
 
 export async function flowerMapCase(isolatedPage, screenshot, width) {
   // 1号の毛にくっついた種。開花すると地図での並びが変わる。
-  const world = stepWorld(garden53({ climate: 'dry' }), journeyBloomTick - 1);
+  const world = stepWorld(createWorld({ terrain: 'grove' }), journeyBloomTick - 1);
   const flower = world.flowers.find(f => f.journey?.actorId === 1);
   assert.equal(flower.phase, 'bud');
   const compact = width < 384;
@@ -86,7 +88,8 @@ export async function flowerMapCase(isolatedPage, screenshot, width) {
     await press('#flower-prev');
     assert.equal(await selected(), first);
     await press('#flower-prev');
-    assert.equal(await selected(), String(flower.id), '最初の株から戻ると最後の蕾を選べる');
+    const last = world.flowers.findLast(f => f.journey);
+    assert.equal(await selected(), String(last.id), '最初の株から戻ると最後の株を選べる');
     await press('[data-layer=""]');
     assert(await panel.isHidden());
     assert(await overlay() === scenery, '風景に戻すと印が消える');

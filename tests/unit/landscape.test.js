@@ -107,10 +107,8 @@ test('保水草は蓄えた水を近くへ返し、キノコは小枝を使っ�
   world.bushes = [{ x: 5, y: 5, reserve: .8, vitality: .8, growth: .9 }];
   const wind = gardenWind(world);
   const spot = [5 + wind.dx, 5 + wind.dy];
-  world.simulationVersion = 63;
-  const old = gardenWind(world).at(...spot);
-  world.simulationVersion = 64;
-  assert.ok(gardenWind(world).at(...spot).strength < old.strength);
+  const open = gardenWind({ ...world, bushes: [] }).at(...spot);
+  assert.ok(gardenWind(world).at(...spot).strength < open.strength);
 });
 
 test('自然に来たリスの運搬中に再開しても同じ場所に一粒だけ隠し、次の訪問で回収する', () => {
@@ -179,7 +177,7 @@ test('往来で掘り返さなかった実は元の親木を保って発芽し�
   assert.ok(world.diary.some(e => e.type === 'squirrel-sprout'));
 });
 
-test('隠し場所・運搬・地形の破損を拒否し、表示や旧版の更新では世界と乱数を変えない', () => {
+test('隠し場所・運搬・地形の破損を拒否し、表示では世界と乱数を変えない', () => {
   const world = createWorld();
   stepWorld(world, 68);
   function reject(change) {
@@ -208,9 +206,4 @@ test('隠し場所・運搬・地形の破損を拒否し、表示や旧版の�
     assert.ok(pixels > 0);
   }
   assert.deepEqual(world, before);
-  world.simulationVersion = 63;
-  delete world.landscape;
-  const previous = structuredClone(world);
-  updateLandscape(world);
-  assert.deepEqual(world, previous);
 });

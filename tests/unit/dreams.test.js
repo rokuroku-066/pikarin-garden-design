@@ -28,7 +28,6 @@ test('夢の中でも初代の姿を保ち、頭は無地で黄色の濃淡と�
   const peach = dream({ cheek: 'peach' });
   const changed = peach.filter((p, i) => p.color !== original[i].color);
   assert.equal(changed.length, 4);
-  assert.deepEqual(dream({ cheek: 'peach', mark: 'leaves' }), peach);
   const deep = dream({ cheek: 'peach' }, 0.25);
   assert.ok(deep.some(p => p.color === '#ffcd41'));
   assert.deepEqual(deep, peach.map(p => p.color === '#fff191' ? { ...p, color: '#ffcd41' } : p));

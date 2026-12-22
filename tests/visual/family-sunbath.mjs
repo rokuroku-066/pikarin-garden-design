@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { stepWorld } from '../../src/simulation/world.js';
-import { garden53 } from '../support/previous-garden.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { savedWorld } from './saved-garden.mjs';
 
 export async function familySunbathCase(isolatedPage, screenshot, width) {
-  // 計算版53で生まれたばかりの3号。1号との間に2号が入り、狭幅で見切れやすい。
-  const world = stepWorld(garden53({ climate: 'dry' }), 7220);
+  // 生まれたばかりの3号と親の1号が同時に日光浴をしている。
+  const world = stepWorld(createWorld(), 4811);
   const compact = width < 384;
   const { page, context } = await isolatedPage({ width, height: 800 }, {
     world, hasTouch: compact, reducedMotion: compact ? 'reduce' : 'no-preference',

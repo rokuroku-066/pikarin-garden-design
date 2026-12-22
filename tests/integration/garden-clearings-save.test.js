@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY, BACKUP_KEY } from '../../src/persistence/storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
 import { furnishingWorld } from '../support/nest-furnishing-fixtures.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function plantWork({ ticks = 0, walking = false } = {}) {
   const world = furnishingWorld();
@@ -31,7 +31,6 @@ function resume(world, count = 800) {
   stepWorld(expected, count); stepWorld(loaded.world, count);
   assert.deepEqual(loaded.world, expected);
   assert.deepEqual(validateWorld(expected), { ok: true });
-  assert(expected.tiles.every(tile => tile.litter === 0));
   return expected;
 }
 
@@ -59,9 +58,8 @@ test('CHECK-93: 保存済みの採葉対象が消失しても、別個体から�
   assert.equal(done.trees[0].vitality, world.trees[0].vitality);
 });
 
-test('地上葉と採葉の破損を拒否する', () => {
+test('採葉対象や作業の破損を拒否する', () => {
   const invalid = [
-    w => { w.tiles[0].litter = .1; },
     w => { delete w.character.gatherTarget; },
     w => { w.character.gatherTarget.id = w.nextTreeId; },
     w => { w.character.gatherTarget.x = 20; },
@@ -73,8 +71,8 @@ test('地上葉と採葉の破損を拒否する', () => {
   for (const mutate of invalid) {
     const world = plantWork(); mutate(world);
     assert.equal(validateWorld(world).ok, false, String(mutate));
-    const store = memoryStorage({ [SAVE_KEY]: 'keep', [BACKUP_KEY]: 'backup' });
+    const store = memoryStorage({ primary: 'keep', backup: 'backup' });
     assert.equal(saveWorld(world, store).ok, false);
-    assert.equal(store.getItem(SAVE_KEY), 'keep');
+    assert.equal(store.primary, 'keep');
   }
 });

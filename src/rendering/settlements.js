@@ -361,7 +361,7 @@ export function addSettlements(objects, world, tile, time, figures) {
     objects.push({ kind: 'cache', item, y: depthAt(x, y, item.y + 0.5, 12, 20), index: -4,
       draw: context => drawFoodCache(context, item, tile) });
   }
-  if (!world.settlements?.length) return;
+  if (!world.settlements.length) return;
   const marks = groupMarks(world.groups);
   for (const site of world.settlements) {
     const x = Math.round((site.x + 0.5) * tile), y = Math.round((site.y + 0.7) * tile);

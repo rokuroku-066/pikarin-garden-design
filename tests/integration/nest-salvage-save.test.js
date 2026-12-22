@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { loadWorld, saveWorld, validateWorld, SAVE_KEY } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden(kind = 'leaf') {
   const world = createWorld({ seed: '旧居材の原文と採取途中', season: 'spring' });
@@ -15,7 +15,7 @@ function garden(kind = 'leaf') {
   world.character.lastNestWorkTick = world.tick;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     moisture: .8, fertility: .5, grass: .6, shade: 0, wear: 0, visits: 0,
-    puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+    puddle: 0, footprints: 0, twigs: 0 });
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = [];
   world.deadwood = [{ id: 7, x: 5, y: 5, shape: 0xffffffff, growth: .8, remaining: .4 },
     { id: 6, x: 5, y: 5, shape: 0, growth: .2, remaining: .9 }];
@@ -24,7 +24,7 @@ function garden(kind = 'leaf') {
     twigs: kind === 'twig' ? 0 : 2.4, repairs: 9, dampExposure: .12 });
   world.abandonedNests = [{ x: 12, y: 10, leaves: kind === 'leaf' ? .8 : 0, twigs: kind === 'twig' ? .8 : 0 },
     { x: 27, y: 20, leaves: 2.1, twigs: 2.3 }];
-  Object.assign(world.stats, { nestMoves: 3, leafHeaps: 8, inspections: 11 });
+  Object.assign(world.stats, { nestMoves: 3, inspections: 11 });
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
     hunger: 15, energy: 90, light: 90, wetness: .2, moveCooldown: 0,
@@ -101,16 +101,15 @@ test('旧居の残量不足/消失直後も保存でき、次の更新の中断�
     assert.deepEqual(restored, world); assert.equal(world.character.gatherSource, null);
     assert.equal(world.stats.materialsGathered, 0); assert.equal(world.character.carrying, null);
     assert.equal(tileAt(world, 12, 10).twigs, .48);
-    assert.equal(tileAt(world, 12, 10).litter, 0);
   }
   for (const kind of ['leaf', 'twig']) {
     const world = planned('gathering', kind); stepWorld(world);
     assert.equal(world.character.carrying, kind); assert.equal(world.character.gatherSource, null);
-    const field = kind === 'leaf' ? 'litter' : 'twigs', foot = tileAt(world, 12, 10);
-    foot[field] = kind === 'leaf' ? 0 : .95; world.character.hunger = 60;
+    const foot = tileAt(world, 12, 10);
+    foot.twigs = kind === 'leaf' ? 0 : .95; world.character.hunger = 60;
     const before = foot.fertility, restored = resume(world);
     stepWorld(world); stepWorld(restored);
-    assert.deepEqual(restored, world); assert.equal(foot[field], kind === 'leaf' ? 0 : 1);
+    assert.deepEqual(restored, world); assert.equal(foot.twigs, kind === 'leaf' ? 0 : 1);
     assert.ok(Math.abs(foot.fertility - before - (kind === 'leaf' ? .16 : .11) * .06) < 1e-10);
     assert.equal(world.character.carrying, null); assert.equal(world.stats.nestBuilds, 0);
     const afterReturn = resume(world); stepWorld(world, 30); stepWorld(afterReturn, 30);
@@ -133,8 +132,8 @@ test('採取元と行動の整合性を検証する', () => {
   ]) {
     const broken = structuredClone(valid); mutate(broken);
     assert.equal(validateWorld(broken).ok, false);
-    const raw = JSON.stringify(broken), storage = memoryStorage({ [SAVE_KEY]: raw });
-    assert.equal(loadWorld(storage).world, null); assert.equal(storage.getItem(SAVE_KEY), raw);
+    const raw = JSON.stringify(broken), storage = memoryStorage({ primary: raw });
+    assert.equal(loadWorld(storage).world, null); assert.equal(storage.primary, raw);
   }
   const arrived = planned('gathering'); arrived.character.action = 'walk';
   assert.equal(validateWorld(arrived).ok, false, '到着後の旧居採集はgather');

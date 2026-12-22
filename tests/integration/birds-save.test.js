@@ -7,8 +7,8 @@ import { updateBird } from '../../src/simulation/birds.js';
 import { distance, tileAt } from '../../src/simulation/spatial.js';
 import { drawBird } from '../../src/rendering/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 function garden() {
   const world = createWorld({ seed: '木の実をくわえた小鳥' });
@@ -62,17 +62,15 @@ test('小鳥は遠い空き地を選び、そこが埋まっていれば近く�
   for (const p of [near, far]) {
     Object.assign(tileAt(w, p.x, p.y), { fertility: 0.7, moisture: 0.5, shade: 0 });
   }
-  const crowded = structuredClone(w), occupied = structuredClone(w), old = structuredClone(w);
+  const crowded = structuredClone(w), occupied = structuredClone(w);
   crowded.trees.push(neighbor);
   occupied.seeds.push({ ...far, age: 0 });
-  old.simulationVersion = 61;
-  for (const world of [w, crowded, occupied, old]) until(world, 'carry');
-  assert.deepEqual(old.bird.target, near);
+  for (const world of [w, crowded, occupied]) until(world, 'carry');
   assert.deepEqual(occupied.bird.target, near);
   assert.deepEqual(crowded.bird.target, near, '親木以外の木との間隔も比べる');
   assert.deepEqual(w.bird.target, far);
-  assert.equal(w.rngState, old.rngState, '候補地の比較で形質以外の抽選を足さない');
-  assert.deepEqual(w.bird.heritage, old.bird.heritage);
+  assert.equal(w.rngState, occupied.rngState, '候補地の比較で形質以外の抽選を足さない');
+  assert.deepEqual(w.bird.heritage, occupied.bird.heritage);
   until(w, 'leave');
   assert.equal(w.trees[0].fruit, 2);
   assert.equal(w.seeds.length, 1);

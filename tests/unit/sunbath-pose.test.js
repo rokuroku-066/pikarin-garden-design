@@ -6,8 +6,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { daylight, dayInfo } from '../../src/simulation/time.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { saveWorld, loadWorld, validateWorld } from '../../src/persistence/storage.js';
-import { memoryStorage } from '../support/memory-storage.js';
+import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const descriptions = { sunny: 'ひかりを集めています', cloudy: '薄明かりを少しずつ集めています',
   rain: '雨空のひかりを少しずつ集めています' };

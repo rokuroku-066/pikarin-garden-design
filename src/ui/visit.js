@@ -4,7 +4,7 @@ import { nightCenter } from './night-watch.js';
 
 // 登場→気づいた子→別れを一度の滞在として扱う。ほかの場面に移っても紹介済みの印を保つ。
 export function followVisit(world, tour) {
-  const guest = world.simulationVersion >= 57 && world.outings?.guest;
+  const guest = world.outings.guest;
   if (!guest) {
     const last = tour.visit;
     if (last?.shown && last.witness && world.tick - last.tick <= 1) {
@@ -54,7 +54,7 @@ export function rememberVisit(tour, shot) {
 export function highlightCenter(world, layout, shot, width, height) {
   if (shot?.key === 'firefly') return nightCenter(world, layout, shot, width, height);
   if (shot?.point) return shot.point;
-  const guest = world.outings?.guest;
+  const guest = world.outings.guest;
   if (!guest || shot?.guestSince !== guest.since || !layout.characterPoint) return;
   const { characterPoint, tile } = layout;
   const target = { x: characterPoint.x / tile - .5, y: characterPoint.y / tile - .5 };

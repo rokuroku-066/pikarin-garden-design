@@ -10,37 +10,17 @@ export async function sessionCase(browser, origin) {
     await Promise.all([page, other].map(tab => openStoragePage(tab, origin)));
     const before = await page.evaluate(async () => {
       const { createGardenSession } = await import('/src/persistence/session.js');
-      const { requested, transact } = await import('/src/persistence/database.js');
-      const SAVE_KEY = 'pikarin-garden.v1.world';
-      const BACKUP_KEY = 'pikarin-garden.v1.backup';
       const { createWorld } = await import('/src/simulation/world.js');
-      const old = createWorld({ seed: '移行元' });
-      old.version = 1;
-      old.simulationVersion = 43;
-      delete old.social;
-      delete old.progress;
-      delete old.records;
-      localStorage.setItem(SAVE_KEY, '{broken');
-      localStorage.setItem(BACKUP_KEY, JSON.stringify(old));
-      const request = indexedDB.open('pikarin-garden.v3', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('worlds');
-      const oldDatabase = await requested(request);
-      await transact(oldDatabase, ['worlds'], 'readwrite', store => {
-        store.put({ world: { version: 3, simulationVersion: 62 } }, 'primary');
-      });
       const session = createGardenSession();
       window.testSession = session;
       const opened = await session.open();
-      if (opened.world || opened.error) throw new Error('旧保存があると新しい庭を始められません。');
+      if (opened.world || opened.error) throw new Error('新しい庭を始められません。');
       window.testWorld = createWorld({ seed: '新規開始' });
       const saved = await session.save(window.testWorld);
       if (!saved.ok) throw new Error(saved.error);
-      const oldSave = await transact(oldDatabase, ['worlds'], 'readonly', store => requested(store.get('primary')));
-      oldDatabase.close();
-      return { source: opened.source, readOnly: opened.readOnly,
-        unchanged: oldSave?.world.version === 3 && localStorage.getItem(BACKUP_KEY) === JSON.stringify(old) };
+      return { source: opened.source, readOnly: opened.readOnly };
     });
-    assert.deepEqual(before, { source: null, readOnly: false, unchanged: true });
+    assert.deepEqual(before, { source: null, readOnly: false });
     const otherTab = await other.evaluate(async () => {
       const { createGardenSession } = await import('/src/persistence/session.js');
       const session = createGardenSession();

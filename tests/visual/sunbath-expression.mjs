@@ -11,7 +11,7 @@ export async function sunbathExpressionCase(page, output) {
     const { drawPikarin, loadPikarinSprites } = await import('/src/rendering/pikarin.js');
     const { sunbathPose } = await import('/src/character/sunbath-pose.js');
     const { describeAction } = await import('/src/ui/narrative.js');
-    const { saveWorld, loadWorld, validateWorld } = await import('/src/persistence/storage.js');
+    const { validateWorld, restoreWorld } = await import('/src/persistence/storage.js');
     await loadPikarinSprites();
     const failures = [], invalid = [], checks = [], scenes = [], contexts = new Set();
     const require = (condition, message) => { if (!condition && failures.length < 40) failures.push(message); };
@@ -27,7 +27,7 @@ export async function sunbathExpressionCase(page, output) {
       vitality: 0.9, reserve: 1, phase: 'bloom', progress: 0.4 }];
     base.nextBushId = 1;
     for (const cell of base.tiles) Object.assign(cell, { terrain: 'land', shore: false, grass: 0.3,
-      moisture: 0.6, fertility: 0.6, wear: 0, visits: 0, shade: 0, puddle: 0, footprints: 0, litter: 0, twigs: 0 });
+      moisture: 0.6, fertility: 0.6, wear: 0, visits: 0, shade: 0, puddle: 0, footprints: 0, twigs: 0 });
     Object.assign(base.character, { x: 15, y: 12, facing: 'front', action: 'sunbathe', intent: 'sunbathe',
       target: { x: 15, y: 12 }, path: [], actionTicks: 80, moveCooldown: 0, lastDecisionTick: 520,
       carrying: null, carryingFrom: null, materialKind: null, inspectKind: null, wetness: 0,
@@ -211,9 +211,8 @@ export async function sunbathExpressionCase(page, output) {
           const pose = { x: 15.25, y: 12.25, moving: true };
           const moving = render(world, 0, pose), walking = structuredClone(world); walking.character.action = 'walk';
           require(equal(moving, render(walking, 0, pose)), `${size}/${weather}: 補間歩行に受光姿勢が混ざる`);
-          const storage = new Map(), adapter = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
-          require(saveWorld(world, adapter).ok, `${size}/${weather}: 途中保存失敗`);
-          const loaded = loadWorld(adapter).world;
+          require(validateWorld(world).ok, `${size}/${weather}: 途中保存形式の検証失敗`);
+          const loaded = restoreWorld(JSON.parse(JSON.stringify(world))).world;
           require(JSON.stringify(loaded) === JSON.stringify(world), `${size}/${weather}: 保存再開の状態差`);
           if (loaded) require(equal(render(world, 0), render(loaded, 0)) && describeAction(loaded) === weatherText[weather], `${size}/${weather}: 再開時の姿勢/文言差`);
           for (const condition of ['shade', 'full', 'night', 'not-arrived']) {
