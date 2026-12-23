@@ -25,7 +25,6 @@ export function isBedtime(world) {
 
 export function readyToWake(world) {
   const c = world.character;
-  if (c.energy >= 96 && c.hunger >= 90) return true;
   if (dayInfo(world).phase === '夜') return false;
 
   const sinceMorning = world.tick % TICKS_PER_DAY;

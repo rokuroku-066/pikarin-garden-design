@@ -14,6 +14,10 @@ function observeSleep(world, sleeping, nights) {
   const now = dayInfo(world);
   for (const { id, character } of world.characters) {
     const start = sleeping.get(id);
+    if (!start && character.intent === 'sleep') {
+      assert.ok(character.hunger < 88,
+        `${world.config.climate}・${world.config.seed}の${id}号が${world.tick} tickに強い空腹のまま就寝を優先`);
+    }
     if (character.action === 'sleep') {
       if (!start) sleeping.set(id, now);
       else assert.ok(character.actionTicks > 0, '眠ったまま入眠をやり直した');
@@ -21,11 +25,8 @@ function observeSleep(world, sleeping, nights) {
     }
     if (!start) continue;
     sleeping.delete(id);
-    if (now.phase === '夜') {
-      assert.ok(character.energy >= 96 && character.hunger >= 90
-        && ['forage', 'retrieveFruit', 'explore'].includes(character.intent),
-        `${world.config.climate}・${world.config.seed}の${id}号が${world.tick} tickに緊急の採食以外で起床`);
-    }
+    assert.notEqual(now.phase, '夜',
+      `${world.config.climate}・${world.config.seed}の${id}号が夜中に起床（${world.tick} tick、空腹度${character.hunger}）`);
     // 日付をまたぐので、朝まで眠った子を起きた日ごとにまとめて時計の分単位で比べる。
     if (start.phase !== '夜' || now.phase !== '朝') continue;
     const night = nights.get(now.day) ?? { bed: new Set(), wake: new Set() };

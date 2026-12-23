@@ -39,6 +39,7 @@ import { inventionPlaceScore, stepInvention, tryInvention } from './invention.js
 
 const LEISURE_INTERVAL = 120;
 const BUILD_INTERVAL = 120;
+const SLEEP_HUNGER_LIMIT = 88;
 const nestField = kind => kind === 'leaf' ? 'leaves' : 'twigs';
 const isMaterial = kind => kind === 'leaf' || kind === 'twig';
 
@@ -611,7 +612,8 @@ function decide(world) {
     if (plan && start(world, 'build', plan.target, plan.path)) return;
     returnMaterial(world);
   }
-  if (character.energy < (stage === 'elder' ? 40 : 25) || (character.hunger < 88 && isBedtime(world))) {
+  if (character.hunger < SLEEP_HUNGER_LIMIT
+    && (character.energy < (stage === 'elder' ? 40 : 25) || isBedtime(world))) {
     sleep(world);
     return;
   }
@@ -827,6 +829,12 @@ export function stepCharacter(world) {
     || (character.intent === 'relocate' && distance(character, character.target) <= homeObservationRadius(world)
       && !canRelocateTo(world, character.target)))) {
     if (character.intent === 'relocate' && world.social) world.social.packed = false;
+    finish(character);
+    decide(world);
+    return;
+  }
+  // 寝床へ向かう最後の一歩でも、眠り始める前なら食事を優先する。
+  if (character.path.length && character.intent === 'sleep' && character.hunger >= SLEEP_HUNGER_LIMIT) {
     finish(character);
     decide(world);
     return;
