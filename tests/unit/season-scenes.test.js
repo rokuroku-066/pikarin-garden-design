@@ -21,14 +21,21 @@ function weather(world, name, intervals) {
   }
 }
 
-test('日中の雨上がりに虹が架かり、陰ると消える。夜間と雪上がりには出ない', () => {
-  for (const [season, tick, rainbow] of [['spring', 400, true], ['spring', 1800, false], ['winter', 400, false]]) {
-    const w = createWorld({ season });
-    w.tick = tick;
+test('日中の雨上がりに一度だけ虹を抽選し、陰ると消える。夜間と雪上がりには出ない', () => {
+  for (const [seed, season, tick, rainbow] of [
+    ['晴れ間', 'spring', 400, true],
+    ['晴れ間', 'spring', 800, false],
+    ['青空', 'spring', 400, false],
+    ['晴れ間', 'spring', 1600, false],
+    ['晴れ間', 'winter', 400, false],
+  ]) {
+    const w = createWorld({ seed, season }), rng = w.rngState;
+    w.tick = tick - 40;
     weather(w, 'rain', 1);
     assert.equal(isSnowing(w), season === 'winter');
     weather(w, 'sunny', 1);
-    assert.equal(w.seasons.rainbow, rainbow ? tick + 40 : null);
+    assert.equal(w.seasons.rainbow, rainbow ? tick : null);
+    assert.equal(w.rngState, rng);
     const resumed = structuredClone(w);
     weather(w, 'cloudy', 1);
     assert.equal(w.seasons.rainbow, null);
@@ -239,9 +246,8 @@ test('踏んだ落ち葉、積雪、足跡、虹、開花を描き、再描画�
   const patch = readyPatch();
   updateFlowers(patch);
   const sun = createWorld();
-  sun.tick = 600;
-  weather(sun, 'rain', 1);
-  weather(sun, 'sunny', 2);
+  sun.tick = 660;
+  sun.seasons.rainbow = 640;
   const snapshot = structuredClone([w, snow, patch, sun]);
   const tile = 12;
   const pile = time => pixels(ctx => drawSeasonGround(ctx, w, cell, x, y, tile, 15, time)?.());

@@ -1,7 +1,9 @@
 import { clamp, ENVIRONMENT_INTERVAL, MAX_FLOWERS } from '../core/config.js';
+import { hashString } from '../core/random.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEvent, recordEventAt } from './events.js';
 
+const RAINBOW_CHANCE = 0.2;
 export const RAINBOW_TICKS = 120;
 export const PRINT_TICKS = 160, LEAF_TICKS = 9;
 export const WAVE_GLOW = 40;
@@ -17,7 +19,8 @@ export function updateSeasons(world) {
   const s = world.seasons;
   const wet = world.weather === 'rain';
   const snowing = isSnowing(world);
-  if (s.precipitation === 'rain' && world.weather === 'sunny' && daylight(world)) {
+  if (s.precipitation === 'rain' && world.weather === 'sunny' && daylight(world)
+    && hashString(`${world.config.seed}:rainbow:${world.tick}`) / 4294967296 < RAINBOW_CHANCE) {
     s.rainbow = world.tick;
     recordEvent(world, 'rainbow', '雨が上がって、庭に大きな虹がかかった。');
   }
