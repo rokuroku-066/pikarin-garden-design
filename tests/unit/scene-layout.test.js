@@ -15,6 +15,13 @@ function group(...places) {
 
 const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
 
+function footDistance(last, next, tile) {
+  return Math.hypot(
+    (next.position.x - last.position.x) * tile + next.shift - last.shift,
+    (next.position.y - last.position.y) * tile + next.shiftY - last.shiftY,
+  );
+}
+
 // 1コマの歩幅は1px未満なので、丸める前の足元で足踏みと逆行を判定する。
 function assertForward(last, next, tile) {
   const dx = (next.pose.x - last.pose.x) * tile, dy = (next.pose.y - last.pose.y) * tile;
@@ -140,7 +147,7 @@ test('接近・交差・離脱で横の補正が飛ばず、同じフレーム�
   const w = group([15, 14], [15, 13]);
   let previous;
   for (let i = 0; i <= 250; i++) {
-    const pose = Object.freeze({ x: 20 - i / 25, y: 13, moving: true });
+    const pose = Object.freeze({ x: 20 - i / 25, y: 13, moving: true, facing: 'left' });
     const poses = new Map([[2, pose]]);
     const scene = gardenSceneLayout(w, { poses, previous, elapsed: 16 });
     if (previous) {
@@ -151,10 +158,21 @@ test('接近・交差・離脱で横の補正が飛ばず、同じフレーム�
     assert.deepEqual(byId(redraw), byId(scene));
     previous = scene;
   }
+  // 元の線に戻った後も、回り道の分だけ残った距離を加速せずに歩く。
+  const walker = w.characters[1].character;
+  Object.assign(walker, { x: 10, path: [] });
+  const poses = new Map([[2, { x: 10, y: 13, moving: false, facing: 'left' }]]);
+  for (let i = 0; i < 50; i++) {
+    const scene = gardenSceneLayout(w, { poses, previous, elapsed: 16 });
+    const last = previous.figures.find(f => f.id === 2), next = scene.figures.find(f => f.id === 2);
+    assert(footDistance(last, next, scene.tile) <= scene.tile / 25 + 1e-8);
+    assert(next.point.x <= last.point.x && next.point.y === last.point.y);
+    previous = scene;
+  }
   assert.deepEqual(byId(previous), byId(gardenSceneLayout(group([15, 14], [10, 13]))));
 });
 
-test('正面と直角のすれ違いで歩みを止めず、進路を外れてから元の線へ戻る（REQ-58）', () => {
+test('正面と直角のすれ違いで等速のまま進路を外れて元の線へ戻る（REQ-58）', () => {
   const w = group([15, 14], [15, 14]);
   const before = structuredClone(w);
   const paths = {
@@ -174,21 +192,48 @@ test('正面と直角のすれ違いで歩みを止めず、進路を外れて�
       const scene = gardenSceneLayout(w, { poses, previous, elapsed: 15 });
       const [a, b] = byId(scene);
       assert(Math.hypot(a.x - b.x, a.y - b.y) >= 28, `${directions} の ${frame} コマ目で重なった`);
-      for (const { id, point, pose, depth } of scene.figures) {
-        const x = Math.round((pose.x + 0.5) * scene.tile), y = Math.round((pose.y + 0.8) * scene.tile);
-        if (['left', 'right'].includes(pose.facing)) assert.equal(point.x, x);
-        else assert.equal(point.y, y);
+      for (const f of scene.figures) {
+        const { id, point, pose, depth } = f;
+        const sideways = ['left', 'right'].includes(pose.facing) ? f.shiftY : f.shift;
         assert.equal(point.y, Math.round(depth * scene.tile));
-        if (Math.abs(frame) === 250) assert.deepEqual(point, { x, y });
+        if (Math.abs(frame) === 250) assert(Math.abs(sideways) < 1e-8, '通過前後は元の線上を歩く');
+        if (!frame) assert(Math.abs(sideways) > scene.tile, '相手の脇を通る');
         if (previous) {
-          const last = byId(previous)[id - 1];
-          assert(Math.abs(last.x - point.x) <= 1 && Math.abs(last.y - point.y) <= 1);
+          const last = previous.figures.find(other => other.id === id);
+          assertForward(last, f, scene.tile);
+          assert(Math.abs(footDistance(last, f, scene.tile) - scene.tile / 50) < 1e-8,
+            `${directions} の ${frame} コマ目で前進と横移動を合わせて通常の歩幅`);
         }
       }
       previous = scene;
     }
   }
   assert.deepEqual(w, before);
+});
+
+test('立ち止まった仲間をよける間も、コマ間隔と歩行速度に応じた距離だけ進む', () => {
+  for (const speed of [0.5, 1, 2]) for (const ticks of [3, 6]) {
+    const w = group([15, 14], [15, 14]);
+    w.config.speed = speed;
+    const duration = ticks * TICK_MS / speed;
+    let previous, time = 0;
+    for (let i = 0; time <= 16 * duration; i++) {
+      const elapsed = [16, 32, 12][i % 3];
+      time += elapsed;
+      const pose = { x: 15, y: 6 + time / duration, moving: true, facing: 'front' };
+      const scene = gardenSceneLayout(w, { pose, previous, elapsed });
+      const [walker, still] = byId(scene);
+      assert(Math.hypot(walker.x - still.x, walker.y - still.y) >= 28);
+      if (previous) {
+        const last = previous.figures.find(f => f.focused), next = scene.figures.find(f => f.focused);
+        assertForward(last, next, scene.tile);
+        assert(Math.abs(footDistance(last, next, scene.tile) - scene.tile * elapsed / duration) < 1e-8);
+        assert.deepEqual(still, byId(previous)[1]);
+      }
+      previous = scene;
+    }
+    assert.equal(previous.characterPoint.x, byId(previous)[1].x);
+  }
 });
 
 test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
@@ -267,6 +312,27 @@ test('寝床へ曲がって到着する間、眠っている子の足元を保�
   }
 });
 
+test('仲間をよけて西へ歩き、南へ曲がって採集するときに行き過ぎて戻らない', () => {
+  const w = stepWorld(createWorld({ climate: 'wet', speed: 2 }), 5605);
+  const motion = createGardenMotion();
+  const elapsed = TICK_MS / 5 / w.config.speed;
+  let scene;
+  while (w.tick < 5626) {
+    stepWorld(w);
+    for (let i = 0; i < 5; i++) {
+      const poses = motion.sample(w, (w.tick * 5 + i) * elapsed);
+      const previous = scene;
+      scene = gardenSceneLayout(w, { poses, previous, elapsed, actorId: 2 });
+      if (!previous) continue;
+      const last = previous.figures.find(f => f.focused), next = scene.figures.find(f => f.focused);
+      if (last.pose.facing === 'front') assert(next.depth >= last.depth, '南へ曲がった後は引き返さない');
+      assert(footDistance(last, next, scene.tile) <= scene.tile / 15 + 1e-8);
+    }
+  }
+  const walker = scene.figures.find(f => f.focused);
+  assert(!walker.pose.moving && walker.intent === 'gather' && Math.abs(walker.shift) <= 4);
+});
+
 test('経路が空でも到着マスから離れた歩行姿では、仲間をよけた足元で奥行きを決める', () => {
   const w = group([12, 10], [10, 10]);
   w.character.path = [];
@@ -278,7 +344,23 @@ test('経路が空でも到着マスから離れた歩行姿では、仲間を�
   assert(scene.figures.find(f => f.focused).depth > 11.7, '手前の木の根元を越える');
 });
 
-test('すれ違い中に伐採場所に着くと、歩き終わるまでに斧の届く位置へ戻る', () => {
+test('仲間の横で一歩の補間が途切れても、次の歩き出しまで足元が飛ばない', () => {
+  const w = group([15, 14], [15, 14]);
+  w.character.path = Array.from({ length: 6 }, (_, i) => ({ x: 16 + i, y: 14 }));
+  const pose = { x: 15, y: 14, facing: 'right', moving: true };
+  const first = gardenSceneLayout(w, { pose });
+  assert(first.characterPoint.y > byId(first)[1].y + 20);
+  let previous = first;
+  for (const moving of [false, false, true]) {
+    previous = gardenSceneLayout(w, { pose: { ...pose, moving }, previous, elapsed: 16 });
+    assert.deepEqual(byId(previous), byId(first));
+  }
+  const next = gardenSceneLayout(w, { pose: { ...pose, x: 15.02 }, previous, elapsed: 15 });
+  assert(Math.abs(footDistance(previous.figures.find(f => f.focused),
+    next.figures.find(f => f.focused), first.tile) - 0.24) < 1e-8);
+});
+
+test('すれ違いの直後でも斧の届く位置まで加速せずに歩いて止まる', () => {
   for (const speed of [0.5, 1, 2]) {
     const w = group([15, 14], [15, 14]);
     w.config.speed = speed;
@@ -289,13 +371,23 @@ test('すれ違い中に伐採場所に着くと、歩き終わるまでに斧�
     for (const ticks of [3, 6]) {
       let scene = gardenSceneLayout(w, { pose, previous, elapsed: 0 });
       const frames = ticks * 15;
-      for (let i = 1; i <= frames; i++) {
-        const frame = { ...pose, x: 15 + i / frames, moving: i < frames };
+      for (let i = 1; i <= 4 * frames; i++) {
+        const frame = { ...pose, x: 15 + Math.min(1, i / frames), moving: i < frames };
         const next = gardenSceneLayout(w, { pose: frame, previous: scene, elapsed: TICK_MS / 15 / speed });
+        const last = scene.figures.find(f => f.focused), walker = next.figures.find(f => f.focused);
+        const step = footDistance(last, walker, scene.tile);
+        assert(step <= scene.tile / frames + 1e-8, '最後まで通常の歩幅を超えない');
+        if (walker.pose.moving) assert(Math.abs(step - scene.tile / frames) < 1e-8);
+        if (i === frames) {
+          assert(walker.pose.moving, '残りの距離を歩いている');
+          const redraw = gardenSceneLayout(w, { pose: frame, previous: next, elapsed: 0 });
+          assert.deepEqual(byId(redraw), byId(next));
+        }
         const dy = scene.characterPoint.y - next.characterPoint.y;
         assert(dy >= 0 && dy <= 1, '手前へ跳ね返らず、最後の一歩で少しずつ戻る');
         scene = next;
       }
+      assert(!scene.figures.find(f => f.focused).pose.moving);
       assert.deepEqual(scene.characterPoint, gardenSceneLayout(world(16, 14)).characterPoint);
     }
   }
