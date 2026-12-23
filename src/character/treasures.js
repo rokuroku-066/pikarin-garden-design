@@ -126,10 +126,11 @@ function validBeads(world, item) {
     || !Array.isArray(beads) || !beads.length || beads.length > MAX_BEADS) return false;
   let after = item.tick;
   for (const bead of beads) {
+    // 花の調査を終えた直後、同じtickの宝物の更新で玉を結ぶことがある。
     if (!Number.isSafeInteger(bead?.id) || bead.id < 0 || bead.id >= world.nextFlowerId
       || !Number.isInteger(bead.x) || !Number.isInteger(bead.y) || !isWalkable(world, bead.x, bead.y)
       || !validColor(bead.color) || !Number.isSafeInteger(bead.seenTick) || !Number.isSafeInteger(bead.tiedTick)
-      || bead.seenTick <= after || bead.tiedTick <= bead.seenTick || bead.tiedTick > viewedAt) return false;
+      || bead.seenTick <= after || bead.tiedTick < bead.seenTick || bead.tiedTick > viewedAt) return false;
     const plant = world.flowers.find(f => f.id === bead.id);
     if (plant && (distance(plant, bead) || plant.heritage?.color !== bead.color)) return false;
     after = bead.tiedTick;

@@ -7,6 +7,7 @@ import { rememberFlower } from '../../src/character/flower-memory.js';
 import { heldTreasure, newTreasureBead, treasureCaption, updateTreasures, validTreasures } from '../../src/character/treasures.js';
 import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents, treasureHands } from '../../src/rendering/treasures.js';
 import { validateWorld } from '../../src/persistence/storage.js';
+import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import { storyGarden } from '../support/story-garden.js';
 
 function garden() {
@@ -90,13 +91,31 @@ test('拾う前の記憶では玉を結ばない。結んでから中断して�
   assert.deepEqual(restored, w);
 });
 
+test('寝床のそばで花を調べた同じtickに玉を結んでも保存・再開できる（REQ-121）', () => {
+  const world = createWorld({
+    seed: '庭の定点調査-538417', terrain: 'waterside', climate: 'wet', personality: 'cautious',
+  });
+  stepWorld(world, 346);
+  const bead = newTreasureBead(world.characters[0]);
+  assert.equal(bead.seenTick, world.tick);
+  assert.equal(bead.tiedTick, world.tick);
+  const storage = memoryStorage();
+  assert.deepEqual(saveWorld(world, storage), { ok: true });
+  const resumed = loadWorld(storage).world;
+  assert.deepEqual(resumed, world);
+  stepWorld(world, 60);
+  stepWorld(resumed, 60);
+  assert.deepEqual(resumed, world);
+});
+
 test('不明な株、場所、色、時刻、個数の矛盾する玉を保存時に拒否する', () => {
   const w = collected();
   const bead = admire(w, w.flowers.find(f => f.phase === 'bloom'), 100);
   const item = w.treasures.items[0];
+  w.tick++;
   for (const invalid of [null, [], [null], [bead, bead], Array(4).fill(bead),
     ...[{ id: w.nextFlowerId }, { x: -1 }, { y: bead.y + 1 }, { color: '#ffee00' }, { color: 'pink' },
-      { seenTick: item.tick }, { seenTick: item.viewedAt }, { tiedTick: item.viewedAt + 1 }]
+      { seenTick: item.tick }, { seenTick: bead.tiedTick + 1 }, { tiedTick: item.viewedAt + 1 }]
       .map(change => [{ ...bead, ...change }])]) {
     item.beads = invalid;
     assert.equal(validateWorld(w).ok, false);
