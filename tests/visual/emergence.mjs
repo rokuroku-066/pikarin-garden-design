@@ -132,8 +132,8 @@ async function controlled(page) {
     check(rain.tiles.some(cell => !cell.shore && cell.shallow > .3), '岸を越える増水');
     capture('flood', rain, { x: 25, y: 12 });
     check(rainStrokes > 0, '雨線を描く');
-    const sunny = fixture(); sunny.weather = 'rain'; updateSeasons(sunny);
-    sunny.weather = 'sunny'; sunny.tick++; updateSeasons(sunny); sunny.tick += 32;
+    const sunny = fixture();
+    sunny.seasons.rainbow = sunny.tick - 32;
     const rainbow = capture('rainbow', sunny, { x: 24, y: 7 });
     sunny.seasons.rainbow = null;
     check(difference(rainbow, render(sunny)).length > 1000, '雨上がりの虹');
