@@ -2,6 +2,7 @@ import { clamp } from '../core/config.js';
 import { petalColor, mixColor } from '../core/color.js';
 import { RAINBOW_TICKS, PRINT_TICKS, LEAF_TICKS, WAVE_GLOW, waveAge } from '../simulation/seasons.js';
 import { hash, paintPixels } from './pixels.js';
+import { flowerLayout } from './wildflowers.js';
 
 export const summerPalette = {
   grass: ['#53a46d', '#58a970', '#5dae74', '#62b277', '#67b67b'],
@@ -48,7 +49,7 @@ function petalGround(world, tile, x, y) {
 }
 
 function springPetals(ctx, world, { tile, figures }, flower, time) {
-  const x = (flower.x + .5) * tile, y = (flower.y + .7) * tile;
+  const { x, y } = flowerLayout(flower, tile);
   let breeze = 0;
   if (time > 0 && world.weather !== 'rain') {
     for (const { pose, point } of figures ?? []) {
@@ -248,12 +249,12 @@ export function drawRoofSnow(ctx, world, px, py, h) {
 }
 
 /** 実際に開いた花に限り、花弁の色と金色の花粉が外向きに広がる。 */
-export function drawBloomWave(ctx, world, flower, tile, time) {
+export function drawBloomWave(ctx, world, flower, tile, time, placement) {
   if (!world.seasons.wave || flower.phase !== 'bloom') return;
   const age = waveAge(world.seasons.wave, flower.id, world.tick);
   if (!(age >= 0 && age < WAVE_GLOW)) return;
   const t = time > 0 ? age / WAVE_GLOW : .35;
-  const x = (flower.x + .5) * tile, y = (flower.y + .7) * tile - 5;
+  const { headX: x, headY: y } = placement ?? flowerLayout(flower, tile, time, world.weather === 'rain');
   const color = petalColor(flower), rim = mixColor(color, '#fff', .6);
   ctx.save();
   ctx.globalAlpha = .28 * (1 - t);

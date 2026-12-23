@@ -157,20 +157,22 @@ export async function flowerFocusCase(page, output) {
       gallery('flower-focus-priority', priorityFrames);
       // 花より後に描く別株/新芽を、観察対象の一部として薄くしない。
       for (const foreground of ['later-flower', 'seedling']) {
-        const w = fixture(); w.flowers = [{ ...w.flowers[0], id: 18, x: 9, y: 9 }]; w.nextFlowerId = 20;
-        Object.assign(w.character, { x: 6, y: 9, previousX: 6, previousY: 9, target: { x: 6, y: 9 }, inspectFlowerId: 18 });
+        // 株元が同じマスの新芽に、葉が右隣の株に重なる組み合わせ。
+        const id = 36;
+        const w = fixture(); w.flowers = [{ ...w.flowers[0], id, x: 9, y: 9 }]; w.nextFlowerId = id + 2;
+        Object.assign(w.character, { x: 6, y: 9, previousX: 6, previousY: 9, target: { x: 6, y: 9 }, inspectFlowerId: id });
         w.trees = [tree(0, 9, 10)]; w.bushes = [];
-        if (foreground === 'later-flower') w.flowers.push({ ...w.flowers[0], id: 19, x: 10, kind: 2 });
+        if (foreground === 'later-flower') w.flowers.push({ ...w.flowers[0], id: id + 1, x: 10, kind: 2 });
         else w.seeds = [{ x: 9, y: 9, age: 0 }];
         const isolated = clone(w); isolated.character = null; isolated.nest = null; isolated.trees = [];
         // 対象単独の形と、後描き主体単独の形を別々の画像から採る。
-        const onlyTarget = clone(isolated); onlyTarget.flowers = onlyTarget.flowers.filter(f => f.id === 18); onlyTarget.seeds = [];
-        const targetMask = support(onlyTarget, 0, 18);
-        isolated.flowers = isolated.flowers.filter(f => f.id !== 18);
+        const onlyTarget = clone(isolated); onlyTarget.flowers = onlyTarget.flowers.filter(f => f.id === id); onlyTarget.seeds = [];
+        const targetMask = support(onlyTarget, 0, id);
+        isolated.flowers = isolated.flowers.filter(f => f.id !== id);
         const laterPixels = render(isolated), empty = clone(isolated); empty.flowers = []; empty.seeds = [];
         const laterMask = new Set(changes(laterPixels, render(empty))), overlap = [...targetMask].filter(p => laterMask.has(p));
         const reference = render(withoutFocus(w)), focused = render(w), delta = changes(focused, reference);
-        if (foreground === 'seedling') require(overlap.length > 0, `${foreground}: 後描き主体との重複fixtureが空`);
+        require(overlap.length > 0, `${foreground}: 後描き主体との重複fixtureが空`);
         require(overlap.every(p => same(focused, reference, p)), `${foreground}: 後描き他株/新芽の色を変更`);
         require(delta.length > 0 && delta.every(p => targetMask.has(p) && !laterMask.has(p)), `${foreground}: 対象以外へ補助/対象も補助されない`);
         checks.push({ foreground, overlap: overlap.length, changed: delta.length });

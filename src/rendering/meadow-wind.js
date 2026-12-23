@@ -1,5 +1,10 @@
 import { gardenWind } from '../simulation/dispersal.js';
 
+// 小さな変位だけをゆっくり渡す。根元と個体の形は動かさない。
+export function breeze(visualTime, offset, rainy = false) {
+  return Math.round(Math.sin(visualTime / (rainy ? 1600 : 2400) + offset) * 0.8);
+}
+
 /** 風上から届く二つのうねり。風向に沿って庭の座標を移し、隣の草へ同じ波を渡す。 */
 export function meadowWind(world, time) {
   if (!time) return null;
