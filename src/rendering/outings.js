@@ -124,7 +124,6 @@ export function leafUmbrellas(world, figures) {
       && !actor.treasures?.carrying && !actor.social?.packed && !actor.social?.seed && !actor.social?.fruit;
   }).sort((a, b) => a.id - b.id);
   const top = f => f.point.y - f.scale * 40;
-  const focus = figures.find(f => f.focused);
   while (walkers.length) {
     const a = walkers.shift();
     const i = walkers.findIndex(b => Math.abs(a.point.x - b.point.x) <= 52
@@ -133,13 +132,18 @@ export function leafUmbrellas(world, figures) {
     const shift = (b.point.x - a.point.x) / 2;
     const umbrella = { shift: shift / a.scale, rise: Math.min(0, top(b) - top(a)) / a.scale,
       radius: Math.ceil((Math.abs(shift) + Math.max(a.scale, b.scale) * 27) / a.scale) };
-    // 傘の持ち主の座標系で、奥にいる子の顔を追う。本人や相合い傘の相手は除く。
-    if (focus && a.depth > focus.depth && b !== focus) {
-      const x = (focus.point.x - a.point.x) / a.scale;
-      const y = (focus.point.y - 25 * focus.scale - a.point.y) / a.scale;
-      const radius = 22 * focus.scale / a.scale;
+    // 足元が同じ高さでも、持ち主より先に描いた子だけを対象にする。
+    for (const other of figures) {
+      if (other === a) break;
+      if (other === b) continue;
+      const x = (other.point.x - a.point.x) / a.scale;
+      const y = (other.point.y - 25 * other.scale - a.point.y) / a.scale;
+      const radius = 22 * other.scale / a.scale;
       if (Math.abs(x - umbrella.shift) <= umbrella.radius + radius && y + radius >= umbrella.rise - 61
-        && y - radius <= -12) umbrella.face = { x, y, radius };
+        && y - radius <= -12) {
+        umbrella.faces ??= [];
+        umbrella.faces.push({ x, y, radius });
+      }
     }
     result.set(a.id, umbrella);
   }
@@ -147,19 +151,22 @@ export function leafUmbrellas(world, figures) {
 }
 
 export function drawUmbrella(ctx, x, y, umbrella, time) {
-  const { face } = umbrella;
-  if (!face) return paintUmbrella(ctx, x, y, umbrella, time, dot);
+  const { faces } = umbrella;
+  if (!faces) return paintUmbrella(ctx, x, y, umbrella, time, dot);
   const alpha = ctx.globalAlpha;
   // 葉と柄のうち顔に重なるドットだけを薄くし、通り過ぎるにつれて元の濃さに戻す。
   paintUmbrella(ctx, x, y, umbrella, time, (ink, color, left, top, width = 1, height = 1) => {
-    const dx = Math.round(left) - x - face.x;
-    const dy = Math.round(top) - y - face.y;
-    if (Math.abs(dx) >= face.radius || dy >= face.radius || dy + height <= -face.radius) {
+    const dx = Math.round(left) - x;
+    const dy = Math.round(top) - y;
+    if (!faces.some(f => Math.abs(dx - f.x) < f.radius && dy < f.y + f.radius && dy + height > f.y - f.radius)) {
       ink.globalAlpha = alpha;
       return dot(ink, color, left, top, width, height);
     }
     for (let j = 0; j < height; j++) {
-      const distance = Math.sqrt(dx * dx + (dy + j) ** 2) / face.radius;
+      let distance = 1;
+      for (const face of faces) {
+        distance = Math.min(distance, Math.sqrt((dx - face.x) ** 2 + (dy + j - face.y) ** 2) / face.radius);
+      }
       ink.globalAlpha = alpha * Math.max(.035, Math.min(1, (distance - .7) / .3));
       dot(ink, color, left, top + j, width);
     }

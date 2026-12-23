@@ -629,10 +629,10 @@ body.observing { overflow: hidden; }
   border-radius: 0;
   background: none;
   box-shadow: none;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   color: rgb(255 253 235 / 94%);
-  text-shadow: 0 1px 2px #152d23, 0 0 4px #13281cc9;
+  text-shadow: -1px 0 #152d23, 1px 0 #152d23, 0 -1px #152d23, 0 1px #152d23, 0 1px 3px #13281cc9;
   pointer-events: none;
 }
 .quiet #observation-panel { bottom: var(--base); max-width: calc(100% - 2 * var(--edge)); text-align: left; }

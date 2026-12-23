@@ -209,6 +209,7 @@ async function layoutFacts(page) {
       for (let node = element; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
       const values = style.color.match(/[\d.]+/g)?.map(Number) ?? [];
       return { color: style.color, opacity: opacity * (values.length > 3 ? values[3] : 1),
+        size: Number.parseFloat(style.fontSize), shadow: style.textShadow,
         weight: Number(style.fontWeight), text: element.textContent };
     };
     const visibleTexts = [];
@@ -273,6 +274,7 @@ function assertObservationLayout(facts, { quiet = false, allowNotices = false } 
   for (const style of facts.textStyles) {
     assert(style.opacity > 0 && style.opacity < 1, `文字を薄く重ねる: ${JSON.stringify(style)}`);
     assert(style.weight <= 400, '文字を太字にしない');
+    assert(style.size >= 14 && style.shadow !== 'none', '明るい背景でも時刻と字幕を読める大きさと縁取り');
   }
   for (const decoration of facts.decorations) {
     assert.match(decoration.background, /^(transparent|rgba\([^)]*,\s*0\))$/, `背景パネルなし: ${JSON.stringify(decoration)}`);

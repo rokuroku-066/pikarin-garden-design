@@ -109,7 +109,7 @@ test('探索中の6通りのしぐさは落ち着いた時だけ。雨の相合�
   assert.equal(leafUmbrellas(w, figures).size, 0);
 });
 
-test('手前を横切る葉っぱの傘は、見守る子の顔に重なる所だけ透ける', () => {
+test('手前を横切る葉っぱの傘は、見守る子と隣の仲間の顔に重なる所だけ透ける', () => {
   const w = createWorld();
   w.weather = 'rain';
   w.character.path = [];
@@ -117,26 +117,35 @@ test('手前を横切る葉っぱの傘は、見守る子の顔に重なる所�
   walker.id = 2;
   walker.character.path = [{ x: 12, y: 14 }];
   w.characters.push(walker);
+  w.characters.push({ ...structuredClone(w.characters[0]), id: 3 });
   const before = structuredClone(w);
   for (const scale of [1, .6]) {
-    const focus = { id: 1, focused: true, point: { x: 80, y: 53 + 25 * scale }, scale, depth: 1 };
+    const focus = { id: 1, focused: true, point: { x: 62, y: 53 + 25 * scale }, scale, depth: 1 };
+    const neighbor = { id: 3, point: { x: 98, y: 78 }, scale: 1, depth: 1 };
     const other = { id: 2, point: { x: 80, y: 100 }, scale: 1, depth: 2 };
-    const shade = () => leafUmbrellas(w, [focus, other]).get(2);
+    const shade = () => leafUmbrellas(w, [focus, neighbor, other].sort((a, b) => a.depth - b.depth)).get(2);
     const marks = [];
     const ctx = { globalAlpha: .8, fillRect(x, y, width, height) {
       marks.push({ x, y, opacity: this.globalAlpha, height });
     } };
     drawUmbrella(ctx, 80, 100, shade(), 0);
-    const eye = marks.filter(m => m.x === 80 && m.y <= 53 && m.y + m.height > 53);
-    assert.ok(eye.length && eye.every(m => m.opacity < .1));
-    const edge = marks.filter(m => m.x === 106);
+    for (const { point } of [focus, neighbor]) {
+      const eye = marks.filter(m => m.x === point.x && m.y <= 53 && m.y + m.height > 53);
+      assert.ok(eye.length && eye.every(m => m.opacity < .1));
+    }
+    const edge = marks.filter(m => m.x === 80 && m.y === 40);
     assert.ok(edge.length && edge.every(m => m.opacity === .8));
     assert.equal(ctx.globalAlpha, .8);
     other.point.x += 80;
-    assert.equal(shade().face, undefined);
+    assert.equal(shade().faces, undefined);
     other.point.x = 80;
     other.depth = .9;
-    assert.equal(shade().face, undefined);
+    assert.equal(shade().faces, undefined);
+    // 足元の高さが同じときも、傘より先に描かれる子だけが対象。
+    other.depth = focus.depth;
+    other.point.y = neighbor.point.y;
+    other.scale = .6;
+    assert.equal(leafUmbrellas(w, [neighbor, other, focus]).get(2).faces.length, 1);
   }
   assert.deepEqual(w, before);
 });
