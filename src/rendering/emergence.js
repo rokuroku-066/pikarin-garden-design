@@ -3,6 +3,7 @@ import { FLOWER_SEED_FLIGHT, seedDrift } from '../simulation/dispersal.js';
 import { ENVIRONMENT_INTERVAL } from '../core/config.js';
 import { mixColor } from '../core/color.js';
 import { paintPixels } from './pixels.js';
+import { flowerLayout } from './wildflowers.js';
 
 const mark = (ctx, color, x, y, width = 1, height = 1) => {
   ctx.fillStyle = color;
@@ -46,12 +47,18 @@ const wings = [
 const spread = ['ss     ss', 'swm# #mws', 'smms#smms', ' ssp#pss ', ' sps#sps ', '  s # s  '];
 const folded = ['   ss', '  sws', '#smms', ' #ps ', ' #ps ', ' #s  '];
 
-export function drawButterfly(ctx, butterfly, world, tile, time) {
+export function butterflyPerch(butterfly, world, tile, time) {
+  if (butterfly.phase !== 'flower' || !butterfly.visitTicks) return null;
+  const target = world.flowers.find(f => f.id === butterfly.targetFlowerId);
+  return target ? flowerLayout(target, tile, time, world.weather === 'rain') : null;
+}
+
+export function drawButterfly(ctx, butterfly, world, tile, time, perch = butterflyPerch(butterfly, world, tile, time)) {
   const active = butterfliesActive(world);
   const flying = butterfly.phase === 'wander' || butterfly.phase === 'leave'
     || (butterfly.phase === 'flower' && butterfly.visitTicks === 0);
-  const x = Math.round((butterfly.x + 0.5) * tile);
-  const y = Math.round((butterfly.y + 0.5) * tile) - (flying ? 8 : 4);
+  const x = perch ? perch.headX : Math.round((butterfly.x + 0.5) * tile);
+  const y = perch ? perch.headY - 1 : Math.round((butterfly.y + 0.5) * tile) - (flying ? 8 : 4);
   const open = (active || flying) && Math.floor(time / 140 + butterfly.id) % 2 === 0;
   const base = wings[butterfly.id % wings.length];
   const previous = butterfly.phase !== 'leave' && butterfly.lastFlowerId != null

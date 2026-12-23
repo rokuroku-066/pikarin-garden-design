@@ -1,6 +1,18 @@
 import { mixColor } from '../core/color.js';
 import { traitValue } from '../simulation/heritage.js';
-import { paintPixels } from './pixels.js';
+import { breeze } from './meadow-wind.js';
+import { hash, paintPixels } from './pixels.js';
+
+// 株元は生育段階や周りの株によらず固定する。花の芯が同じマスに残る分だけ散らす。
+export function flowerLayout(flower, tile, time = 0, rainy = false) {
+  const h = hash(flower.x, flower.y, flower.id);
+  const height = 3 + Math.round(traitValue(flower, 'height') * 4);
+  const top = Math.max(tile / 2, height + 1);
+  const x = flower.x * tile + 3 + (h >>> 8) % (tile - 6);
+  const y = flower.y * tile + top + (h >>> 20) % (tile - top);
+  const headX = x + breeze(time, h % 31 / 5, rainy);
+  return { x, y, headX, headY: y - height, depth: y / tile, h };
+}
 
 // r は日を受けた縁、p は花色、s は陰。芯を中心に7×7 pxで共通にする。
 const four = {

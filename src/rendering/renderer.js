@@ -29,10 +29,10 @@ import { drawBird } from './birds.js';
 import { drawFruitTree, fruitTreeGeometry, individualLeaves, orchardPalette, treeLine } from './fruit-tree.js';
 import { drawOrchardBloom } from './orchard-bloom.js';
 import { flowerAtStop } from '../character/walks.js';
-import { drawWindSeed, flyingSeedPosition, drawButterfly } from './emergence.js';
-import { drawBlossom, foldedTips } from './wildflowers.js';
+import { drawWindSeed, flyingSeedPosition, butterflyPerch, drawButterfly } from './emergence.js';
+import { drawBlossom, flowerLayout, foldedTips } from './wildflowers.js';
 import { drawPond, drawPondReflections, drawShallow } from './pond.js';
-import { meadowWind } from './meadow-wind.js';
+import { breeze, meadowWind } from './meadow-wind.js';
 import { drawPlume, visiblePlume } from './plumes.js';
 import { lilyPad } from './lily-pads.js';
 import { hash } from './pixels.js';
@@ -166,19 +166,10 @@ function shadow(ctx, x, y, width, height) {
   ellipse(ctx, 'rgba(57,83,48,0.13)', x, y, width, height);
 }
 
-function flowerStemHeight(flower) {
-  return 5 + Math.round((inherited(flower, 'height') - 0.5) * 4);
-}
-
-function drawFlower(ctx, flower, tile, visualTime, rainy, opening) {
-  if (!flower || !Number.isFinite(flower.x) || !Number.isFinite(flower.y)) return;
-  const h = hash(flower.x, flower.y, finite(flower.id));
-  const rootX = Math.round((flower.x + 0.5) * tile) + (h % 3) - 1;
-  const rootY = Math.round((flower.y + 0.7) * tile);
+function drawFlower(ctx, flower, { x: rootX, y: rootY, headX, headY, h }, opening) {
   const vitality = clamp(finite(flower.vitality, 1), 0, 1);
   const weak = vitality < 0.35;
   const stem = weak ? '#8e8052' : '#486f48';
-  const sway = breeze(visualTime, h % 31 / 5, rainy);
   const progress = clamp(finite(flower.progress), 0, 1);
   if (flower.phase === 'dormant') {
     rect(ctx, '#998664', rootX - 1, rootY, 3, 1);
@@ -218,9 +209,7 @@ function drawFlower(ctx, flower, tile, visualTime, rainy, opening) {
     leaf(leafTip, 1, -3, progress > 0.5 ? 2 : 1);
     return;
   }
-  const tall = flowerStemHeight(flower);
-  const headX = rootX + sway, headY = rootY - tall;
-  rect(ctx, stem, rootX, headY + 2, 1, tall - 1);
+  rect(ctx, stem, rootX, headY + 2, 1, rootY - headY - 1);
   rect(ctx, stem, headX, headY + 1, 1, 2);
   if (leafAmount >= 0.45) leaf(leafColor, -1, -2);
   if (flower.phase === 'seed') {
@@ -320,16 +309,13 @@ function observedFlower(world, pose) {
 
 // 光粒は作業の向きを示すだけで、粒ごとの移転量や成長を作らない。
 // 本体Canvas/透過マスクへ含めず、地面の深度へ置いて手前の植物に隠す。
-function drawSharedLight(ctx, sharing, characterPoint, tile, actionTicks, visualTime, scale = 1) {
-  const flower = sharing.flower;
+function drawSharedLight(ctx, sharing, characterPoint, root, actionTicks, visualTime, scale = 1) {
   const direction = sharing.facing === 'left' ? -1 : 1;
   const bob = Math.floor(visualTime / 900) % 2 ? 2 : 1;
   const lean = Math.round(Math.sin(visualTime / 1200));
   const fromX = characterPoint.x + (lean + direction * 18) * scale;
   const fromY = characterPoint.y + (bob - 11) * scale;
-  const h = hash(flower.x, flower.y, finite(flower.id));
-  const toX = Math.round((flower.x + 0.5) * tile) + h % 3 - 1;
-  const toY = Math.round((flower.y + 0.7) * tile) - 2;
+  const toX = root.x, toY = root.y - 2;
   for (let i = 0; i < 2; i++) {
     const phase = (actionTicks + i * 4) % 8;
     // 到着の直後は消え、次の小粒を手元から送る。線で結ばない。
@@ -361,11 +347,6 @@ function drawSeedling(ctx, seedling, tile) {
   rect(ctx, '#785438', x - 1, y, 3);
   rect(ctx, '#c08042', x, y - 1, 2);
   rect(ctx, '#f8d48a', x, y - 1);
-}
-
-// 小さな変位だけをゆっくり渡す。根元と個体の形は動かさない。
-function breeze(visualTime, offset, rainy = false) {
-  return Math.round(Math.sin(visualTime / (rainy ? 1600 : 2400) + offset) * 0.8);
 }
 
 function pathWidth(wear, tile) {
@@ -1335,14 +1316,12 @@ function plantOverlapsNest(object, tile, nest, foliage, shapeForTree) {
   return right > n.left && left < n.right && bottom > n.top && top < n.bottom;
 }
 
-function plantOverlapsFlower(object, tile, flower, foliage, shapeForTree) {
+function plantOverlapsFlower(object, tile, flower, { x, y, headY }, foliage, shapeForTree) {
   const bounds = plantBounds(object, tile, foliage, shapeForTree);
   if (!bounds) return false;
-  const x = Math.round((flower.x + 0.5) * tile), y = Math.round((flower.y + 0.7) * tile);
-  // 根元の固定ずれ・風・頭部・茎・葉を含む。切り抜きには同時刻の実花画素を使う。
+  // 風・頭部・茎・葉を含む。切り抜きには同時刻の実花画素を使う。
   const open = flower.phase === 'bloom' && flower.progress >= 0.2 && flower.progress < 0.75;
   const reach = inherited(flower, 'leafWidth') > 0.66 ? 9 : 7;
-  const headY = y - flowerStemHeight(flower);
   return bounds.right > x - reach && bounds.left < x + reach + 1
     && bounds.bottom > headY - 3 && bounds.top < (open ? Math.max(y, headY + 3) : y) + 1;
 }
@@ -1845,6 +1824,19 @@ export function createRenderer(canvas) {
     const visitor = addVisitors(objects, source, tile, time, watchingGuest && !highlight.point ? focus : null);
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
     const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
+    const placeFlower = item => flowerLayout(item, tile, time, world.weather === 'rain');
+    let observed;
+    for (const item of flowers) {
+      if (!Number.isFinite(item?.x) || !Number.isFinite(item.y)) continue;
+      const placement = placeFlower(item);
+      if (item === flower) observed = placement;
+      objects.push({ kind: 'flower', item, placement, y: placement.depth, index: -4 });
+    }
+    function addSharedLight(gift, point, ticks, scale) {
+      const root = placeFlower(gift.flower);
+      objects.push({ kind: 'sharedLight', y: root.depth, index: -3,
+        draw: context => drawSharedLight(context, gift, point, root, ticks, time, scale) });
+    }
     // 追従先によらず、画面にいる子ごとに手前の株を数える。配置や世界には書き込まない。
     const bodies = [];
     function addBody(point, y, draw) {
@@ -1858,15 +1850,12 @@ export function createRenderer(canvas) {
       if (figure.focused) continue;
       const companion = drawings[i];
       addBody(figure.point, figure.depth, companion.drawCharacter);
-      if (companion.sharing) {
-        const { sharing } = companion;
-        objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
-          draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time, figure.scale) });
-      }
+      if (companion.sharing) addSharedLight(companion.sharing, figure.point, companion.actionTicks, figure.scale);
     }
     if (characterPoint) {
       if (!focus) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
       addBody(characterPoint, characterDepth, drawCharacter);
+      if (sharing) addSharedLight(sharing, characterPoint, character.actionTicks, focus?.scale);
     }
     let nestCovers = 0, flowerCovers = 0;
     let lastCover = -Infinity;
@@ -1890,7 +1879,7 @@ export function createRenderer(canvas) {
         nestCovers++;
         object.obscures = true;
       }
-      if (flower && object.y >= flower.y + 0.7 && plantOverlapsFlower(object, tile, flower, foliage, overlapTreeShape)) {
+      if (observed && object.y >= observed.depth && plantOverlapsFlower(object, tile, flower, observed, foliage, overlapTreeShape)) {
         flowerCovers++;
         object.obscures = true;
       }
@@ -1900,7 +1889,6 @@ export function createRenderer(canvas) {
     for (const tree of trees) addPlant('tree', tree);
     for (const bush of bushes) addPlant('bush', bush);
     // 同じ高さでは小花・落果、光、寝床、住人、木や茂みの順。住人同士はクリック判定と同じ順を保つ。
-    for (const item of flowers) if (item) objects.push({ kind: 'flower', item, y: item.y + 0.7, index: -4 });
     for (const item of seedlings) if (item) objects.push({ kind: 'seedling', item, y: item.y + 0.7, index: -4 });
     for (const other of world.nests?.length > 1 ? world.nests : []) {
       if (other.id === nest?.id) continue;
@@ -1922,7 +1910,9 @@ export function createRenderer(canvas) {
     if (hasRoof) objects.push({ kind: 'roof', y: nest.y - 1.3, index: -2,
       draw: context => drawNestRoof(context, nest, nestGeometry(nest, tile), beddingColors, source) });
     for (const butterfly of world.butterflies ?? []) {
-      objects.push({ kind: 'butterfly', y: butterfly.y + 0.6, index: butterfly.id, item: butterfly });
+      const perch = butterflyPerch(butterfly, world, tile, time);
+      objects.push({ kind: 'butterfly', y: perch ? perch.depth - 0.1 : butterfly.y + 0.6,
+        index: butterfly.id, item: butterfly, placement: perch });
     }
     const featuredFly = highlight?.key === 'firefly'
       && world.fireflies?.find(f => f.id === highlight.fireflyId && f.phase === 'glow');
@@ -1934,23 +1924,21 @@ export function createRenderer(canvas) {
       const item = flyingSeedPosition(world, seed, time);
       objects.push({ kind: 'windSeed', y: item.y + 0.6, index: seed.id, item });
     }
-    if (sharing && characterPoint) objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
-      draw: context => drawSharedLight(context, sharing, characterPoint, tile, character.actionTicks, time, focus?.scale) });
     objects.sort((a, b) => a.y - b.y || a.index - b.index);
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
     // 何枚も枝葉の模様が重なるほど、一枚ごとの色を抑える。一本なら元の濃さを保つ。
     const bodyErase = count => Math.pow(0.68, 1 / Math.max(1, 2 * count - 1));
     const nestErase = Math.pow(0.68, 1 / Math.max(1, nestCovers));
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerCovers));
-    function drawObject(context, { kind, item, draw }, dx, dy) {
+    function drawObject(context, { kind, item, placement, draw }, dx, dy) {
       if (draw) return draw(context, dx, dy);
       switch (kind) {
         case 'flower':
-          drawBloomWave(context, world, item, tile, time);
-          return drawFlower(context, item, tile, time, world.weather === 'rain', petalOpening(world, item, sun));
+          drawBloomWave(context, world, item, tile, time, placement);
+          return drawFlower(context, item, placement, petalOpening(world, item, sun));
         case 'seedling': return drawSeedling(context, item, tile);
         case 'windSeed': return drawWindSeed(context, item, tile, time);
-        case 'butterfly': return drawButterfly(context, item, world, tile, time);
+        case 'butterfly': return drawButterfly(context, item, world, tile, time, placement);
         case 'firefly': return drawFirefly(context, item, world, tile);
         case 'tree':
           drawTree(context, item, palette, paintTreeShape(item), world.tiles[item.y * width + item.x]?.moisture);
