@@ -73,11 +73,12 @@ function paintScene(visualTime, poses) {
   lastPoses = poses;
   if (!started) return renderer.render(world, visualTime);
   const { actorId } = game.camera;
-  const pose = poses?.get(actorId);
   const highlight = game.camera.tour?.shot;
   const layout = gardenSceneLayout(world, { poses, actorId, previous: lastLayout,
     elapsed: motionPreference.matches ? undefined : elapsed });
-  const humming = layout.figures?.find(f => f.focused)?.humming;
+  const focus = layout.figures?.find(f => f.focused);
+  const pose = focus?.pose;
+  const humming = focus?.humming;
   const previousSong = lastLayout?.figures?.find(f => f.focused)?.humming;
   if (world.tick !== lastDisplayTick || actorId !== lastActorId || pose?.moving !== lastDisplayMoving
     || lastHighlight !== highlight?.caption || humming?.partnerId !== previousSong?.partnerId
@@ -163,6 +164,8 @@ function advance(count) {
 function frame(now) {
   if (!document.hidden && !suspended) {
     const running = started && !game.paused && !session.readOnly;
+    // 一時停止していた時間を、回り道の残りを歩く時間に含めない。
+    if (running && clock.previous === null) lastVisualTime = now;
     if (running) advance(clock.advance(now, world.config.speed));
     if (started && !session.readOnly && now - lastSave >= 10000) persist();
     if (running && world.tick !== lastDisplayTick) game.update();
