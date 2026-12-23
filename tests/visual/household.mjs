@@ -107,6 +107,29 @@ export async function overlapCase(isolatedPage, output) {
         const bloom = { flowers: [{ id: 1, x: 12, y: 12, phase: 'bloom', progress: .5 }] };
         checkDepth('小花の奥', 12, 11.8, bloom, false);
         checkDepth('小花の手前', 12, 12.2, bloom, true);
+
+        // 木と茂みの両方がかかる仲間の体色を、追従の切り替え前後で比べる。
+        Object.assign(walker.character, { x: 4, y: 10 });
+        const trees = [{ x: 4, y: 13, shape: 5417, growth: 1 }];
+        const bushes = [{ x: 4, y: 11, growth: 1, vitality: 1 }];
+        const tree = pixels({ ...empty, trees }, landscape), bush = pixels({ ...empty, bushes }, landscape);
+        const scene = gardenSceneLayout(pair);
+        const shaded = { ...pair, trees, bushes };
+        walker.traits.hue = 0;
+        const clear = pixels(pair, scene), under = pixels(shaded, scene);
+        const followed = pixels(shaded, gardenSceneLayout(pair, { actorId: walker.id }));
+        walker.traits.hue = 1;
+        const tinted = pixels(pair, scene), underTinted = pixels(shaded, scene);
+        const blue = pixel => (pixel >>> 16) & 255;
+        let overlap = 0, wrong = 0;
+        for (let p = 0; p < clear.length; p++) {
+          const difference = blue(tinted[p]) - blue(clear[p]);
+          if (difference < 40 || tree[p] === ground[p] || bush[p] === ground[p]) continue;
+          overlap++;
+          const retained = (blue(underTinted[p]) - blue(under[p])) / difference;
+          if (retained < .6 || retained >= 1 || under[p] !== followed[p]) wrong++;
+        }
+        depth['木と茂みの奥の仲間の体色と追従切り替え'] = { overlap, wrong };
         return { image, visible, chain, depth, sameDepth: first.every((v, i) => v === second[i]),
           unchanged: JSON.stringify(w) === before };
       }, world);

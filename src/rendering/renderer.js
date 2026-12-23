@@ -1835,31 +1835,49 @@ export function createRenderer(canvas) {
     const objects = [];
     addSettlements(objects, source, tile, time, figures, light.darkness);
     addCoevolution(objects, source, tile, time);
-    const landmarks = objects.filter(o => (o.kind === 'settlement' || o.kind === 'homeLights') && (!validBounds
-      || o.bounds.right + offsetX > visibleBounds.left && o.bounds.left + offsetX < visibleBounds.right
-      && o.bounds.bottom + offsetY > visibleBounds.top && o.bounds.top + offsetY < visibleBounds.bottom));
+    const inView = bounds => !validBounds
+      || bounds.right + offsetX > visibleBounds.left && bounds.left + offsetX < visibleBounds.right
+      && bounds.bottom + offsetY > visibleBounds.top && bounds.top + offsetY < visibleBounds.bottom;
+    const landmarks = objects.filter(o => (o.kind === 'settlement' || o.kind === 'homeLights') && inView(o.bounds));
     const pool = highlight?.key === 'moon' && moonWindow(world, light.moon, tile);
     if (pool) landmarks.push(pool);
     const watchingGuest = highlight?.guestSince != null && highlight.guestSince === source.outings?.guest?.since;
     const visitor = addVisitors(objects, source, tile, time, watchingGuest && !highlight.point ? focus : null);
     const hasRoof = nest && furnishingsOf(nest).roof > 0;
     const flower = characterPoint ? sharing?.flower ?? observedFlower(world, pose) : null;
-    // 描画用の項目に遮蔽の有無を持たせる。対象ごとに植物の集合を複製しない。
-    const meeting = focus?.wave ?? focus?.familySunbath ?? focus?.approach ?? friendScene(world, focus?.id);
-    const friend = meeting && scene.figures.find(f => f.id === meeting.partnerId);
-    let characterCovers = 0, friendCovers = 0, nestCovers = 0, flowerCovers = 0;
+    // 追従先によらず、画面にいる子ごとに手前の株を数える。配置や世界には書き込まない。
+    const bodies = [];
+    function addBody(point, y, draw) {
+      const bounds = { left: point.x - 52, right: point.x + 52, top: point.y - 68, bottom: point.y + 20 };
+      const body = { kind: 'character', y, index: -1, point, draw, bounds, covers: 0 };
+      objects.push(body);
+      if (inView(bounds)) bodies.push(body);
+    }
+    for (const [i, figure] of figures.entries()) {
+      shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
+      if (figure.focused) continue;
+      const companion = drawings[i];
+      addBody(figure.point, figure.depth, companion.drawCharacter);
+      if (companion.sharing) {
+        const { sharing } = companion;
+        objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
+          draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time, figure.scale) });
+      }
+    }
+    if (characterPoint) {
+      if (!focus) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
+      addBody(characterPoint, characterDepth, drawCharacter);
+    }
+    let nestCovers = 0, flowerCovers = 0;
     let lastCover = -Infinity;
     function covers(kind, item, point) {
       return kind === 'tree' ? treeOverlaps(item, point, overlapTreeShape) : bushOverlaps(item, tile, point, foliage);
     }
     function addPlant(kind, item) {
       const object = { kind, y: finite(item.y) + 0.7, item, index: objects.length, obscures: false };
-      if (characterPoint && object.y >= characterDepth && covers(kind, item, characterPoint)) {
-        characterCovers++;
-        object.obscures = true;
-      }
-      if (friend && object.y >= friend.depth && covers(kind, item, friend.point)) {
-        friendCovers++;
+      for (const body of bodies) {
+        if (object.y < body.y || !covers(kind, item, body.point)) continue;
+        body.covers++;
         object.obscures = true;
       }
       if (!object.obscures && landmarks.length) {
@@ -1884,22 +1902,6 @@ export function createRenderer(canvas) {
     // 同じ高さでは小花・落果、光、寝床、住人、木や茂みの順。住人同士はクリック判定と同じ順を保つ。
     for (const item of flowers) if (item) objects.push({ kind: 'flower', item, y: item.y + 0.7, index: -4 });
     for (const item of seedlings) if (item) objects.push({ kind: 'seedling', item, y: item.y + 0.7, index: -4 });
-    for (const [i, figure] of figures.entries()) {
-      shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
-      if (figure.focused) continue;
-      const companion = drawings[i];
-      objects.push({ kind: 'companion', y: figure.depth, index: -1, draw: companion.drawCharacter,
-        partner: figure === friend });
-      if (companion.sharing) {
-        const { sharing } = companion;
-        objects.push({ kind: 'sharedLight', y: sharing.flower.y + 0.7, index: -3,
-          draw: context => drawSharedLight(context, sharing, figure.point, tile, companion.actionTicks, time, figure.scale) });
-      }
-    }
-    if (characterPoint) {
-      if (!focus) shadow(ctx, characterPoint.x, characterPoint.y - 1, 15, 3);
-      objects.push({ kind: 'character', y: characterDepth, index: -1, draw: drawCharacter });
-    }
     for (const other of world.nests?.length > 1 ? world.nests : []) {
       if (other.id === nest?.id) continue;
       const group = world.groups.find(item => item.nestId === other.id);
@@ -1938,8 +1940,6 @@ export function createRenderer(canvas) {
     // 寝床の材料量で主役の透過率が変わらないよう、遮蔽数は対象ごとに数える。
     // 何枚も枝葉の模様が重なるほど、一枚ごとの色を抑える。一本なら元の濃さを保つ。
     const bodyErase = count => Math.pow(0.68, 1 / Math.max(1, 2 * count - 1));
-    const characterErase = bodyErase(characterCovers);
-    const friendErase = bodyErase(friendCovers);
     const nestErase = Math.pow(0.68, 1 / Math.max(1, nestCovers));
     const flowerErase = Math.pow(0.82, 1 / Math.max(1, flowerCovers));
     function drawObject(context, { kind, item, draw }, dx, dy) {
@@ -1958,21 +1958,20 @@ export function createRenderer(canvas) {
         case 'bush': return drawBush(context, item, tile, time, world.weather === 'rain', palette, foliage);
       }
     }
-    // 主役と道具の周囲から始め、重なる株を丸ごと描ける範囲まで広げる。
-    // 透過に使わない地図の余白や遠くの木は合成用Canvasに含めない。
-    let layerX, layerY, layerWidth, layerHeight;
+    // 合成用Canvasには、実際に重なる子と道具、透かす株の範囲だけを含める。
+    let layerX = Infinity, layerY = Infinity, layerWidth, layerHeight;
     if (lastCover > -Infinity) {
-      layerX = characterPoint ? characterPoint.x - 52 : Infinity;
-      layerY = characterPoint ? characterPoint.y - 68 : Infinity;
-      let right = characterPoint ? characterPoint.x + 52 : -Infinity;
-      let bottom = characterPoint ? characterPoint.y + 20 : -Infinity;
+      let right = -Infinity, bottom = -Infinity;
       for (const object of objects) {
-        if (!object.obscures) continue;
-        const bounds = plantBounds(object, tile, foliage, paintTreeShape);
-        layerX = Math.min(layerX, Math.floor(bounds.left) - 8);
-        layerY = Math.min(layerY, Math.floor(bounds.top) - 8);
-        right = Math.max(right, Math.ceil(bounds.right) + 8);
-        bottom = Math.max(bottom, Math.ceil(bounds.bottom) + 8);
+        if (object.obscures) {
+          const b = plantBounds(object, tile, foliage, paintTreeShape);
+          object.bounds = { left: Math.floor(b.left) - 8, top: Math.floor(b.top) - 8,
+            right: Math.ceil(b.right) + 8, bottom: Math.ceil(b.bottom) + 8 };
+        } else if (!object.covers) continue;
+        layerX = Math.min(layerX, object.bounds.left);
+        layerY = Math.min(layerY, object.bounds.top);
+        right = Math.max(right, object.bounds.right);
+        bottom = Math.max(bottom, object.bounds.bottom);
       }
       characterLayer = prepareLayer(characterLayer, right - layerX, bottom - layerY);
       objectLayer = prepareLayer(objectLayer, right - layerX, bottom - layerY);
@@ -1991,22 +1990,24 @@ export function createRenderer(canvas) {
     let maskActive = !!pool;
     for (const object of objects) {
       if (object.obscures) {
+        // 離れた仲間がいる全景でも、一株ごとにその株の画素だけを転送する。
         const layer = objectLayer.ctx;
-        layer.clearRect(layerX, layerY, layerWidth, layerHeight);
+        const { left, top, right, bottom } = object.bounds;
+        const w = right - left, h = bottom - top;
+        layer.clearRect(left, top, w, h);
         drawObject(layer, object);
         layer.save();
         layer.globalCompositeOperation = 'destination-out';
-        layer.drawImage(characterLayer.canvas, layerX, layerY);
+        layer.drawImage(characterLayer.canvas, left - layerX, top - layerY, w, h, left, top, w, h);
         layer.restore();
-        ctx.drawImage(objectLayer.canvas, layerX, layerY);
+        ctx.drawImage(objectLayer.canvas, left - layerX, top - layerY, w, h, left, top, w, h);
         continue;
       }
       drawObject(ctx, object);
       if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
-      const strength = object.kind === 'character' ? characterErase
+      const strength = object.kind === 'character' && object.covers ? bodyErase(object.covers)
         : object.kind === 'settlement' ? .94
         : object.kind === 'homeLights' ? .75
-        : object.partner ? friendErase
         : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
         : object.kind === 'flower' && object.item === flower ? flowerErase : 0;
       if (!strength && !maskActive) continue;
