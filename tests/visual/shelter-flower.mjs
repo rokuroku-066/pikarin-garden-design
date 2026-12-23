@@ -38,8 +38,8 @@ async function checkFlower(page, world, region, color, flowerId) {
 }
 
 export async function shelterFlowerCase(isolatedPage, screenshot, width) {
-  // 1号と2号がそれぞれ空色の花を眺め、同じ木の下で雨宿りしてひと息つく。
-  const world = stepWorld(createWorld(), 7949);
+  // 1号と2号がそれぞれ桃色の花を眺め、同じ木の下で雨宿りしてひと息つく。
+  const world = stepWorld(createWorld({ seed: 'wet-rain', climate: 'wet', richness: 'lush' }), 10746);
   const layout = gardenSceneLayout(world);
   const pair = layout.figures.filter(figure => [1, 2].includes(figure.id));
   const x = layout.offsetX + Math.round((pair[0].point.x + pair[1].point.x) / 2);
@@ -48,8 +48,8 @@ export async function shelterFlowerCase(isolatedPage, screenshot, width) {
   try {
     const press = selector => page.locator(selector).click();
     const caption = page.locator('#current-action');
-    assert.match(await caption.textContent(), /ぴかりん1号.*2号と、あの空色の花を思い出しています/);
-    const checks = await checkFlower(page, world, [x - 14, y - 24, 29, 24], '#9ddfff', layout.sharedFlower.id);
+    assert.match(await caption.textContent(), /ぴかりん1号.*2号と、あの桃色の花を思い出しています/);
+    const checks = await checkFlower(page, world, [x - 14, y - 24, 29, 24], '#ffb6d8', layout.sharedFlower.id);
     assert(checks.unchanged && checks.identical, '同時刻の再描画で世界・乱数・画素が一致する');
     assert(checks.shared > 0 && checks.live > 0, '二人の頭上に覚えている色の花が浮かぶ');
     assert.equal(checks.separate, 0);
@@ -57,7 +57,7 @@ export async function shelterFlowerCase(isolatedPage, screenshot, width) {
     await press('#companions');
     await press('[data-actor="2"]');
     await press('#close-sheet');
-    assert.match(await caption.textContent(), /ぴかりん2号.*1号と、あの空色の花を思い出しています/);
+    assert.match(await caption.textContent(), /ぴかりん2号.*1号と、あの桃色の花を思い出しています/);
     const box = await page.locator('#garden').boundingBox();
     for (const { point } of pair) {
       const center = box.x + (layout.offsetX + point.x) * box.width / layout.pixelWidth;

@@ -3,8 +3,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { savedWorld } from './saved-garden.mjs';
 
 export async function familySunbathCase(isolatedPage, screenshot, width) {
-  // 生まれたばかりの3号と親の1号が同時に日光浴をしている。
-  const world = stepWorld(createWorld(), 4811);
+  // 幼体の3号と親の1号が同時に日光浴をしている。
+  const world = stepWorld(createWorld(), 5336);
   const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');

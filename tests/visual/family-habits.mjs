@@ -55,11 +55,12 @@ async function checkHearts(open, world, captionPattern, expected, capture) {
 export async function familyHabitsCase(isolatedPage, screenshot, width) {
   const open = world => isolatedPage({ width, height: 800 }, { world });
   // 実の持ち方を見た瞬間から再開し、頭上に二人分の空きがあるときだけハートを描く。
-  await checkHearts(open, stepWorld(createWorld({ climate: 'wet' }), 5372), /1号.*3号.*実の持ち方/, 0,
+  const world = stepWorld(createWorld({ climate: 'dry' }), 5099);
+  await checkHearts(open, world, /1号.*3号.*実の持ち方/, 0,
     page => screenshot(page, 'family-watching-' + width));
-  const world = stepWorld(createWorld({ terrain: 'grove' }), 5323);
+  stepWorld(world, 8470 - world.tick);
   await checkHearts(open, world, /1号.*3号.*おじぎ/, 2);
-  stepWorld(world, 10921 - world.tick);
+  stepWorld(world, 12747 - world.tick);
   const { page, context } = await open(world);
   try {
     const content = page.locator('#sheet-content');
@@ -76,7 +77,7 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     await page.clock.runFor(TICK_MS);
     assert.match(await page.locator('#current-action').textContent(), /ぴかりん3号.*1号/);
     await bow.scrollIntoViewIfNeeded();
-    assert.match(await bow.textContent(), /3日目.*5日目/);
+    assert.match(await bow.textContent(), /4日目.*6日目/);
     const frames = await frameFacts(bow);
     assert(frames.count > 1 && frames.movement.every(Boolean), 'おじぎを親子で見比べられる');
     assert(frames.animated);
@@ -100,7 +101,7 @@ export async function familyHabitsCase(isolatedPage, screenshot, width) {
     await fits();
     await screenshot(page, 'family-links-' + width);
     await bow.scrollIntoViewIfNeeded();
-    assert.match(await bow.textContent(), /3日目.*5日目/);
+    assert.match(await bow.textContent(), /4日目.*6日目/);
     await screenshot(page, 'family-tree-habits-' + width);
     await bow.getByRole('button', { name: '見かけた場所', exact: true }).click();
     assert(await page.locator('#sheet').isHidden());

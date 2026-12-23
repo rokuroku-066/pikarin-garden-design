@@ -1,30 +1,41 @@
 import assert from 'node:assert/strict';
-import { TICK_MS } from '../../src/core/config.js';
+import { TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { describeAction } from '../../src/ui/narrative.js';
 import { updateShade } from '../../src/simulation/environment.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { saveOnLeave } from './saved-garden.mjs';
 
-// 標準の庭で、夢の途中から起きて実の木へ向かう場面を再現する。
-export async function nightMealCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(createWorld(), 1871);
+// 標準の庭の真夜中直前から、初代が実際に目を覚ますまでを見届ける。
+export async function overnightSleepCase(isolatedPage, screenshot, width) {
+  const start = TICKS_PER_DAY * 3 / 4 - 6;
+  const world = stepWorld(createWorld(), start);
   const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     const caption = page.locator('#current-action');
+    const time = page.locator('#world-time');
+    assert.match(await time.textContent(), /夜 23:/);
     assert.match(await caption.textContent(), /夢/);
     await screenshot(page, 'rest-night-sleep-' + width);
-    await page.clock.fastForward(4 * TICK_MS);
-    await page.clock.fastForward(5 * TICK_MS + 80);
-    assert.match(await caption.textContent(), /実の木へ/);
-    await screenshot(page, 'rest-night-walk-' + width);
-    for (let i = 0; i < 3; i++) await page.clock.fastForward(5 * TICK_MS);
-    assert.match(await caption.textContent(), /木の実を採っています/);
+
+    // 通し実行で最初の起床を探し、ブラウザではその1 tick手前まで夢が続くことを確かめる。
+    while (world.character.action === 'sleep' && world.tick < TICKS_PER_DAY + 200) stepWorld(world);
+    assert.ok(world.tick >= TICKS_PER_DAY, '夜中に目を覚まさない');
+    assert.notEqual(world.character.action, 'sleep', '朝に目を覚ます');
+    for (let tick = start; tick < world.tick - 1; tick += 6) {
+      await page.clock.fastForward(Math.min(6, world.tick - 1 - tick) * TICK_MS);
+      assert.match(await caption.textContent(), /夢/);
+    }
+    await screenshot(page, 'rest-before-waking-' + width);
+    await page.clock.fastForward(TICK_MS);
+    assert.match(await time.textContent(), /朝/);
+    assert.ok((await caption.textContent()).endsWith(describeAction(world)), '起床後の字幕が次の行動と一致');
     assert.equal(await page.locator('#speed').textContent(), '1倍');
-    await screenshot(page, 'rest-night-forage-' + width);
+    await screenshot(page, 'rest-morning-' + width);
     const saved = await saveOnLeave(page);
-    assert.deepEqual(saved, stepWorld(world, 24), '等速の24tickで世界・字幕に使った記録・乱数が一致');
+    assert.deepEqual(saved, world, '等速で朝まで進めても世界・字幕に使った記録・乱数が一致');
     return { tick: saved.tick, action: saved.character.action, speed: saved.config.speed };
   } finally { await context.close(); }
 }

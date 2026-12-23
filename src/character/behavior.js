@@ -20,6 +20,7 @@ import { nestBuildingPlan, isNestBuildingPoint } from './nest-work.js';
 import { nestCarePlan, canContinueNestCare } from './nest-care.js';
 import { NEST_WORK_TICKS, completeNestTask, removeNestMaterial, flattenNest, nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { SUNBATH_EXPERIENCE_GAIN, sunbathGain } from './sunlight.js';
+import { isBedtime, readyToWake } from './sleep.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
@@ -136,7 +137,7 @@ export function returnMaterial(world) {
 function needsCare(world, includeRain = true) {
   const c = world.character;
   return c.hunger >= 48 || c.energy < 25 || (c.light < 48 && daylight(world) > 0)
-    || (dayInfo(world).phase === '夜' && c.energy < 97) || (includeRain && world.weather === 'rain');
+    || dayInfo(world).phase === '夜' || (includeRain && world.weather === 'rain');
 }
 
 function shelteredRoute(world, path) {
@@ -176,17 +177,6 @@ function leaveShelter(world) {
     if (c.light < 48 && daylight(world) > 0 && findSun(world, true)) return true;
   }
   return rainInspectionReady(world) && leisure(world, true);
-}
-
-function restedAtNight(world) {
-  const { actor, character: c } = world;
-  if (c.energy < 99 || c.carrying || world.social.response
-    || (actor && (stageOf(actor) === 'baby' || actor.health < 85 || actor.stress >= .55))) return false;
-  // 入眠時刻と活動性で目覚めをずらす。明け方は次の朝まで眠る。
-  const sleepTicks = 320 - Math.round((actor?.traits.activity ?? .5) * 100);
-  const hour = dayInfo(world).hour;
-  return c.actionTicks >= sleepTicks && c.actionTicks % 20 === 0
-    && (hour >= 20 || hour < 3) && foodForExtraActivity(world);
 }
 
 function canContinueRainInspection(world) {
@@ -621,9 +611,7 @@ function decide(world) {
     if (plan && start(world, 'build', plan.target, plan.path)) return;
     returnMaterial(world);
   }
-  const { phase, hour } = dayInfo(world);
-  const night = phase === '夜';
-  if (character.energy < (stage === 'elder' ? 40 : 25) || (night && character.energy < 88 && character.hunger < 88)) {
+  if (character.energy < (stage === 'elder' ? 40 : 25) || (character.hunger < 88 && isBedtime(world))) {
     sleep(world);
     return;
   }
@@ -645,10 +633,6 @@ function decide(world) {
     return;
   }
   if (character.light < 48 && daylight(world) > 0 && findSun(world)) return;
-  if (night && (world.weather === 'rain' || hour === 4 || hour === 5)) {
-    sleep(world);
-    return;
-  }
   if (world.weather === 'rain') {
     const refuge = rainRefuge(world);
     if (refuge && start(world, 'shelter', refuge)) return;
@@ -660,11 +644,12 @@ function decide(world) {
     for (const tree of shelter) if (start(world, 'shelter', tree)) return;
     if (start(world, 'shelter', world.nest)) return;
   }
-  if (night && character.energy >= 88 && world.tick - character.lastLeisureTick >= LEISURE_INTERVAL) {
-    for (const plan of socialCandidates(world, true)) if (startSocial(world, plan.task, start)) return;
-  }
-  if (night && character.energy < 97) {
-    sleep(world);
+  // 就寝前は昼の作業を始めず、蛍を追うか近くを歩いて過ごす。
+  if (dayInfo(world).phase === '夜') {
+    if (character.energy >= 88 && world.tick - character.lastLeisureTick >= LEISURE_INTERVAL) {
+      for (const plan of socialCandidates(world, true)) if (startSocial(world, plan.task, start)) return;
+    }
+    explore(world);
     return;
   }
   if (stage === 'baby') {
@@ -972,21 +957,13 @@ export function stepCharacter(world) {
     } else if (character.intent === 'sleep') {
       if (character.actionTicks === 1) recordEventAt(world, 'sleep', distance(character, world.nest) === 0
         ? '寝床で眠りはじめた。' : 'その場で眠りはじめた。', character);
-      if (character.energy < 96) return;
-      if (dayInfo(world).phase === '夜' && character.hunger < 90) {
-        if (!restedAtNight(world)) return;
-        if (nearbyMeal(world)) {
-          recordEventAt(world, 'wake', '眠りから目を覚ました。', character);
-          return;
-        }
-        if (world.weather === 'rain' || character.light < 35 || character.hunger >= 40) return;
-      }
+      if (!readyToWake(world)) return;
       recordEventAt(world, 'wake', '眠りから目を覚ました。', character);
       finish(character);
     } else if (character.intent === 'sunbathe') {
       const recharged = character.actionTicks >= 100
         && character.sunbathRecorded && character.light >= (world.weather === 'rain' ? 60 : 74);
-      if (!recharged && daylight(world) > 0 && character.light < 88 && character.hunger < 83) {
+      if (!recharged && daylight(world) > 0 && character.light < 88 && character.hunger < 83 && !isBedtime(world)) {
         // 受光できなくなった時だけ、実際に回復できる足場へ歩き直す。
         // 行き先がなければ経過を保ち、同じ場所への再出発を繰り返さない。
         if (character.actionTicks % 20 === 0 && sunbathGain(world) <= 0) {
@@ -1000,7 +977,7 @@ export function stepCharacter(world) {
       if (world.weather === 'rain' && [80, 160].includes(character.actionTicks)
         && leaveShelter(world)) return;
       if (world.weather === 'rain' && character.hunger < 55 && character.light > 26
-        && character.actionTicks < 180) return;
+        && character.actionTicks < 180 && !isBedtime(world)) return;
       finish(character);
     } else if (character.actionTicks >= LOOK_AROUND_TICKS) {
       finish(character);

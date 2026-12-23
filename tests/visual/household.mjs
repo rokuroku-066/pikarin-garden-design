@@ -188,7 +188,7 @@ export async function householdCase(isolatedPage, screenshot) {
   for (let day = 0; day < 7 && world.characters.length < 3; day++) stepWorld(world, TICKS_PER_DAY);
   const child = world.characters.find(actor => actor.parents.length === 2);
   assert(child, '親子のいる庭');
-  // 誕生の朝、親子が寝床のすぐそばでひなたぼっこしているところ。
+  // 誕生の朝、まだ眠る親のそばで子がひなたぼっこしているところ。
   stepWorld(world, 24);
   assert.deepEqual(validateWorld(world), { ok: true });
   const checks = [];

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { recordEvent } from '../../src/simulation/events.js';
 import { currentDream, emotion, habitStyle, learnedHabits, updatePersonality } from '../../src/character/personality.js';
@@ -75,7 +76,7 @@ test('開いた花にだけおじぎをして、途中で対象がなくなれ�
 
 test('寝床で食べ終えた直後の睡眠でも、枕をたたいてから木の実の夢を一度だけ見る', () => {
   const w = createWorld();
-  w.tick = 1500;
+  w.tick = 1700;
   meal(w, 23);
   w.character.energy = 50;
   w.character.hunger = 55;
@@ -90,10 +91,18 @@ test('寝床で食べ終えた直後の睡眠でも、枕をたたいてから�
   resume(w, 9);
   assert.equal(currentDream(w), 'fruit');
   assert.match(describeAction(w), /木の実.*夢/);
-  resume(w, 900);
+  assert.ok(enqueueOperation(w, { type: 'pet' }).ok);
+  resume(w, TICKS_PER_DAY * 3 / 4 - w.tick);
+  assert.equal(currentDream(w), 'fruit');
+  resume(w, TICKS_PER_DAY - w.tick);
+  assert.equal(currentDream(w), 'fruit');
+  assert.ok(!w.diary.some(entry => entry.type === 'wake'));
+  resume(w, 200);
   assert.notEqual(w.character.action, 'sleep');
   assert.equal(currentDream(w), null);
   assert.equal(w.diary.filter(entry => entry.type === 'dream').length, 1);
+  assert.equal(w.diary.filter(entry => entry.type === 'sleep').length, 1);
+  assert.equal(w.diary.filter(entry => entry.type === 'wake').length, 1);
 });
 
 test('中断した光遊びは夢にならず、完走した遊びは次の睡眠で夢になる', () => {

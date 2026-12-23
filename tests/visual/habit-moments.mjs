@@ -59,7 +59,7 @@ async function replay(page, world) {
 
 export async function habitMomentsCase(isolatedPage, screenshot, width) {
   // すでに覚えた実の持ち上げと、再開直後に覚える花へのおじぎを比べる。
-  const world = stepWorld(createWorld(), 12005);
+  const world = stepWorld(createWorld({ terrain: 'waterside' }), 10630);
   const [actor] = world.characters;
   // 習得後に光に還った仲間の画面でも同じ絵を確認するため寿命までの時間だけ短縮。
   actor.ageTicks = actor.lifespan - 6;
@@ -75,9 +75,9 @@ export async function habitMomentsCase(isolatedPage, screenshot, width) {
     await page.locator('#memories').click();
     await tab('癖と宝物');
     assert.equal(await bow.count(), 0);
-    assert.match(await fruit.textContent(), /二度.*3日目の昼.*雨/);
+    assert.match(await fruit.textContent(), /二度.*3日目の昼.*くもり/);
     await page.clock.runFor(TICK_MS);
-    assert.match(await bow.textContent(), /二度おじぎ.*あんず色.*6日目の朝.*晴れ/);
+    assert.match(await bow.textContent(), /二度おじぎ.*桃色.*5日目の昼.*晴れ/);
     assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     const original = await picture();
     stepWorld(world);

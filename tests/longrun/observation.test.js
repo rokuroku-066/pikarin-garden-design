@@ -38,6 +38,13 @@ for (const { name, config, expectRenovation } of scenarios) {
       const last = camera.tour.shot;
       chooseHighlight(camera, world);
       const shot = camera.tour.shot;
+      // 最後の住人が寿命を迎えてから次の定住まで、来訪者や夜景もない時間がある。
+      if (!shot) {
+        assert.equal(world.characters.length, 0, '住人がいれば観察対象が選ばれる');
+        previous = undefined;
+        duration = 0;
+        continue;
+      }
       if (shot.key === 'guest') {
         assert.equal(shot.guestSince, guest.since);
         guestTicks++;

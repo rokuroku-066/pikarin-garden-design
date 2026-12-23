@@ -54,7 +54,7 @@ async function inspectDream(page, layout) {
 }
 
 export async function dreamPairCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(createWorld({ climate: 'dry' }), 3890);
+  const world = stepWorld(createWorld({ seed: 'こもれび45', climate: 'dry' }), 4000);
   const [first, second] = world.characters;
   assert.deepEqual([currentDream(first), currentDream(second)], ['flower', 'fruit']);
   assert.equal(first.personality.flowerDreamColor, '#ffb6d8');
