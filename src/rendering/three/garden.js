@@ -26,8 +26,10 @@ export function createGarden3D(canvas, context) {
   let lastDraw;
 
   function prepare(world, layout, view, width, height, time) {
+    const previous = !view.reduced && !view.overview && lastDraw?.world === world ? lastDraw : null;
     const frame = { world, layout, ...skyState(world), targets: [], reduced: view.reduced,
-      focus: layout.figures?.find(f => f.focused), residents: residentPositions(world, layout),
+      focus: layout.figures?.find(f => f.focused),
+      residents: residentPositions(world, layout, previous?.residents, previous && time - previous.time),
       time: view.reduced ? 0 : time / 1000 };
     if (view.overview || !frame.focus) {
       overhead ??= mapCamera(layout);
@@ -52,7 +54,7 @@ export function createGarden3D(canvas, context) {
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
     const frame = prepare(world, layout, view, width, height, time);
     lens.draw(scene, frame, w, h);
-    lastDraw = { world, layout, view, width, height, time };
+    lastDraw = { world, layout, view, width, height, time, residents: frame.residents };
     return frame.camera.isOrthographicCamera ? null : projectScene(frame, width, height);
   }
 

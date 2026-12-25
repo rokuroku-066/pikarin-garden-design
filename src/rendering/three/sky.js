@@ -30,11 +30,30 @@ function precipitation(scene) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', positions);
   const snow = new THREE.Points(geometry, new THREE.PointsMaterial({
-    color: 0xffffff, transparent: true, opacity: .84, size: .074, depthWrite: false,
+    color: 0xffffff, transparent: true, opacity: .87, size: .096, depthWrite: false,
   }));
   const rain = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
     color: 0xe0f5ff, transparent: true, opacity: .26, depthWrite: false,
   }));
+  // レンズ直前の大粒だけを弱め、奥には大気の霧をそのまま使う。
+  for (const { material } of [rain, snow]) {
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying float visibility;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        visibility = smoothstep(.9, 4.8, -mvPosition.z);`);
+      shader.fragmentShader = 'varying float visibility;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        diffuseColor.a *= visibility;
+        #include <opaque_fragment>`);
+      if (material.isPointsMaterial) {
+        shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+          gl_PointSize = min(17., gl_PointSize * (.82 + .69 * fract(float(gl_VertexID)*.618)));
+          #include <logdepthbuf_vertex>`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', `
+          float radius = length(gl_PointCoord - .5);
+          diffuseColor.a *= 1. - smoothstep(.14,.5,radius);`);
+      }
+    };
+  }
   snow.frustumCulled = rain.frustumCulled = false;
   scene.add(snow, rain);
   const seeds = Array.from({ length: count }, (_, i) =>

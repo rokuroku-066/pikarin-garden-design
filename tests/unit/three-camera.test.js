@@ -4,6 +4,7 @@ import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, mapLayout, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
+import { flowerTip } from '../../src/rendering/three/grove.js';
 import { giftLight } from '../../src/rendering/three/light.js';
 import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
@@ -40,6 +41,65 @@ test('光分けの左右で手とつぼみが画角に入り、移動中・雨�
     world.flowers.length = 0;
     assert.equal(giftLight(frame), undefined);
   }
+});
+
+test('雨宿りで真後ろの花を見る間だけ観察で横に回り、通常視点と手動の角度を保つ', () => {
+  const world = flowerLightGarden({ phase: 'bloom' });
+  const { x, y } = world.character;
+  Object.assign(world.flowers[0], { x, y: y - 2 });
+  Object.assign(world.character, { action: 'shelter', intent: 'shelter', target: { x, y }, actionTicks: 25 });
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0],
+    targets: [], time: 1 };
+  const width = 1280, height = 720;
+  const baseline = createCamera();
+  const normal = baseline(frame, {}, width, height);
+  const watch = baseline(frame, { watch: true }, width, height);
+  world.weather = 'rain';
+  const before = structuredClone(world);
+  const follow = createCamera();
+  const view = follow(frame, { watch: true }, width, height);
+  const box = projectScene({ ...frame, ...view }, width, height).characterBounds;
+  const tip = flowerTip(world.flowers[0]).project(view.camera);
+  const px = (tip.x + 1) * width / 2;
+  assert.ok(Math.abs(tip.x) < 1 && Math.abs(tip.y) < 1 && Math.abs(tip.z) < 1);
+  assert.ok(box.left > 0 && box.left + box.width < width && box.top > 0 && box.top + box.height < height);
+  assert.ok(px < box.left || px > box.left + box.width, '花の芯を体の横に見せる');
+  assert.equal(baseline(frame, { watch: true, yaw: .4 }, width, height).yaw, .4);
+  assert.equal(baseline(frame, {}, width, height).yaw, normal.yaw);
+  assert.deepEqual(world, before);
+  world.weather = 'sunny';
+  const restored = follow({ ...frame, reduced: true }, { watch: true }, width, height);
+  assert.equal(restored.yaw, watch.yaw);
+  assert.equal(restored.pitch, watch.pitch);
+});
+
+test('雨宿りでは幹と南の花をよけ、雨がやんでも足元が飛ばない', () => {
+  const world = createWorld();
+  const c = world.character;
+  const { x, y } = c;
+  Object.assign(world.trees[0], { x, y, growth: 1 });
+  world.flowers = [{ ...world.flowers[0], x, y: y + 1 }];
+  Object.assign(c, { action: 'shelter', intent: 'shelter', target: { x, y } });
+  world.weather = 'rain';
+  const before = structuredClone(world);
+  const layout = gardenSceneLayout(world);
+  const still = residentPositions(world, layout);
+  const root = new THREE.Vector2(x + .5, y + .5);
+  const foot = r => new THREE.Vector2(r.x, r.z);
+  assert.ok(foot(still[0]).distanceTo(root) > .9);
+  assert.ok(foot(still[0]).distanceTo(new THREE.Vector2(x + .5, y + 1.5)) > .9);
+  const map = mapLayout(world, layout, {});
+  assert.equal(map.figures[0].point.x, still[0].x * layout.tile);
+  assert.equal(map.figures[0].point.y, still[0].z * layout.tile);
+  assert.deepEqual(world, before);
+  world.weather = 'sunny';
+  Object.assign(c, { action: 'rest', intent: null, target: null });
+  const moving = residentPositions(world, layout, still, 16);
+  const step = foot(moving[0]).distanceTo(foot(still[0]));
+  assert.ok(step > 0 && step < .1);
+  assert.deepEqual(foot(residentPositions(world, layout, moving, 500)[0]), root);
+  assert.deepEqual(foot(residentPositions(world, layout)[0]), root);
 });
 
 test('庭の四隅で視点を回し、パネルを開いても表示した子・花・土地を選べる', () => {

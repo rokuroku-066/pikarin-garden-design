@@ -52,13 +52,17 @@ function posture(frame, resident, umbrella) {
   else if (['slip', 'snag'].includes(outing?.kind)) expression = outing.age >= 5 ? 'shy' : 'surprise';
   else if (gesture === 'fruit' || actor === parent?.child || outing?.kind === 'peek') expression = 'gaze';
 
+  const basking = !moving && c.action === 'sunbathe' && !expression && !gesture && !outing && !company
+    && !social.response && !social.fruit && !social.packed && !social.seed && !c.carrying && !view.treasures?.carrying;
+  if (basking) expression = 'grin';
+
   const glance = c.inspectKind === 'flower' && c.action === 'inspect' && world.flowers.find(f => f.id === c.inspectFlowerId);
   const subject = sharing?.flower || glance || (c.action === 'chop' && c.cutTarget)
     || (c.action === 'gather' && c.gatherTarget) || shelter?.target;
   const facing = moving ? figure.pose.facing : outing?.facing || shelter?.facing || mealPose(view)?.facing || c.facing;
   let yaw = directions[facing] ?? 0;
   if (!moving) {
-    if (petting || figure.wave || figure.familySunbath || cheering || asleep || view.treasures?.viewing) yaw = 0;
+    if (petting || figure.wave || figure.familySunbath || cheering || asleep || basking || view.treasures?.viewing) yaw = 0;
     else if (partner) yaw = Math.atan2(partner.x - x, partner.z - z);
     else if (subject && (subject.x !== c.x || subject.y !== c.y)) yaw = Math.atan2(subject.x + .5 - x, subject.y + .5 - z);
     else if (social.response && !c.carrying) yaw = 0;
@@ -66,7 +70,7 @@ function posture(frame, resident, umbrella) {
   const shaking = shelter?.kind === 'shake' || c.action === 'shake';
   if (shaking) yaw += Math.sin(time * 14) * .36;
   return { resident, view, time, reduced, moving, asleep, eating, sharing, petting, gesture, amount, company,
-    expression, yaw, outing, umbrella, shaking, inspecting: c.action === 'inspect' || !!sharing || shelter?.kind === 'look' };
+    expression, yaw, outing, umbrella, shaking, basking, inspecting: c.action === 'inspect' || !!sharing || shelter?.kind === 'look' };
 }
 
 // 一歩の途中の位相を補間位置から求め、速さを変えても足の運びを移動に追従させる。
@@ -157,6 +161,12 @@ function animate(rig, frame, state) {
       tx += .022 * high;
       ty += .45 * high;
       tz += .082 * high;
+    } else if (state.basking) {
+      const spread = reduced ? 1 : THREE.MathUtils.smoothstep(c.actionTicks, 0, 4);
+      ay += .078 * spread;
+      tx += .097 * spread;
+      ty += (.32 + .035 * breath) * spread;
+      tz += .097 * spread;
     } else if (lean) {
       ax = .248; az = .19;
       tx = .278; ty += lean * (c.gatherSource === 'tree' ? .35 : -.143); tz = .48;

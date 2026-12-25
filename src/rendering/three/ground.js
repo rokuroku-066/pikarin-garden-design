@@ -96,6 +96,8 @@ function landscape(width, height, grain) {
   const { position, uv } = geometry.attributes;
   const color = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
   geometry.setAttribute('color', color);
+  const powder = new THREE.BufferAttribute(new Float32Array(position.count), 1);
+  geometry.setAttribute('powder', powder);
   const samples = new Uint8Array(cols * rows * 4);
   const field = new THREE.DataTexture(samples, cols, rows);
   field.magFilter = field.minFilter = THREE.LinearFilter;
@@ -103,13 +105,14 @@ function landscape(width, height, grain) {
   const tint = new THREE.Color();
   const ground = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: grain, vertexColors: true }));
   ground.material.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying float fieldHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n fieldHeight = position.y;');
-    shader.fragmentShader = 'varying float fieldHeight;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.vertexShader = 'attribute float powder; varying float cover, fieldHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n fieldHeight = position.y; cover = powder;');
+    shader.fragmentShader = 'varying float cover, fieldHeight;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       vec4 soilTexture = texture2D(map, vMapUv);
       float dirt = mix(soilTexture.g,soilTexture.b,1. - smoothstep(-.14,-.032,fieldHeight));
       float mat = soilTexture.r * (1. + (soilTexture.a - .76) * .92);
-      diffuseColor.rgb *= mix(dirt,mat,vColor.a);
+      float frost = .99 + .10 * soilTexture.r;
+      diffuseColor.rgb *= mix(mix(dirt,mat,vColor.a),frost,cover);
     `);
   };
   ground.receiveShadow = true;
@@ -190,6 +193,7 @@ function landscape(width, height, grain) {
       const outside = Math.max(-x, x - width, -z, z - height);
       if (outside > 1) {
         if (!all) continue;
+        powder.setX(i, cover);
         tint.copy(base).multiplyScalar(.81 + variation[i] * .36).lerp(snow, cover);
         tint.multiplyScalar(1 - .39 * THREE.MathUtils.smoothstep(outside, 2, 11));
         color.setXYZW(i, tint.r, tint.g, tint.b, .84 * (1 - cover * .92));
@@ -221,7 +225,9 @@ function landscape(width, height, grain) {
       position.setY(i, level);
       tint.copy(base).lerp(dry, clamp((.48 - moisture) * 2.2)).lerp(soil, dirt)
         .lerp(gravel, pond).multiplyScalar((.81 + noise * .36) * (1 - wet * .26));
-      tint.lerp(snow, cover * (1 - wet) * (1 - path * .5));
+      const blanket = cover * (1 - wet) * (1 - path * .5);
+      powder.setX(i, blanket);
+      tint.lerp(snow, blanket);
       tint.multiplyScalar((1 - .37 * shade) * (1 - bed * .57) * (1 - .23 * damp));
       color.setXYZW(i, tint.r, tint.g, tint.b, growth);
       const at = ((z + 1) * SUB * cols + (x + 1) * SUB) * 4;
@@ -231,7 +237,7 @@ function landscape(width, height, grain) {
       samples[at + 3] = Math.round(shade * 255);
     }
     field.needsUpdate = true;
-    position.needsUpdate = color.needsUpdate = true;
+    position.needsUpdate = color.needsUpdate = powder.needsUpdate = true;
     geometry.computeVertexNormals();
   }
   return { ground, field, base, update };

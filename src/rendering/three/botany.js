@@ -54,6 +54,27 @@ function berry() {
   return geometry;
 }
 
+// 手元と寝床の台で同じ丸みと石目を使う。底は平らに、上は片側に傾ける。
+export function pebble() {
+  const geometry = new THREE.SphereGeometry(1, 28, 24);
+  const { position } = geometry.attributes;
+  const colors = [];
+  const shade = new THREE.Color(0x387193), sky = new THREE.Color(0x99eeed);
+  const quartz = new THREE.Color(0xe6ffff), tint = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const width = 1 - .21 * y + .06 * z;
+    position.setXYZ(i, x * width + .12 * y, Math.max(-.78, y - .13 * x), z * width);
+    const vein = y - .31 * x + .09 * Math.sin(x * 5 + z * 3);
+    tint.copy(shade).lerp(sky, THREE.MathUtils.smoothstep(y, -.35, .84));
+    tint.lerp(quartz, .49 * Math.exp(-120 * (vein - .25) ** 2));
+    colors.push(tint.r, tint.g, tint.b);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function contactShadow() {
   const n = 64, rgba = new Uint8Array(n * n * 4).fill(255);
   for (let i = 0; i < n * n; i++) {
@@ -171,6 +192,7 @@ export function createPlantParts(scene) {
     bud: batch(scene, blade(true, false, true), petals(), 256, false),
     berry: batch(scene, berry(), lit({ map: peel, bumpMap: peel, bumpScale: .0009, roughness: .32,
       vertexColors: true }, reflection + 'outgoingLight += sky;'), 128),
+    stone: batch(scene, pebble(), lit({ vertexColors: true, roughness: .24 }, reflection + 'outgoingLight += sky;'), 16),
     dew: batch(scene, new THREE.SphereGeometry(1, 9, 6), lit({ roughness: .14, transparent: true,
       opacity: .73, depthWrite: false }, reflection + `
         outgoingLight = sky * 2. + outgoingLight * (.24 + fresnel);

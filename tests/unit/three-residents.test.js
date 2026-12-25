@@ -80,6 +80,63 @@ test('なでられると両手を上げ、実を運ぶ間は手元の実を残�
   assert.equal(part('prop-fruit').visible, false);
 });
 
+test('日光浴では足元を保って両腕を上げ目を細め、移動中や終了後には元に戻る', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  draw();
+  const anchor = part('pikarin-1').position.clone();
+  const height = part('arm-l').position.y;
+  Object.assign(world.character, { action: 'sunbathe', actionTicks: 1 });
+  draw();
+  const rising = part('arm-l').position.y;
+  assert.ok(rising > height);
+  world.character.actionTicks = 5;
+  draw();
+  assert.deepEqual(part('pikarin-1').position, anchor);
+  for (const side of ['l', 'r']) {
+    assert.ok(part('arm-' + side).position.y > rising);
+    assert.equal(part('eye-' + side).visible, false);
+  }
+  for (const pose of [{ x, y: y - .5, moving: true, facing: 'front' }, null]) {
+    if (!pose) world.character.action = 'rest';
+    draw({ pose });
+    for (const side of ['l', 'r']) {
+      assert.equal(part('arm-' + side).position.y, height);
+      assert.ok(part('eye-' + side).visible);
+    }
+  }
+});
+
+test('手元の小石に花色の玉を一粒なら中央、三粒なら左右対称に結び、しまうと消える', t => {
+  const { world, draw, part } = garden(t);
+  world.character.action = 'rest';
+  const stone = { kind: 'stone', beads: [{ color: '#ff9588' }] };
+  world.treasures.items.push(stone);
+  world.treasures.viewing = { kind: 'stone', until: 12 };
+  draw();
+  const hand = part('prop-stone');
+  assert.ok(hand.visible && part('prop-bead0').visible);
+  assert.equal(part('prop-bead0').position.x, hand.position.x);
+  stone.beads.push({ color: '#9ddfff' }, { color: '#fff3b0' });
+  draw();
+  const beads = stone.beads.map((_, i) => part('prop-bead' + i));
+  const [left, center, right] = beads.map(b => b.position);
+  assert.ok(beads.every(b => b.visible && b.position.y < hand.position.y));
+  for (const [i, bead] of beads.entries()) {
+    assert.ok(bead.children.some(mesh => mesh.material.color.equals(new THREE.Color(stone.beads[i].color))));
+  }
+  assert.equal(center.x, hand.position.x);
+  assert.ok(left.x < center.x);
+  assert.equal(center.x - left.x, right.x - center.x);
+  assert.equal(left.y, right.y);
+  delete stone.beads;
+  draw();
+  assert.ok(hand.visible && beads.every(b => !b.visible));
+  world.treasures.viewing = null;
+  draw();
+  assert.ok(!hand.visible && beads.every(b => !b.visible));
+});
+
 test('途中の向きと手元は写真を挟んでも変化せず、庭の状態と乱数を維持する', t => {
   const { world, draw, part } = garden(t);
   draw();

@@ -41,10 +41,14 @@ function propGroup(parts, key, petal) {
       }
       break;
     case 'stone':
-      mesh(group, 'small', tint('#88bfd9'), 0, 0, 0, .11, .083, .096);
+      mesh(group, 'stone', materials.stone, 0, 0, 0, .117, .083, .086);
+      mesh(group, 'small', materials.glint, -.043, .059, .055, .019, .009, .008).rotation.z = .54;
       break;
     case 'bead':
-      mesh(group, 'small', petal, 0, 0, 0, .031);
+      stem(0, .013, 0, 0, .064, -.014, .006);
+      stem(0, .064, -.014, 0, .074, -.08, .006);
+      mesh(group, 'oval', petal, 0, 0, 0, .031);
+      mesh(group, 'small', materials.glint, -.011, .014, .025, .007);
       break;
     case 'tuft':
       mesh(group, 'small', tint('#985623'), -.286, .895, .091, .037, .048, .037);
@@ -190,8 +194,9 @@ export function createProps(parts, rig) {
     treasure?.beads?.forEach(({ color }, i, all) => {
       beads[i] ??= new THREE.MeshStandardMaterial({ roughness: .36 });
       beads[i].color.set(color);
-      show('bead', hand.position.x + .066 * (i - (all.length - 1) / 2), hand.position.y - .056,
-        hand.position.z + .08, 'bead' + i, beads[i]);
+      const side = i - (all.length - 1) / 2;
+      show('bead', hand.position.x + .066 * side, hand.position.y - .092 + Math.abs(side) * .016,
+        hand.position.z + .094, 'bead' + i, beads[i]);
     });
     if (outing?.kind === 'roll' || wind && !outing.caught) {
       const phase = Math.min(1, (outing.age + 1) / 5);
