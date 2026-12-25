@@ -59,8 +59,17 @@ export function manageGarden(session, loaded) {
 
 export const PHOTO_LABEL_HEIGHT = 26;
 
+let photoRenderer;
+export function setPhotoRenderer(render) {
+  photoRenderer = render;
+}
+
 // 季節の一枚と見比べ用の現在の庭を、カメラや操作パネルに関係なく同じ倍率で描く。
 export function gardenPhoto(world) {
+  if (photoRenderer) {
+    try { return photoRenderer(world); }
+    catch (error) { console.warn('立体の写真を撮れないため平面で記録します。', error); }
+  }
   const canvas = document.createElement('canvas');
   createRenderer(canvas).render(world, 0);
   return canvas;

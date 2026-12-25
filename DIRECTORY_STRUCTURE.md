@@ -17,12 +17,29 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | [src/character/](src/character/) | 記憶や体調に基づく行動の選択、作業の進行と中断 | [行動](src/character/behavior.js)・[個性と夢](src/character/personality.js) |
 | [src/progression/](src/progression/) | 操作の受付と実行、進行中の状態の検証、花の系統 | [操作](src/progression/operations.js)・[進行](src/progression/garden.js)・[系統](src/progression/lineage.js) |
 | [src/records/](src/records/) | 世界の出来事を記録し、家系や季節の記録を読み出す | [日記](src/records/journal.js)・[続柄](src/records/kin.js) |
-| [src/rendering/](src/rendering/) | 庭と生き物のCanvas描画、補間と座標変換 | [描画](src/rendering/renderer.js)・[補間](src/rendering/motion.js)・[視点](src/rendering/viewport.js) |
+| [src/rendering/three/](src/rendering/three/) | 標準の立体表示、投影とクリック判定、全景の撮影 | [庭の描画](src/rendering/three/garden.js)・[カメラ](src/rendering/three/camera.js) |
+| [src/rendering/](src/rendering/) | 共通の配置・補間、平面表示と挿絵 | [配置](src/rendering/scene-layout.js)・[補間](src/rendering/motion.js)・[平面描画](src/rendering/renderer.js) |
+| [src/vendor/](src/vendor/) | 同梱の描画ライブラリ | [Three.js](src/vendor/three.module.js)・[MITライセンス](src/vendor/THREE-LICENSE.txt) |
 | [src/ui/](src/ui/) | 初期設定、画面操作、観察、字幕、写真と保存管理 | [画面](src/ui/game.js)・[字幕](src/ui/narrative.js)・[スタイル](src/ui/styles.css) |
 | [src/persistence/](src/persistence/) | 保存内容の検証、主保存・予備・写真の読み書き | [セッション](src/persistence/session.js)・[検証](src/persistence/storage.js) |
-| [assets/pikarin/](assets/pikarin/) | ゲームが読み込む基本三面の原稿 | [切り出しと描画](ASSET_SPECIFICATION.md#切り出しと描画) |
+| [assets/pikarin/](assets/pikarin/) | 平面表示・挿絵用の基本三面の原稿 | [切り出しと描画](ASSET_SPECIFICATION.md#切り出しと描画) |
 | [assets/references/](assets/references/) | 輪郭・配色・表情などの参考画像 | [外見の基準](ASSET_SPECIFICATION.md#外見の基準) |
 | [scripts/](scripts/) | 入口・ソース・素材を配信する開発用HTTPサーバー | [起動処理](scripts/serve.mjs) |
+
+## 立体の庭
+
+[main.js](src/main.js) はWebGL 2を利用できるときに[立体描画](src/rendering/three/garden.js)を読み込む。初期化に失敗した場合や描画コンテキストを失った場合は[平面描画](src/rendering/renderer.js)に切り替える。世界の更新、行動選択、記録と保存はどちらの表示でも共通。
+
+同梱する [three.module.js](src/vendor/three.module.js) は npm の `three@0.169.0` に含まれる `build/three.module.min.js` を改名したもの。更新時は[ライセンス](src/vendor/THREE-LICENSE.txt)も合わせて確認する。
+
+| 担当 | 実装 |
+|---|---|
+| 画面と写真 | [カメラ](src/rendering/three/camera.js)が追従・自由視点・全景の座標変換を行う。[レンズ](src/rendering/three/lens.js)で奥行きに応じてぼかしと陰影を加える。[季節写真](src/ui/backup.js)には専用の描画領域で撮った全景を渡す。 |
+| 住人 | [モデル](src/rendering/three/pikarin-model.js)で体・毛・表情を組み立て、[姿勢](src/rendering/three/residents.js)と[持ち物](src/rendering/three/pikarin-props.js)を行動に合わせる。 |
+| 地面・水・草原 | [地形と水面](src/rendering/three/ground.js)は起伏、水位と反射を計算する。[草房と細葉](src/rendering/three/meadow-grass.js)は風に合わせてしなり、[地表の細部](src/rendering/three/meadow-details.js)は穂、足跡、浮き葉などを配置する。 |
+| 質感と木漏れ日 | [植物の表面](src/rendering/three/plant-surfaces.js)は樹皮、果皮、花弁や葉の模様を作る。[木漏れ日](src/rendering/three/canopy.js)はレンズで復元した位置に日光と月光を投影する。 |
+| 草木・建物 | [枝葉と木材の形状](src/rendering/three/botany.js)を[果樹・花・資源](src/rendering/three/grove.js)と[寝床・集落](src/rendering/three/homes.js)で共有する。[小動物](src/rendering/three/wildlife.js)の足場には同じ枝先や花の芯を使う。 |
+| 天候・光・画面上の絵 | [空と照明](src/rendering/three/sky.js)で日照や雨雪、[遠景](src/rendering/three/horizon.js)で庭の外の森、[光の描画](src/rendering/three/light.js)で蛍や夜道の光を扱う。[前景のCanvas](src/rendering/three/overlay.js)に虹、夢、選択枠を重ねる。 |
 
 ## 保存と再開
 
@@ -31,6 +48,8 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 3. [管理画面](src/ui/backup.js)からの書き出しと復元では、[バックアップ処理](src/persistence/backup.js)が庭と写真を一つのファイルにまとめ、読み込み時に両方を検証する。
 
 ## 機能別の実装
+
+以下では世界の計算と画面との対応を示す。`src/rendering/` 直下の描画処理は平面表示や挿絵を担当し、形や位置を求める処理の一部は[立体の庭](#立体の庭)でも使う。
 
 | 機能 | 世界・行動・記録 | 描画・画面 |
 |---|---|---|
@@ -47,7 +66,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 
 ## 季節と観察の処理
 
-[季節](src/simulation/seasons.js)、[仲間](src/simulation/friends.js)、[建築](src/simulation/settlements.js)、[来訪者と外出](src/simulation/outings.js)は世界の更新と保存検証を担当する。[探索時の選択](src/character/outings.js)から建築や葉の追跡を始める。描画は同名のファイルを `src/rendering/` に分け、[自動観察](src/ui/highlights.js)と[休息中の景色](src/ui/rest-scenery.js)の選択履歴はカメラにだけ持たせる。
+[季節](src/simulation/seasons.js)、[仲間](src/simulation/friends.js)、[建築](src/simulation/settlements.js)、[来訪者と外出](src/simulation/outings.js)は世界の更新と保存検証を担当する。[探索時の選択](src/character/outings.js)から建築や葉の追跡を始める。平面表示は同名のファイルを `src/rendering/` に分け、[自動観察](src/ui/highlights.js)と[休息中の景色](src/ui/rest-scenery.js)の選択履歴はカメラにだけ持たせる。
 
 [観察中の出会い](src/ui/visit.js)と[夜の蛍](src/ui/night-watch.js)は、カメラが選んだ対象を追う。[夢の進行](src/character/dreams.js)は睡眠時間に応じた場面を描画と字幕に渡す。[親子の出来事](src/ui/family-story.js)を自動観察と[家族の物語](src/ui/story-album.js)で共有し、[前年との比較](src/ui/year-photos.js)は保存した季節写真と現在の全景から同じ場所を切り出す。
 
@@ -88,9 +107,9 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | [tests/unit/](tests/unit/) | 行動選択・生態・描画計算・保存など、個別の処理を検証 |
 | [tests/integration/](tests/integration/) | 作業途中の保存・再開、破損からの復旧、交流や自然の開花と記録の連携を検証 |
 | [tests/longrun/](tests/longrun/) | 複数の気候・シードで生活の継続、[群れの規模と世代交代](tests/longrun/flocks.test.js)、植物の世代交代、余暇の変化、[発明と生態の一年](tests/longrun/living-garden.test.js)、[蝶の行き先と受粉](tests/longrun/pond-and-pollen.test.js)を検証 |
-| [tests/visual/](tests/visual/) | [ブラウザ試験の入口](tests/visual/browser-check.mjs)からPC版Chromeで操作・描画・保存を検証 |
+| [tests/visual/](tests/visual/) | PC版Chromeで[立体の庭](tests/visual/three-check.mjs)と[平面表示](tests/visual/browser-check.mjs)の操作・描画・保存を検証 |
 | [tests/support/](tests/support/) | 試験用の庭や[主保存と予備のJSONを比較する保存先](tests/support/memory-storage.js)など、試験間で共有する処理 |
 
-[セッションの試験](tests/unit/session.test.js)ではIndexedDBの取引を模擬し、書き込み・削除の失敗や予備からの復旧を確認する。
+立体表示の単体試験は[カメラとクリック](tests/unit/three-camera.test.js)、[地形・草木・寝床](tests/unit/three-landscape.test.js)、[姿勢・持ち物](tests/unit/three-residents.test.js)に分ける。[セッションの試験](tests/unit/session.test.js)ではIndexedDBの取引を模擬し、書き込み・削除の失敗や予備からの復旧を確認する。
 
-試験用の依存パッケージと生成物はGit管理外の `test-results/` にまとめる。Playwrightは `browser/`、ブラウザ試験の結果と画像は `visual/` に置く。
+試験用の依存パッケージと生成物はGit管理外の `test-results/` にまとめる。Playwrightは `browser/`、立体表示の画像は `three-visual/`、平面表示の結果と画像は `visual/` に置く。

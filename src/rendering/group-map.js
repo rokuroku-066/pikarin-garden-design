@@ -36,7 +36,7 @@ export function drawGroupMark(ctx, { color, shape }, x, y) {
   ctx.stroke();
 }
 
-export function drawGroupMap(ctx, world, { tile, figures = [] }) {
+export function drawGroupMap(ctx, world, { tile, figures = [], overhead = false }) {
   const marks = groupMarks(world.groups);
   const actors = new Map(world.characters.map(actor => [actor.id, actor]));
   for (const group of world.groups) {
@@ -44,7 +44,7 @@ export function drawGroupMap(ctx, world, { tile, figures = [] }) {
     const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
     const mark = marks.get(group.id);
     const members = figures.filter(f => actors.get(f.id).groupId === group.id).map(f => ({
-      x: Math.round(f.point.x), y: Math.round(f.point.y - 35 * f.scale), stress: actors.get(f.id).stress,
+      x: Math.round(f.point.x), y: Math.round(f.point.y - (overhead ? 0 : 35 * f.scale)), stress: actors.get(f.id).stress,
     }));
     ctx.strokeStyle = mark.color;
     ctx.lineWidth = 1;

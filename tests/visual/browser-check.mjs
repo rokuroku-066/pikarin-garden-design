@@ -111,6 +111,8 @@ async function check(name, task) {
 }
 
 async function loadBrowser() {
+  // 画素・整数倍率を検証するこのスイートでは、WebGL非対応時の平面表示を使う。
+  const launch = { headless: true, args: ['--disable-webgl'] };
   let playwright;
   try {
     playwright = await import(pathToFileURL(resolve(root, 'test-results/browser/node_modules/playwright/index.mjs')));
@@ -125,9 +127,9 @@ async function loadBrowser() {
   for (const executablePath of candidates) {
     try { await access(executablePath); }
     catch { continue; }
-    return playwright.chromium.launch({ executablePath, headless: true });
+    return playwright.chromium.launch({ ...launch, executablePath });
   }
-  try { return await playwright.chromium.launch({ channel: 'chrome', headless: true }); }
+  try { return await playwright.chromium.launch({ ...launch, channel: 'chrome' }); }
   catch {
     throw new Error('Google Chromeが見つかりません。Chromeをインストールするか、CHROME_PATHにChrome実行ファイルの絶対パスを指定してください。');
   }

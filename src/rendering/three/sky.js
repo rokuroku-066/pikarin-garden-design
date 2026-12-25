@@ -1,0 +1,129 @@
+import * as THREE from '../../vendor/three.module.js';
+import { dayInfo, seasonInfo } from '../../simulation/time.js';
+import { isSnowing } from '../../simulation/seasons.js';
+import { clamp } from '../../core/config.js';
+import { moonPhase } from '../moonlight.js';
+import { hash } from '../pixels.js';
+import { createHorizon } from './horizon.js';
+
+// 太陽の高さは季節で変化する。曇天と雨では直射を弱め、空からの散乱光を増やす。
+export function skyState(world) {
+  const { hour, minute } = dayInfo(world);
+  const { dayLength } = seasonInfo(world);
+  const arc = (hour + minute / 60 - 13) / dayLength * Math.PI;
+  const altitude = Math.cos(arc);
+  return { arc, altitude, day: arc > 0 ? THREE.MathUtils.smoothstep(altitude, -.085, .32)
+    : THREE.MathUtils.smoothstep(altitude, -.29, .045),
+    clear: world.weather === 'sunny' ? 1 : world.weather === 'rain' ? .12 : .36 };
+}
+
+// 水面の反射、影、木漏れ日は同じ光線に合わせる。夜は月光を斜め後方から当てる。
+export function sunDirection(out, arc, altitude) {
+  const moon = 1 - THREE.MathUtils.smoothstep(altitude, -.24, -.02);
+  return out.set(Math.sin(arc) * .72 * (1 - moon) + moon * .68,
+    .68 + Math.max(0, altitude) * 1.25 + .31 * moon, -.82 + .46 * Math.max(0, altitude)).normalize();
+}
+
+function precipitation(scene) {
+  const count = 2300;
+  const positions = new THREE.BufferAttribute(new Float32Array(count * 6), 3).setUsage(THREE.DynamicDrawUsage);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', positions);
+  const snow = new THREE.Points(geometry, new THREE.PointsMaterial({
+    color: 0xffffff, transparent: true, opacity: .84, size: .074, depthWrite: false,
+  }));
+  const rain = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+    color: 0xe0f5ff, transparent: true, opacity: .26, depthWrite: false,
+  }));
+  snow.frustumCulled = rain.frustumCulled = false;
+  scene.add(snow, rain);
+  const seeds = Array.from({ length: count }, (_, i) =>
+    [0, 1, 2, 3].map(k => hash(i, k, 173) / 4294967296));
+  return ({ world, center, time, camera }) => {
+    snow.visible = isSnowing(world);
+    rain.visible = !snow.visible && world.weather === 'rain';
+    if (!snow.visible && !rain.visible) return;
+    const span = camera.isOrthographicCamera ? 54 : 24;
+    const wrap = (x, c) => x - span * Math.floor((x - c) / span + .5);
+    const fall = snow.visible ? 1.1 : 10;
+    for (let i = 0; i < count; i++) {
+      const [u, v, w, phase] = seeds[i];
+      const age = v + time * fall * (.8 + .4 * phase) / 9;
+      const y = 9 * (1 - (age % 1));
+      const x = wrap(u * span + (snow.visible ? .38 * Math.sin(age * 6 + phase * 10) : -.09 * y), center.x);
+      const z = wrap(w * span, center.z);
+      if (snow.visible) positions.setXYZ(i, x, y, z);
+      else {
+        positions.setXYZ(2 * i, x, y, z);
+        positions.setXYZ(2 * i + 1, x - .018, y + .2, z);
+      }
+    }
+    geometry.setDrawRange(0, snow.visible ? count : count * 2);
+    positions.needsUpdate = true;
+  };
+}
+
+export function createSky(scene) {
+  scene.background = new THREE.Color();
+  scene.fog = new THREE.Fog(0xeeeecc, 12, 35);
+  const sun = new THREE.DirectionalLight();
+  const ambient = new THREE.HemisphereLight();
+  const heart = new THREE.PointLight(0xffac42, 0, 5, 2);
+  const hand = new THREE.PointLight(0xff9329, 0, 3.5, 2);
+  const rim = new THREE.DirectionalLight();
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.radius = 2;
+  sun.shadow.normalBias = .018;
+  sun.shadow.bias = -.00022;
+  sun.shadow.camera.far = 110;
+  scene.add(ambient, sun, sun.target, heart, hand, rim);
+  rim.target = sun.target;
+  const weather = precipitation(scene);
+  const horizon = createHorizon(scene, sun);
+  const tint = new THREE.Color();
+  return function update(frame) {
+    const { camera, world, day, center, residents, arc, altitude, clear } = frame;
+    const wide = camera.isOrthographicCamera;
+    const moon = moonPhase(world.tick);
+    const warmth = (1 - clamp(altitude * 1.65)) * clear;
+    ambient.color.set(0x909fca).lerp(tint.set(0xf1f3ff), day);
+    ambient.groundColor.set(0x303153).lerp(tint.set(0xc4a37c), day);
+    ambient.intensity = .36 + day * (1.22 + .69 * (1 - clear));
+    sun.color.set(0x93caff).lerp(tint.set(0xfff4da).lerp(new THREE.Color(0xffb758), warmth * .62), day);
+    sun.intensity = (.69 + moon.fraction * .6) * (1 - day) + (4.95 - .64 * warmth) * day * clear;
+    rim.color.set(0x7eaafe).lerp(tint.set(0xffebbf), day);
+    rim.intensity = .24 + day * .76;
+    const radius = wide ? 34 : Math.max(9, frame.distance * .96);
+    const sx = Math.round(center.x * 8) / 8, sz = Math.round(center.z * 8) / 8;
+    sun.target.position.set(sx, 0, sz);
+    sunDirection(sun.position, arc, altitude).multiplyScalar(50).add(sun.target.position);
+    rim.position.set(4.8, 3.1, 3.4).add(sun.target.position);
+    Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius });
+    sun.shadow.camera.updateProjectionMatrix();
+    const subject = residents.find(r => r.figure.focused);
+    if (subject) {
+      const light = subject.actor.character.light / 100;
+      heart.position.set(subject.x, subject.size * .45, subject.z);
+      heart.intensity = (1 - day) * light * 10.5;
+    } else heart.intensity = 0;
+    hand.intensity = 0;
+    if (frame.gift) {
+      const { origin, flower, strength } = frame.gift;
+      hand.position.copy(origin).lerp(flower, .19);
+      hand.position.y += .19;
+      hand.intensity = 3.3 * strength;
+      heart.position.lerp(flower, .84 * strength);
+      heart.position.z += .23 * strength;
+      heart.intensity = THREE.MathUtils.lerp(heart.intensity, 1.35, strength);
+    }
+    const dusk = arc > 0 ? 1 - THREE.MathUtils.smoothstep(altitude, .01, .29) : 0;
+    scene.background.set(0x12243c).lerp(tint.set(0xaecbd4).lerp(new THREE.Color(0xffe6c2), warmth * .63),
+      day * (1 - .78 * dusk));
+    scene.fog.color.set(0x0f2e43).lerp(tint.set(world.weather === 'rain' ? 0x748d91 : 0x697857), day * (1 - dusk));
+    scene.fog.near = wide ? 65 : frame.distance * 1.23;
+    scene.fog.far = wide ? 100 : frame.distance + 22 + clear * 16;
+    horizon(frame);
+    weather(frame);
+  };
+}

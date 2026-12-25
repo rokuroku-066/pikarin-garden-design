@@ -115,7 +115,7 @@ function rail(ctx, x, y, tile, color, flower) {
 }
 
 // 描画一回ぶんの配置。草木・水・足跡・積雪はこの上から各マス本来の状態で描く。
-export function villageGround(world) {
+export function villageFeatures(world) {
   if (!world.settlements.length) return;
   const sites = world.settlements.filter(s => s.parts.length === 4)
     .sort((a, b) => a.parts[3].tick - b.parts[3].tick || a.groupId - b.groupId);
@@ -140,6 +140,13 @@ export function villageGround(world) {
     if (flower.phase !== 'bloom' || !sites.some(s => distance(s, flower) <= 4 || distance(s.home, flower) <= 4)) continue;
     features.set(tileIndex(world, flower.x, flower.y), { color: petalColor(flower), flower: true });
   }
+  return { features, paths };
+}
+
+export function villageGround(world) {
+  const village = villageFeatures(world);
+  if (!village) return;
+  const { paths, features } = village;
   return (ctx, x, y, tile) => {
     const i = tileIndex(world, x, y), mask = paths[i], feature = features.get(i);
     if (!mask && !feature) return;
