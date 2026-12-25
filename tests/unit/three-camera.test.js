@@ -4,6 +4,43 @@ import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, mapLayout, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
+import { giftLight } from '../../src/rendering/three/light.js';
+import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
+import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
+
+test('光分けの左右で手とつぼみが画角に入り、移動中・雨・対象の喪失・終了時は光源を消す', () => {
+  for (const side of ['left', 'right']) {
+    const world = arriveToShareLight(flowerLightGarden(), side);
+    world.character.actionTicks = 12;
+    const snapshot = structuredClone(world);
+    const layout = gardenSceneLayout(world);
+    const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0] };
+    frame.gift = giftLight(frame);
+    assert.equal(frame.gift.side, side === 'left' ? 1 : -1);
+    const camera = createCamera();
+    for (const [w, h] of [[1280, 720], [1024, 768], [1920, 1080]]) {
+      const view = camera(frame, { watch: true }, w, h);
+      for (const p of [frame.gift.origin, frame.gift.flower]) {
+        const pixel = p.clone().project(view.camera);
+        assert.ok(Math.abs(pixel.x) < .94 && Math.abs(pixel.y) < .94 && Math.abs(pixel.z) <= 1);
+      }
+      assert.ok(camera(frame, { watch: true, center: { x: 5, y: 3 } }, w, h).distance > view.distance);
+      assert.equal(camera(frame, { watch: true, yaw: .75 }, w, h).yaw, .75);
+    }
+    assert.deepEqual(world, snapshot);
+    const moving = { ...frame.focus, pose: { moving: true } };
+    assert.equal(giftLight({ ...frame, focus: moving, residents: [{ ...frame.residents[0], figure: moving }] }), undefined);
+    world.weather = 'rain';
+    assert.equal(giftLight(frame), undefined);
+    world.weather = 'sunny';
+    world.character.actionTicks = SHARE_LIGHT_TICKS;
+    assert.equal(giftLight(frame), undefined);
+    world.character.actionTicks = 1;
+    assert.ok(giftLight(frame).strength < giftLight({ ...frame, reduced: true }).strength);
+    world.flowers.length = 0;
+    assert.equal(giftLight(frame), undefined);
+  }
+});
 
 test('庭の四隅で視点を回し、パネルを開いても表示した子・花・土地を選べる', () => {
   const world = createWorld();

@@ -1,7 +1,7 @@
 import { mixColor, petalColor } from '../../core/color.js';
 import { branchSegments } from '../../simulation/tree-structure.js';
 import { traitValue } from '../../simulation/heritage.js';
-import { daylight, seasonInfo } from '../../simulation/time.js';
+import { daylight, dayInfo, seasonInfo } from '../../simulation/time.js';
 import { petalOpening } from '../../simulation/petals.js';
 import { blossomName, flowerLayout } from '../wildflowers.js';
 import { seasonBlend } from '../seasons.js';
@@ -11,12 +11,12 @@ import { createPlantParts, fraction, offset, point, radial, tau } from './botany
 import { drawHomes } from './homes.js';
 
 const foliage = [
-  ['#55782e', '#82a73d', '#9dbf42', '#456c32', '#628f35'],
+  ['#5b7936', '#779442', '#94ac46', '#476633', '#678637'],
   ['#346030', '#528332', '#7ba939', '#27533c', '#396e2e'],
   ['#ad5724', '#d58318', '#ebad22', '#90452a', '#be5021'],
   ['#746947', '#857343', '#bca15b', '#584e36', '#7c6e3b'],
 ];
-const bark = '#88583a';
+const bark = '#876847';
 const rootAt = item => point(item.x + .5, 0, item.y + .5);
 const treeScale = tree => (.19 + .81 * tree.growth) * (1 + (tree.giant ?? 0));
 
@@ -38,63 +38,71 @@ export function flowerTip(flower) {
 }
 
 function fruit(parts, p, radius, color) {
-  const stem = offset(p, .032, radius * 1.58, 0);
-  parts.oval(p, color, radius, radius * 1.08, radius, 'berry');
-  parts.rod(offset(p, 0, .86 * radius, 0), stem, .014, '#745137');
-  parts.leaf(stem, 1.18, -.22, radius * 1.36, radius * .99, '#79a435');
+  const angle = 2.4 * Math.sin(p.x + p.z);
+  const stem = radial(p, angle, .046, radius * 1.73);
+  parts.oval(p, color, radius, radius * .999, radius, 'berry');
+  parts.rod(offset(p, 0, .78 * radius, 0), stem, .012, '#76583c');
+  parts.leaf(stem, angle, -.13, radius * 1.65, radius * .96, '#80a547');
   return stem;
 }
 
-function orchard(parts, tree, palette, season, snow, target, detail) {
+function orchard(parts, tree, palette, season, snow, target, detail, dew) {
   const base = rootAt(tree), scale = treeScale(tree);
   const branches = branchSegments(tree), tips = treePoints(tree, branches);
   const size = tree.growth;
   const bend = fraction(tree.shape, 93, 6) - .5;
-  const fork = offset(base, -.65 * bend * scale, branches[0].from.z * .85 * scale, .08 * scale);
+  const fork = offset(base, -.65 * bend * scale, branches[0].from.z * .78 * scale, .08 * scale);
   const trunk = scale * (.08 + .127 * size);
   parts.shade(base, scale * .98);
   const stem = parts.bough(base, fork, trunk, bend * tau, bark);
-  for (let i = 0; i < 6; i++) {
-    const foot = radial(base, i * tau / 6 + bend, (.31 + .29 * fraction(tree.shape, i, 9)) * scale, -.09);
-    parts.rod(stem(.11 + .12 * fraction(tree.shape, i, 10)), foot, trunk * .65, bark);
+  for (let i = 0; i < 8; i++) {
+    const angle = i * tau / 8 + bend + .28 * fraction(tree.shape, i, 18);
+    const foot = radial(base, angle, (.36 + .42 * fraction(tree.shape, i, 9)) * scale, -.1);
+    parts.root(stem(.088 + .12 * fraction(tree.shape, i, 10)), foot, trunk * .74, '#80613d');
+    if (detail > .5) {
+      const p = radial(base, angle, trunk * 1.24, .04);
+      for (let j = 0; j < 3; j++) parts.leaf(p, angle + j * 1.55, .46 + .17 * j,
+        .16 * scale, .09 * scale, palette[(i + j) % palette.length]);
+    }
   }
   target(tree, stem(.58), Math.max(.18, trunk * 1.75));
   const bloom = orchardBloom(tree);
   const density = tree.vitality * season.foliage ** 1.65;
-  const leafSize = .75 + .48 * traitValue(tree, 'leafWidth');
+  const leafSize = .64 + .36 * traitValue(tree, 'leafWidth');
   const fruitStems = [];
   for (const [i, { parent, length }] of branches.entries()) {
     if (!length) continue;
     const seed = tree.shape ^ (i * 11725);
-    const source = parent === -1 ? stem(i === Number(bend > 0) ? .62 + Math.abs(bend) * .28 : 1) : tips[parent];
+    const source = parent === -1 ? stem(i === Number(bend > 0) ? .69 + Math.abs(bend) * .25 : .94) : tips[parent];
     const tip = tips[i];
     const width = trunk * (parent === -1 ? .57 : .29 * Math.min(1, length * 4));
-    const arm = parts.bough(source, tip, width, tau * fraction(seed, i, 2), bark);
+    const arm = parts.bough(source, tip, width, tau * fraction(seed, i, 2), bark, true);
     const extent = parent < 0 ? scale : scale * (.36 + .38 * length);
     target(tree, tip, extent * .69);
     // 枝先の房は、葉の数が減っても個々の小枝と果柄の位置を変えない。
     const sprigs = parent < 0 ? 13 : 7;
     for (let j = 0; j < sprigs; j++) {
       const yaw = j * 2.4 + 2 * bend + i * Math.PI;
-      const start = arm(.49 + fraction(seed, j, 3) * .51);
-      const rise = -.1 + .98 * fraction(seed, j, 8);
+      const start = arm(.27 + fraction(seed, j, 3) * .73);
+      const rise = -.18 + 1.22 * fraction(seed, j, 8);
       const end = radial(start, yaw, (.52 + fraction(seed, j, 6) * .56) * extent, rise * extent);
       const joint = start.clone().lerp(end, .48);
       joint.y -= .12 * extent;
       parts.rod(start, joint, .041 * extent, bark);
       parts.rod(joint, end, .026 * extent, bark);
       if (parent < 0 && (j === 1 || j === 3)) fruitStems[(j - 1) + i] = end;
-      const leaves = Math.round(18 * density * detail);
+      const leaves = Math.round(16 * density * detail);
       for (let k = 0; k < leaves; k++) {
         const id = 30 * j + k;
         const leaf = joint.clone().lerp(end, fraction(seed, id, 23));
         const turn = yaw + (fraction(seed, id, 1) - .5) * 5.1;
-        const tilt = -.47 + fraction(seed, id, 9) * 1.68;
-        const span = (.29 + fraction(seed, id, 2) * .29) * extent * (1.43 - .43 * detail);
+        const tilt = -.49 + fraction(seed, id, 9) * 1.39;
+        const span = (.29 + fraction(seed, id, 2) * .33) * extent * (1.43 - .43 * detail);
         const snowy = snow > 0 && tilt > .1 && fraction(seed, id, 55) < snow;
         const color = snowy ? '#e5edf0' : palette[Math.floor(fraction(seed, id, 4) * palette.length)];
+        const drop = dew && detail > .68 && !snowy && tilt < .02 && fraction(seed, id, 16) < .146;
         parts.leaf(leaf, turn, tilt, span, span * leafSize * .89, color,
-          fraction(seed, id, 7) - .5, .72 + rise * .44);
+          fraction(seed, id, 7) - .5, .87 + rise * .39, 1, drop ? .026 * scale : 0);
       }
       if (bloom && j < bloom.count && bloom.progress < .52) {
         parts.bloom(end, bloom.colors.p, .135 * scale, 5, bloom.progress < .12 ? .16 : 1, .5);
@@ -104,9 +112,10 @@ function orchard(parts, tree, palette, season, snow, target, detail) {
   const ripe = Math.floor(tree.fruit);
   for (let i = 0; i < Math.ceil(tree.fruit); i++) {
     const stem = fruitStems[i] ?? tips[i % 2];
-    const r = .16 * scale * (i < ripe ? 1 : .4 + .55 * (tree.fruit % 1));
-    const p = offset(stem, -.032, -1.58 * r - .16 * scale, 0);
-    parts.rod(stem, fruit(parts, p, r, i < ripe ? '#ec3822' : '#9bb83a'), .013, '#553e26');
+    const r = .15 * scale * (i < ripe ? 1 : .4 + .55 * (tree.fruit % 1));
+    const p = offset(stem, -.052, -1.73 * r - .16 * scale, 0);
+    parts.rod(stem, fruit(parts, p, r, i < ripe ? '#d54431' : '#9bb83a'), .013, '#553e26');
+    if (dew && detail > .68) parts.oval(offset(p, 0, -r, 0), '#e4ebe9', .023, .036, .023, 'dew');
     target(tree, p, r + .04);
   }
 }
@@ -136,7 +145,7 @@ function shrub(parts, bush, palette, season, target) {
 }
 
 const counts = { '四弁': 4, '八重': 10, '星形': 6 };
-function wildflower(parts, world, item, light, target) {
+function wildflower(parts, world, item, light, target, dew) {
   const head = flowerTip(item), { x, y, h } = flowerLayout(item, 12);
   const base = point(x / 12, 0, y / 12), stem = '#53752a';
   if (item.phase === 'dormant') {
@@ -144,23 +153,33 @@ function wildflower(parts, world, item, light, target) {
     target(item, head, .14);
     return;
   }
-  const joint = base.clone().lerp(head, .49);
-  joint.x += .05 * Math.sin(h);
-  parts.rod(base, joint, .021, stem);
-  parts.rod(joint, head, .016, stem);
+  const center = base.clone().lerp(head, .5);
+  center.x += .065 * Math.sin(h);
+  center.z -= .036;
+  const curve = t => base.clone().lerp(center, t).lerp(center.clone().lerp(head, t), t);
+  const joint = curve(.49);
+  let previous = base;
+  for (let j = 1; j <= 7; j++) {
+    const p = curve(j / 7);
+    parts.rod(previous, p, .017 - .003 * j / 7, stem);
+    previous = p;
+  }
   const width = .16 + .23 * traitValue(item, 'leafWidth');
   for (let j = 0; j < 5; j++) {
-    parts.leaf(base.clone().lerp(joint, .13 + j * .2), h + j * 2.4, .54 + Math.sin(h + j) * .43,
-      Math.min(head.y, .36 - j * .028), width * .86, item.vitality < .4 ? '#92833c' : '#82a934');
+    parts.leaf(curve(.11 + j * .097), h + j * 2.4, .47 + Math.sin(h + j) * .28,
+      Math.min(head.y, .42 - j * .033), width * .86, item.vitality < .4 ? '#92833c' : '#709337',
+      .16 * Math.sin(h + j), 1, 1, dew && j === 3 ? .016 : 0);
   }
   if (item.phase === 'bloom' || item.phase === 'bud') {
     const form = blossomName(item.heritage);
-    const color = petalColor(item), size = .182 + item.vitality * .082;
+    const color = petalColor(item), size = .186 + item.vitality * .102;
     const opening = item.phase === 'bud' ? .04 : Math.min(petalOpening(world, item, light),
       .39 + item.progress * 3, (1 - item.progress) * 4);
     const spread = form === '杯形' ? opening * .66 : opening;
-    const radius = item.phase === 'bud' ? size * (.3 + .38 * item.progress) : size;
-    parts.bloom(head, color, radius, counts[form] ?? 5, spread, .28, item.pollen?.heritage?.color);
+    const radius = item.phase === 'bud' ? size * (.6 + .29 * item.progress) : size;
+    parts.oval(offset(head, 0, -.017, -.01), stem, .047, .039, .047);
+    parts.bloom(head, color, radius, counts[form] ?? 5, spread, .49 + .25 * Math.sin(h),
+      item.pollen?.heritage?.color, dew);
     if (traitValue(item, 'flowerCluster') > .66 && opening > .6) {
       for (const side of [-1, 1]) {
         const bud = offset(head, side * .23, -.13, .08);
@@ -206,6 +225,7 @@ function fallen(parts, world, near, target) {
 export function createGrove(scene) {
   const parts = createPlantParts(scene);
   const targets = [];
+  const hidden = new WeakSet();
   let previous, tick, cx, cz, radius, overview;
   function target(item, p, size) {
     targets.push({ x: p.x, y: p.y, z: p.z, radius: size, tile: { x: item.x, y: item.y } });
@@ -215,16 +235,18 @@ export function createGrove(scene) {
     parts.clear();
     const near = item => Math.abs(item.x - cx) <= radius && Math.abs(item.y - cz) <= radius;
     const season = seasonInfo(world), light = daylight(world);
+    const { hour } = dayInfo(world);
+    const dew = season.temperature > 7 && (hour < 10 || hour >= 17 || world.weather === 'rain');
     const palette = foliage[season.index].map((color, i) =>
       mixColor(color, foliage[(season.index + 1) % 4][i], seasonBlend(season.progress)));
-    for (const tree of world.trees) if (near(tree)) {
+    for (const tree of world.trees) if (near(tree) && !hidden.has(tree)) {
       // 遠景では同じ小枝の先に幅広の葉を少数だけ残す。果柄と鳥の足場は不変。
       const distance = Math.hypot(tree.x - cx, tree.y - cz);
       const detail = overview ? .21 : Math.max(.19, Math.min(1, (14 - distance) / 8));
-      orchard(parts, tree, palette, season, world.seasons.snow, target, detail);
+      orchard(parts, tree, palette, season, world.seasons.snow, target, detail, dew && !overview);
     }
     for (const bush of world.bushes) if (near(bush)) shrub(parts, bush, palette, season, target);
-    for (const flower of world.flowers) if (near(flower)) wildflower(parts, world, flower, light, target);
+    for (const flower of world.flowers) if (near(flower)) wildflower(parts, world, flower, light, target, dew && !overview);
     fallen(parts, world, near, target);
     drawHomes(parts, world, near, target);
     parts.finish();
@@ -232,7 +254,25 @@ export function createGrove(scene) {
   function update({ world, center, range, targets: hits, camera, residents }) {
     const x = Math.round(center.x), z = Math.round(center.z);
     const span = Math.ceil(range / 4) * 4 + 6;
-    if (previous !== world || world.tick !== tick || cx !== x || cz !== z || radius !== span
+    // レンズ近くを覆う樹冠は、幹や根を途中で切らず木ごと隠す。見え方が同じ間は再構築しない。
+    const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
+    const distance = Math.max(.01, Math.hypot(dx, dz));
+    let changed = false;
+    for (const tree of world.trees) {
+      const tx = tree.x + .5 - center.x, tz = tree.y + .5 - center.z;
+      const depth = (tx * dx + tz * dz) / distance;
+      const across = Math.abs(tx * dz - tz * dx) / distance;
+      const scale = treeScale(tree);
+      const obscures = !camera.isOrthographicCamera && depth > .71 && depth < distance + 1.6 * scale
+        && (depth > distance * .37 && across < 3.1 + 1.6 * scale || across < .58 + 1.16 * scale)
+        && depth / distance * camera.position.y < 4.26 * scale;
+      if (obscures !== hidden.has(tree)) {
+        changed = true;
+        if (obscures) hidden.add(tree);
+        else hidden.delete(tree);
+      }
+    }
+    if (changed || previous !== world || world.tick !== tick || cx !== x || cz !== z || radius !== span
       || overview !== camera.isOrthographicCamera) {
       previous = world;
       tick = world.tick;

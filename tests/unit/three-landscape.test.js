@@ -111,3 +111,25 @@ test('果樹の枝・幹・花の茎と編み枝が地面から大きく突き�
   }
   grove.dispose();
 });
+
+test('同じ時刻に視点だけを回すと、手前に隠した木が枝や選択位置ごと戻る', () => {
+  const world = createWorld(), scene = new THREE.Scene();
+  const tree = world.trees[0];
+  tree.growth = 1;
+  const tip = branchTips(tree)[0];
+  const center = { x: tree.x + .5, z: tree.y - 4.5 };
+  const camera = new THREE.PerspectiveCamera();
+  const grove = createGrove(scene);
+  function from(direction) {
+    camera.position.set(center.x, 2, center.z + direction * 9);
+    camera.lookAt(center.x, .8, center.z);
+    camera.updateMatrixWorld();
+    const targets = [];
+    grove.update({ camera, world, center, targets, range: 18, residents: [] });
+    return targets.some(t => t.x === tip.x && t.y === tip.y && t.z === tip.z);
+  }
+  assert.ok(from(-1));
+  assert.ok(!from(1));
+  assert.ok(from(-1));
+  grove.dispose();
+});

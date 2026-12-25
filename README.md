@@ -85,6 +85,8 @@ npm.cmd run test:browser
 | `VISUAL_PORT` | 平面表示の試験用サーバーのポートを変更（既定は4186） |
 | `VISUAL_FILTER` | [試験名](tests/visual/browser-check.mjs)に指定した文字列を含むケースだけを実行 |
 
+3Dの見え方は[比較用の場面](tests/visual/garden-views.mjs)でも確認します。`morning.png` は朝の採取、`dusk.png` は夕方の光分け、`moon.png` は月夜の寝床です。朝は標準の庭を進め、夕方と夜は比較のため時刻と行動を固定しています。
+
 庭の調査と交流に絞って確認する例です。最後に絞り込みを解除します。
 
 ```powershell

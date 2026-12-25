@@ -8,6 +8,9 @@ import { hash } from '../pixels.js';
 import { seasonBlend } from '../seasons.js';
 import { PATH_WEAR } from '../path-clover.js';
 import { moonlight } from '../moonlight.js';
+import { createMeadow } from './meadow-grass.js';
+import { sunDirection } from './sky.js';
+import { branchTips } from './grove.js';
 import { createGroundDetails } from './meadow-details.js';
 
 // 池・浅瀬・水たまり・溝は同じ高さの水面と土の交線を岸にする。
@@ -16,8 +19,8 @@ const SUB = 4;
 const WATER = -.025;
 const EXTENT = 42;
 const grassColors = [0x70964d, 0x518550, 0xbbaa54, 0x979275];
-const soil = new THREE.Color(0x9a7553);
-const gravel = new THREE.Color(0x598283);
+const soil = new THREE.Color(0xb08a65);
+const gravel = new THREE.Color(0x817a5f);
 const snow = new THREE.Color(0xe5f1ff);
 const dry = new THREE.Color(0xb89957);
 
@@ -38,6 +41,25 @@ function grainTexture() {
     const index = (z * n + x) * 4;
     data[index] = data[index + 1] = data[index + 2] = Math.min(255, value);
     data[index + 3] = 255;
+  }
+  // Rの連続した凹凸に加え、Gに砂粒、Bに水底の玉石の陰と明るい上面を刻む。
+  for (let k = 1; k <= 2; k++) {
+    for (let i = 0; i < (k === 1 ? 2400 : 730); i++) {
+      const h = hash(i, 72 + k), cx = h % n, cz = (h >>> 10) % n;
+      const angle = h * .012, cosine = Math.cos(angle), sine = Math.sin(angle);
+      const radius = (k === 1 ? 1.3 : 4) + ((h >>> 19) % 23) * (k === 1 ? .13 : .57);
+      const extent = Math.ceil(radius * 1.3);
+      for (let dx = -extent; dx <= extent; dx++) for (let dz = -extent; dz <= extent; dz++) {
+        const u = (cosine * dx + sine * dz) / radius, v = (cosine * dz - sine * dx) / (radius * .79);
+        const d = u * u + v * v;
+        if (d > 1.4) continue;
+        const id = (((cz + dz + n) % n) * n + (cx + dx + n) % n) * 4 + k;
+        const light = .49 + Math.max(0, 1 - d) * .25 - (.19 * dx + .25 * dz) / radius;
+        const shade = .69 + (h % 31) * .015;
+        if (d > 1) data[id] *= .58;
+        else data[id] = Math.min(255, 240 * light * shade + data[id] * .13);
+      }
+    }
   }
   // 遠ざかって草の立体を減らしても、草房の葉の筋と根元の陰を残す。
   // αに入れておき、茶色い道と水面には使わない。
@@ -73,9 +95,13 @@ function landscape(width, height, grain) {
   const tint = new THREE.Color();
   const ground = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: grain, vertexColors: true }));
   ground.material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-      #include <map_fragment>
-      diffuseColor.rgb *= 1. + (diffuseColor.a - .76) * vColor.a * .92;
+    shader.vertexShader = 'varying float fieldHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n fieldHeight = position.y;');
+    shader.fragmentShader = 'varying float fieldHeight;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      vec4 soilTexture = texture2D(map, vMapUv);
+      float dirt = mix(soilTexture.g,soilTexture.b,1. - smoothstep(-.14,-.032,fieldHeight));
+      float mat = soilTexture.r * (1. + (soilTexture.a - .76) * .92);
+      diffuseColor.rgb *= mix(dirt,mat,vColor.a);
     `);
   };
   ground.receiveShadow = true;
@@ -93,6 +119,10 @@ function landscape(width, height, grain) {
   faces.splice(4 * 6, 6);
   rim.setIndex(faces);
   const border = new THREE.Mesh(rim, new THREE.MeshLambertMaterial({ map: grain }));
+  border.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+      'diffuseColor.rgb *= texture2D(map, vMapUv).r;');
+  };
   border.receiveShadow = true;
   const count = width * height, stride = 8;
   const data = new Float32Array((count + 1) * stride);
@@ -171,8 +201,8 @@ function landscape(width, height, grain) {
       const channel = data[cell + 5];
       const creek = channel >= CREEK_DEPTH ? clamp((sample(5) / channel - .58) * 4) : 0;
       const wear = data[cell + 2] > PATH_WEAR ? sample(2) : 0;
-      const path = clamp((wear + Math.min(wear, .15) * noise - .07) * 3.1);
-      const pond = clamp((sample(3) - .29 + noise * .13) * 1.55);
+      const path = clamp((wear + Math.min(wear, .2) * (noise + hollows[i]) - .07) * 3.1);
+      const pond = clamp((sample(3) - .32 + noise * .11 + hollows[i] * .24) * 1.55);
       // 地表の水量が増えても、水たまりの間に湿った草や土を残す。
       const damp = sample(4);
       const puddle = data[cell + 4] > .035
@@ -200,92 +230,53 @@ function landscape(width, height, grain) {
   return { ground, border, field, base, update };
 }
 
-// 横に並べた草房の位置はワールド座標に固定。範囲から出た株だけを反対側へ回す。
-function meadow(field, base, clock) {
-  const span = 21;
-  const geometry = new THREE.InstancedBufferGeometry();
-  const total = span * span * 88;
-  const roots = new Float32Array(total * 4);
-  for (let i = 0; i < total; i++) {
-    const h = hash(i % 5 < 3 ? i : i - i % 5, 621), v = hash(i, 371);
-    roots[i * 4] = (h & 65535) / 65536 * span;
-    roots[i * 4 + 1] = (h >>> 16) / 65536 * span;
-    roots[i * 4 + 2] = .66 + (v & 65535) / 65536;
-    roots[i * 4 + 3] = (v >>> 16) / 65536 * 6.283;
+// 樹影は庭を二度描かずに、幹と実際の枝先を高さ別のマスクへ写す。
+// 反射光線と各高さの交点を水面の傾きに応じて読む。
+function treeReflection(width, height) {
+  const density = 6, w = density * width, h = density * height;
+  const data = new Uint8Array(w * h * 4);
+  const texture = new THREE.DataTexture(data, w, h);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  function cloud(x, z, radius, channel, opacity) {
+    const r = radius * density, u = x * density, v = z * density;
+    for (let row = Math.max(0, Math.floor(v - r)); row < Math.min(h, v + r); row++) {
+      for (let col = Math.max(0, Math.floor(u - r)); col < Math.min(w, u + r); col++) {
+        const dist = ((row + .5 - v) ** 2 + (col + .5 - u) ** 2) / (r * r);
+        const i = (row * w + col) * 4 + channel;
+        data[i] = Math.max(data[i], clamp((1 - dist) * 4) * opacity * 255);
+      }
+    }
   }
-  geometry.setAttribute('blade', new THREE.InstancedBufferAttribute(roots, 4));
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-    -.028, 0, 0, .028, 0, 0, -.02, .56, .025, .02, .56, .025, 0, 1, .103,
-  ], 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(Array(5).fill([0, 1, 0]).flat(), 3));
-  geometry.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
-  geometry.instanceCount = total;
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-  const origin = new THREE.Vector2();
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {
-      groundField: { value: field }, shade: { value: base }, origin: { value: origin }, clock,
-    });
-    shader.vertexShader = `
-      attribute vec4 blade;
-      uniform sampler2D groundField;
-      uniform vec3 shade;
-      uniform vec2 origin;
-      uniform float clock;
-      varying vec3 grassTint;
-    ` + shader.vertexShader.replace('#include <begin_vertex>', `
-      // 近景は細く密な草、遠景には広い範囲に散らした草房を使う。
-      float farBlade = step(.71, fract(blade.x * 13.75 + blade.y * 5.04));
-      float span = ${span}.0 * (1. + farBlade);
-      vec2 center = origin + ${span / 2};
-      vec2 offset = mod(blade.xy * (1. + farBlade) - center + span * .5, span) - span * .5;
-      vec2 root = offset + center;
-      vec2 uvGround = (root * ${SUB}.0 + ${SUB}.5) / vec2(textureSize(groundField, 0));
-      vec4 meadow = texture2D(groundField, uvGround);
-      float wind = sin(root.x * 1.35 + root.y * .83 - clock * 1.7);
-      float height = position.y;
-      float patchNoise = sin(root.y * 2.74 + root.x * 1.45) * cos(root.x * 2.81 - root.y * 1.64);
-      float strength = patchNoise * .5 + 1.;
-      float edge = length(offset) + patchNoise + blade.z;
-      float rim = 1. - smoothstep(.155 * span, .5 * span, edge);
-      float size = meadow.r * blade.z * strength * rim * (1. + .26 * farBlade);
-      float broad = step(.926, fract(blade.x * 9.3 + blade.y * 7.6));
-      float turn = blade.w;
-      vec2 tilt = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xz * (1. + 1.52 * broad + .45 * farBlade);
-      tilt.x += (wind * .047 + .024 * sin(root.y * 4. - clock * 2.)) * height * height;
-      vec3 transformed = vec3(root.x + tilt.x * size, meadow.b - .51 + height * (.246 - .126 * broad) * size, root.y + tilt.y * size);
-      vec3 green = mix(shade, vec3(.52,.37,.104), meadow.g * 1.65);
-      green = mix(green, green * vec3(.57,.83,.8), broad);
-      grassTint = green * (.21 + height * 1.37) * (.55 + blade.z * .39)
-        + vec3(.054,.047,.014) * height * height;
-      grassTint *= 1. - meadow.a * .39;
-    `);
-    shader.fragmentShader = 'varying vec3 grassTint;\n' + shader.fragmentShader
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= grassTint;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;');
-  };
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  return { mesh, update({ center, camera, range }) {
-    origin.set(center.x - span / 2, center.z - span / 2);
-    mesh.visible = !camera.isOrthographicCamera;
-    geometry.instanceCount = range > 22 ? Math.floor(total / 3) : total;
-  } };
+  function update(world) {
+    data.fill(0);
+    const { foliage } = seasonInfo(world);
+    for (const tree of world.trees) {
+      const size = .19 + .81 * tree.growth;
+      cloud(tree.x + .5, tree.y + .5, size * .29, 0, 1);
+      for (const tip of branchTips(tree)) {
+        const level = tip.y < 1.4 ? 1 : tip.y < 2.5 ? 2 : 3;
+        cloud(tip.x, tip.z, size * (1.07 + .39 * foliage), level, foliage * tree.vitality);
+      }
+    }
+    texture.needsUpdate = true;
+  }
+  return { texture, update };
 }
 
-function waterSurface(width, height, grain, clock) {
+function waterSurface(width, height, grain, clock, field) {
   const geometry = new THREE.PlaneGeometry(width, height);
   geometry.rotateX(-Math.PI / 2).translate(width / 2, WATER, height / 2);
   const material = new THREE.MeshLambertMaterial({ color: 0x357e78, transparent: true, depthWrite: false });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   const moon = new THREE.Vector4(), resident = new THREE.Vector4();
-  const sky = new THREE.Vector3(), sunDirection = new THREE.Vector3();
+  const sky = new THREE.Vector3(), sun = new THREE.Vector3();
+  const reflection = treeReflection(width, height);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       grain: { value: grain }, moon: { value: moon }, resident: { value: resident },
-      sky: { value: sky }, sunDirection: { value: sunDirection }, clock,
+      sky: { value: sky }, sunDirection: { value: sun }, clock,
+      groundField: { value: field }, canopy: { value: reflection.texture },
     });
     shader.vertexShader = 'varying vec2 waterPos;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n waterPos = position.xz;');
@@ -294,13 +285,18 @@ function waterSurface(width, height, grain, clock) {
       uniform vec4 resident, moon;
       uniform vec3 sky, sunDirection;
       uniform float clock;
-      uniform sampler2D grain;
+      uniform sampler2D grain, groundField, canopy;
+      vec4 crown(vec2 pos) {
+        vec2 coord = pos / vec2(${width}.,${height}.);
+        if (min(coord.x,coord.y) <= 0. || max(coord.x,coord.y) >= 1.) return vec4(0.);
+        return texture2D(canopy,coord);
+      }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec2 uv = waterPos * vec2(.037,.104);
       float ripple = texture2D(grain, uv + vec2(clock * .008,0.), 1.5).r
-        + texture2D(grain, uv * .66 - vec2(0., clock * .013), 1.5).g - 1.41;
-      vec2 slope = vec2(sin(waterPos.x * 5.5 + clock) * .018 + ripple * .091,
-        cos(waterPos.y * 13. - clock * 2.5) * .016 + ripple * .079);
+        + texture2D(grain, uv * .66 - vec2(0., clock * .013), 1.5).r - 1.41;
+      vec2 slope = vec2(sin(waterPos.x * 5.5 + clock) * .008 + ripple * .056,
+        cos(waterPos.y * 13. - clock * 2.5) * .007 + ripple * .042);
       if (sky.y > 0.) {
         vec2 drop = waterPos * 1.6;
         float phase = texture2D(grain, floor(drop) * .057).r * 13.;
@@ -312,16 +308,33 @@ function waterSurface(width, height, grain, clock) {
       vec3 incident = isOrthographic ? vec3(0., -1., 0.) : normalize(p - cameraPosition);
       vec3 ray = reflect(incident, normalize(vec3(slope.x,1.,slope.y)));
       float fresnel = pow(1. - clamp(ray.y, 0., 1.), 3.);
-      float cloud = smoothstep(.65, .79, texture2D(grain, ray.xz * .29 + uv * .055, 2.5).r);
-      vec3 reflected = mix(vec3(.015,.031,.075), vec3(.16,.31,.48) + .41 * cloud, sky.x);
+      float cloud = smoothstep(.69, .82, textureLod(grain, ray.xz * .48 + uv * .055, 4.3).r);
+      vec3 reflected = mix(vec3(.007,.022,.067), vec3(.17,.31,.49) + .28 * cloud, sky.x);
       float glint = pow(max(0., dot(ray, sunDirection)), 140.);
       reflected += vec3(1., .91, .73) * glint * sky.x * sky.z * 3.6;
+      vec2 offset = ray.xz / max(.14,ray.y);
+      float leaves = max(crown(waterPos + offset * 1.08).g,
+        max(crown(waterPos + offset * 2.).b, crown(waterPos + offset * 3.).a));
+      float bark = 0.;
+      for (int i = 0; i < 5; i++) {
+        bark = max(bark,crown(waterPos + offset * (.13 + .27 * float(i))).r);
+      }
+      float detail = texture2D(grain, waterPos * .079 + offset * .24, 1.).r;
+      reflected = mix(reflected, vec3(.049,.073,.034) * (.16 + sky.x),
+        clamp(bark + leaves * smoothstep(.45,.78,detail), 0., .94));
       if (moon.w > 0.) {
-        vec2 d = waterPos - moon.xy + slope * vec2(3., 6.);
+        // 水面に沿った細いさざ波で、月像の縁とその手前の反射を分ける。
+        vec2 wave = waterPos * vec2(.055,.38);
+        float crest = textureLod(grain, wave + vec2(0.,clock*.037), 1.6).r - .705;
+        crest += .18*sin(waterPos.y*36. + sin(waterPos.x*7.) + clock*3.1);
+        vec2 d = waterPos - moon.xy + slope * vec2(5., 12.);
+        d += vec2(crest*.64, crest*1.44);
         float shape = sqrt(max(0., .34 - d.y * d.y));
         float phase = moon.z > 0. ? d.x : -d.x;
         float lit = smoothstep(-.04,.04, phase - (1. - abs(moon.z) * 2.) * shape);
         lit *= 1. - smoothstep(.55,.6,length(d));
+        float trail = exp(-1.2*d.x*d.x - .19*d.y*d.y);
+        reflected += vec3(.28,.55,1.) * moon.w * trail * (.24 + 2.2*smoothstep(.14,.33,crest));
         reflected += vec3(.67,.82,1.) * moon.w * (lit * 3. + .46 / (1. + dot(d,d)));
       }
       // 反射光線と追従中の子の丸い体との交差。二度目の庭の描画は不要。
@@ -330,21 +343,25 @@ function waterSurface(width, height, grain, clock) {
       float distance2 = max(0., dot(delta, delta) - along * along);
       if (along > 0. && resident.w > 0.) {
         float silhouette = 1. - smoothstep(.67,1.,distance2 / (resident.w * resident.w));
-        reflected = mix(reflected, vec3(1.,.71,.24) * (.65 + .38 * sky.x), silhouette);
+        reflected = mix(reflected, vec3(1.,.71,.24) * (.43 + .4 * sky.x), silhouette);
       }
-      outgoingLight = mix(outgoingLight, reflected, .49 + fresnel * .48);
-      diffuseColor.a = .55 + fresnel * .38;
+      vec2 uvGround = (waterPos * ${SUB}. + ${SUB}.5) / vec2(textureSize(groundField, 0));
+      vec4 bottom = texture2D(groundField, uvGround);
+      float depth = smoothstep(.0, .205, .475 - bottom.b);
+      float shore = 1. - smoothstep(.0,.027,.475 - bottom.b);
+      outgoingLight = mix(outgoingLight * vec3(.44,.38,.49), reflected, .67 + fresnel * .32);
+      outgoingLight *= (1. - .51 * bottom.a) * (1. - .49 * shore);
+      diffuseColor.a = clamp(.4 + depth * .26 + fresnel * .44 + glint * .46, 0., .96);
       #include <opaque_fragment>
     `);
   };
-  return { mesh, update({ world, day, residents, arc, altitude, clear }) {
+  return { mesh, reflection, update({ world, day, residents, arc, altitude, clear }) {
     const light = moonlight(world);
     moon.set(0, 0, 0, 0);
     if (light?.x != null) moon.set(light.x + .5, light.y + .5,
       light.fraction * (light.waxing ? 1 : -1), light.strength);
     sky.set(day, Number(world.weather === 'rain' && !isSnowing(world)), clear);
-    const rise = Math.max(.1, altitude);
-    sunDirection.set(Math.sin(arc) * .86, .66 + rise, -.23 + .56 * rise).normalize();
+    sunDirection(sun, arc, altitude);
     const subject = residents.find(r => r.figure.focused);
     if (subject) resident.set(subject.x, subject.size * .52, subject.z, subject.size * .46);
     else resident.set(0, 0, 0, 0);
@@ -354,20 +371,21 @@ function waterSurface(width, height, grain, clock) {
 export function createGround(scene) {
   const grain = grainTexture();
   const clock = { value: 0 };
-  const details = createGroundDetails(scene, clock);
+  const details = createGroundDetails(scene, clock, grain);
   let terrain, grass, water, previous, tick;
   const meshes = [];
   function update(frame) {
     const { world, time } = frame;
     if (!terrain) {
       terrain = landscape(world.width, world.height, grain);
-      grass = meadow(terrain.field, terrain.base, clock);
-      water = waterSurface(world.width, world.height, grain, clock);
+      grass = createMeadow(terrain.field, terrain.base, clock, SUB);
+      water = waterSurface(world.width, world.height, grain, clock, terrain.field);
       meshes.push(terrain.ground, terrain.border, grass.mesh, water.mesh);
       scene.add(...meshes);
     }
     if (previous !== world || tick !== world.tick) {
       terrain.update(world, hashString(world.config.seed), seasonInfo(world));
+      water.reflection.update(world);
       previous = world;
       tick = world.tick;
     }
@@ -378,6 +396,8 @@ export function createGround(scene) {
   }
   function dispose() {
     details.dispose();
+    grass?.dispose();
+    water?.reflection.texture.dispose();
     for (const mesh of meshes) {
       mesh.removeFromParent();
       mesh.geometry.dispose();

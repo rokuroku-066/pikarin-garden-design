@@ -10,8 +10,32 @@ import { lilyPad } from '../lily-pads.js';
 import { hash } from '../pixels.js';
 import { batch, fraction, point, radial, tau } from './botany.js';
 
+// 中央に折り目をつけ、先端がわずかにくぼむ丸い小葉。軸から三方向へ開く。
+function leaflet() {
+  const xyz = [], color = [], indices = [];
+  const radius = [0, .27, .38, .405, .35, .22, 0];
+  for (let i = 0; i < radius.length; i++) {
+    const v = i / (radius.length - 1);
+    for (let j = -1; j <= 1; j++) {
+      const x = radius[i] * j;
+      const y = .08 * Math.sin(v * Math.PI) + Math.abs(x) * .24 - .13 * v ** 4;
+      xyz.push(x, y, v - (i === 6 && !j ? .08 : 0));
+      const light = (.42 + v * .67) * (i === (j ? 4 : 3) ? 1.5 : 1);
+      color.push(light, light, light * .91);
+      const at = xyz.length / 3 - 1;
+      if (i && j > -1) indices.push(at - 4, at - 1, at, at - 4, at, at - 3);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 // 地形の小物は同材質をまとめて描画。地図を見下ろすときは株の印象が残る大きさに絞る。
-function parts(scene, clock) {
+function parts(scene, clock, grain) {
   function lit() {
     const material = new THREE.MeshLambertMaterial();
     // 長い茎と穂の粒を、同じ位置・同じ風でしならせる。石や地面の跡は動かさない。
@@ -29,6 +53,39 @@ function parts(scene, clock) {
     return material;
   }
   const seed = batch(scene, new THREE.SphereGeometry(1, 7, 5), lit(), 768, false);
+  const pebble = new THREE.SphereGeometry(1, 10, 7);
+  const pebbleLight = [];
+  for (let i = 0; i < pebble.attributes.position.count; i++) {
+    const p = pebble.attributes.position;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const r = 1 + .056 * Math.sin(5 * x + 3 * z) + .041 * Math.cos(11 * z - 4 * y);
+    p.setXYZ(i, x * r, y * r, z * r);
+    const tint = .48 + .75 * Math.max(0, y) + .12 * Math.sin(8 * x - 5 * z);
+    const moss = Math.max(0, x * y) * Math.max(0, Math.sin(5 * z));
+    pebbleLight.push(tint, tint + moss * .6, tint * (1 - moss * .6));
+  }
+  pebble.setAttribute('color', new THREE.Float32BufferAttribute(pebbleLight, 3));
+  pebble.computeVertexNormals();
+  const rock = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, map: grain, specular: 0x4a4845 });
+  rock.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+      'diffuseColor.rgb *= 1.28 * texture2D(map, vMapUv * .27).r;');
+  };
+  const stones = batch(scene, pebble, rock, 512, false);
+  const leaf = batch(scene, leaflet(), new THREE.MeshPhongMaterial({
+    side: THREE.DoubleSide, vertexColors: true, specular: 0x4d553e, shininess: 29,
+  }), 1024, false);
+  const glints = new THREE.MeshPhongMaterial({ specular: 0xffffff, shininess: 61, vertexColors: true });
+  const bead = new THREE.SphereGeometry(1, 7, 5);
+  const highlights = [];
+  for (let i = 0; i < bead.attributes.position.count; i++) {
+    const r = bead.attributes.position.getY(i);
+    const x = bead.attributes.position.getX(i);
+    const d = .18 + .94 * r * r + 5.6 * Math.max(0, .8 * r - .59 * x) ** 38;
+    highlights.push(d, d, d);
+  }
+  bead.setAttribute('color', new THREE.Float32BufferAttribute(highlights, 3));
+  const dew = batch(scene, bead, glints, 384, false);
   const stick = batch(scene, new THREE.CylinderGeometry(.72, 1, 1, 5), lit(), 384, false);
   const disk = new THREE.CircleGeometry(1, 22, .12, tau - .24).rotateX(-Math.PI / 2);
   const colors = [1.2, 1.3, 1.1];
@@ -41,7 +98,7 @@ function parts(scene, clock) {
   disk.computeVertexNormals();
   const pad = batch(scene, disk, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42 }), 64, false);
   const grains = batch(scene, new THREE.SphereGeometry(1, 5, 3), lit(), 128, false);
-  const batches = [seed, stick, pad, grains];
+  const batches = [seed, stick, pad, grains, leaf, dew, stones];
   const rotation = new THREE.Quaternion(), euler = new THREE.Euler();
   const size = point(), delta = point(), middle = point(), up = point(0, 1, 0);
   const tilt = (yaw, rise = 0) => rotation.setFromEuler(euler.set(-rise, yaw, 0, 'YXZ'));
@@ -51,6 +108,16 @@ function parts(scene, clock) {
     dispose() { for (const b of batches) b.dispose(); },
     oval(p, color, x, y, z, yaw = 0, rise = 0) {
       (x < .04 ? grains : seed).add(p, tilt(yaw, rise), size.set(x, y, z), color);
+    },
+    drop(p, r) {
+      dew.add(p, tilt(0), size.set(r, r * .89, r), 0xaad3c6);
+    },
+    stone(p, color, radius, yaw) {
+      stones.add(p, tilt(yaw, Math.sin(yaw) * .11),
+        size.set(radius, radius * .66, radius * 1.38), color);
+    },
+    leaf(p, angle, rise, length, tint) {
+      leaf.add(p, tilt(angle, rise), size.setScalar(length), tint);
     },
     twig(p, q, color, r) {
       const length = delta.subVectors(q, p).length();
@@ -92,28 +159,36 @@ function pond(parts, frame, x, z, h, lily) {
   const w = world.width;
   for (const [next, dx, dz] of [[i - w, 0, -1], [i + w, 0, 1], [i + 1, 1, 0], [i - 1, -1, 0]]) {
     if (x + dx < 0 || x + dx >= w || world.tiles[next]?.terrain !== 'land') continue;
-    for (let n = 0; n < 6; n++) {
+    for (let n = 0; n < 8; n++) {
       const along = fraction(h, next, n) - .5;
-      const out = .33 + fraction(h, n, next) * .39;
-      const size = .052 + fraction(h, next, 7 + n) ** 2 * .145;
-      const p = point(x + out * dx + along * dz, -.044 - Math.max(0, .59 - out) * .43,
+      const out = .36 + fraction(h, n, next) * .42;
+      const size = .053 + fraction(h, next, 7 + n) ** 2 * .182;
+      const p = point(x + out * dx + along * dz, -.035 - Math.max(0, .59 - out) * .47,
         z + out * dz + along * dx);
       const stone = [0x716757, 0x887861, 0xb3a68b, 0x6f726b][hash(next, n, h) % 4];
-      parts.oval(p, stone, size, size * .59, size * 1.32, along * tau);
+      parts.stone(p, stone, size, along * tau);
+    }
+  }
+}
+
+function triplet(parts, origin, h, size, tint, damp) {
+  const stem = radial(origin, h, size * .53, size * 1.02);
+  parts.twig(origin, stem, 0x677e35, .009);
+  for (let i = 0; i < 3; i++) {
+    const yaw = i * tau / 3 + h;
+    const rise = .08 + .46 * fraction(h, i, 5);
+    parts.leaf(stem, yaw, rise, size, tint);
+    if (damp > fraction(h, i, 6)) {
+      const r = .047 + fraction(h, i, 1) * .064;
+      const drop = radial(stem, yaw, size * Math.cos(rise) * .59,
+        size * (Math.sin(rise) * .59 + .054 + .49 * r));
+      parts.drop(drop, r * size);
     }
   }
 }
 
 function clover(parts, origin, h, plant) {
-  const stem = radial(origin, h, .072, .18);
-  parts.twig(origin, stem, 0x446630, .01);
-  for (let i = 0; i < 3; i++) {
-    const angle = i * tau / 3 + h;
-    for (const side of [-1, 1]) {
-      const yaw = angle + side * .28;
-      parts.oval(radial(stem, yaw, .079, .027), 0x54833a, .044, .011, .082, yaw, .32);
-    }
-  }
+  triplet(parts, origin, h, .18, 0x54833a, .15);
   if (!plant.bloom) return;
   const top = radial(origin, plant.side, .19, .31);
   parts.twig(origin, top, 0x71823d, .012);
@@ -135,14 +210,17 @@ function plume(parts, origin, h, p, reduced) {
   if (p.age < 4 || p.age > 14) return;
   for (let k = 0; k < (reduced ? 1 : 2); k++) {
     const angle = h + k * 2.5;
-    const head = radial(origin, angle, .15, .62 + .28 * fraction(h, 3, 2) - k * .18);
-    parts.twig(origin, head, 0x84934c, .011);
-    parts.oval(head, color, .033, .033, ripe ? .14 : .11, angle, 1.29);
+    const head = radial(origin, angle, .21, .69 + .32 * fraction(h, 3, 2) - k * .18);
+    const mid = radial(origin, angle, .048, head.y * .64);
+    parts.twig(origin, mid, 0x84934c, .013);
+    parts.twig(mid, head, 0xaab55c, .01);
+    parts.oval(head, color, .024, .024, ripe ? .14 : .11, angle, 1.29);
     if (reduced || !ripe) continue;
-    for (let n = 0; n < 11; n++) {
-      const p = radial(head, angle, .006 * n - .03, .021 * n - .113);
+    for (let n = 0; n < 19; n++) {
+      const p = radial(head, angle, .0037 * n - .034, .013 * n - .117);
       const a = n * 2.4;
-      parts.oval(radial(p, a, .027, 0), n % 3 ? color : 0xfff0c5, .016, .015, .057, a, 1.14);
+      parts.oval(radial(p, a, .027, 0), n % 3 ? color : 0xfff0c5, .014, .012, .048, a, 1.09);
+      if (n % 4 === 0) parts.twig(p, radial(p, a, .059, .078), 0xfff4b1, .003);
     }
   }
 }
@@ -204,8 +282,8 @@ function undergrowth(parts, world, near) {
   }
 }
 
-export function createGroundDetails(scene, clock) {
-  const p = parts(scene, clock);
+export function createGroundDetails(scene, clock, grain) {
+  const p = parts(scene, clock, grain);
   let previous, tick, left, top, far;
   function update(frame) {
     const { world, center, camera } = frame;
@@ -221,6 +299,9 @@ export function createGroundDetails(scene, clock) {
     const { foliage } = seasonInfo(world);
     const light = daylight(world);
     const reserved = cloverExclusions(world);
+    const nests = [...world.nests, ...world.abandonedNests];
+    const frost = world.seasons.snow;
+    const dew = (world.weather === 'rain' ? .48 : .27) * (1 - frost);
     const near = (x, z) => map || (x - cx) ** 2 + (z - cz) ** 2 < 17 ** 2;
     p.clear();
     for (let i = 0; i < world.tiles.length; i++) {
@@ -232,6 +313,28 @@ export function createGroundDetails(scene, clock) {
         continue;
       }
       tracks(p, cell, tick, world.seasons.snow, x, z, h);
+      const close = !map && (x - cx) ** 2 + (z - cz) ** 2 < 12 ** 2;
+      if (close && cell.wear > .14 && cell.puddle < .18 && frost < .24) {
+        for (let n = 0; n < 7; n++) {
+          const gravel = point(x + fraction(h, n, 1) - .5, 0, z + fraction(h, n, 2) - .5);
+          const size = .009 + fraction(h, n, 3) ** 2 * .036;
+          p.oval(gravel, n % 2 ? 0x865c3d : 0xb8a685, size, size * .52, size * 1.36, h + n);
+        }
+      }
+      // 葉の茂った草地だけに三つ葉状の下草を群生させる。
+      // 花の有無と金銀の穂の世代はそれぞれの記録からのみ描く。
+      if (close && !reserved.has(i) && !cell.plume && cell.wear < .1 && cell.puddle < .16
+        && cell.shallow < .06 && frost < .28 && cell.grass > .28
+        && fraction(h, 3, 11) < .44 * cell.grass * foliage
+        && nests.every(n => (n.x + .5 - x) ** 2 + (n.y + .5 - z) ** 2 > 2.1)) {
+        const origin = point(x + fraction(h, 5, 12) * .32 - .16, 0, z + fraction(h, 6, 12) * .32 - .16);
+        for (let j = 0; j < 7; j++) {
+          const root = radial(origin, j * 2.4 + h, Math.sqrt(j) * .164, 0);
+          const size = (.15 + .114 * fraction(h, j, 7)) * foliage;
+          const tint = [0x70923e, 0x467535, 0x5d8c43, 0x8cae4c][hash(i, j, h) % 4];
+          triplet(p, root, hash(i, j + 1, h), size, tint, dew * cell.moisture * 1.68);
+        }
+      }
       const plant = !reserved.has(i) && pathClover(cell, h);
       if (plant || visiblePlume(cell, i, reserved)) {
         const root = point(x + fraction(h, 1, 7) * .6 - .3, 0, z + fraction(h, 1, 8) * .6 - .3);

@@ -158,11 +158,10 @@ export function createProps(parts, rig) {
       const tip = flowerTip(sharing.flower);
       target.set(tip.x - x, tip.y - root.position.y, tip.z - z)
         .applyAxisAngle(THREE.Object3D.DEFAULT_UP, -root.rotation.y).divideScalar(size);
-      spark('palm', 0, .35, .551, 1.6);
       for (let i = 0; i < 3; i++) {
         const t = reduced ? (i + 1) / 4 : (actionTicks / 8 + i / 3) % 1;
-        flower.set(0, .35, .551).lerp(target, t);
-        spark('gift' + i, flower.x, flower.y + .066 * Math.sin(t * Math.PI), flower.z, 1 - t * .6);
+        flower.set(.082 * Math.sin(root.rotation.y), .376, .556).lerp(target, t);
+        spark('gift' + i, flower.x, flower.y + .066 * Math.sin(t * Math.PI), flower.z, .42 - t * .26);
       }
     }
     if (figure.familySunbath || amount > 0 && c.light > 0) {

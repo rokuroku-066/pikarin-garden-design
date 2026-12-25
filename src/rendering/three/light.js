@@ -4,6 +4,24 @@ import { FIREFLY_FADE_TICKS } from '../../simulation/fireflies.js';
 import { fireflyPulse, reflectedPetals } from '../fireflies.js';
 import { nightPaths } from '../living-light.js';
 import { clamp } from '../../core/config.js';
+import { actorView } from '../../simulation/actors.js';
+import { lightSharingPose, SHARE_LIGHT_TICKS } from '../../character/flower-light.js';
+import { flowerTip } from './grove.js';
+
+// 予約や移動中には発光させない。光の行き先は描画に使った実際の花の先端。
+export function giftLight({ world, focus, residents, reduced }) {
+  const subject = residents.find(r => r.figure === focus);
+  if (!subject || focus.pose?.moving || subject.actor.character.action !== 'shareLight') return;
+  const pose = lightSharingPose(actorView(world, subject.actor));
+  if (!pose) return;
+  const { x, z, size } = subject;
+  const flower = flowerTip(pose.flower);
+  const side = Math.sign(flower.x - x);
+  const origin = new THREE.Vector3(x + side * .556 * size, .376 * size + .03, z);
+  const age = subject.actor.character.actionTicks;
+  const strength = reduced ? 1 : THREE.MathUtils.smoothstep(Math.min(age, SHARE_LIGHT_TICKS - age), 0, 6);
+  return { origin, flower, side, strength };
+}
 
 // 小さな光を一枚のインスタンス群にまとめる。草の光は歩行履歴、蛍は生体の明滅に従う。
 export function createLight(scene) {
@@ -39,12 +57,17 @@ export function createLight(scene) {
     sparks.setMatrixAt(sparks.count++, matrix.makeScale(radius, radius, radius).setPosition(x, y, z));
   }
   let lastWorld, lastTick, paths;
-  return ({ world, day, time, center, range, residents }) => {
+  return ({ world, day, time, center, range, residents, gift }) => {
     sparks.count = 0;
     if (lastWorld !== world || lastTick !== world.tick) {
       paths = nightPaths(world);
       lastWorld = world;
       lastTick = world.tick;
+    }
+    if (gift) {
+      const { origin, flower, strength } = gift;
+      spark(origin.x, origin.y, origin.z, .98, 0xffaa35, strength * .86);
+      spark(flower.x, flower.y, flower.z, .69, 0xffc15e, strength * .32);
     }
     for (const f of world.fireflies) {
       const fade = clamp(f.age / FIREFLY_FADE_TICKS) * (f.phase === 'fade' ? f.fadeTicks / FIREFLY_FADE_TICKS : 1);

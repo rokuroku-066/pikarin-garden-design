@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
 import { hash } from '../pixels.js';
+import { barkMap, blade, peelMap, veinMap } from './plant-surfaces.js';
 
 export const tau = 2 * Math.PI;
 export const point = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -8,99 +9,45 @@ export const radial = (p, angle, length, rise) =>
   offset(p, Math.sin(angle) * length, rise, Math.cos(angle) * length);
 export const fraction = (seed, index, field) => hash(index, field, seed) / 4294967296;
 
-// 葉柄から先端へ向けて反らせ、中心線で折った葉と、丸い杯状の花弁。
-function blade(petal) {
-  const positions = [], colors = [], uvs = [], indices = [];
-  const rows = 6;
-  for (let row = 0; row <= rows; row++) {
-    const v = row / rows;
-    const breadth = Math.sin(v * Math.PI) ** (petal ? .38 : .77) * (petal ? .3 + v : .58 - .18 * v);
-    for (let col = 0; col < 5; col++) {
-      const u = (col - 2) / 2;
-      const bend = petal ? .22 * v * v + .09 * u * u * breadth
-        : .108 * Math.sin(v * Math.PI) + .14 * Math.abs(u) * breadth - .13 * v * v;
-      positions.push(u * breadth, bend, v);
-      const shade = petal ? .61 + .57 * v : .48 + .51 * v + .16 * Math.abs(u);
-      colors.push(shade, shade, shade);
-      uvs.push(col / 4, v);
-      if (row && col) {
-        const i = row * 5 + col;
-        indices.push(i - 6, i - 1, i, i - 6, i, i - 5);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// 小さな共通の凹凸図。分岐する葉脈と縦に裂けた木肌を、近くでのみ見分けられる粒度で刻む。
-function grain(leaf) {
-  const size = 128, bytes = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const n = fraction(170, x, y);
-      let level;
-      if (leaf) {
-        const axis = Math.abs(x - 63.5);
-        const vein = (y + 132 - .62 * axis - .004 * axis * axis) % 16;
-        level = 163 + n * 28 + 11 * Math.sin(x * .3 + y * .2);
-        if (axis < 1.8 || vein < 1.7) level += axis < 1.8 ? 97 : 56 * (1 - axis / 64);
-      } else {
-        const column = Math.floor(x + 1.8 * Math.sin(y * .049 + Math.cos(x * .098) * 4));
-        level = 126 + 42 * n + 51 * fraction(112, column, 0)
-          + 36 * fraction(984, column >> 2, y >> 4);
-        if (fraction(393, column, y >> 5) < .11) level *= .53;
-      }
-      const i = (y * size + x) * 4;
-      bytes[i] = bytes[i + 1] = bytes[i + 2] = Math.min(255, level);
-      bytes[i + 3] = 255;
-    }
-  }
-  const texture = new THREE.DataTexture(bytes, size, size);
-  texture.generateMipmaps = true;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 // 幹のうねりと小枝を挿す座標に同じ中心線を使う。両端は保存済みの節に一致する。
 function axis(t) {
   return point(Math.sin(t * Math.PI) * .68 + Math.sin(t * tau) * .34,
     t - .5, .36 * Math.sin(t * Math.PI * 3));
 }
 
-function bough() {
-  const geometry = new THREE.CylinderGeometry(.53, 1, 1, 16, 13);
+function bough(root = false, branch = false) {
+  const geometry = root ? new THREE.CylinderGeometry(.12, 1, 1, 8, 5)
+    : new THREE.CylinderGeometry(.53, 1, 1, 18, 15);
   const { position } = geometry.attributes;
+  const colors = [];
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), z = position.getZ(i), t = position.getY(i) + .5;
     const p = axis(t);
     const theta = Math.atan2(x, z);
-    const radius = 1 + .41 * (1 - t) ** 6 + .07 * Math.sin(5 * theta + 2 * t) + .04 * Math.sin(t * 13 + theta);
-    position.setXYZ(i, p.x + x * radius, p.y, p.z + z * radius);
+    const ridge = .11 * Math.sin(5 * theta + 2 * t) + .06 * Math.sin(t * 13 + theta);
+    const taper = branch ? -.77 : root ? .05 : .41;
+    const radius = 1 + taper * (1 - t) ** (branch ? 14 : 6) + ridge;
+    const moss = branch ? 0 : root ? t : Math.max(0, .5 - t) * 1.8;
+    const value = .95 + ridge * 1.4 + .13 * Math.sin(t * 31 + theta * 11);
+    colors.push(value * (1 - moss * .58), value, value * (1 - moss * .2));
+    position.setXYZ(i, (root ? .24 : 1) * p.x + x * radius, p.y, p.z + z * radius);
   }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }
 
 function berry() {
-  const geometry = new THREE.SphereGeometry(1, 18, 14);
+  const geometry = new THREE.SphereGeometry(1, 23, 18);
   const { position } = geometry.attributes;
   const colors = [];
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
     const lobe = Math.cos(5 * Math.atan2(x, z)) * .026;
-    const width = 1 + .115 * y + lobe;
+    const width = 1 + .07 * y + lobe;
     position.setXYZ(i, x * width, y * (1 - .17 * y ** 20), z * width);
-    const highlight = Math.max(0, y * .64 - x * .47 + z * .6) ** 38;
-    const light = .79 + .46 * y;
-    colors.push(light + highlight, light + highlight * 12, light + highlight * 21);
+    const light = .88 + .47 * y;
+    colors.push(light, light * (1.5 - y), light * (1.24 - y));
   }
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
@@ -165,43 +112,70 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
   };
 }
 
-// レンズ直前の枝は画面全体を覆うため、距離でも間引く。遠い枝は手元を隠す部分だけを透かす。
-function openView(material, mask) {
+// レンズ直前の樹木は株単位で除外済み。残った枝が顔を横切る部分だけ小さく抜く。
+function openView(material, mask, sheen = '') {
+  material.customProgramCacheKey = () => sheen;
   material.onBeforeCompile = shader => {
     shader.uniforms.watchPoint = mask;
     shader.fragmentShader = 'uniform vec4 watchPoint;\n' + shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
        float heightAboveGround = cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz);
-       if (watchPoint.w > 0. && heightAboveGround > .23 * watchPoint.w && vViewPosition.z < watchPoint.z - .48 * watchPoint.w) {
+       if (watchPoint.w > 0. && heightAboveGround > .42 && vViewPosition.z < watchPoint.z - .52 * watchPoint.w) {
          float depth = vViewPosition.z / max(.01,watchPoint.z);
-         if (depth < .64 && heightAboveGround > .87) discard;
          vec2 delta = vViewPosition.xy * watchPoint.z / max(.001,vViewPosition.z) - watchPoint.xy;
-         float width = .82 * watchPoint.w + (1.-depth) * 1.6;
-         float fade = mix(1.,smoothstep(.64,.73,depth),smoothstep(.78,1.,heightAboveGround))
-                    * smoothstep(width,width*1.14,length(delta));
-         if (fade < fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;
-       }`);
+         if (length(delta) < .84 * watchPoint.w + (1.-depth) * .84) discard;
+       }`).replace('#include <opaque_fragment>', sheen + '\n#include <opaque_fragment>');
   };
   return material;
 }
 
 export function createPlantParts(scene) {
-  const vein = grain(true), bark = grain(false), shade = contactShadow();
+  const vein = veinMap(false), petal = veinMap(true), bark = barkMap(), peel = peelMap(), shade = contactShadow();
   const mask = { value: new THREE.Vector4() };
-  const lit = options => openView(new THREE.MeshStandardMaterial(options), mask);
-  const wood = { map: bark, bumpMap: bark, bumpScale: .02, roughness: .92 };
+  const lit = (options, sheen) => openView(new THREE.MeshStandardMaterial(options), mask, sheen);
+  const wood = { map: bark, bumpMap: bark, bumpScale: .052, roughness: .86 };
+  // 背面からの光を葉脈や花弁に通し、見る角度に応じて果皮と雫に空の照り返しを映す。
+  const transmit = `
+    float rim = pow(1. - abs(dot(normal,normalize(vViewPosition))),2.);
+    outgoingLight += diffuseColor.rgb * (reflectedLight.indirectDiffuse + .05) * (.27 + rim * 1.1);
+    #if NUM_DIR_LIGHTS > 0
+      float back = max(0.,-dot(normal,directionalLights[0].direction));
+      outgoingLight += diffuseColor.rgb * directionalLights[0].color * back * .09;
+    #endif`;
+  const reflection = `
+    vec3 direction = reflect(-normalize(vViewPosition),normal);
+    float fresnel = pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+    float glint = pow(max(0.,dot(direction, normalize(vec3(-.52, .78, .34)))),28.);
+    vec3 lightLevel = vec3(.04);
+    #if NUM_DIR_LIGHTS > 0
+      lightLevel += directionalLights[0].color;
+    #endif
+    vec3 sky = (vec3(.74,.86,1.) * smoothstep(.16,.65,direction.y) * (.022 + .19*fresnel)
+      + vec3(.95,1.,1.) * glint * .23) * lightLevel;`;
+  const leaves = { side: THREE.DoubleSide, map: vein, bumpMap: vein, bumpScale: .005,
+    vertexColors: true, roughness: .54 };
+  const petals = () => lit({ ...leaves, map: petal, bumpMap: petal, bumpScale: .0017 },
+    transmit + '\noutgoingLight += rim * .12 * reflectedLight.indirectDiffuse;');
   const parts = {
-    bough: batch(scene, bough(), lit(wood), 64),
+    bough: batch(scene, bough(), lit({ ...wood, vertexColors: true }), 64),
+    arm: batch(scene, bough(false, true), lit({ ...wood, vertexColors: true }), 128),
+    root: batch(scene, bough(true), lit({ ...wood, vertexColors: true }), 96),
     shade: batch(scene, new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }), 64, false),
     trunk: batch(scene, new THREE.CylinderGeometry(.77, 1, 1, 10), lit(wood), 256),
-    stick: batch(scene, new THREE.CylinderGeometry(.72, 1, 1, 6), lit({ map: bark }), 1024),
+    stick: batch(scene, new THREE.CylinderGeometry(.95, 1, 1, 6), lit({ map: bark }), 2048),
     plank: batch(scene, new THREE.BoxGeometry(), lit(wood), 32),
-    leaf: batch(scene, blade(false), lit({ side: THREE.DoubleSide, map: vein,
-      bumpMap: vein, bumpScale: .008, vertexColors: true, roughness: .72 }), 4096),
-    petal: batch(scene, blade(true), lit({ side: THREE.DoubleSide, vertexColors: true,
-      roughness: .65 }), 512, false),
-    berry: batch(scene, berry(), lit({ roughness: .29, vertexColors: true }), 128),
+    leaf: batch(scene, blade(false), lit(leaves, transmit), 4096),
+    broad: batch(scene, blade(false, true), lit(leaves, transmit), 256),
+    petal: batch(scene, blade(true), petals(), 512, false),
+    bud: batch(scene, blade(true, false, true), petals(), 256, false),
+    berry: batch(scene, berry(), lit({ map: peel, bumpMap: peel, bumpScale: .0009, roughness: .32,
+      vertexColors: true }, reflection + 'outgoingLight += sky;'), 128),
+    dew: batch(scene, new THREE.SphereGeometry(1, 9, 6), lit({ roughness: .14, transparent: true,
+      opacity: .73, depthWrite: false }, reflection + `
+        outgoingLight = sky * 2. + outgoingLight * (.24 + fresnel);
+        outgoingLight += lightLevel * (.1 * fresnel + .55 * pow(max(0., -normal.y), 8.));
+      `), 256, false),
     bead: batch(scene, new THREE.SphereGeometry(1, 7, 5), lit({ roughness: .62 }), 256, false),
     lantern: batch(scene, new THREE.SphereGeometry(1, 9, 7), new THREE.MeshBasicMaterial(), 16, false),
   };
@@ -216,25 +190,34 @@ export function createPlantParts(scene) {
       for (const b of batches) b.dispose();
       bark.dispose();
       vein.dispose();
+      petal.dispose();
+      peel.dispose();
       shade.dispose();
     },
     reveal(camera, resident, center) {
       if (camera.isOrthographicCamera || !resident) { mask.value.w = 0; return; }
       const near = Math.hypot(resident.x - center.x, resident.z - center.z) < 2.1;
-      const { x, z, size } = near ? resident : { ...center, size: 1.25 };
+      if (!near) { mask.value.w = 0; return; }
+      const { x, z, size } = resident;
       middle.set(x, size * .53, z).applyMatrix4(camera.matrixWorldInverse).negate();
       mask.value.set(middle.x, middle.y, middle.z, size * .63);
     },
     shade(origin, rx, rz = rx) {
       parts.shade.add(offset(origin, 0, .012, 0), identity, scale.set(rx, 1, rz), '#251808');
     },
-    bough(start, end, radius, twist, color) {
+    root(start, end, radius, color) {
+      const length = direction.subVectors(end, start).length();
+      middle.lerpVectors(start, end, .5);
+      parts.root.add(middle, rotation.setFromUnitVectors(up, direction.normalize()),
+        scale.set(radius, length, radius), color);
+    },
+    bough(start, end, radius, twist, color, branch = false) {
       const length = direction.subVectors(end, start).length();
       const q = new THREE.Quaternion().setFromUnitVectors(up, direction.normalize());
       q.multiply(rotation.setFromAxisAngle(up, twist));
       const size = point(radius, length, radius);
       const center = start.clone().lerp(end, .5);
-      parts.bough.add(center, q, size, color);
+      (branch ? parts.arm : parts.bough).add(center, q, size, color);
       return t => axis(t).multiply(size).applyQuaternion(q).add(center);
     },
     rod(start, end, radius, color) {
@@ -251,22 +234,55 @@ export function createPlantParts(scene) {
     oval(position, color, rx, ry = rx, rz = rx, name = 'bead') {
       parts[name].add(position, identity, scale.set(rx, ry, rz), color);
     },
-    leaf(position, angle, rise, length, width, color, roll = 0, shade = 1, fold = 1) {
-      parts.leaf.add(position, orient(angle, rise, roll), scale.set(width, length * fold, length), color, shade);
-    },
-    bloom(position, color, radius, count = 5, spread = 1, tilt = 0, pollen = '#ffb730') {
-      const layers = count > 7 ? 2 : 1;
-      const cup = .03 + 1.18 * (1 - spread);
-      for (let i = 0; i < count; i++) {
-        const a = i * tau * layers / count + (i >= count / layers ? .65 : 0);
-        const inner = layers === 2 && i >= count / layers;
-        const length = radius * (inner ? .76 : 1);
-        const width = length * (count === 6 ? .42 : .61) * (.55 + .45 * spread);
-        parts.petal.add(position, orient(a, cup + (inner ? .32 : 0) - tilt * Math.cos(a), 0),
-          scale.set(width, length, length), color);
+    leaf(position, angle, rise, length, width, color, roll = 0, shade = 1, fold = 1, dew = 0) {
+      const blade = length > .91 || dew ? parts.broad : parts.leaf;
+      blade.add(position, orient(angle, rise, roll), scale.set(width, length * fold, length), color, shade);
+      if (dew) {
+        const tip = point(0, -.193 * length * fold, length).applyQuaternion(rotation).add(position);
+        parts.dew.add(offset(tip, 0, -dew * .69, 0), identity, scale.set(dew, dew * 1.28, dew), '#a3ccd1');
       }
-      const r = radius * .24;
-      parts.bead.add(offset(position, 0, .36 * r, .5 * tilt * r), identity, scale.set(r, .84 * r, r), pollen);
+    },
+    bloom(position, color, radius, count = 5, spread = 1, tilt = 0, pollen = '#ffb730', dew = false) {
+      const layers = count > 7 ? 2 : 1;
+      const cup = .04 + 1.14 * (1 - spread);
+      const pitch = new THREE.Quaternion().setFromAxisAngle(point(1, 0, 0), tilt);
+      const azimuth = Math.cos(position.x * 10 + position.z * 7) * .77;
+      if (spread < .18) {
+        for (let i = 0; i < 5; i++) {
+          const a = azimuth + tau * i / 5;
+          orient(a, 0, 0).premultiply(pitch);
+          parts.bud.add(position, rotation, scale.set(radius, radius * (1 + .035 * Math.sin(i)), radius), color);
+          orient(a, .91, 0).premultiply(pitch);
+          parts.leaf.add(position, rotation, scale.set(radius * .6, radius * .27, radius * .73), '#668733');
+        }
+        if (dew) {
+          const p = point(.4, .55, .31).multiplyScalar(radius).applyQuaternion(pitch).add(position);
+          parts.dew.add(p, identity, scale.setScalar(radius * .131), '#d8eaff');
+        }
+        return;
+      }
+      for (let i = 0; i < count; i++) {
+        const a = i * tau * layers / count + (i >= count / layers ? .65 : 0) + azimuth;
+        const inner = layers === 2 && i >= count / layers;
+        const length = radius * (inner ? .76 : 1) * (1 + .046 * Math.sin(a * 7));
+        const width = length * (count === 6 ? .37 : .59) * (.52 + .48 * spread);
+        orient(a, cup + (inner ? .32 : 0) + .084 * Math.sin(3 * a), .16 * Math.cos(a)).premultiply(pitch);
+        parts.petal.add(position, rotation, scale.set(width, length, length), color);
+        if (dew && !inner && (i === 0 || i === 3)) {
+          const p = point(0, .171 * length, .961 * length).applyQuaternion(rotation).add(position);
+          const r = radius * (i ? .051 : .083);
+          parts.dew.add(p, identity, scale.set(r, 1.08 * r, r), '#edcedf');
+        }
+      }
+      const r = radius * .195;
+      parts.bead.add(offset(position, 0, .32 * r, .5 * tilt * r), identity, scale.set(r, .84 * r, r), pollen);
+      if (radius > .15 && spread > .22) for (let i = 0; i < 8; i++) {
+        const a = i * tau / 8;
+        const p = radial(point(), a, radius * .24, radius * (.28 + .11 * Math.sin(i * 3.42)));
+        p.applyQuaternion(pitch).add(position);
+        this.rod(position, p, radius * .022, '#ffd980');
+        this.oval(p, pollen, radius * .056, radius * .072, radius * .048);
+      }
     },
   };
 }

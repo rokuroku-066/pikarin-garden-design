@@ -15,10 +15,10 @@ function garden(t) {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(world.character.x, 3, world.character.y + 5);
   const part = name => scene.getObjectByName(name);
-  function draw({ time = 1, pose, map = false } = {}) {
+  function draw({ time = 1, pose, map = false, day = 1 } = {}) {
     const layout = gardenSceneLayout(world, { pose });
     const positions = residentPositions(world, layout);
-    residents.update({ world, layout, camera: map ? mapCamera(layout) : camera, time, day: 1,
+    residents.update({ world, layout, camera: map ? mapCamera(layout) : camera, time, day,
       focus: layout.figures[0], center: positions[0], residents: positions, range: 30 });
     scene.updateMatrixWorld();
     const matrices = [];
@@ -93,4 +93,40 @@ test('途中の向きと手元は写真を挟んでも変化せず、庭の状�
   let disposed = false;
   part('arm-l').material.addEventListener('dispose', () => { disposed = true; });
   t.after(() => assert.ok(disposed));
+});
+
+test('敷き葉から踏み出す間、支える足とその影は地面の同じ位置に残る', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  const locate = label => part(label).getWorldPosition(new THREE.Vector3());
+  const walking = progress => draw({ time: 2 + progress, pose: { x, y: y + progress, moving: true, facing: 'front' } });
+  walking(.1);
+  const support = locate('foot-l');
+  assert.ok(locate('contact-l').y > locate('pikarin-1').y);
+  for (const progress of [.18, .23, .33, .42]) {
+    walking(progress);
+    const foot = locate('foot-l'), shadow = locate('contact-l');
+    assert.ok(foot.distanceTo(support) < 1e-8);
+    assert.ok(locate('foot-r').y > foot.y);
+    assert.equal(shadow.x, foot.x);
+    assert.equal(shadow.z, foot.z);
+  }
+});
+
+test('体内光の強さで夜の体が明るくなり、手足の陰影と体色を保つ', t => {
+  const { world, draw, part } = garden(t);
+  world.character.light = 85;
+  draw();
+  const coat = part('coat').material;
+  const color = coat.color.clone();
+  const day = coat.emissiveIntensity;
+  draw({ day: 0 });
+  const night = coat.emissiveIntensity;
+  assert.ok(night > day);
+  assert.ok(part('arm-l').material.emissiveIntensity < night);
+  assert.ok(part('foot-r').material.emissiveIntensity < night);
+  world.character.light = 0;
+  draw({ day: 0 });
+  assert.equal(coat.emissiveIntensity, day);
+  assert.deepEqual(coat.color, color);
 });

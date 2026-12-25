@@ -5,14 +5,14 @@ import { createGround } from './ground.js';
 import { createGrove } from './grove.js';
 import { createResidents } from './residents.js';
 import { createSky, skyState } from './sky.js';
-import { createLight } from './light.js';
+import { createLight, giftLight } from './light.js';
 import { createWildlife } from './wildlife.js';
 import { createLens } from './lens.js';
 
 export function createGarden3D(canvas, context) {
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const sky = createSky(scene);
   const ground = createGround(scene);
@@ -32,7 +32,10 @@ export function createGarden3D(canvas, context) {
     if (view.overview || !frame.focus) {
       overhead ??= mapCamera(layout);
       Object.assign(frame, { camera: overhead, center: { x: world.width / 2, z: world.height / 2 }, range: 36 });
-    } else Object.assign(frame, follow(frame, view, width, height));
+    } else {
+      frame.gift = giftLight(frame);
+      Object.assign(frame, follow(frame, view, width, height));
+    }
     sky(frame);
     ground.update(frame);
     grove.update(frame);

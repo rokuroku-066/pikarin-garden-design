@@ -40,6 +40,7 @@ export function mapLayout(world, layout, placement) {
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 100);
   let tourCenter;
+  let closeUp;
   return (frame, view, width, height) => {
     const { layout, focus, residents, reduced } = frame;
     const subject = residents.find(r => r.figure === focus);
@@ -54,10 +55,27 @@ export function createCamera() {
       center.z = THREE.MathUtils.lerp(tourCenter.z, center.z, blend);
     }
     tourCenter = view.tour ? center : null;
-    const pitch = view.pitch ?? (view.preview ? .39 : view.watch ? .31 : .625);
-    const yaw = view.yaw ?? (view.preview ? -.36 : -.18);
-    const distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
-    const aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
+    let pitch = view.pitch ?? (view.preview ? .39 : view.watch ? .29 : .67);
+    let yaw = view.yaw ?? (view.preview ? -.36 : -.18);
+    let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
+    let aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
+    // 3マス先の株と手を同じ画角に入れ、顔も横から見える方向に回り込む。
+    if (frame.gift && view.watch && !view.tour && !target && !view.zoom && view.yaw == null) {
+      const { flower, side } = frame.gift;
+      // 行動の進みはtick単位なので、フレームの間は視点だけをなめらかにする。
+      let strength = frame.gift.strength;
+      if (!reduced && closeUp?.actor === subject.actor && frame.time >= closeUp.time) {
+        const t = 1 - Math.exp(-(frame.time - closeUp.time) * 9);
+        strength = THREE.MathUtils.lerp(closeUp.strength, strength, t);
+      }
+      closeUp = { actor: subject.actor, time: frame.time, strength };
+      center.x += (flower.x - center.x) * .5 * strength;
+      center.z += (flower.z - center.z) * .5 * strength;
+      aim = THREE.MathUtils.lerp(aim, (aim + flower.y) / 2, strength);
+      yaw = THREE.MathUtils.lerp(yaw, .98 * side, strength);
+      pitch = THREE.MathUtils.lerp(pitch, .12, strength);
+      distance = THREE.MathUtils.lerp(distance, Math.max(3.35, 5.5 * height / width), strength);
+    } else closeUp = null;
     camera.aspect = width / height;
     const inset = Math.min(view.right || 0, width * .6);
     camera.setViewOffset(width, height, inset / 2, 0, width, height);

@@ -13,6 +13,8 @@ import { fraction, offset, point, radial, tau } from './botany.js';
 
 const wood = ['#815030', '#ba8347', '#9e6a38', '#654330'];
 const greens = ['#57752b', '#879934', '#75882d', '#9aa646'];
+const willow = ['#664028', '#af794c', '#844f2c', '#724626', '#bd8954', '#8e613c'];
+const bedding = ['#6d9737', '#86ab41', '#959f38', '#639036'];
 
 function treasures(parts, owner, origin) {
   shelfContents(owner).forEach((stack, i) => {
@@ -93,35 +95,47 @@ function nestShape(parts, world, nest, target, abandoned) {
   // 交互に内外へ曲がる輪を少しずつずらして編む。縁の手入れと材料の量を別々に反映する。
   const loops = twigs > 0 ? Math.min(15, Math.ceil(Math.sqrt(twigs) * 10) + 3) : 0;
   const edgePoint = (a, r, height) => offset(origin, Math.sin(a) * r * spread, height, Math.cos(a) * r * .86);
-  if (!abandoned && loops) for (let j = 0; j < 14; j++) {
-    const a = tau * j / 14;
-    parts.rod(edgePoint(a, radius, 0), edgePoint(a + .032, radius + .092,
-      loops * .036 + .058 * fraction(nest.id, j, 3)), .023, tint(wood[j % 4]));
+  if (!abandoned && loops) for (let j = 0; j < 18; j++) {
+    const a = tau * j / 18;
+    parts.rod(edgePoint(a - .06, radius - .018, .002), edgePoint(a + .07, radius + loops * .015,
+      loops * .036 + .056 * fraction(nest.id, j, 3)), .02, tint(willow[j % 6]));
   }
-  for (let i = 0; i < loops; i++) {
-    const count = abandoned ? Math.ceil(28 * Math.min(1, twigs)) : 42;
+  // 太い枝の隙間にも細い蔓を渡す。端は一周してから交差させ、短く外へ逃がす。
+  const strands = abandoned ? loops : loops * 2 + Math.ceil(loops / 2);
+  for (let i = 0; i < strands; i++) {
+    const count = abandoned ? Math.ceil(32 * Math.min(1, twigs)) : 51;
+    const fine = i >= loops;
+    const layer = fine ? (i * .742 % 1) * loops : i;
+    const phase = tau * fraction(nest.id, i, 5);
+    const tone = tint(willow[(i + Math.floor(i / 3)) % willow.length]);
+    const girth = (fine ? .014 : .028) * (.87 + .31 * fraction(nest.id, i, 7));
     let last;
     for (let j = 0; j <= count; j++) {
-      const a = j / 42 * tau;
+      const a = j / 48 * tau + phase;
       const edge = rim[Math.floor(a / tau * 4) % 4];
-      const r = radius + i * .011 + (.033 + .025 * weave) * Math.cos(7 * a + i * Math.PI);
-      const height = .035 + i * (.036 + .012 * edge) + .022 * Math.sin(a * 5 + i * 1.17);
+      const loose = Math.max(0, (j - 48) / 3);
+      const braid = 9 * a + i * Math.PI + .5 * Math.sin(a * 4);
+      const r = radius + layer * .014 + (.036 + .022 * weave) * Math.cos(braid)
+        + .023 * Math.sin(3 * a + phase) + (fine ? .037 : 0) + .088 * loose;
+      const height = .042 + layer * (.036 + .012 * edge) + .026 * Math.sin(a * 5 + phase)
+        + .022 * Math.sin(braid) + .035 * Math.cos(a * 2 + phase);
       const p = edgePoint(a, r, abandoned ? height * .31 : height);
-      if (last) parts.rod(last, p, .032, tint(wood[(i * 3 + Math.floor(j / 14)) % 4]));
+      if (last) parts.rod(last, p, girth * (1 - .59 * loose), tone);
       last = p;
     }
   }
   // 内側の敷き葉は寝る子の足元に収め、縁の葉先だけを編み枝に沿わせて起こす。
-  const count = Math.ceil(Math.sqrt(leaves) * 23);
+  const count = Math.ceil(Math.sqrt(leaves) * 31);
   for (let i = 0; i < count; i++) {
     const angle = i * 2.4;
     const p = radial(origin, angle, -.12, .036 + f.loft * .012 + i * .0007);
     parts.leaf(p, angle, .026 + .026 * fraction(nest.x, nest.y, i),
       radius * (1 + .096 * fraction(nest.y, i, 18)), .82 + nest.materialTraits.leafWidth * .51,
-      tint(greens[i % 4]), .036 * Math.sin(i), 1.28, .21);
-    if (!abandoned && i % 2 === 0) {
-      parts.leaf(radial(origin, angle, .64 * radius, .066), angle + .29, .2 + .055 * loops,
-        radius * .46, .55, tint(greens[(i + 1) % 4]), .12);
+      tint(bedding[i % 4]), .036 * Math.sin(i), 1.2, .21);
+    if (!abandoned) {
+      const incline = .18 + .043 * loops + .12 * Math.sin(i);
+      parts.leaf(edgePoint(angle, .58 * radius, .07), angle + .45 * Math.sin(i), incline,
+        radius * (.57 + .094 * Math.cos(i)), .52, tint(bedding[(i + 1) % 4]), .26 * Math.sin(i), 1.23, .74);
     }
   }
   if (abandoned) return;

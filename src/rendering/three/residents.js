@@ -94,9 +94,11 @@ function animate(rig, frame, state) {
   root.scale.setScalar(size);
   const phase = time * 2.35 + actor.id;
   const breath = reduced ? 0 : Math.sin(phase * (asleep ? .8 : 1));
-  const step = moving ? Math.PI * 2 * (figure.pose.x + figure.pose.y) : 0;
-  const slide = Math.sin(step);
-  const bounce = (figure.approach?.bounce ?? 0) / 40 + Math.abs(slide) * .045;
+  const forward = ['left', 'back'].includes(figure.pose?.facing) ? -1 : 1;
+  const step = moving ? (figure.pose.x + figure.pose.y) * forward : 0;
+  const slide = moving ? Math.cos(step * Math.PI * 2) : 0;
+  const hop = (figure.approach?.bounce ?? 0) / 40;
+  const bounce = hop + Math.abs(Math.sin(step * Math.PI * 2)) * .038;
   const lean = !moving && work.has(c.action) ? Math.sin(Math.min(1, c.actionTicks / (c.action === 'build' ? 24 : 12)) * Math.PI) : 0;
   const stretch = !reduced && outing ? Math.sin(Math.min(1, ((outing.age ?? 0) + 1) / 10) * Math.PI) : 0;
   const bow = gesture === 'bow' ? amount : 0;
@@ -106,34 +108,40 @@ function animate(rig, frame, state) {
   body.position.set(0, bounce + jump, 0);
   body.rotation.z = shaking ? Math.sin(time * 14) * .13 : outing?.kind === 'sway' ? Math.sin(phase) * .138 :
     (bends[outing?.kind] ?? 0) * stretch + slide * .063;
-  const radius = (asleep ? .314 : .446) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
-  head.scale.set(.447, radius, asleep ? .493 : .441);
-  head.position.set(0, radius + (asleep ? .026 : .108), (bow + lean) * .058);
+  const radius = (asleep ? .332 : .445) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
+  head.scale.set(.447, radius, asleep ? .472 : .441);
+  head.position.set(0, radius + (asleep ? -.04 : .102), (bow + lean) * .058);
   const lookDown = !moving && inspecting;
   const sunward = !moving && (c.action === 'sunbathe' || outing?.kind === 'sky');
-  head.rotation.x = asleep ? -.32 : sunward ? -.51 : (lookDown ? .088 : -.24) + (bow + lean) * .48 + breath * .022;
-  head.rotation.y = -.21 * Math.sin(root.rotation.y);
-  head.rotation.z = petting ? -.098 * petting.lift : lookDown ? .075 : 0;
+  head.rotation.x = asleep ? -.09 : sunward ? -.41 : (lookDown ? .08 : -.201) + (bow + lean) * .48 + breath * .022;
+  head.rotation.y = -(sharing ? .125 : .28) * Math.sin(root.rotation.y);
+  head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
   const light = (1 - frame.day) * c.light / 100;
   const exhale = near && !reduced && seasonInfo(frame.world).key === 'winter'
     ? ((phase * (asleep ? .8 : 1) + Math.PI * 1.5) % (2 * Math.PI)) / 2.7 : 0;
-  rig.face(expression, !reduced && (time + actor.id * .66) % 4.72 > 4.55, light, near, exhale);
-
   const held = rig.props.update(state);
-  for (const { arm, foot, side } of rig.limbs) {
+  for (const { arm, foot, contact, side } of rig.limbs) {
     const swing = side * slide;
-    const up = moving ? Math.max(0, side * Math.cos(step)) : 0;
-    foot.scale.set(.106, .113, asleep ? .152 : .132);
-    foot.position.set(.135 * side, .11 + up * .099 + jump + bounce * .49, asleep ? -.35 : .04 + .164 * swing);
-    foot.rotation.x = asleep ? -.26 : -up * .37;
-    let ax = .338, ay = .404, az = .047;
-    let tx = .46, ty = .287, tz = .071 - swing * .119;
+    // 踏み込んだ半周期は体の移動量だけ足を引く。浮かせた片足を先へ送る。
+    const cycle = THREE.MathUtils.euclideanModulo(step + (side > 0 ? .5 : 0), 1);
+    const stride = cycle < .5 ? .25 - cycle : .5 * THREE.MathUtils.smoothstep(cycle, .5, 1) - .25;
+    const up = moving && cycle > .5 ? Math.sin((cycle - .5) * Math.PI * 2) : 0;
+    foot.scale.set(.112, .12, asleep ? .152 : .139);
+    foot.position.set(.134 * side, .107 + up * .118 + jump + hop, asleep ? -.35 : .056 + (moving ? stride / size : 0));
+    foot.rotation.x = asleep ? -.26 : -up * .53;
+    contact.position.set(foot.position.x, .038, foot.position.z);
+    contact.scale.set(.494, .51, 1).multiplyScalar(1 - up * .31);
+    let ax = .336, ay = .416, az = .065;
+    let tx = .459, ty = .288, tz = .094 + swing * .127;
     const wave = figure.wave?.right === (side > 0) ? figure.wave.lift : 0;
     const high = lift || figure.approach?.lift || wave || (outing?.kind === 'scratch' && side === 1 ? stretch : 0);
     if (asleep) {
-      ax = .23; ay = .248; az = .339;
-      tx = .197; ty = .186 + (side === -1 && gesture === 'pillow' ? amount * .078 : 0); tz = .456;
-    } else if (held && !wave || sharing || figure.familySunbath) {
+      ax = .296; ay = .173; az = .233;
+      tx = .157; ty = .154 + (side === -1 && gesture === 'pillow' ? amount * .078 : 0); tz = .409;
+    } else if (sharing && side === Math.sign(Math.sin(root.rotation.y))) {
+      ax = .208; ay = .384; az = .309;
+      tx = .119; ty = .375; tz = .533;
+    } else if (held && !wave || figure.familySunbath) {
       ax = .272; az = .239;
       tx = .104 + (held?.x ?? 0) * side;
       ty = (held?.y ?? .35) - bounce - jump - .01;
@@ -153,8 +161,9 @@ function animate(rig, frame, state) {
       ax = .248; az = .19;
       tx = .278; ty += lean * (c.gatherSource === 'tree' ? .35 : -.143); tz = .48;
     }
-    span(arm, side * ax, ay, az, side * tx, ty, tz, .073, .037);
+    span(arm, side * ax, ay, az, side * tx, ty, tz, .084, .049);
   }
+  rig.face(expression, !reduced && (time + actor.id * .66) % 4.72 > 4.55, light, near, exhale, frame, resident);
 }
 
 export function createResidents(scene) {
