@@ -128,12 +128,18 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     layout = current;
     positionLabels();
     picture(world, layout, time, reduced);
+    if (layout.pick) {
+      overlay.hidden = true;
+      lastMap = '';
+      return;
+    }
+    overlay.hidden = false;
     if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
       overlay.width = canvas.width;
       overlay.height = canvas.height;
       lastMap = '';
     }
-    if (world.tick !== lastTrail) {
+    if (!layout.overhead && world.tick !== lastTrail) {
       lastTrail = world.tick;
       trails = trails.filter(point => world.tick >= point.tick && world.tick - point.tick < 8
         && world.fireflies.some(firefly => firefly.id === point.id));
@@ -166,9 +172,27 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     ctx.restore();
   }
 
+  wrap.addEventListener('contextmenu', event => {
+    if (layout?.pick) event.preventDefault();
+  });
+  wrap.addEventListener('wheel', event => {
+    if (!layout?.pick || isQuiet() || event.ctrlKey) return;
+    event.preventDefault();
+    const delta = Math.sign(event.deltaY) * .115;
+    camera.zoom = Math.min(2.1, Math.max(.43, (camera.zoom ?? 1) * Math.exp(delta)));
+    document.getElementById('follow').hidden = false;
+    redraw();
+  }, { passive: false });
   wrap.addEventListener('pointerdown', event => {
-    if (!layout || !event.isPrimary || event.button !== 0) return;
+    if (!layout || !event.isPrimary || (event.button !== 0 && !(layout.pick && event.button === 2))) return;
     const rect = canvas.getBoundingClientRect();
+    if (layout.pick) {
+      const point = layout.pick(event.clientX - rect.left, event.clientY - rect.top);
+      pointer = { id: event.pointerId, point, x: event.clientX, y: event.clientY, dragged: false,
+        turn: event.button === 2, pan: layout.pan, pitch: layout.pitch, yaw: layout.yaw };
+      wrap.setPointerCapture(event.pointerId);
+      return;
+    }
     const point = gardenPoint(layout, rect, event.clientX, event.clientY);
     const center = gardenPoint(layout, rect, wrap.clientWidth / 2, wrap.clientHeight / 2);
     const step = layout.tile * rect.width / layout.pixelWidth;
@@ -177,20 +201,25 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     wrap.setPointerCapture(event.pointerId);
   });
   wrap.addEventListener('pointermove', event => {
-    if (pointer?.id !== event.pointerId || isQuiet() || camera.overview || pointer.point.actor) return;
+    if (pointer?.id !== event.pointerId || isQuiet() || camera.overview || (!pointer.pan && pointer.point.actor)) return;
     const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
     if (!pointer.dragged && Math.hypot(dx, dy) < 7) return;
     if (!pointer.dragged) dragStart();
     pointer.dragged = true;
-    camera.center = { x: clamp(pointer.cx - dx / pointer.step, layout.width),
+    if (pointer.turn) {
+      camera.yaw = pointer.yaw - dx * .007;
+      camera.pitch = Math.max(.22, Math.min(1.35, pointer.pitch + dy * .005));
+    } else if (pointer.pan) camera.center = pointer.pan(dx, dy);
+    else camera.center = { x: clamp(pointer.cx - dx / pointer.step, layout.width),
       y: clamp(pointer.cy - dy / pointer.step, layout.height) };
     redraw();
   });
   wrap.addEventListener('pointercancel', () => { pointer = null; });
   wrap.addEventListener('pointerup', event => {
     if (pointer?.id !== event.pointerId) return;
-    const { dragged, point } = pointer;
+    const { dragged, point, turn } = pointer;
     pointer = null;
+    if (turn) return;
     if (isQuiet()) return restore();
     if (dragged) return;
     selectPoint(point.tile, point.actorIds);
@@ -199,6 +228,7 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     camera, draw,
     selectionBounds() {
       if (!layout || !camera.selection) return null;
+      if (layout.tileBox) return layout.tileBox(camera.selection);
       const rect = canvas.getBoundingClientRect();
       const scale = rect.width / layout.pixelWidth;
       const { tile, offsetX, offsetY } = layout;

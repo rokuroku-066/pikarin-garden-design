@@ -126,7 +126,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
     const busy = Boolean(page || camera.overview || controls.hidden || session.readOnly);
     showNewBloom(world, busy);
     byId('report').hidden = busy || !world.social?.report || seenReport === world.social.report;
-    byId('follow').hidden = !world.character || (!camera.center && !camera.overview);
+    byId('follow').hidden = !world.character || (!camera.center && !camera.overview && !camera.zoom && camera.yaw == null);
     byId('overview').lastChild.textContent = camera.overview ? '戻る' : '全景';
     byId('map-layers').hidden = !camera.overview;
     flowers.update();
@@ -240,6 +240,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
   }
   function follow(mode = 'normal') {
     camera.center = null;
+    camera.pitch = camera.yaw = camera.zoom = undefined;
     clear();
     setDisplay(mode);
   }
@@ -300,7 +301,9 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
         button('自動観察', () => follow('tour')),
         el('p', '遊んでいる仲間や庭のお客さんを順に追います。庭をクリックすると元の子に戻ります。'),
         button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
-        manage, el('p', '地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
+        manage, el('p', canvas.parentElement.classList.contains('spatial')
+          ? '左ドラッグで移動、右ドラッグで回転、ホイールで拡大・縮小できます。顔を押すと元の視点で追いかけます。'
+          : '3D表示を利用できないため平面表示で開いています。地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
         el('p', '「UIを隠す」で庭だけを表示し、庭をクリックすると元に戻ります。H キーでも切り替えられます。'));
       if (document.fullscreenEnabled) {
         content.append(button('全画面を切り替える', () => {

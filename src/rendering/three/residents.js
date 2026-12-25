@@ -1,0 +1,199 @@
+import * as THREE from '../../vendor/three.module.js';
+import { actorView } from '../../simulation/actors.js';
+import { seasonInfo } from '../../simulation/time.js';
+import { friendScene } from '../../simulation/friends.js';
+import { watchingFamilyHabit } from '../../character/family-habits.js';
+import { lightSharingPose } from '../../character/flower-light.js';
+import { mealPose } from '../../character/meal-pose.js';
+import { emotion } from '../../character/personality.js';
+import { pettingPose } from '../../character/petting.js';
+import { shelterPose } from '../../character/shelter-pose.js';
+import { characterScene, leafUmbrellas } from '../outings.js';
+import { createPikarin, modelParts, span } from './pikarin-model.js';
+import { createProps } from './pikarin-props.js';
+
+const directions = { front: 0, back: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 };
+const bends = { slip: .68, snag: -.24, scratch: .127, peek: .09 };
+const work = new Set(['gather', 'build', 'nestWork', 'relocate', 'storeFruit', 'stockForage', 'retrieveFruit']);
+const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+function posture(frame, resident, umbrella) {
+  const { world, residents, time, reduced, layout } = frame;
+  const { actor, figure, x, z } = resident;
+  const view = actorView(world, actor);
+  const { character: c, personality, social } = actor;
+  const moving = !!figure.pose?.moving;
+  const company = friendScene(view, actor.id);
+  const asleep = !moving && (c.action === 'sleep' || company?.rest);
+  const eating = !moving && c.action === 'eat';
+  const sharing = !moving && lightSharingPose(view);
+  const shelter = !moving && shelterPose(view);
+  const petting = !moving && pettingPose(view, reduced);
+  const gesture = !moving && personality.gesture?.kind;
+  const amount = gesture ? Math.abs(Math.sin(Math.PI * (personality.gesture.double ? 2 : 1)
+    * (world.tick - personality.gesture.tick) / 7)) : 0;
+  const outing = characterScene(view, figure, company, { habit: gesture, interaction: social.response?.kind,
+    moving, visualTime: time * 1000 });
+  const parent = !moving && watchingFamilyHabit(world, actor);
+  const flowerPartner = layout.sharedFlower?.partnerId;
+  const companion = actor === parent?.child ? parent.parent.id : figure.approach?.partnerId
+    ?? (figure.focused ? flowerPartner : actor.id === flowerPartner && frame.focus?.id);
+  const partner = companion && residents.find(r => r.actor.id === companion);
+  const cheering = figure.approach?.lift;
+  let expression = emotion(view);
+  if (asleep || gesture === 'bow' && amount > .5) expression = 'sleep';
+  else if (petting?.smile || figure.wave || cheering || outing?.kind === 'stretch') expression = 'grin';
+  else if (company?.joy || outing?.again || outing?.caught || outing?.kind === 'sway') expression = 'joy';
+  else if (figure.familySunbath) expression = figure.familySunbath.lift > .5 ? 'grin' : 'gaze';
+  else if (eating && Math.floor(time * 3.5) % 2) expression = 'chew';
+  else if (outing?.kind === 'yawn') expression = 'sleepy';
+  else if (outing?.kind === 'hum') expression = 'hum';
+  else if (outing?.kind === 'roll' || outing?.kind === 'sky') expression = 'surprise';
+  else if (['slip', 'snag'].includes(outing?.kind)) expression = outing.age >= 5 ? 'shy' : 'surprise';
+  else if (gesture === 'fruit' || actor === parent?.child || outing?.kind === 'peek') expression = 'gaze';
+
+  const glance = c.inspectKind === 'flower' && c.action === 'inspect' && world.flowers.find(f => f.id === c.inspectFlowerId);
+  const subject = sharing?.flower || glance || (c.action === 'chop' && c.cutTarget)
+    || (c.action === 'gather' && c.gatherTarget) || shelter?.target;
+  const facing = moving ? figure.pose.facing : outing?.facing || shelter?.facing || mealPose(view)?.facing || c.facing;
+  let yaw = directions[facing] ?? 0;
+  if (!moving) {
+    if (petting || figure.wave || figure.familySunbath || cheering || asleep || view.treasures?.viewing) yaw = 0;
+    else if (partner) yaw = Math.atan2(partner.x - x, partner.z - z);
+    else if (subject && (subject.x !== c.x || subject.y !== c.y)) yaw = Math.atan2(subject.x + .5 - x, subject.y + .5 - z);
+    else if (social.response && !c.carrying) yaw = 0;
+  }
+  const shaking = shelter?.kind === 'shake' || c.action === 'shake';
+  if (shaking) yaw += Math.sin(time * 14) * .36;
+  return { resident, view, time, reduced, moving, asleep, eating, sharing, petting, gesture, amount, company,
+    expression, yaw, outing, umbrella, shaking, inspecting: c.action === 'inspect' || !!sharing || shelter?.kind === 'look' };
+}
+
+// 一歩の途中の位相を補間位置から求め、速さを変えても足の運びを移動に追従させる。
+function animate(rig, frame, state) {
+  const { body, root, head } = rig;
+  const { resident, time, reduced, moving, asleep, petting, gesture, amount, expression, outing,
+    sharing, shaking, inspecting } = state;
+  const { x, z, actor, figure, size } = resident;
+  const c = actor.character;
+  const distance = Math.hypot(frame.camera.position.x - x, frame.camera.position.z - z);
+  const near = !frame.camera.isOrthographicCamera && distance < 9;
+  const delta = time - rig.lastTime;
+  const settle = delta > 0 && delta < .3 && !reduced ? 1 - Math.exp(-delta * 18) : 1;
+  // 全景写真と停止時の再描画は補間の履歴を進めない。
+  if (!frame.camera.isOrthographicCamera && (delta !== 0 || rig.tick !== frame.world.tick)) {
+    rig.heading += turn(state.yaw - rig.heading) * settle;
+    rig.lastTime = time;
+    rig.tick = frame.world.tick;
+  }
+  // 入口の縁に差しかかったところから敷き葉の高さまで緩やかに上げる。
+  const bed = frame.world.nests.find(n => n.leaves > 0 && Math.abs(n.x + .5 - x) < 1 && Math.abs(n.y + .5 - z) < 1);
+  const bedding = bed ? 1 - THREE.MathUtils.smoothstep(Math.hypot(bed.x + .5 - x, bed.y + .5 - z), .45, 1) : 0;
+  root.position.set(x, .06 * bedding, z);
+  root.rotation.y = frame.camera.isOrthographicCamera ? state.yaw : rig.heading;
+  root.scale.setScalar(size);
+  const phase = time * 2.35 + actor.id;
+  const breath = reduced ? 0 : Math.sin(phase * (asleep ? .8 : 1));
+  const step = moving ? Math.PI * 2 * (figure.pose.x + figure.pose.y) : 0;
+  const slide = Math.sin(step);
+  const bounce = (figure.approach?.bounce ?? 0) / 40 + Math.abs(slide) * .045;
+  const lean = !moving && work.has(c.action) ? Math.sin(Math.min(1, c.actionTicks / (c.action === 'build' ? 24 : 12)) * Math.PI) : 0;
+  const stretch = !reduced && outing ? Math.sin(Math.min(1, ((outing.age ?? 0) + 1) / 10) * Math.PI) : 0;
+  const bow = gesture === 'bow' ? amount : 0;
+  const lift = outing?.kind === 'stretch' ? stretch : 0;
+  const tumble = outing?.kind === 'slip' ? .21 * stretch : 0;
+  const jump = !reduced && expression === 'joy' && !moving ? .065 * Math.max(0, Math.sin(phase * 2.2)) : 0;
+  body.position.set(0, bounce + jump, 0);
+  body.rotation.z = shaking ? Math.sin(time * 14) * .13 : outing?.kind === 'sway' ? Math.sin(phase) * .138 :
+    (bends[outing?.kind] ?? 0) * stretch + slide * .063;
+  const radius = (asleep ? .314 : .446) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
+  head.scale.set(.447, radius, asleep ? .493 : .441);
+  head.position.set(0, radius + (asleep ? .026 : .108), (bow + lean) * .058);
+  const lookDown = !moving && inspecting;
+  const sunward = !moving && (c.action === 'sunbathe' || outing?.kind === 'sky');
+  head.rotation.x = asleep ? -.32 : sunward ? -.51 : (lookDown ? .088 : -.24) + (bow + lean) * .48 + breath * .022;
+  head.rotation.y = -.21 * Math.sin(root.rotation.y);
+  head.rotation.z = petting ? -.098 * petting.lift : lookDown ? .075 : 0;
+  const light = (1 - frame.day) * c.light / 100;
+  const exhale = near && !reduced && seasonInfo(frame.world).key === 'winter'
+    ? ((phase * (asleep ? .8 : 1) + Math.PI * 1.5) % (2 * Math.PI)) / 2.7 : 0;
+  rig.face(expression, !reduced && (time + actor.id * .66) % 4.72 > 4.55, light, near, exhale);
+
+  const held = rig.props.update(state);
+  for (const { arm, foot, side } of rig.limbs) {
+    const swing = side * slide;
+    const up = moving ? Math.max(0, side * Math.cos(step)) : 0;
+    foot.scale.set(.106, .113, asleep ? .152 : .132);
+    foot.position.set(.135 * side, .11 + up * .099 + jump + bounce * .49, asleep ? -.35 : .04 + .164 * swing);
+    foot.rotation.x = asleep ? -.26 : -up * .37;
+    let ax = .338, ay = .404, az = .047;
+    let tx = .46, ty = .287, tz = .071 - swing * .119;
+    const wave = figure.wave?.right === (side > 0) ? figure.wave.lift : 0;
+    const high = lift || figure.approach?.lift || wave || (outing?.kind === 'scratch' && side === 1 ? stretch : 0);
+    if (asleep) {
+      ax = .23; ay = .248; az = .339;
+      tx = .197; ty = .186 + (side === -1 && gesture === 'pillow' ? amount * .078 : 0); tz = .456;
+    } else if (held && !wave || sharing || figure.familySunbath) {
+      ax = .272; az = .239;
+      tx = .104 + (held?.x ?? 0) * side;
+      ty = (held?.y ?? .35) - bounce - jump - .01;
+      tz = (held?.z ?? .51) - .027;
+    } else if (petting || outing?.kind === 'yawn') {
+      const reach = petting?.lift ?? stretch;
+      az += .235 * reach;
+      tx -= .157 * reach;
+      ty += .218 * reach;
+      tz += .322 * reach;
+    } else if (high) {
+      ay += .191 * high;
+      tx += .022 * high;
+      ty += .45 * high;
+      tz += .082 * high;
+    } else if (lean) {
+      ax = .248; az = .19;
+      tx = .278; ty += lean * (c.gatherSource === 'tree' ? .35 : -.143); tz = .48;
+    }
+    span(arm, side * ax, ay, az, side * tx, ty, tz, .073, .037);
+  }
+}
+
+export function createResidents(scene) {
+  const parts = modelParts();
+  const rigs = new Map();
+  function release(rig) {
+    rig.props.dispose();
+    rig.dispose();
+    rigs.delete(rig.actor);
+  }
+  function update(frame) {
+    const umbrellas = leafUmbrellas(frame.world, frame.layout.figures ?? []);
+    const current = new Set(frame.residents.map(r => r.actor));
+    for (const rig of rigs.values()) if (!current.has(rig.actor)) release(rig);
+    for (const resident of frame.residents) {
+      const { actor, x, z } = resident;
+      let rig = rigs.get(actor);
+      const visible = frame.camera.isOrthographicCamera ||
+        Math.hypot(frame.center.x - x, frame.center.z - z) <= frame.range + 2;
+      if (!visible) {
+        if (rig) rig.root.visible = false;
+        continue;
+      }
+      if (!rig) {
+        rig = createPikarin(parts, actor);
+        rig.actor = actor;
+        rig.props = createProps(parts, rig);
+        rig.heading = directions[actor.character.facing] ?? 0;
+        rig.lastTime = -Infinity;
+        rigs.set(actor, rig);
+        scene.add(rig.root);
+      }
+      rig.root.visible = true;
+      animate(rig, frame, posture(frame, resident, umbrellas.get(actor.id)));
+    }
+  }
+  function dispose() {
+    for (const rig of rigs.values()) release(rig);
+    parts.dispose();
+  }
+  return { update, dispose };
+}

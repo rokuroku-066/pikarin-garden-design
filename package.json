@@ -10,6 +10,8 @@
     "dev": "node scripts/serve.mjs",
     "test": "node --test tests/unit/*.test.js tests/integration/*.test.js",
     "test:longrun": "node --test tests/longrun/*.test.js",
-    "test:browser": "node tests/visual/browser-check.mjs"
+    "test:browser": "npm run test:browser:3d && npm run test:browser:flat",
+    "test:browser:3d": "node --test tests/visual/three-check.mjs",
+    "test:browser:flat": "node tests/visual/browser-check.mjs"
   }
 }

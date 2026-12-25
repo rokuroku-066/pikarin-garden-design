@@ -1,0 +1,390 @@
+import * as THREE from '../../vendor/three.module.js';
+import { hashString } from '../../core/random.js';
+import { clamp } from '../../core/config.js';
+import { CREEK_DEPTH } from '../../simulation/landscape.js';
+import { seasonInfo } from '../../simulation/time.js';
+import { isSnowing } from '../../simulation/seasons.js';
+import { hash } from '../pixels.js';
+import { seasonBlend } from '../seasons.js';
+import { PATH_WEAR } from '../path-clover.js';
+import { moonlight } from '../moonlight.js';
+import { createGroundDetails } from './meadow-details.js';
+
+// 池・浅瀬・水たまり・溝は同じ高さの水面と土の交線を岸にする。
+// 草も同じ標高を読む。地図の外には調査対象のない草地が続く。
+const SUB = 4;
+const WATER = -.025;
+const EXTENT = 42;
+const grassColors = [0x70964d, 0x518550, 0xbbaa54, 0x979275];
+const soil = new THREE.Color(0x9a7553);
+const gravel = new THREE.Color(0x598283);
+const snow = new THREE.Color(0xe5f1ff);
+const dry = new THREE.Color(0xb89957);
+
+function grainTexture() {
+  const n = 512;
+  const data = new Uint8Array(n * n * 4);
+  // 繰り返しの境目をまたいで低周波の色むらと細かい土の粒を重ねる。
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+    let value = 180;
+    for (let scale = 1; scale <= 64; scale *= 4) {
+      const i = Math.floor(x / scale), j = Math.floor(z / scale);
+      const wrap = n / scale, u = x / scale - i, v = z / scale - j;
+      const a = hash(i, j), b = hash((i + 1) % wrap, j);
+      const c = hash(i, (j + 1) % wrap), d = hash((i + 1) % wrap, (j + 1) % wrap);
+      const noise = ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v) / 4294967296;
+      value += (noise - .5) * (scale === 1 ? 143 : 70);
+    }
+    const index = (z * n + x) * 4;
+    data[index] = data[index + 1] = data[index + 2] = Math.min(255, value);
+    data[index + 3] = 255;
+  }
+  // 遠ざかって草の立体を減らしても、草房の葉の筋と根元の陰を残す。
+  // αに入れておき、茶色い道と水面には使わない。
+  for (let i = 0; i < 23000; i++) {
+    const h = hash(i, 41), x = h % n, z = (h >>> 10) % n;
+    const angle = h * .001, length = 4 + (h >>> 19) % 11;
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    for (let j = 0; j < length; j++) {
+      const u = (x + Math.floor(j * dx) + n) % n, v = (z + Math.floor(j * dz) + n) % n;
+      data[(v * n + u) * 4 + 3] = 53 + 202 * j / length;
+    }
+  }
+  const texture = new THREE.DataTexture(data, n, n);
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function landscape(width, height, grain) {
+  const cols = (width + 2) * SUB + 1, rows = (height + 2) * SUB + 1;
+  const geometry = new THREE.PlaneGeometry(width + 2, height + 2, cols - 1, rows - 1);
+  geometry.rotateX(-Math.PI / 2).translate(width / 2, 0, height / 2);
+  const { position, uv } = geometry.attributes;
+  const color = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
+  geometry.setAttribute('color', color);
+  const samples = new Uint8Array(position.count * 4);
+  const field = new THREE.DataTexture(samples, cols, rows);
+  field.magFilter = field.minFilter = THREE.LinearFilter;
+  const base = new THREE.Color();
+  const tint = new THREE.Color();
+  const ground = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: grain, vertexColors: true }));
+  ground.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      diffuseColor.rgb *= 1. + (diffuseColor.a - .76) * vColor.a * .92;
+    `);
+  };
+  ground.receiveShadow = true;
+  // 周囲は同じ地色と繰り返し模様で遠景に溶かす。水域は複製しない。
+  const rim = new THREE.PlaneGeometry(1, 1, 3, 3).rotateX(-Math.PI / 2);
+  const xs = [-EXTENT, -.8, width + .8, width + EXTENT];
+  const zs = [-EXTENT, -.8, height + .8, height + EXTENT];
+  for (let i = 0; i < 16; i++) {
+    const x = xs[i % 4], z = zs[Math.floor(i / 4)];
+    rim.attributes.position.setXYZ(i, x, -.015, z);
+    rim.attributes.uv.setXY(i, x / 5, z / 5);
+  }
+  // 3×3面の中央だけを除き、池の底を覆わない。
+  const faces = Array.from(rim.index.array);
+  faces.splice(4 * 6, 6);
+  rim.setIndex(faces);
+  const border = new THREE.Mesh(rim, new THREE.MeshLambertMaterial({ map: grain }));
+  border.receiveShadow = true;
+  const count = width * height, stride = 8;
+  const data = new Float32Array((count + 1) * stride);
+  data.set([.52, .48, 0, 0, 0, 0, 0, 0], count * stride);
+  const bedding = new Float32Array(count);
+  const index = (x, z) => (x < 0 || x >= width || z < 0 || z >= height ? count : x + z * width) * stride;
+  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / 5, position.getZ(i) / 5);
+  let previousSeed;
+  const variation = new Float32Array(position.count);
+  const hollows = new Float32Array(position.count);
+  const dirty = new Uint8Array(count);
+  let previousColor, previousSnow;
+  function update(world, seed, season) {
+    const cover = world.seasons.snow;
+    const blend = Math.round(seasonBlend(season.progress) * 100) / 100;
+    const code = season.index + blend;
+    const all = previousSeed !== seed || previousColor !== code || previousSnow !== cover;
+    if (previousSeed !== seed) {
+      for (let i = 0; i < variation.length; i++) {
+        variation[i] = hash(i % cols, Math.floor(i / cols), seed) / 4294967296 - .5;
+        // 雨量は一マス単位。表面のくぼみはマスの境界を越えて連続させる。
+        const x = i % cols / 6, z = Math.floor(i / cols) / 6;
+        const a = Math.floor(x), b = Math.floor(z);
+        const u = THREE.MathUtils.smoothstep(x - a, 0, 1), v = THREE.MathUtils.smoothstep(z - b, 0, 1);
+        hollows[i] = ((hash(a, b, seed) * (1 - u) + hash(a + 1, b, seed) * u) * (1 - v)
+          + (hash(a, b + 1, seed) * (1 - u) + hash(a + 1, b + 1, seed) * u) * v) / 4294967296 - .5;
+      }
+      previousSeed = seed;
+    }
+    previousColor = code;
+    previousSnow = cover;
+    base.setHex(grassColors[season.index]).lerp(tint.setHex(grassColors[(season.index + 1) % 4]), blend);
+    border.material.color.copy(base).multiplyScalar(.72).lerp(snow, cover);
+    dirty.fill(0);
+    bedding.fill(0);
+    // 寝床の敷き葉を押し上げないよう、周りの草までなだらかに低くする。
+    for (const nest of [...world.nests, ...world.abandonedNests]) {
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const at = index(nest.x + dx, nest.y + dz) / stride;
+        if (at < count) bedding[at] = Math.max(bedding[at], 1 - .33 * (dx * dx + dz * dz));
+      }
+    }
+    let changed = all;
+    for (let i = 0; i < count; i++) {
+      const t = world.tiles[i], at = i * stride;
+      const creek = world.landscape.channels[i];
+      const water = t.terrain === 'water' ? 1 : t.shallow;
+      // 比較も格納も同じ精度にして、毎フレームの地表再構築を避ける。
+      if (!all && data[at] === Math.fround(t.grass) && data[at + 1] === Math.fround(t.moisture)
+        && data[at + 2] === Math.fround(t.wear) && data[at + 3] === Math.fround(water)
+        && data[at + 4] === Math.fround(t.puddle) && data[at + 5] === Math.fround(creek)
+        && data[at + 6] === bedding[i] && data[at + 7] === Math.fround(t.shade)) continue;
+      data[at] = t.grass;
+      data[at + 1] = t.moisture;
+      data[at + 2] = t.wear;
+      data[at + 3] = water;
+      data[at + 4] = t.puddle;
+      data[at + 5] = creek;
+      data[at + 6] = bedding[i];
+      data[at + 7] = t.shade;
+      dirty[i] = 1;
+      changed = true;
+    }
+    if (!changed) return;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), z = position.getZ(i);
+      const left = Math.floor(x - .5), top = Math.floor(z - .5);
+      const a = index(left, top), b = index(left + 1, top);
+      const c = index(left, top + 1), d = index(left + 1, top + 1);
+      if (!all && !dirty[a / stride] && !dirty[b / stride] && !dirty[c / stride] && !dirty[d / stride]) continue;
+      const u = x - .5 - left, v = z - .5 - top;
+      const sample = k => (data[a + k] * (1 - u) + data[b + k] * u) * (1 - v)
+        + (data[c + k] * (1 - u) + data[d + k] * u) * v;
+      const noise = variation[i], grass = sample(0), moisture = sample(1);
+      const cell = index(Math.floor(x), Math.floor(z));
+      const channel = data[cell + 5];
+      const creek = channel >= CREEK_DEPTH ? clamp((sample(5) / channel - .58) * 4) : 0;
+      const wear = data[cell + 2] > PATH_WEAR ? sample(2) : 0;
+      const path = clamp((wear + Math.min(wear, .15) * noise - .07) * 3.1);
+      const pond = clamp((sample(3) - .29 + noise * .13) * 1.55);
+      // 地表の水量が増えても、水たまりの間に湿った草や土を残す。
+      const damp = sample(4);
+      const puddle = data[cell + 4] > .035
+        ? clamp((damp * .56 + hollows[i] + noise * .34 - .54) * 4) : 0;
+      const wet = Math.max(pond, puddle, data[cell + 4] > .05 ? creek : 0);
+      const dirt = Math.max(path, creek, clamp(pond * 3), clamp(wet * .84), clamp(.44 - grass * 1.4));
+      const bed = sample(6), shade = sample(7);
+      const growth = clamp((.32 + grass) * (1 - dirt) * (1 - cover * .92) * clamp(1 - bed * 1.8));
+      const level = -.002 + noise * .022 - pond * .25 - Math.max(0, wet - pond) * .07;
+      position.setY(i, level);
+      tint.copy(base).lerp(dry, clamp((.48 - moisture) * 2.2)).lerp(soil, dirt)
+        .lerp(gravel, pond).multiplyScalar((.81 + noise * .36) * (1 - wet * .26));
+      tint.lerp(snow, cover * (1 - wet) * (1 - path * .5));
+      tint.multiplyScalar((1 - .37 * shade) * (1 - bed * .57) * (1 - .23 * damp));
+      color.setXYZW(i, tint.r, tint.g, tint.b, growth);
+      samples[i * 4] = Math.round(growth * 255);
+      samples[i * 4 + 1] = Math.round(clamp(.5 - moisture) * 255);
+      samples[i * 4 + 2] = Math.round(clamp(level + .5) * 255);
+      samples[i * 4 + 3] = Math.round(shade * 255);
+    }
+    field.needsUpdate = true;
+    position.needsUpdate = color.needsUpdate = true;
+    geometry.computeVertexNormals();
+  }
+  return { ground, border, field, base, update };
+}
+
+// 横に並べた草房の位置はワールド座標に固定。範囲から出た株だけを反対側へ回す。
+function meadow(field, base, clock) {
+  const span = 21;
+  const geometry = new THREE.InstancedBufferGeometry();
+  const total = span * span * 88;
+  const roots = new Float32Array(total * 4);
+  for (let i = 0; i < total; i++) {
+    const h = hash(i % 5 < 3 ? i : i - i % 5, 621), v = hash(i, 371);
+    roots[i * 4] = (h & 65535) / 65536 * span;
+    roots[i * 4 + 1] = (h >>> 16) / 65536 * span;
+    roots[i * 4 + 2] = .66 + (v & 65535) / 65536;
+    roots[i * 4 + 3] = (v >>> 16) / 65536 * 6.283;
+  }
+  geometry.setAttribute('blade', new THREE.InstancedBufferAttribute(roots, 4));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -.028, 0, 0, .028, 0, 0, -.02, .56, .025, .02, .56, .025, 0, 1, .103,
+  ], 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(Array(5).fill([0, 1, 0]).flat(), 3));
+  geometry.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  geometry.instanceCount = total;
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  const origin = new THREE.Vector2();
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      groundField: { value: field }, shade: { value: base }, origin: { value: origin }, clock,
+    });
+    shader.vertexShader = `
+      attribute vec4 blade;
+      uniform sampler2D groundField;
+      uniform vec3 shade;
+      uniform vec2 origin;
+      uniform float clock;
+      varying vec3 grassTint;
+    ` + shader.vertexShader.replace('#include <begin_vertex>', `
+      // 近景は細く密な草、遠景には広い範囲に散らした草房を使う。
+      float farBlade = step(.71, fract(blade.x * 13.75 + blade.y * 5.04));
+      float span = ${span}.0 * (1. + farBlade);
+      vec2 center = origin + ${span / 2};
+      vec2 offset = mod(blade.xy * (1. + farBlade) - center + span * .5, span) - span * .5;
+      vec2 root = offset + center;
+      vec2 uvGround = (root * ${SUB}.0 + ${SUB}.5) / vec2(textureSize(groundField, 0));
+      vec4 meadow = texture2D(groundField, uvGround);
+      float wind = sin(root.x * 1.35 + root.y * .83 - clock * 1.7);
+      float height = position.y;
+      float patchNoise = sin(root.y * 2.74 + root.x * 1.45) * cos(root.x * 2.81 - root.y * 1.64);
+      float strength = patchNoise * .5 + 1.;
+      float edge = length(offset) + patchNoise + blade.z;
+      float rim = 1. - smoothstep(.155 * span, .5 * span, edge);
+      float size = meadow.r * blade.z * strength * rim * (1. + .26 * farBlade);
+      float broad = step(.926, fract(blade.x * 9.3 + blade.y * 7.6));
+      float turn = blade.w;
+      vec2 tilt = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xz * (1. + 1.52 * broad + .45 * farBlade);
+      tilt.x += (wind * .047 + .024 * sin(root.y * 4. - clock * 2.)) * height * height;
+      vec3 transformed = vec3(root.x + tilt.x * size, meadow.b - .51 + height * (.246 - .126 * broad) * size, root.y + tilt.y * size);
+      vec3 green = mix(shade, vec3(.52,.37,.104), meadow.g * 1.65);
+      green = mix(green, green * vec3(.57,.83,.8), broad);
+      grassTint = green * (.21 + height * 1.37) * (.55 + blade.z * .39)
+        + vec3(.054,.047,.014) * height * height;
+      grassTint *= 1. - meadow.a * .39;
+    `);
+    shader.fragmentShader = 'varying vec3 grassTint;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= grassTint;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;');
+  };
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  return { mesh, update({ center, camera, range }) {
+    origin.set(center.x - span / 2, center.z - span / 2);
+    mesh.visible = !camera.isOrthographicCamera;
+    geometry.instanceCount = range > 22 ? Math.floor(total / 3) : total;
+  } };
+}
+
+function waterSurface(width, height, grain, clock) {
+  const geometry = new THREE.PlaneGeometry(width, height);
+  geometry.rotateX(-Math.PI / 2).translate(width / 2, WATER, height / 2);
+  const material = new THREE.MeshLambertMaterial({ color: 0x357e78, transparent: true, depthWrite: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  const moon = new THREE.Vector4(), resident = new THREE.Vector4();
+  const sky = new THREE.Vector3(), sunDirection = new THREE.Vector3();
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      grain: { value: grain }, moon: { value: moon }, resident: { value: resident },
+      sky: { value: sky }, sunDirection: { value: sunDirection }, clock,
+    });
+    shader.vertexShader = 'varying vec2 waterPos;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n waterPos = position.xz;');
+    shader.fragmentShader = `
+      varying vec2 waterPos;
+      uniform vec4 resident, moon;
+      uniform vec3 sky, sunDirection;
+      uniform float clock;
+      uniform sampler2D grain;
+    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec2 uv = waterPos * vec2(.037,.104);
+      float ripple = texture2D(grain, uv + vec2(clock * .008,0.), 1.5).r
+        + texture2D(grain, uv * .66 - vec2(0., clock * .013), 1.5).g - 1.41;
+      vec2 slope = vec2(sin(waterPos.x * 5.5 + clock) * .018 + ripple * .091,
+        cos(waterPos.y * 13. - clock * 2.5) * .016 + ripple * .079);
+      if (sky.y > 0.) {
+        vec2 drop = waterPos * 1.6;
+        float phase = texture2D(grain, floor(drop) * .057).r * 13.;
+        float age = fract(clock * 1.8 + phase);
+        float ring = length(fract(drop) - .5 + .15 * vec2(sin(phase),cos(phase))) - age * .35;
+        slope.y += .16 * (1. - age) * exp(-ring * ring * 870.);
+      }
+      vec3 p = vec3(waterPos.x, ${WATER}, waterPos.y);
+      vec3 incident = isOrthographic ? vec3(0., -1., 0.) : normalize(p - cameraPosition);
+      vec3 ray = reflect(incident, normalize(vec3(slope.x,1.,slope.y)));
+      float fresnel = pow(1. - clamp(ray.y, 0., 1.), 3.);
+      float cloud = smoothstep(.65, .79, texture2D(grain, ray.xz * .29 + uv * .055, 2.5).r);
+      vec3 reflected = mix(vec3(.015,.031,.075), vec3(.16,.31,.48) + .41 * cloud, sky.x);
+      float glint = pow(max(0., dot(ray, sunDirection)), 140.);
+      reflected += vec3(1., .91, .73) * glint * sky.x * sky.z * 3.6;
+      if (moon.w > 0.) {
+        vec2 d = waterPos - moon.xy + slope * vec2(3., 6.);
+        float shape = sqrt(max(0., .34 - d.y * d.y));
+        float phase = moon.z > 0. ? d.x : -d.x;
+        float lit = smoothstep(-.04,.04, phase - (1. - abs(moon.z) * 2.) * shape);
+        lit *= 1. - smoothstep(.55,.6,length(d));
+        reflected += vec3(.67,.82,1.) * moon.w * (lit * 3. + .46 / (1. + dot(d,d)));
+      }
+      // 反射光線と追従中の子の丸い体との交差。二度目の庭の描画は不要。
+      vec3 delta = resident.xyz - p;
+      float along = dot(delta, ray);
+      float distance2 = max(0., dot(delta, delta) - along * along);
+      if (along > 0. && resident.w > 0.) {
+        float silhouette = 1. - smoothstep(.67,1.,distance2 / (resident.w * resident.w));
+        reflected = mix(reflected, vec3(1.,.71,.24) * (.65 + .38 * sky.x), silhouette);
+      }
+      outgoingLight = mix(outgoingLight, reflected, .49 + fresnel * .48);
+      diffuseColor.a = .55 + fresnel * .38;
+      #include <opaque_fragment>
+    `);
+  };
+  return { mesh, update({ world, day, residents, arc, altitude, clear }) {
+    const light = moonlight(world);
+    moon.set(0, 0, 0, 0);
+    if (light?.x != null) moon.set(light.x + .5, light.y + .5,
+      light.fraction * (light.waxing ? 1 : -1), light.strength);
+    sky.set(day, Number(world.weather === 'rain' && !isSnowing(world)), clear);
+    const rise = Math.max(.1, altitude);
+    sunDirection.set(Math.sin(arc) * .86, .66 + rise, -.23 + .56 * rise).normalize();
+    const subject = residents.find(r => r.figure.focused);
+    if (subject) resident.set(subject.x, subject.size * .52, subject.z, subject.size * .46);
+    else resident.set(0, 0, 0, 0);
+  } };
+}
+
+export function createGround(scene) {
+  const grain = grainTexture();
+  const clock = { value: 0 };
+  const details = createGroundDetails(scene, clock);
+  let terrain, grass, water, previous, tick;
+  const meshes = [];
+  function update(frame) {
+    const { world, time } = frame;
+    if (!terrain) {
+      terrain = landscape(world.width, world.height, grain);
+      grass = meadow(terrain.field, terrain.base, clock);
+      water = waterSurface(world.width, world.height, grain, clock);
+      meshes.push(terrain.ground, terrain.border, grass.mesh, water.mesh);
+      scene.add(...meshes);
+    }
+    if (previous !== world || tick !== world.tick) {
+      terrain.update(world, hashString(world.config.seed), seasonInfo(world));
+      previous = world;
+      tick = world.tick;
+    }
+    clock.value = time;
+    grass.update(frame);
+    water.update(frame);
+    details.update(frame);
+  }
+  function dispose() {
+    details.dispose();
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    terrain?.field.dispose();
+    grain.dispose();
+  }
+  return { update, dispose };
+}

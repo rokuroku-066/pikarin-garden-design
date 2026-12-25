@@ -1,8 +1,8 @@
 # ぴかりんの箱庭
 
-1匹のぴかりんと出会い、やがて家族や群れが暮らし始める、PCブラウザ専用の2Dドット絵の箱庭です。ぴかりんが木の実を探し、葉や小枝を運んで寝床を作る様子を見守れます。
+1匹のぴかりんと出会い、やがて家族や群れが暮らし始める、PCブラウザ専用の3Dの箱庭です。草の間から木の実を探す様子や、葉や小枝を運んで寝床を作る手元を、好きな角度から見守れます。
 
-庭は48×36マス。季節は6日ごとに変わります。
+庭は48×36マス。季節は6日ごとに変わります。庭の描画にはWebGL 2と同梱の[Three.js](src/vendor/THREE-LICENSE.txt)を使います。WebGL 2が使えないときは平面表示に切り替わります。
 
 ## 起動
 
@@ -26,7 +26,7 @@ Chromeで[箱庭を開き](http://127.0.0.1:4173/)、初期設定を選んで「
 
 雨の降っていない朝には、実がたくさんついた果樹に小鳥がやって来ます。小鳥が遠くの草地にも実を運びます。そこで木が育ち、ぴかりんが実を見つけると、仲間もその場所へ食べに行けるようになります。
 
-地面のドラッグで自由に移動し、顔のボタンで追従に戻ります。「全景」で庭を見渡せます。一時停止中に予約した操作は再開時に判定します。
+地面を左ドラッグすると自由に移動できます。3D表示では右ドラッグで視点を回し、ホイールで距離を調節できます。顔のボタンで追従に戻り、「観察」で目線を下げ、「全景」で真上から庭を見渡せます。一時停止中に予約した操作は再開時に判定します。
 
 「•••」から「自動観察」を選ぶと、仲間の遊びや来訪者、建築中の様子をカメラが追います。庭をクリックするか Esc キーで元の子に戻ります。
 
@@ -76,17 +76,18 @@ npm.cmd install --prefix test-results/browser --no-save playwright
 npm.cmd run test:browser
 ```
 
-試験ごとに `test-results/visual/results.json` を上書きし、スクリーンショットを同じフォルダーに保存します。
+`npm.cmd run test:browser:3d` はWebGL 2で開始・視点操作・調査・四季・撮影・再開を確認し、画像を `test-results/three-visual/` に保存します。`npm.cmd run test:browser:flat` はWebGLを無効にして平面表示の試験を行い、`test-results/visual/results.json` と同じフォルダーの画像を更新します。`test:browser` は両方を順に実行します。
 
 | 環境変数 | 用途 |
 |---|---|
 | `CHROME_PATH` | Chromeが自動検出されない場合に実行ファイルの絶対パスを指定 |
-| `VISUAL_PORT` | 試験用サーバーのポートを変更（既定は4186） |
+| `THREE_PORT` | 3D試験用サーバーのポートを変更（既定は4192） |
+| `VISUAL_PORT` | 平面表示の試験用サーバーのポートを変更（既定は4186） |
 | `VISUAL_FILTER` | [試験名](tests/visual/browser-check.mjs)に指定した文字列を含むケースだけを実行 |
 
 庭の調査と交流に絞って確認する例です。最後に絞り込みを解除します。
 
 ```powershell
 $env:VISUAL_FILTER = '庭の調査と交流'
-try { npm.cmd run test:browser } finally { Remove-Item Env:VISUAL_FILTER }
+try { npm.cmd run test:browser:flat } finally { Remove-Item Env:VISUAL_FILTER }
 ```
