@@ -1,15 +1,54 @@
 import * as THREE from '../../vendor/three.module.js';
 import { clamp } from '../../core/config.js';
+import { actorView } from '../../simulation/actors.js';
+import { isWalkable } from '../../simulation/spatial.js';
+import { shelterPose } from '../../character/shelter-pose.js';
+import { flowerTip } from './grove.js';
 
 // 2Dの重なり回避は原画の幅に合わせてある。移動経路はそのままに、回避量だけを立体の幅に合わせる。
 const SHIFT_SCALE = 22;
-export function residentPositions(world, layout) {
+
+// 眺める株が変わっても立ち位置は保つ。足元を置ける側を幹の手前から探す。
+function shelterOffset(world, c, figure, size) {
+  if (c.intent !== 'shelter' || !c.target || c.path.length) return;
+  const tree = world.trees.find(t => t.x === c.x && t.y === c.y);
+  if (!tree) return;
+  const side = figure.shift < 0 ? -1 : 1;
+  const room = size * .46 + .38 * tree.growth;
+  const approach = 1 - clamp(Math.hypot(figure.position.x - tree.x, figure.position.y - tree.y));
+  let fallback;
+  for (const dz of [1, -1]) for (const dx of [side, -side]) {
+    const x = tree.x + .5 + figure.shift / SHIFT_SCALE + dx * room * .46;
+    const z = tree.y + .5 + dz * room * .89;
+    if (!isWalkable(world, Math.floor(x), Math.floor(z))) continue;
+    const offset = { x: dx * room * .46 * approach, z: dz * room * .89 * approach };
+    fallback ??= offset;
+    if (!world.flowers.some(f => Math.hypot(f.x + .5 - x, f.y + .5 - z) < size * .6)) return offset;
+  }
+  return fallback;
+}
+
+export function residentPositions(world, layout, previous, elapsed) {
   const actors = new Map(world.characters.map(actor => [actor.id, actor]));
-  return (layout.figures ?? []).map(figure => ({
-    figure, actor: actors.get(figure.id), size: 1.65 * figure.scale,
-    x: figure.position.x + .5 + figure.shift / SHIFT_SCALE,
-    z: figure.position.y + .5 + figure.shiftY / SHIFT_SCALE,
-  }));
+  return (layout.figures ?? []).map(figure => {
+    const size = 1.65 * figure.scale;
+    const x = figure.position.x + .5 + figure.shift / SHIFT_SCALE;
+    const z = figure.position.y + .5 + figure.shiftY / SHIFT_SCALE;
+    const actor = actors.get(figure.id);
+    let offset = shelterOffset(world, actor.character, figure, size);
+    // 雨がやんだ瞬間にも足元と追従先が飛ばないよう、位置補正だけを戻す。
+    const from = previous?.find(r => r.actor === actor)?.offset;
+    if (from && elapsed >= 0) {
+      const dx = (offset?.x ?? 0) - from.x, dz = (offset?.z ?? 0) - from.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > elapsed / 360) {
+        const t = elapsed / 360 / distance;
+        offset = { x: from.x + dx * t, z: from.z + dz * t };
+      }
+    }
+    return { figure, actor, size, offset,
+      x: clamp(x + (offset?.x ?? 0), 0, world.width), z: clamp(z + (offset?.z ?? 0), 0, world.height) };
+  });
 }
 
 // 季節写真と全景では北を上に固定。地図上の画素から同じ地点へ戻せる。
@@ -37,10 +76,20 @@ export function mapLayout(world, layout, placement) {
     characterBounds: figures.find(f => f.focused)?.bounds };
 }
 
+// 雨宿り中の視線と同じ株を使い、通常の方角から近い側に回り込む。
+function shelterFlower(world, subject) {
+  if (subject.figure.pose?.moving || subject.actor.character.action !== 'shelter') return;
+  const look = shelterPose(actorView(world, subject.actor));
+  if (look?.subject !== 'flower') return;
+  const flower = world.flowers.find(f => f.x === look.target.x && f.y === look.target.y);
+  return flower && flowerTip(flower);
+}
+
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 100);
   let tourCenter;
   let closeUp;
+  let glance;
   return (frame, view, width, height) => {
     const { layout, focus, residents, reduced } = frame;
     const subject = residents.find(r => r.figure === focus);
@@ -59,8 +108,30 @@ export function createCamera() {
     let yaw = view.yaw ?? (view.preview ? -.36 : -.18);
     let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
     let aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
+    const watch = view.watch && !view.tour && !target && !view.zoom && view.yaw == null;
+    if (watch && !frame.gift && view.pitch == null) {
+      const tip = shelterFlower(frame.world, subject);
+      let dx = 0, dz = 0;
+      if (tip) {
+        const direction = Math.atan2(tip.x - subject.x, tip.z - subject.z);
+        yaw = direction + (direction > 0 ? -1 : 1) * .91;
+        dx = (tip.x - center.x) * .42;
+        dz = (tip.z - center.z) * .42;
+        pitch = .21;
+      }
+      if (!reduced && glance?.actor === subject.actor && frame.time >= glance.time) {
+        const t = 1 - Math.exp(-(frame.time - glance.time) * 2.8);
+        yaw = THREE.MathUtils.lerp(glance.yaw, yaw, t);
+        pitch = THREE.MathUtils.lerp(glance.pitch, pitch, t);
+        dx = THREE.MathUtils.lerp(glance.dx, dx, t);
+        dz = THREE.MathUtils.lerp(glance.dz, dz, t);
+      }
+      center.x += dx;
+      center.z += dz;
+      glance = { actor: subject.actor, time: frame.time, yaw, pitch, dx, dz };
+    } else glance = null;
     // 3マス先の株と手を同じ画角に入れ、顔も横から見える方向に回り込む。
-    if (frame.gift && view.watch && !view.tour && !target && !view.zoom && view.yaw == null) {
+    if (frame.gift && watch) {
       const { flower, side } = frame.gift;
       // 行動の進みはtick単位なので、フレームの間は視点だけをなめらかにする。
       let strength = frame.gift.strength;

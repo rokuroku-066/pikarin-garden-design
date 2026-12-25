@@ -68,7 +68,7 @@ export function createMeadow(field, base, clock, sub) {
   geometry.setIndex(indices);
   geometry.instanceCount = total;
   const atlas = tuftTexture();
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true });
   const center = new THREE.Vector2();
   const dew = { value: 0 };
   material.onBeforeCompile = shader => {
@@ -109,8 +109,8 @@ export function createMeadow(field, base, clock, sub) {
       leafUV = vec3((vec2(mod(group,4.),floor(group*.25)) + vec2(position.x + .5, height)) / vec2(4.,2.),
         (1. - single) * fract(blade.z * 13.8) - single * (.01 + height));
       vec3 green = mix(shade, vec3(.52,.37,.104), meadow.g * 1.65);
-      grassTint = green * (.37 + height * 1.38) * (.64 + blade.z * .27)
-        + vec3(.084,.073,.022) * height * height;
+      grassTint = green * (.46 + height * .92) * (.69 + blade.z * .21)
+        + vec3(.024,.047,.021) * height * height;
       grassTint *= 1. - meadow.a * .39;
     `);
     shader.fragmentShader = `
@@ -120,15 +120,17 @@ export function createMeadow(field, base, clock, sub) {
       uniform sampler2D tufts;
     ` + shader.fragmentShader
       .replace('#include <color_fragment>', `
-        vec4 tuft = texture2D(tufts, leafUV.xy, -1.33);
+        vec4 tuft = texture2D(tufts, leafUV.xy, -.35);
         if (leafUV.z < 0.) {
           float ridge = abs(fract(leafUV.x * 4.) - .5);
           tuft = vec4(.43 + .52 * ridge, .56, 0., 1.);
         }
-        if (tuft.a < .255) discard;
+        // 縮小時も葉の占める割合を残し、縁をマルチサンプルでなじませる。
+        if (tuft.a < .10) discard;
+        diffuseColor.a = smoothstep(.10,.61,tuft.a);
         vec3 bladeColor = mix(vec3(.63,.88,1.04),vec3(1.21,1.09,.75),tuft.g / tuft.a);
         float shine = tuft.b * dew * (.6 + .4 * leafUV.z);
-        diffuseColor.rgb *= grassTint * bladeColor * (.35 + 1.12 * tuft.r / tuft.a) + vec3(shine * 5.8);
+        diffuseColor.rgb *= grassTint * bladeColor * (.49 + .77 * tuft.r / tuft.a) + vec3(shine * 2.1);
       `)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;');
   };

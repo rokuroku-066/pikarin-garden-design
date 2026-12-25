@@ -23,10 +23,15 @@ function treasures(parts, owner, origin) {
     parts.oval(foot, wood[1], .303, .045, .303);
     stack.forEach((item, j) => {
       const p = offset(foot, [0, -.11, .11][j], .105 + j * .058, j ? -.04 : .09);
-      if (item.kind === 'stone') parts.oval(p, '#79cfdb', .17, .11, .135, 'berry');
+      if (item.kind === 'stone') parts.oval(p, '#ffffff', .17, .11, .135, 'stone');
       else parts.leaf(offset(p, -.17, -.062, 0), 1.4, .35, .4, .36,
         item.kind === 'leaf' ? '#aeca35' : item.color ?? '#ffb0c7');
-      item.beads?.forEach((bead, k) => parts.oval(offset(p, -.064 + k * .064, -.01, .12), bead.color, .034));
+      item.beads?.forEach((bead, k, all) => {
+        const x = (k - (all.length - 1) / 2) * .073;
+        const end = offset(p, x, -.054, .14);
+        parts.rod(offset(p, x, .018, .02), end, .009, wood[0]);
+        parts.oval(end, bead.color, .034);
+      });
     });
   });
 }

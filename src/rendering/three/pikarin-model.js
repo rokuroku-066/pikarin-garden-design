@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { coatTone, CHEEK_COLORS } from '../coat.js';
 import { hash } from '../pixels.js';
+import { pebble } from './botany.js';
 
 const Z = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -117,6 +118,7 @@ export function modelParts() {
     sphere: roundBody(),
     cornea: new THREE.SphereGeometry(1, 36, 24),
     oval: new THREE.SphereGeometry(1, 24, 16),
+    stone: pebble(),
     small: new THREE.SphereGeometry(1, 12, 8),
     plane: new THREE.PlaneGeometry(),
     hairs: coatFibers(),
@@ -138,18 +140,11 @@ export function modelParts() {
     glow: new THREE.SpriteMaterial({ map, color: 0xffbd46, opacity: .48, transparent: true,
       depthWrite: false, blending: THREE.AdditiveBlending }),
     light: new THREE.MeshBasicMaterial({ color: 0xffed9f }),
+    stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .24 }),
     glint: new THREE.MeshStandardMaterial({ color: 0xfffbf2, emissive: 0xc6c5c1, roughness: .24 }),
-    // 輪郭の産毛にもピントを合わせる。深度を書かないと遠景のぼかしが毛色を拾って二重に縁取る。
-    fuzz: new THREE.LineBasicMaterial({ color: 0xffe5af, transparent: true, opacity: .36 }),
     cocoa: new THREE.MeshStandardMaterial({ color: 0x4c2419, emissive: 0x210e06, roughness: .58 }),
     mouth: new THREE.MeshStandardMaterial({ color: 0xcc4a3a, emissive: 0x75211c, roughness: .78 }),
     tongue: new THREE.MeshStandardMaterial({ color: 0xff9181, emissive: 0xb25543, roughness: .73 }),
-  };
-  materials.fuzz.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying float edge;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n edge = abs(dot(normalize(normalMatrix * position), normalize(mvPosition.xyz)));');
-    shader.fragmentShader = 'varying float edge;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-      'diffuseColor.a *= 1.-smoothstep(.05,.35,edge);\n if(diffuseColor.a < .01) discard;\n #include <opaque_fragment>');
   };
   // 至近の花を照らす間も、口元の細い縁と舌が白く消えないようにする。
   for (const part of [materials.cocoa, materials.tongue, materials.mouth]) part.onBeforeCompile = shader => {
@@ -309,7 +304,7 @@ function warmCoat(parts, actor) {
       vec3 glow = totalEmissiveRadiance;
       outgoingLight -= glow;
       outgoingLight *= mix(vec3(1.),vec3(.67,.58,.49),down);
-      outgoingLight += glow * (.94 + .32*n.y - .24*n.x + .19*fuzz);
+      outgoingLight += glow * (1.12 + .42*n.y - .28*n.x + .16*fuzz) * mix(vec3(1.,1.17,1.34),vec3(.88,.69,.58),down);
       outgoingLight += mix(vec3(.12,.17,.28),vec3(.61,.41,.20),sunLevel) * rim * fuzz;
       // 手元の近い点光源や直射で黄色が白く飽和しないよう、高輝度域だけをなだらかに圧縮。
       vec3 excess = max(outgoingLight - .62,vec3(0.));
@@ -346,7 +341,7 @@ export function createPikarin(parts, actor) {
     shader.vertexShader = 'varying float flush;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n flush = position.z;');
     shader.fragmentShader = 'varying float flush;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight = min(outgoingLight,vec3(1.,.62,.33)); diffuseColor.a *= .85*smoothstep(.12,.54,flush);\n #include <opaque_fragment>');
+      'outgoingLight = min(outgoingLight,vec3(1.,.62,.33)); diffuseColor.a *= .84*smoothstep(.18,.98,flush);\n #include <opaque_fragment>');
   };
   root.add(body);
   body.add(head);
@@ -356,7 +351,18 @@ export function createPikarin(parts, actor) {
   ball.name = 'coat';
   ball.castShadow = true;
   ball.receiveShadow = true;
-  const hairs = new THREE.LineSegments(parts.geometry.hairs, materials.fuzz);
+  // 産毛は奥行きを保ち、あごに回り込むほど光を弱める。体内光は個体ごとに異なる。
+  const fuzz = new THREE.LineBasicMaterial({ transparent: true, opacity: .31 });
+  fuzz.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying float fiberLight;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      vec3 n = normalize(normalMatrix * position);
+      float edge = abs(dot(n, normalize(mvPosition.xyz)));
+      fiberLight = (1. - smoothstep(.05,.35,edge)) * (.2 + .8*smoothstep(-.78,.65,n.y));`);
+    shader.fragmentShader = 'varying float fiberLight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
+      'diffuseColor.a *= fiberLight;\n if(diffuseColor.a < .01) discard;\n #include <opaque_fragment>');
+  };
+  const hairs = new THREE.LineSegments(parts.geometry.hairs, fuzz);
   head.add(hairs);
   const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: materials.glow.map,
     color: 0xfffafa, transparent: true, depthWrite: false }));
@@ -381,6 +387,7 @@ export function createPikarin(parts, actor) {
   const rose = new THREE.Color(0xff8392);
   function face(expression, blink, light, close, exhale, frame, resident) {
     hairs.visible = close;
+    fuzz.color.set(0xffe5af).multiplyScalar(.12 + .88 * frame.day + .82 * light);
     mist.visible = close && exhale > 0 && exhale < 1;
     if (mist.visible) {
       mist.position.set(-.1 * exhale, .1 + .37 * exhale, 1.04 + .72 * exhale);
@@ -392,7 +399,8 @@ export function createPikarin(parts, actor) {
     glass.reflect(frame, resident);
     shade(root, head, limbs, light, frame.day);
     cheek.color.copy(blush).lerp(rose, ['shy', 'grin'].includes(expression) ? .63 : 0);
-    cheek.emissiveIntensity = light * .55;
+    cheek.emissive.copy(cheek.color);
+    cheek.emissiveIntensity = .12 * frame.day + light * .93;
   }
   function dispose() {
     root.removeFromParent();
@@ -400,6 +408,7 @@ export function createPikarin(parts, actor) {
     paws.dispose();
     glass.material.dispose();
     cheek.dispose();
+    fuzz.dispose();
     mist.material.dispose();
   }
   return { root, body, head, limbs, face, dispose };
