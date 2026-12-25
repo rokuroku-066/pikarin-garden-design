@@ -80,7 +80,7 @@ export function createSky(scene) {
   scene.add(ambient, sun, sun.target, heart, hand, rim);
   rim.target = sun.target;
   const weather = precipitation(scene);
-  const horizon = createHorizon(scene);
+  const horizon = createHorizon(scene, sun);
   const tint = new THREE.Color();
   return function update(frame) {
     const { camera, world, day, center, residents, arc, altitude, clear } = frame;

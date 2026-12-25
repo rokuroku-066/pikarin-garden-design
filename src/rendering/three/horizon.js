@@ -1,125 +1,160 @@
 import * as THREE from '../../vendor/three.module.js';
 import { seasonInfo } from '../../simulation/time.js';
-import { hash } from '../pixels.js';
+import { seasonBlend } from '../seasons.js';
+import { batch, fraction, point, radial, tau } from './botany.js';
 
-// 庭の外縁より遠いところに、葉が重なる林の稜線を三層置く。資源や調査対象は作らない。
-function ridge(width, height, row) {
-  const segments = 1024;
-  const strip = new THREE.PlaneGeometry(1, 1, segments, 7);
-  const vertices = strip.attributes.position;
-  const colors = [];
-  const noise = (i, size) => {
-    const k = Math.floor(i / size), t = (i % size) / size;
-    const a = hash(k, size, row * 1717), b = hash((k + 1) % (segments / size), size, row * 1717);
-    return (a + (b - a) * t * t * (3 - 2 * t)) / 4294967296;
-  };
-  for (let j = 0; j <= 7; j++) for (let n = 0; n <= segments; n++) {
-    const i = n % segments;
-    const angle = 2 * Math.PI * i / segments, u = j / 7;
-    const dx = Math.sin(angle), dz = Math.cos(angle);
-    const padding = 3 + row * 5 + 2.4 * noise(i, 32) + 2.7 * noise(i, 128);
-    const distance = Math.min((width / 2 + padding) / Math.abs(dx), (height / 2 + padding) / Math.abs(dz));
-    const fine = hash(i, j, 39) / 4294967296;
-    const crown = noise(i, 8) * .7 + noise(i, 16) * .8 + noise(i, 4) * .35 + fine * .2;
-    const high = (.7 + row * 2.1) * (.43 + noise(i, 64) * .93 + crown * .33) + crown * 1.46;
-    const radius = distance + (1 - Math.sin(u * Math.PI)) * 1.4 + fine * .31;
-    vertices.setXYZ(n + j * (segments + 1), width / 2 + radius * dx, high * (1 - u) - .4, height / 2 + radius * dz);
-    const value = (.48 + crown * .22 + fine * .26) * (1.14 - .55 * u);
-    colors.push(value * (1.14 - u * .5), value, value * (1 + u * .12));
+const foliage = [
+  [0x346339, 0x8eae3f], [0x1d553e, 0x6d9638], [0x98361d, 0xd8a539], [0x37534a, 0x937245],
+].map(pair => pair.map(c => new THREE.Color(c)));
+const snow = new THREE.Color(0xdfedf7);
+const up = point(0, 1, 0);
+
+// 株元を原点にして幹・枝と葉の房を一度だけ組み立てる。遠景の葉は折り目を残して面数を抑える。
+function plant(scene, tall) {
+  const wood = [], bark = [], leaves = [], colors = [], faces = [];
+  const random = (i, k) => fraction(tall ? 716 : 391, i, k);
+  function limb(a, b, radius) {
+    const direction = b.clone().sub(a).normalize();
+    const rotation = new THREE.Quaternion().setFromUnitVectors(up, direction);
+    const start = wood.length / 3, sides = radius > .03 ? 8 : 4;
+    for (let i = 0; i < sides; i++) {
+      const angle = tau * i / sides;
+      const p = point(Math.sin(angle), 0, Math.cos(angle)).applyQuaternion(rotation);
+      a.clone().addScaledVector(p, radius).toArray(wood, wood.length);
+      b.clone().addScaledVector(p, radius * .58).toArray(wood, wood.length);
+      const k = start + 2 * i, next = start + 2 * ((i + 1) % sides);
+      bark.push(k, next, k + 1, k + 1, next, next + 1);
+    }
   }
-  strip.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return strip;
+  function spray(tip, angle, radius, id) {
+    for (let j = 0; j < 10; j++) {
+      const k = id * 10 + j;
+      const turn = angle + j * 2.4, length = radius * (.63 + .61 * random(k, 1));
+      const rise = length * (random(k, 2) * 1.37 - .63), width = length * (.16 + .2 * random(k, 3));
+      const shade = (.62 + random(k, 4) * .48) * (.31 + tip.y * .9);
+      const twist = random(k, 5) - .5;
+      const at = leaves.length / 3;
+      for (const [t, side, lift, light] of [
+        [0, 0, 0, .46], [.35, -1, .13, .88], [.48, 0, .08, .93], [.38, 1, .14, 1.08],
+        [.74, -.78, .03, 1.07], [.71, .81, .04, 1.12], [1, 0, -.13, 1.22],
+      ]) {
+        const p = radial(tip, turn, t * length, rise * t + lift * length + side * width * twist);
+        radial(p, turn + Math.PI / 2, side * width, 0).toArray(leaves, leaves.length);
+        const value = light * shade;
+        colors.push(value * (.76 + .45 * t), value, value * (1.08 - .21 * t));
+      }
+      for (const i of [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 5, 3, 4, 6, 2, 2, 6, 5]) faces.push(at + i);
+    }
+  }
+  const root = point(0, -.035, 0);
+  const fork = tall ? point(.042, .32, -.013) : root;
+  const top = tall ? point(-.031, .74, -.03) : root;
+  if (tall) {
+    limb(root, fork, .045);
+    limb(fork, top, .031);
+  }
+  const limbs = tall ? 10 : 7;
+  for (let i = 0; i < limbs; i++) {
+    const angle = i * 2.4, level = i / limbs;
+    const start = fork.clone().lerp(top, level);
+    const reach = (tall ? .34 : .52) * (.63 + .67 * random(i, 5)) * (1 - level * .67);
+    const end = radial(start, angle, reach, (tall ? .085 : .24 + level * .49) + .16 * random(i, 6));
+    const joint = radial(start, angle + .28, reach * .61, (end.y - start.y) * .4);
+    limb(start, joint, tall ? .023 : .017);
+    limb(joint, end, .012);
+    for (let j = 0; j < (tall ? 4 : 2); j++) {
+      const turn = angle + j * 2.4;
+      const tip = radial(end, turn, tall ? .115 : .18, random(i, j) * .128);
+      limb(end, tip, .008);
+      spray(tip, turn, tall ? .183 : .41, i * 4 + j);
+    }
+  }
+  const stems = new THREE.BufferGeometry();
+  stems.setAttribute('position', new THREE.Float32BufferAttribute(wood, 3));
+  stems.setIndex(bark);
+  stems.computeVertexNormals();
+  const canopy = new THREE.BufferGeometry();
+  canopy.setAttribute('position', new THREE.Float32BufferAttribute(leaves, 3));
+  canopy.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  canopy.setIndex(faces);
+  canopy.computeVertexNormals();
+  const branches = batch(scene, stems, new THREE.MeshLambertMaterial(), 256);
+  const leaf = batch(scene, canopy, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 256);
+  let radius = 0, height = 0;
+  for (const vertices of [wood, leaves]) for (let i = 0; i < vertices.length; i += 3) {
+    radius = Math.max(radius, Math.hypot(vertices[i], vertices[i + 2]));
+    height = Math.max(height, vertices[i + 1]);
+  }
+  return { branches, leaf, radius, height };
 }
 
-// 地図の外にある林の手前に、低い茂みと光が抜ける樹冠を重ねる。
-// 山際が一直線に切れないよう、起伏や木の高さを周囲の株と共有する。
-function woodland(scene, width, height) {
-  const geometry = new THREE.IcosahedronGeometry(1, 1);
-  const colors = [];
-  const vertices = geometry.attributes.position;
-  const noise = (i, n) => hash(i, n, 716) / 4294967296;
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
-    const knot = noise(Math.round(x * 14 + z * 71), Math.round(y * 64));
-    const radius = .87 + knot * .27;
-    vertices.setXYZ(i, x * radius, y * radius, z * radius);
-    const v = (.33 + .44 * knot) * (.88 + .68 * y);
-    colors.push(v * (.94 + y * .16), v, v * (1.12 - y * .25));
+// 庭の四辺を囲む格子から株元をずらし、角でも林の密度が変わらないようにする。
+function woodland(width, height, trees, bushes) {
+  const plants = [];
+  for (const tall of [false, true]) {
+    const step = tall ? 4.6 : 1.84;
+    const reach = tall ? 21 : 10;
+    const group = tall ? trees : bushes;
+    for (let i = -reach; i < width + reach; i += step) for (let j = -reach; j < height + reach; j += step) {
+      const random = k => fraction(k, Math.round(i * 20), Math.round(j * 20));
+      const x = i + random(1) * step, z = j + random(2) * step;
+      const gap = Math.hypot(Math.max(0, -x, x - width), Math.max(0, -z, z - height));
+      if (gap < (tall ? 8.5 : 1.6) || gap > reach) continue;
+      const growth = THREE.MathUtils.smoothstep(gap, 1, reach);
+      const size = (tall ? 3.9 + growth * 3.6 : .64 + growth * 1.34) * (.57 + random(3) * .76);
+      const breadth = size * (.72 + .62 * random(4));
+      plants.push({ group, root: point(x, 0, z), scale: point(breadth, size, breadth),
+        halfHeight: group.height * size / 2, radius: group.radius * breadth,
+        bark: tall ? 0x624a34 : 0x656032, light: .65 + .55 * random(5), tone: random(7) * (tall ? .61 : 1),
+        turn: new THREE.Quaternion().setFromAxisAngle(up, tau * random(6)) });
+    }
   }
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const cutoff = { value: 1 };
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-  material.onBeforeCompile = shader => {
-    shader.uniforms.cutoff = cutoff;
-    shader.vertexShader = 'varying vec3 crown;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n crown = vec3((instanceMatrix * vec4(position,1.)).xz, -mvPosition.z);');
-    shader.fragmentShader = 'varying vec3 crown; uniform float cutoff;\n' + shader.fragmentShader.replace(
-      '#include <opaque_fragment>', `
-      if (crown.z < cutoff) discard;
-      vec2 p = crown.xy * 12.;
-      float breaks = sin(p.x) * sin(p.y) * cos(p.x*.68+p.y*.81);
-      outgoingLight *= .84 + .48*breaks + 3.6*smoothstep(.68,.94,breaks);
-      #include <opaque_fragment>`);
-  };
-  const trees = new THREE.InstancedMesh(geometry, material, 1536);
-  const transform = new THREE.Object3D(), color = new THREE.Color();
-  for (let i = 0; i < trees.count; i++) {
-    const layer = i % 3;
-    const angle = 2 * Math.PI * (i / trees.count + noise(i, 2) * .006);
-    const dx = Math.cos(angle), dz = Math.sin(angle);
-    const rise = 1.3 + Math.sin(13 * angle) * .31 + Math.cos(27 * angle) * .34;
-    const gap = layer * 3.2 + noise(i, 3) * 2.6 + 1.65;
-    const r = Math.min((width / 2 + gap) / Math.abs(dx), (height / 2 + gap) / Math.abs(dz));
-    const h = (.27 + layer * 1.55) * (rise + (noise(i, 4) - .5) * .68);
-    const diameter = (.61 + layer * .66) * (.72 + noise(i, 8) * .72);
-    transform.position.set(width / 2 + dx * r, h - .2, height / 2 + dz * r);
-    transform.scale.set(diameter, diameter * (.79 + noise(i, 6) * .6), diameter);
-    transform.rotation.y = angle;
-    transform.updateMatrix();
-    trees.setMatrixAt(i, transform.matrix);
-    trees.setColorAt(i, color.setScalar(.37 + noise(i, 12) * 1.01 + layer * .09));
-  }
-  scene.add(trees);
-  return (camera, distance, tone) => {
-    trees.visible = !camera.isOrthographicCamera;
-    cutoff.value = (distance ?? 0) + .7;
-    material.color.copy(tone);
-  };
+  return plants;
 }
 
-export function createHorizon(scene) {
-  const tones = [0x48652f, 0x244d35, 0x88502b, 0x687277];
-  const tint = new THREE.Color();
-  const layers = [];
-  let forest;
-  return ({ world, day, camera, distance }) => {
-    forest ??= woodland(scene, world.width, world.height);
-    if (!layers.length) for (let i = 0; i < 3; i++) {
-      const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false,
-        transparent: true, depthWrite: false });
-      const clip = { value: 0 };
-      material.onBeforeCompile = shader => {
-        shader.uniforms.cutoff = clip;
-        shader.vertexShader = 'varying vec2 ridge;\n' + shader.vertexShader.replace('#include <project_vertex>',
-          '#include <project_vertex>\n ridge = vec2(-mvPosition.z,position.y);');
-        shader.fragmentShader = 'varying vec2 ridge; uniform float cutoff;\n' + shader.fragmentShader.replace(
-          '#include <opaque_fragment>', `diffuseColor.a *= smoothstep(cutoff,cutoff+3.,ridge.x)
-            * smoothstep(-.08,1.55,ridge.y);
-          #include <opaque_fragment>`);
-      };
-      const mesh = new THREE.Mesh(ridge(world.width, world.height, i), material);
-      mesh.renderOrder = -4 - i;
-      scene.add(mesh);
-      layers.push({ mesh, clip });
+export function createHorizon(scene, sun) {
+  const trees = plant(scene, true), bushes = plant(scene, false);
+  const parts = [trees.branches, trees.leaf, bushes.branches, bushes.leaf];
+  const palette = [new THREE.Color(), new THREE.Color()], color = new THREE.Color(), scale = point();
+  const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), bounds = new THREE.Sphere();
+  const shadow = point();
+  let plants;
+  return ({ world, camera, center, yaw, pitch }) => {
+    for (const part of parts) part.clear();
+    if (!camera.isOrthographicCamera) {
+      plants ??= woodland(world.width, world.height, trees, bushes);
+      const season = seasonInfo(world);
+      for (const [i, tint] of palette.entries()) {
+        tint.copy(foliage[season.index][i]).lerp(foliage[(season.index + 1) % 4][i], seasonBlend(season.progress));
+        tint.lerp(snow, world.seasons.snow * (.27 + i * .45));
+      }
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      shadow.subVectors(sun.target.position, sun.position);
+      shadow.divideScalar(-shadow.y).setY(0);
+      const shadowLength = shadow.length();
+      const sin = Math.sin(yaw), cos = Math.cos(yaw), slope = Math.tan(pitch);
+      for (const plant of plants) {
+        const { root, group, halfHeight, radius, light, turn, tone } = plant;
+        bounds.center.set(root.x, halfHeight, root.z);
+        bounds.radius = Math.hypot(radius, halfHeight);
+        if (!frustum.intersectsSphere(bounds)) {
+          // 木が画面を出ても、その影が地面に見えている間は描画に残す。
+          bounds.center.copy(root).addScaledVector(shadow, halfHeight);
+          bounds.radius = radius + shadowLength * halfHeight;
+          if (!frustum.intersectsSphere(bounds)) continue;
+        }
+        // 視線の下と脇は残し、手前で視界を遮る株だけを根元から退かす。
+        const dx = root.x - center.x, dz = root.z - center.z;
+        const front = sin * dx + cos * dz, side = Math.abs(cos * dx - sin * dz);
+        const clearance = Math.max(-front, side - radius, (front - radius) * slope - 2 * halfHeight);
+        const visible = THREE.MathUtils.smoothstep(clearance, .3, 1.4 + radius * .6);
+        if (!visible) continue;
+        scale.copy(plant.scale).multiplyScalar(visible);
+        group.branches.add(root, turn, scale, plant.bark, light);
+        color.lerpColors(palette[0], palette[1], tone);
+        group.leaf.add(root, turn, scale, color, light);
+      }
     }
-    const season = seasonInfo(world);
-    forest(camera, distance, tint.set(0x0c324f).lerp(new THREE.Color(tones[season.index]), day)
-      .lerp(scene.background, .045 + .46 * world.seasons.snow));
-    for (const [i, { mesh, clip }] of layers.entries()) {
-      mesh.visible = !camera.isOrthographicCamera;
-      clip.value = (distance ?? 0) + 1;
-      mesh.material.color.set(0x071a29).lerp(tint.set(tones[season.index]), day)
-        .lerp(scene.background, .18 + .114 * i + .10 * world.seasons.snow);
-    }
+    for (const part of parts) part.finish();
   };
 }

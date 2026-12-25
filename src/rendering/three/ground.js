@@ -17,7 +17,6 @@ import { createGroundDetails } from './meadow-details.js';
 // 草も同じ標高を読む。地図の外には調査対象のない草地が続く。
 const SUB = 4;
 const WATER = -.025;
-const EXTENT = 42;
 const grassColors = [0x70964d, 0x518550, 0xbbaa54, 0x979275];
 const soil = new THREE.Color(0xb08a65);
 const gravel = new THREE.Color(0x817a5f);
@@ -81,14 +80,23 @@ function grainTexture() {
   return texture;
 }
 
+// 外側の1マスまでは草の根と水際に使う等間隔の格子。林の奥へ行くほど間隔を広げる。
+const outskirts = [2, 4, 7, 12, 21, 26, 32, 42];
+function terrainCoordinate(i, length) {
+  if (i < 0) return -outskirts[-i - 1];
+  const beyond = i - (length + 2) * SUB;
+  if (beyond > 0) return length + outskirts[beyond - 1];
+  return i / SUB - 1;
+}
+
 function landscape(width, height, grain) {
   const cols = (width + 2) * SUB + 1, rows = (height + 2) * SUB + 1;
-  const geometry = new THREE.PlaneGeometry(width + 2, height + 2, cols - 1, rows - 1);
-  geometry.rotateX(-Math.PI / 2).translate(width / 2, 0, height / 2);
+  const margin = outskirts.length, strideX = cols + 2 * margin;
+  const geometry = new THREE.PlaneGeometry(1, 1, strideX - 1, rows + 2 * margin - 1);
   const { position, uv } = geometry.attributes;
   const color = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
   geometry.setAttribute('color', color);
-  const samples = new Uint8Array(position.count * 4);
+  const samples = new Uint8Array(cols * rows * 4);
   const field = new THREE.DataTexture(samples, cols, rows);
   field.magFilter = field.minFilter = THREE.LinearFilter;
   const base = new THREE.Color();
@@ -105,31 +113,21 @@ function landscape(width, height, grain) {
     `);
   };
   ground.receiveShadow = true;
-  // 周囲は同じ地色と繰り返し模様で遠景に溶かす。水域は複製しない。
-  const rim = new THREE.PlaneGeometry(1, 1, 3, 3).rotateX(-Math.PI / 2);
-  const xs = [-EXTENT, -.8, width + .8, width + EXTENT];
-  const zs = [-EXTENT, -.8, height + .8, height + EXTENT];
-  for (let i = 0; i < 16; i++) {
-    const x = xs[i % 4], z = zs[Math.floor(i / 4)];
-    rim.attributes.position.setXYZ(i, x, -.015, z);
-    rim.attributes.uv.setXY(i, x / 5, z / 5);
+  for (let i = 0; i < position.count; i++) {
+    const x = terrainCoordinate(i % strideX - margin, width);
+    const z = terrainCoordinate(Math.floor(i / strideX) - margin, height);
+    // 林の足元は平らに保ち、遠くの木立の間にだけ丘の稜線をのぞかせる。
+    const outside = Math.max(-x, x - width, -z, z - height);
+    const hill = THREE.MathUtils.smoothstep(outside, 21, 42);
+    const level = hill ? hill * (7 + 2.6 * Math.sin(x * .21 + z * .13) + 1.7 * Math.cos(z * .38 - x * .27)) : 0;
+    position.setXYZ(i, x, level, z);
+    uv.setXY(i, x / 5, z / 5);
   }
-  // 3×3面の中央だけを除き、池の底を覆わない。
-  const faces = Array.from(rim.index.array);
-  faces.splice(4 * 6, 6);
-  rim.setIndex(faces);
-  const border = new THREE.Mesh(rim, new THREE.MeshLambertMaterial({ map: grain }));
-  border.material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
-      'diffuseColor.rgb *= texture2D(map, vMapUv).r;');
-  };
-  border.receiveShadow = true;
   const count = width * height, stride = 8;
   const data = new Float32Array((count + 1) * stride);
   data.set([.52, .48, 0, 0, 0, 0, 0, 0], count * stride);
   const bedding = new Float32Array(count);
   const index = (x, z) => (x < 0 || x >= width || z < 0 || z >= height ? count : x + z * width) * stride;
-  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / 5, position.getZ(i) / 5);
   let previousSeed;
   const variation = new Float32Array(position.count);
   const hollows = new Float32Array(position.count);
@@ -142,9 +140,10 @@ function landscape(width, height, grain) {
     const all = previousSeed !== seed || previousColor !== code || previousSnow !== cover;
     if (previousSeed !== seed) {
       for (let i = 0; i < variation.length; i++) {
-        variation[i] = hash(i % cols, Math.floor(i / cols), seed) / 4294967296 - .5;
+        const col = i % strideX - margin, row = Math.floor(i / strideX) - margin;
+        variation[i] = hash(col, row, seed) / 4294967296 - .5;
         // 雨量は一マス単位。表面のくぼみはマスの境界を越えて連続させる。
-        const x = i % cols / 6, z = Math.floor(i / cols) / 6;
+        const x = col / 6, z = row / 6;
         const a = Math.floor(x), b = Math.floor(z);
         const u = THREE.MathUtils.smoothstep(x - a, 0, 1), v = THREE.MathUtils.smoothstep(z - b, 0, 1);
         hollows[i] = ((hash(a, b, seed) * (1 - u) + hash(a + 1, b, seed) * u) * (1 - v)
@@ -155,7 +154,6 @@ function landscape(width, height, grain) {
     previousColor = code;
     previousSnow = cover;
     base.setHex(grassColors[season.index]).lerp(tint.setHex(grassColors[(season.index + 1) % 4]), blend);
-    border.material.color.copy(base).multiplyScalar(.72).lerp(snow, cover);
     dirty.fill(0);
     bedding.fill(0);
     // 寝床の敷き葉を押し上げないよう、周りの草までなだらかに低くする。
@@ -189,6 +187,14 @@ function landscape(width, height, grain) {
     if (!changed) return;
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), z = position.getZ(i);
+      const outside = Math.max(-x, x - width, -z, z - height);
+      if (outside > 1) {
+        if (!all) continue;
+        tint.copy(base).multiplyScalar(.81 + variation[i] * .36).lerp(snow, cover);
+        tint.multiplyScalar(1 - .39 * THREE.MathUtils.smoothstep(outside, 2, 11));
+        color.setXYZW(i, tint.r, tint.g, tint.b, .84 * (1 - cover * .92));
+        continue;
+      }
       const left = Math.floor(x - .5), top = Math.floor(z - .5);
       const a = index(left, top), b = index(left + 1, top);
       const c = index(left, top + 1), d = index(left + 1, top + 1);
@@ -218,16 +224,17 @@ function landscape(width, height, grain) {
       tint.lerp(snow, cover * (1 - wet) * (1 - path * .5));
       tint.multiplyScalar((1 - .37 * shade) * (1 - bed * .57) * (1 - .23 * damp));
       color.setXYZW(i, tint.r, tint.g, tint.b, growth);
-      samples[i * 4] = Math.round(growth * 255);
-      samples[i * 4 + 1] = Math.round(clamp(.5 - moisture) * 255);
-      samples[i * 4 + 2] = Math.round(clamp(level + .5) * 255);
-      samples[i * 4 + 3] = Math.round(shade * 255);
+      const at = ((z + 1) * SUB * cols + (x + 1) * SUB) * 4;
+      samples[at] = Math.round(growth * 255);
+      samples[at + 1] = Math.round(clamp(.5 - moisture) * 255);
+      samples[at + 2] = Math.round(clamp(level + .5) * 255);
+      samples[at + 3] = Math.round(shade * 255);
     }
     field.needsUpdate = true;
     position.needsUpdate = color.needsUpdate = true;
     geometry.computeVertexNormals();
   }
-  return { ground, border, field, base, update };
+  return { ground, field, base, update };
 }
 
 // 樹影は庭を二度描かずに、幹と実際の枝先を高さ別のマスクへ写す。
@@ -380,7 +387,7 @@ export function createGround(scene) {
       terrain = landscape(world.width, world.height, grain);
       grass = createMeadow(terrain.field, terrain.base, clock, SUB);
       water = waterSurface(world.width, world.height, grain, clock, terrain.field);
-      meshes.push(terrain.ground, terrain.border, grass.mesh, water.mesh);
+      meshes.push(terrain.ground, grass.mesh, water.mesh);
       scene.add(...meshes);
     }
     if (previous !== world || tick !== world.tick) {

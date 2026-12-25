@@ -5,6 +5,7 @@ import { createWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
 import { createGround } from '../../src/rendering/three/ground.js';
+import { createHorizon } from '../../src/rendering/three/horizon.js';
 import { skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
 
@@ -24,6 +25,40 @@ function describeScene(scene) {
   });
   return geometry;
 }
+
+test('四隅で回り込んでも外の林が主役を遮らず、全景から同じ木立に戻る', () => {
+  const world = createWorld(), scene = new THREE.Scene();
+  const horizon = createHorizon(scene, new THREE.DirectionalLight()), follow = createCamera();
+  for (const x of [0, world.width - 1]) for (const y of [0, world.height - 1]) {
+    Object.assign(world.character, { x, y, previousX: x, previousY: y });
+    const before = structuredClone(world);
+    const layout = gardenSceneLayout(world);
+    const residents = residentPositions(world, layout);
+    const setting = { world, layout, residents, focus: residents[0].figure };
+    const render = view => {
+      const frame = follow(setting, view, 1280, 720);
+      horizon({ world, ...frame });
+      return frame.camera;
+    };
+    render({});
+    const first = describeScene(scene);
+    assert.ok(first.length > 0);
+    for (let i = 0; i < 8; i++) {
+      const camera = render({ watch: true, yaw: i * Math.PI / 4 });
+      const visible = scene.children.filter(mesh => mesh.visible);
+      for (const h of [.25, .85, 1.45]) {
+        const to = new THREE.Vector3(x + .5, h, y + .5).sub(camera.position);
+        const ray = new THREE.Raycaster(camera.position, to.clone().normalize(), 0, to.length());
+        assert.equal(ray.intersectObjects(visible).length, 0);
+      }
+    }
+    horizon({ world, camera: mapCamera(layout) });
+    assert.deepEqual(describeScene(scene), []);
+    render({});
+    assert.deepEqual(describeScene(scene), first);
+    assert.deepEqual(world, before);
+  }
+});
 
 test('立体の地形・植生・寝床は四季の全景と追従を往復しても同じ庭を再現する', () => {
   const scene = new THREE.Scene();

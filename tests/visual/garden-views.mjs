@@ -13,9 +13,10 @@ export async function captureGardenViews(page, output) {
     const results = [];
     function capture(name, world, view) {
       const before = JSON.stringify(world);
-      renderer.render(world, gardenSceneLayout(world), view, 1280, 720, 1400);
+      const projection = renderer.render(world, gardenSceneLayout(world), view, 1280, 720, 1400);
       if (before !== JSON.stringify(world) || gl.getError()) throw new Error(name + ' の描画で状態が変わりました。');
       results.push([name, canvas.toDataURL().split(',')[1]]);
+      return projection;
     }
     const day = createWorld();
     while (day.tick < 180) stepWorld(day);
@@ -35,6 +36,22 @@ export async function captureGardenViews(page, output) {
     night.fireflies = [{ x: 17, y: 14, age: 100, phase: 'glow', id: 1 },
       { x: 12, y: 12, age: 110, phase: 'glow', id: 2 }];
     capture('moon', night, { center: { x: 17, y: 14 }, yaw: .09, pitch: .56, zoom: .92 });
+    for (const [name, season, x, y, view] of [
+      ['corner', 'spring', 0, 0, {}], ['east-edge', 'winter', 47, 18, { yaw: 0 }],
+    ]) {
+      const world = createWorld({ season });
+      world.tick = 490;
+      if (season === 'winter') world.seasons.snow = .84;
+      Object.assign(world.character, { x, y, previousX: x, previousY: y });
+      const projection = capture(name, world, view);
+      const box = projection.characterBounds;
+      const hit = projection.pick(box.left + box.width / 2, box.top + box.height / 2);
+      if (hit.actorIds?.[0] !== world.characters[0].id) throw new Error(name + ' で主役を選べません。');
+      const outside = projection.tileBox({ x: x === 0 ? -3 : world.width + 2, y });
+      if (projection.pick((outside.left + outside.right) / 2, (outside.top + outside.bottom) / 2).tile) {
+        throw new Error(name + ' で庭の外を選べてしまいます。');
+      }
+    }
     renderer.dispose();
     return results;
   });
