@@ -1,12 +1,13 @@
 import { WIDTH, HEIGHT, INITIAL_WIDTH, INITIAL_HEIGHT, clamp } from '../core/config.js';
 import { hashString } from '../core/random.js';
 import { isWalkable, reachableIndices, tileAt } from './spatial.js';
+import { initialMoisture, shapeSoil, vegetationMap } from './vegetation.js';
 
 function addedGround(config, x, y) {
   const value = field => hashString(`${config.seed}:expansion:${x}:${y}:${field}`) / 4294967296;
   const richness = { sparse: 0.35, balanced: 0.6, lush: 0.85 }[config.richness];
   const fertility = clamp(richness * (0.65 + value('fertility') * 0.55));
-  const moisture = clamp({ mild: 0.48, dry: 0.3, wet: 0.65 }[config.climate] + value('moisture') * 0.12);
+  const moisture = initialMoisture(config.climate, value('moisture'));
   return { terrain: 'land', grass: fertility * (0.4 + value('grass') * 0.5), moisture,
     fertility, wear: 0, visits: 0, shade: 0, shore: false,
     puddle: 0, footprints: 0, twigs: 0,
@@ -40,7 +41,9 @@ export function expandWorld(world) {
   }
   // 初期領域の岸と木陰は再計算しない。追加した陸地だけ既存の池に接する。
   const expanded = { width: WIDTH, height: HEIGHT, tiles };
+  const sites = vegetationMap({ ...expanded, config: world.config });
   for (const { x, y } of added) {
+    shapeSoil(tiles[y * WIDTH + x], sites[y * WIDTH + x]);
     tiles[y * WIDTH + x].shore = [[0, -1], [1, 0], [0, 1], [-1, 0]]
       .some(([dx, dy]) => tileAt(expanded, x + dx, y + dy)?.terrain === 'water');
   }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { rememberFlower } from '../../src/character/flower-memory.js';
+import { updateInvention } from '../../src/character/invention.js';
 import { heldTreasure, newTreasureBead, treasureCaption, updateTreasures, validTreasures } from '../../src/character/treasures.js';
 import { drawTreasure, shelfContents } from '../../src/rendering/treasures.js';
 import { validateWorld } from '../../src/persistence/storage.js';
@@ -92,11 +93,22 @@ test('拾う前の記憶では玉を結ばない。結んでから中断して�
 });
 
 test('寝床のそばで花を調べた同じtickに玉を結んでも保存・再開できる（REQ-121）', () => {
-  const world = createWorld({
-    seed: '庭の定点調査-538417', terrain: 'waterside', climate: 'wet', personality: 'cautious',
-  });
-  stepWorld(world, 346);
+  const world = collected();
+  world.tick = 601;
+  // 寝床から新しく咲いた株を調べ、調査を終えて手が空く時刻まで進める。
+  const { x, y } = world.nest;
+  const flower = world.flowers.find(f => f.phase === 'bloom');
+  Object.assign(flower, { x, y: y + 1 });
+  updateInvention(world);
+  const row = world.invention.learners[0];
+  row.lastStudy = world.tick;
+  row.task = { step: 'watch', watch: { kind: 'flower', id: flower.id, x, y: y + 1, tick: world.tick, score: 1 } };
+  Object.assign(world.character, { intent: 'invent', action: 'invent', target: { x, y }, lastDecisionTick: world.tick });
+  assert.deepEqual(validateWorld(world), { ok: true });
+  stepWorld(world, 12);
+  assert.equal(world.stats.inspections, 1);
   const bead = newTreasureBead(world.characters[0]);
+  assert.equal(bead.id, flower.id);
   assert.equal(bead.seenTick, world.tick);
   assert.equal(bead.tiedTick, world.tick);
   const storage = memoryStorage();

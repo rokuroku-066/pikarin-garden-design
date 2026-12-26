@@ -110,11 +110,14 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
     add(origin, rotation, size, color, intensity = 1) {
       if (mesh.count === mesh.instanceMatrix.count) {
         const old = mesh;
+        const index = scene.children.indexOf(old);
         mesh = allocate(old.count * 2);
         mesh.instanceMatrix.array.set(old.instanceMatrix.array);
         mesh.instanceColor.array.set(old.instanceColor.array);
         mesh.count = old.count;
         scene.remove(old);
+        // 全景で容量が増えても、末尾に追加した部位を元の描画順に戻す。
+        scene.children.splice(index, 0, scene.children.pop());
         old.dispose();
       }
       mesh.setMatrixAt(mesh.count, matrix.compose(origin, rotation, size));

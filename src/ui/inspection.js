@@ -1,6 +1,8 @@
 import { NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { daylight, dayInfo } from '../simulation/time.js';
-import { tileAt } from '../simulation/spatial.js';
+import { tileAt, tileIndex } from '../simulation/spatial.js';
+import { treeForm, vegetationMap } from '../simulation/vegetation.js';
+import { vegetationZones } from '../rendering/vegetation-map.js';
 import { ADDITIONS, BUILDINGS, constructionProgress, renovationMaker } from '../simulation/settlements.js';
 import { surfaceWater } from '../simulation/hydrology.js';
 import { el, button, row, pos, traits, phases, percent, familyName, here } from './elements.js';
@@ -144,6 +146,10 @@ function seedCarrier(content, { open }, { actorId }, sprouted) {
     button(actorId + '号の家系図', () => open('memories', { kin: actorId })));
 }
 
+const treeNames = { apple: 'リンゴ', zelkova: 'ケヤキ', birch: 'シラカバ', willow: 'シダレヤナギ',
+  yew: 'イチイ', oak: 'ナラ', rowan: 'ナナカマド' };
+const preferredSoil = ['乾いた土', 'ほどよく湿った土', '湿った土'];
+
 function plantDetails(world, content, actions, plant, kind) {
   const flower = kind === 'flower';
   const name = flower ? familyName(world, plant) : kind === 'tree' ? '果樹' : '花の茂み';
@@ -152,7 +158,8 @@ function plantDetails(world, content, actions, plant, kind) {
   const item = el('article');
   let refresh;
   item.append(el('h3', title + '　株 ' + plant.id));
-  item.append(el('p', '第' + plant.heritage.generation + '世代'));
+  const feature = kind === 'tree' ? treeNames[treeForm(plant)] + 'の樹形' : preferredSoil[plant.kind] + 'を好みます';
+  item.append(el('p', '第' + plant.heritage.generation + '世代　' + feature));
   if (plant.parents?.length) item.append(el('small', '親株 ' + plant.parents.join('・')));
   if (flower) {
     if (plant.journey) seedCarrier(item, actions, plant.journey, true);
@@ -212,6 +219,11 @@ export function inspect(world, content, actions, point) {
   };
   describe();
   updates.push(describe);
+  if (tile.terrain === 'land') {
+    const { zone } = vegetationMap(world)[tileIndex(world, point.x, point.y)];
+    const { name, hint } = vegetationZones[zone];
+    content.append(el('h3', '植生　' + name), el('small', hint));
+  }
   if (site || world.foodCaches?.some(at)) {
     const info = el('article');
     const title = el('h3'), detail = el('p');

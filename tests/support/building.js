@@ -3,8 +3,7 @@ import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { construction, constructionCaption } from '../../src/simulation/settlements.js';
 
-export function startBuilding(terrain = 'meadow') {
-  const w = createWorld({ terrain });
+export function startBuilding(w = createWorld()) {
   w.nest.leaves = w.nest.twigs = 1.4;
   stepWorld(w);
   const site = construction(w, 1);

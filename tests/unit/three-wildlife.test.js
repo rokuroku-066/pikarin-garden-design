@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { FIREFLY_FADE_TICKS } from '../../src/simulation/fireflies.js';
+import { updateGuest } from '../../src/simulation/outings.js';
+import { releaseFlowerSeeds, windAt } from '../../src/simulation/dispersal.js';
 import { createSeedMotion } from '../../src/rendering/emergence.js';
 import { fireflyVisibility } from '../../src/rendering/fireflies.js';
 import { flowerTip } from '../../src/rendering/three/grove.js';
@@ -32,8 +34,12 @@ function wildlife(world) {
 }
 
 test('小鳥は左右どちらへ実を運ぶときも、止まった枝から飛び立つ', () => {
-  for (const seed of ['11', 'ぴかりんの庭']) {
-    const world = stepWorld(createWorld({ seed }), 319);
+  for (const dx of [-1, 1]) {
+    const world = createWorld(), tree = world.trees[0];
+    world.tick = 300;
+    tree.fruit = 3;
+    world.bird = { phase: 'perch', rest: 1, treeId: tree.id, x: tree.x, y: tree.y,
+      target: { x: tree.x, y: tree.y }, heritage: null, watchUntil: 0 };
     const { sample, parts } = wildlife(world);
     sample(.93);
     const perch = parts(0x3b87b5)[0];
@@ -41,24 +47,34 @@ test('小鳥は左右どちらへ実を運ぶときも、止まった枝から�
     assert.equal(parts(0x3b87b5).length, 0);
     stepWorld(world);
     assert.equal(world.bird.phase, 'carry');
-    assert.equal(world.bird.target.x < world.bird.x, seed === '11');
+    // 行き先の選択から切り離し、同じ枝から左右両方への折り返しを比べる。
+    world.bird.target = { x: tree.x + dx * 8, y: tree.y };
     sample();
     assert.ok(parts(0x3b87b5)[0].distanceTo(perch) < .05);
     assert.equal(parts(0xde4624).length, 1);
     stepWorld(world, 16);
     sample();
     const [body, head] = parts(0x3b87b5);
-    assert.equal(head.x < body.x, seed === '11');
+    assert.ok((world.bird.x - tree.x) * dx > 0);
+    assert.ok((head.x - body.x) * dx > 0);
     assert.ok(body.distanceTo(perch) > 1);
   }
 });
 
 test('埋めた実を最後の跳躍中だけリスの手元にも描き、着地後や撮影時は消す', () => {
-  const world = stepWorld(createWorld(), 207);
+  const world = createWorld();
+  // リスがどの木を選んでも実を持ち出せるようにし、観察による足止めなしで進める。
+  for (const tree of world.trees) tree.fruit = 3;
+  world.tick = 68;
+  updateGuest(world);
+  assert.ok(world.landscape.carry);
   const { sample, parts } = wildlife(world);
-  sample();
-  assert.equal(parts(0xf05c26).length, 1);
-  stepWorld(world);
+  while (world.landscape.carry && world.tick < 316) {
+    sample();
+    assert.equal(parts(0xf05c26).length, 1);
+    world.tick++;
+    updateGuest(world);
+  }
   assert.equal(world.landscape.carry, null);
   assert.equal(world.landscape.buried.at(-1).tick, world.tick);
   for (let i = 0; i < 5; i++) {
@@ -75,7 +91,9 @@ test('埋めた実を最後の跳躍中だけリスの手元にも描き、着�
 });
 
 test('来訪者は一つのtick内でも進み、目と跳躍の向きが進路に合う', () => {
-  const world = stepWorld(createWorld(), 896);
+  const world = createWorld();
+  world.tick = 28;
+  world.outings.guest = { kind: 'frog', x: 10, y: 9, from: { x: 10, y: 10 }, moved: world.tick };
   const { sample, parts } = wildlife(world);
   const start = sample(), middle = sample(.5);
   assert.ok(start.z > middle.z && middle.y > start.y);
@@ -94,20 +112,29 @@ test('来訪者は一つのtick内でも進み、目と跳躍の向きが進路�
 });
 
 test('蝶は花の芯へ近づき、曇って飛び去るときも同じ位置から離れる', () => {
-  const world = stepWorld(createWorld(), 1154);
+  const world = createWorld();
+  world.tick = 600;
+  const flower = world.flowers.find(f => f.phase === 'bloom' && f.x >= 3 && f.y >= 3);
+  flower.progress = 0;
+  // 12歩で花に着き、受粉の完了前に曇る。
+  world.butterflies.push({ id: 0, phase: 'flower', targetFlowerId: flower.id,
+    x: flower.x - .7, y: flower.y, visitTicks: 0, remainingTicks: 300 });
   const { sample, parts } = wildlife(world);
-  const tip = flowerTip(world.flowers.find(f => f.id === world.butterflies[0].targetFlowerId));
+  const tip = flowerTip(flower);
   tip.y += .06;
   let previous;
-  for (; world.tick <= 1214; stepWorld(world)) {
+  for (let elapsed = 0; elapsed <= 60; elapsed++) {
+    if (elapsed === 46) world.weather = 'cloudy';
+    if (elapsed) stepWorld(world);
+    if (elapsed === 46) assert.equal(world.butterflies[0].phase, 'leave');
     for (const fraction of [0, .25, .5, .75]) {
       sample(fraction);
       const [center] = parts(0x342628);
       if (previous) assert.ok(center.distanceTo(previous) < .09);
-      if (world.tick === 1167 || world.tick === 1200 && !fraction) assert.ok(center.distanceTo(tip) < .01);
+      if (elapsed === 13 || elapsed === 46 && !fraction) assert.ok(center.distanceTo(tip) < .01);
       previous = center;
     }
-    if (world.tick === 1199) {
+    if (elapsed === 45) {
       sample(0, 0, false);
       assert.equal(parts(0x342628).length, 0);
     }
@@ -116,11 +143,18 @@ test('蝶は花の芯へ近づき、曇って飛び去るときも同じ位置�
 });
 
 test('風向きが変わる前後で綿毛の軌道をつなぎ、撮影と描き直しで世界を変えない', () => {
-  const world = stepWorld(createWorld(), 399);
-  const seed = world.flowerSeeds.find(s => s.id === 3);
+  const world = createWorld();
+  // 風向の切り替わりを、木立の風陰で着地しない追加草地で迎える。
+  world.tick = 399;
+  releaseFlowerSeeds(world, world.flowers.find(f => f.phase === 'seed'));
+  const [seed] = world.flowerSeeds;
+  Object.assign(seed, { x: 36, y: 28 });
+  const { dx, dy } = windAt(world, seed);
   const sample = createSeedMotion();
   const old = sample(world, seed, 1, .95);
   stepWorld(world);
+  const wind = windAt(world, seed);
+  assert.ok(seed.flight > 0 && (wind.dx !== dx || wind.dy !== dy));
   const before = structuredClone(world);
   const current = sample(world, seed, 1, 0);
   assert.ok(Math.hypot(current.x - old.x, current.y - old.y) < .01);

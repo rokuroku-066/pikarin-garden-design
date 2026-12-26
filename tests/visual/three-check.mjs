@@ -19,6 +19,7 @@ import { flowerAlbumCase } from './flower-album.mjs';
 import { habitRelayCase } from './habit-relay.mjs';
 import { pollenCase } from './pollen.mjs';
 import { groupMapCase } from './group-map.mjs';
+import { vegetationMapCase } from './vegetation-map.mjs';
 import { friendshipsCase, garlandCase } from './friendships.mjs';
 import { treeFamilyCase } from './tree-family.mjs';
 import { storyPictureCase } from './story-picture.mjs';
@@ -96,10 +97,10 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   await page.keyboard.press('Escape');
   await click('#overview');
   await screenshot('map');
-  for (const layer of ['groups', 'flowers', 'water', 'sun', 'visits']) {
+  for (const layer of ['groups', 'flowers', 'vegetation', 'water', 'sun', 'visits']) {
     await click('[data-layer="' + layer + '"]');
     assert.ok(await page.locator('#garden').evaluate(canvas =>
-      canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value)));
+      canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value)), layer);
   }
   await click('#overview');
   await page.keyboard.press('h');
@@ -187,9 +188,10 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   // 朝のプレビューを経ない読み込み。光のない日中からも描けることを検証する。
   const garden = createWorld();
   const birth = 2 * TICKS_PER_DAY;
-  for (const [tick, name] of [[2791, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
+  for (const [tick, name] of [[2807, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
     [birth + 5, 'birth-joy'], [birth + 16, 'birth-watch'], [birth + WATCH_TICKS, 'birth-awake'], [7201, 'family']]) {
     while (garden.tick < tick) stepWorld(garden);
+    if (name === 'shelter') assert.equal(garden.character.action, 'shelter');
     await seedGarden(page, origin, garden);
     await page.goto(origin);
     await page.waitForSelector('.observing #garden-depth');
@@ -241,7 +243,7 @@ test('バックアップからの復元とリセット後の再開', () => reset
 test('リセット失敗時に主保存を守る', () => resetFailureCase(browser, origin));
 
 const cases = [
-  familyHeightCase, flowerAlbumCase, habitRelayCase, pollenCase, groupMapCase,
+  familyHeightCase, flowerAlbumCase, habitRelayCase, pollenCase, groupMapCase, vegetationMapCase,
   friendshipsCase, garlandCase, treeFamilyCase, storyPictureCase,
 ];
 

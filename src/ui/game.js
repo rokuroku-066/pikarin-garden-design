@@ -7,6 +7,7 @@ import { memories } from './records.js';
 import { exportGarden } from './backup.js';
 import { paintIcons } from './icons.js';
 import { paintBlossom } from '../rendering/wildflowers.js';
+import { vegetationZones } from '../rendering/vegetation-map.js';
 import { actorName, actorView } from '../simulation/actors.js';
 import { companions, friend, createGroupKey } from './companions.js';
 import { startHighlights, chooseHighlight, stopHighlights } from './highlights.js';
@@ -44,7 +45,13 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
   const camera = scene.camera;
   const surface = canvas.closest('.garden-panel');
   const flowers = createFlowerMap(camera, getWorld, fit, plant => open('inspect', xy(plant)));
-  const groupKey = createGroupKey(byId('group-key'));
+  const mapKeys = { groups: byId('group-key'), flowers: byId('flower-key'), vegetation: byId('vegetation-key') };
+  const groupKey = createGroupKey(mapKeys.groups);
+  for (const { name, color } of Object.values(vegetationZones)) {
+    const label = el('span', name);
+    label.style.setProperty('--swatch', color);
+    mapKeys.vegetation.append(label);
+  }
   const actions = { session, photo, open, queue, focus, selectActor };
   paintIcons();
 
@@ -132,6 +139,7 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     byId('map-layers').hidden = !camera.overview;
     flowers.update();
     groupKey(world, camera.layer === 'groups');
+    mapKeys.vegetation.hidden = camera.layer !== 'vegetation';
     for (const layer of document.querySelectorAll('[data-layer]')) {
       layer.setAttribute('aria-pressed', String(layer.dataset.layer === camera.layer));
     }
@@ -173,8 +181,8 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
   // 群れが増えたり花の案内が折り返したりしても、地図の印が隠れない位置を使う。
   const mapLayout = new ResizeObserver(() => {
     const flowers = camera.layer === 'flowers';
-    const key = byId(flowers ? 'flower-key' : 'group-key');
-    if (!key.getClientRects().length) return;
+    const key = mapKeys[camera.layer];
+    if (!key?.getClientRects().length) return;
     const left = key.getBoundingClientRect(), right = byId('companions').getBoundingClientRect();
     camera.mapBounds = {
       top: byId('map-layers').getBoundingClientRect().bottom + 6,
@@ -185,7 +193,7 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     if (flowers) message.style.setProperty('--above-flowers', innerHeight - camera.mapBounds.bottom + 'px');
     fit();
   });
-  for (const id of ['group-key', 'flower-key', 'flower-map', 'canvas-wrap']) mapLayout.observe(byId(id));
+  for (const item of [...Object.values(mapKeys), byId('flower-map'), byId('canvas-wrap')]) mapLayout.observe(item);
 
   function changeLayer(layer) {
     if (camera.layer === layer) return;

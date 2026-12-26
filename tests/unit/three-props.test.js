@@ -28,13 +28,20 @@ function garden(t, tick = 0) {
 }
 
 test('小石を持っても風の葉を追い、逃した葉だけが飛び去る', t => {
-  const { world, draw, part, point } = garden(t, 29);
+  const { world, draw, part, point } = garden(t);
+  while (world.tick < 400 && !world.outings.trips.some(t => t.kind === 'wind')) stepWorld(world);
+  const trip = world.outings.trips.find(t => t.kind === 'wind');
+  assert.ok(trip && trip.to.x > trip.from.x);
+  // 手に持つ宝物と葉を逃す条件を固定し、追いかける距離は今の庭に合わせる。
+  world.treasures.carrying = { kind: 'stone', ...trip.from, tick: world.tick };
+  trip.caught = false;
   const saved = structuredClone(world);
   draw();
   assert.ok(part('prop-stone').visible && part('prop-wind-leaf').visible);
   assert.ok(point('prop-wind-leaf').x > world.character.x + 1.5);
   assert.deepEqual(world, saved);
-  stepWorld(world, 21);
+  while (trip.arrived == null && world.tick < trip.since + 40) stepWorld(world);
+  assert.equal(trip.arrived, world.tick);
   draw();
   const start = point('prop-wind-leaf');
   stepWorld(world, 8);

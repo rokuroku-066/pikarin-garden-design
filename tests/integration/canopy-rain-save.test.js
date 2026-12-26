@@ -64,8 +64,8 @@ test('樹冠下に雨が溜まる途中と晴天で乾く途中は保存再開�
     const initial = garden(weather);
     const root = tileAt(initial, 14, 10);
     assert.ok(root.shade > .25);
-    // 深い水たまりでは雨の間も根からの排水が勝つため、降り始めは浅くする。
-    if (weather === 'rain') root.puddle = .1;
+    // 深い水たまりでは根からの排水と土への浸透が勝つため、降り始めは浅くする。
+    if (weather === 'rain') root.puddle = .02;
     const before = root.puddle, control = structuredClone(initial);
     stepWorld(control, 180); // tick800の天候抽選前まで、同じ雨/晴れを実更新する。
     const after = tileAt(control, 14, 10).puddle;

@@ -55,6 +55,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | 焚火 | [燃焼時間](src/simulation/campfire.js)・[小枝集め、点火と合流](src/character/campfire.js) | [炎と火の粉](src/rendering/three/campfire.js) |
 | 親子の行動 | [出産と見守り](src/character/birth.js)・[親のそばへ](src/character/parent-approach.js)・[ひなたぼっこ](src/character/family-sunbath.js)・[手を振る](src/character/greeting.js) | [誕生の光](src/rendering/three/light.js)・[しぐさ](src/rendering/three/residents.js) |
 | 癖の継承 | [親の模倣](src/character/family-habits.js)・[覚えた日の記録](src/character/habit-moments.js)・[継承の照合](src/records/habit-relay.js) | [しぐさの再生](src/rendering/habit-portraits.js)・[親を見た日](src/ui/family-habits.js)・[伝わった日](src/ui/habit-relay.js) |
+| 植生 | [池からの距離と土の水持ち、初めの木立](src/simulation/vegetation.js)・[地面と小花](src/simulation/ecology.js)・[茂み](src/simulation/bushes.js) | [全景の色分けと凡例](src/rendering/vegetation-map.js)・[土地の調査](src/ui/inspection.js) |
 | 花と種 | [花色](src/core/color.js)・[花弁](src/simulation/petals.js)・[散布](src/simulation/dispersal.js)・[花あかり](src/simulation/flower-glow.js) | [株元と花の形](src/rendering/wildflowers.js)・[旅した種](src/ui/seed-journey.js)・[花粉の届け先](src/ui/pollen.js) |
 | 花の記憶 | [再会](src/character/flower-memory.js)・[屋根に残る花色](src/records/roof-flowers.js)・[訪問記録](src/records/flower-map.js) | [同じ花を眺めた日](src/ui/flower-album.js)・[花の地図](src/ui/flower-map.js)・[地図の印](src/rendering/flower-map.js) |
 | 果樹 | [枝と葉の構造](src/simulation/tree-structure.js) | [樹形と季節色](src/rendering/tree-appearance.js)・[幹と枝先と実](src/rendering/three/orchard.js)・[小枝と葉の形](src/rendering/three/leaf-sprays.js)・[果樹の親子](src/ui/tree-family.js) |

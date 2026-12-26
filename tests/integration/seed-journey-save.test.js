@@ -132,7 +132,9 @@ test('落下後、発芽後、本人が光に還った後に再開しても同�
   const world = carrying();
   while (world.characters[0].travellingSeed && world.tick < ENVIRONMENT_INTERVAL) stepWorld(world);
   const [seed] = world.flowerSeeds;
-  Object.assign(tileAt(world, seed.x, seed.y), { wear: 0, moisture: 0.6, shade: 0, fertility: 1 });
+  // 運んだ乾燥型の種に合う土を用意し、近くの株との競合を避ける。
+  world.flowers = [];
+  Object.assign(tileAt(world, seed.x, seed.y), { wear: 0, moisture: 0.34, shade: 0, fertility: 1 });
   const advance = ticks => assert.deepEqual(stepWorld(resume(world), ticks), stepWorld(world, ticks));
   advance(ENVIRONMENT_INTERVAL - world.tick);
   const flower = world.flowers.find(f => f.originSeedId === seed.id);

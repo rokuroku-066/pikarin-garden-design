@@ -347,7 +347,9 @@ test('途中の保存再開でも同tickの姿勢と実在対象を示す文言�
 test('濡れて外出しない実世界400tickの雨宿りで、仕草の参照は生活計算を変えない', () => {
   const world = createWorld({ seed: 'shelter-living-1', climate: 'wet' });
   const tree = world.trees[0];
-  world.tick = 401; world.weather = 'rain';
+  // 400 tick目の天候抽選を雨に固定し、次の抽選の直前まで見届ける。
+  world.tick = 399;
+  world.rngState = 0;
   Object.assign(world.character, { x: tree.x, y: tree.y, previousX: tree.x, previousY: tree.y,
     action: 'shelter', intent: 'shelter', target: { x: tree.x, y: tree.y }, path: [],
     hunger: 15, energy: 70, light: 90, wetness: 0.7, actionTicks: 0 });

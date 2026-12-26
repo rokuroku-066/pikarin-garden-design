@@ -6,7 +6,8 @@ import { observeFamilyHabits } from '../character/family-habits.js';
 import { updateTreasures } from '../character/treasures.js';
 import { updateEnvironment, updateShade, changeWeather } from './environment.js';
 import { recordEventAt } from './events.js';
-import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
+import { distance, reachableIndices, tileIndex } from './spatial.js';
+import { initialMoisture, initialTreeSites, shapeSoil, vegetationMap } from './vegetation.js';
 import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
 import { initializeHomes } from './homes.js';
@@ -61,7 +62,7 @@ export function createWorld(input = {}) {
       const pondDistance = ((x - pond.x) / radiusX) ** 2 + ((y - pond.y) / radiusY) ** 2;
       const water = pondDistance < 1 + (nextRandom(world) - 0.5) * 0.17 && distance({ x, y }, world.nest) > 4;
       const fertility = clamp(richness * (0.65 + nextRandom(world) * 0.55));
-      const moisture = clamp({ mild: 0.48, dry: 0.3, wet: 0.65 }[config.climate] + nextRandom(world) * 0.12);
+      const moisture = initialMoisture(config.climate, nextRandom(world));
       world.tiles.push({ terrain: water ? 'water' : 'land', grass: water ? 0 : fertility * (0.4 + nextRandom(world) * 0.5),
         moisture: water ? 1 : moisture, fertility, wear: 0, visits: 0, shade: 0, shore: false });
     }
@@ -79,23 +80,16 @@ export function createWorld(input = {}) {
       .some(neighbor => world.tiles[neighbor]?.terrain === 'water');
   }
 
+  const sites = vegetationMap(world);
+  world.tiles.forEach((tile, index) => shapeSoil(tile, sites[index]));
   const count = { sparse: 6, balanced: 10, lush: 14 }[config.richness] + (config.terrain === 'grove' ? 6 : 0);
-  const addTree = (x, y) => {
+  for (const { x, y } of initialTreeSites(world, count)) {
     const growth = 0.83 + nextRandom(world) * 0.17;
     const fruit = 1.5 + nextRandom(world) * 2.5;
     const shape = Math.floor(nextRandom(world) * 4294967296) >>> 0;
     world.trees.push({ id: world.nextTreeId++, x, y, growth, fruit, shape,
       vitality: 1, exhaustion: 0.05 + shape / 4294967296 * 0.45 });
     initializeTreeStructure(world.trees.at(-1));
-  };
-  addTree(11, 13);
-  for (let attempt = 0; attempt < 2000 && world.trees.length < count; attempt += 1) {
-    const x = 2 + randomInt(world, world.width - 4);
-    const y = 2 + randomInt(world, world.height - 4);
-    const point = { x, y };
-    if (!isWalkable(world, x, y) || distance(point, world.nest) < 4) continue;
-    if (world.trees.some(tree => distance(point, tree) < 4)) continue;
-    addTree(x, y);
   }
   updateShade(world);
   initializeGarden(world);
