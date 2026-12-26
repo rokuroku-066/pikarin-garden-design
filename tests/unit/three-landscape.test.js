@@ -12,6 +12,7 @@ import { createHorizon } from '../../src/rendering/three/horizon.js';
 import { createSky, skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
 import { createPlantParts } from '../../src/rendering/three/botany.js';
+import { drawHearth } from '../../src/rendering/three/campfire.js';
 import { orchard } from '../../src/rendering/three/orchard.js';
 import { nestLanterns } from '../../src/rendering/three/homes.js';
 import { guestPosition } from '../../src/rendering/three/wildlife.js';
@@ -296,6 +297,22 @@ test('同じ主枝から七つの樹形が育ち、葉の房を選べて全景�
   assert.deepEqual(draw(camera), []);
 });
 
+test('焚火の石と小枝、熾火は消火時に消え、同じ記録から同じ配置に戻る', t => {
+  const scene = new THREE.Scene(), parts = createPlantParts(scene);
+  t.after(parts.dispose);
+  const fire = { x: 2, y: 2, litTick: 1200 };
+  function draw(record) {
+    parts.clear();
+    if (record) drawHearth(parts, record, () => {});
+    parts.finish();
+    return describeScene(scene);
+  }
+  const first = draw(fire);
+  assert.ok(first.length > 0);
+  assert.deepEqual(draw(null), []);
+  assert.deepEqual(draw(structuredClone(fire)), first);
+});
+
 test('冬もイチイは葉を保ち、落葉や遠景の簡略化で子枝や実の位置を変えない', t => {
   const scene = new THREE.Scene(), parts = createPlantParts(scene);
   t.after(parts.dispose);
@@ -310,7 +327,8 @@ test('冬もイチイは葉を保ち、落葉や遠景の簡略化で子枝や�
       (_, p) => targets.push(p), detail, false, []);
     parts.finish();
     for (const tip of branchTips(tree)) assert.ok(targets.some(p => p.equals(tip)));
-    const triangles = scene.children.reduce((sum, mesh) => sum + mesh.count * mesh.geometry.index.count / 3, 0);
+    const triangles = scene.children.reduce((sum, { count, geometry }) =>
+      sum + count * (geometry.index ?? geometry.attributes.position).count / 3, 0);
     return { targets, triangles };
   }
   for (const family of [0, 3, 4]) {
