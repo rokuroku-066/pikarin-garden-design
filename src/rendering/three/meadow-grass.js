@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 
 // 一つの草房に異なる向きの細い葉を重ねる。Rは葉脈と陰、Gは葉ごとの色むら、
 // Bは露がつく葉先。カメラに正対させず、茎の向きと根元を庭に固定する。

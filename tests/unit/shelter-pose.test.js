@@ -1,3 +1,5 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sharedFlower, shelterPose } from '../../src/character/shelter-pose.js';
@@ -26,7 +28,7 @@ function at(world, elapsed) {
 }
 
 function flower(world, values = {}) {
-  const item = { lightReserve: 0, id: 0, x: 11, y: 10, kind: 0, phase: 'bloom', progress: 0.4,
+  const item = { ...flowerTraits(), id: 0, x: 11, y: 10, kind: 0, phase: 'bloom', progress: 0.4,
     vitality: 1, reserve: 0.65, ...values };
   world.flowers.push(item);
   world.nextFlowerId = Math.max(world.nextFlowerId, item.id + 1);
@@ -34,7 +36,7 @@ function flower(world, values = {}) {
 }
 
 function bush(world, values = {}) {
-  const item = { id: 0, x: 10, y: 9, shape: 1234, kind: 1, growth: 0.8, vitality: 1,
+  const item = { heritage: neutralHeritage(), id: 0, x: 10, y: 9, shape: 1234, kind: 1, growth: 0.8, vitality: 1,
     reserve: 0.65, phase: 'bud', progress: 0.4, ...values };
   world.bushes.push(item);
   world.nextBushId = Math.max(world.nextBushId, item.id + 1);

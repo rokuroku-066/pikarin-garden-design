@@ -1,3 +1,4 @@
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -12,7 +13,7 @@ function garden(x = 12, y = 12) {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     shade: 0, puddle: 0, grass: .5, visits: 0, wear: 0, footprints: 0 });
   world.trees = []; world.bushes = []; world.seeds = []; world.deadwood = [];
-  world.flowers = [{ lightReserve: 0, id: 0, x: 16, y: 12, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
+  world.flowers = [{ ...flowerTraits(), id: 0, x: 16, y: 12, kind: 0, phase: 'bloom', progress: .4, vitality: 1, reserve: .65 }];
   world.nextFlowerId = 1;
   Object.assign(world.nest, { x: 2, y: 2, leaves: 1, twigs: 1, dampExposure: 0 });
   Object.assign(world.character, { x, y, previousX: x, previousY: y, facing: 'front',

@@ -120,7 +120,7 @@ test('毛についている種も総数に含め、種房から余分に放た�
   const [seed] = w.flowerSeeds;
   for (let i = 1; i < MAX_FLOWER_SEEDS; i++) w.flowerSeeds.push({ ...seed, id: w.nextFlowerSeedId++ });
   update(w);
-  const source = { phase: 'seed', reserve: 1 };
+  const source = { phase: 'seed', reserve: 1, pollination: 0, heritage: seed.heritage };
   assert.equal(releaseFlowerSeeds(w, source), 0);
   assert.equal(source.reserve, 1);
   stop(w);

@@ -1,3 +1,4 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -13,7 +14,7 @@ function walking(climate = 'mild') {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: 0.3, wear: 0, moisture: 0.5, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 16, y: 10, dampExposure: 0.71, leaves: 0.41, twigs: 0.32 });
-  world.abandonedNests = [{ x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
   world.stats.nestMoves = 1;
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     action: 'walk', intent: 'sleep', target: { x: 16, y: 10 }, path: [],

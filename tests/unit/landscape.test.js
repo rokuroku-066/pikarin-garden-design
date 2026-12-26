@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { MAX_SEEDS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateEnvironment } from '../../src/simulation/environment.js';
-import { CREEK_DEPTH, TREE_ROOTS, forestEdge, landscapeDetail, rootDeficit, updateLandscape } from '../../src/simulation/landscape.js';
+import { TREE_ROOTS, forestEdge, landscapeDetail, rootDeficit, updateLandscape } from '../../src/simulation/landscape.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
 import { returnSite, squirrelStep, updateBuriedFruit } from '../../src/simulation/squirrels.js';
 import { gardenWind } from '../../src/simulation/dispersal.js';
 import { restoreWorld, validateWorld } from '../../src/persistence/storage.js';
-import { drawLandscape } from '../../src/rendering/landscape.js';
 
 function clearing() {
   const world = createWorld();
@@ -177,7 +176,7 @@ test('往来で掘り返さなかった実は元の親木を保って発芽し�
   assert.ok(world.diary.some(e => e.type === 'squirrel-sprout'));
 });
 
-test('隠し場所・運搬・地形の破損を拒否し、表示では世界と乱数を変えない', () => {
+test('隠し場所・運搬・地形の破損を拒否する', () => {
   const world = createWorld();
   stepWorld(world, 68);
   function reject(change) {
@@ -194,15 +193,4 @@ test('隠し場所・運搬・地形の破損を拒否し、表示では世界�
   reject(s => s.patches.push({ index: 0, kind: 'grass', water: 2 }));
   reject(s => s.channels[0] = -1);
   reject(s => s.deficits.pop());
-  world.landscape.channels[0] = CREEK_DEPTH;
-  world.tiles[0].puddle = .4;
-  const before = structuredClone(world);
-  const tile = 12;
-  let pixels = 0;
-  drawLandscape({ fillRect(x, y, w, h) {
-    assert.ok(x >= 0 && y >= 0 && x + w <= world.width * tile && y + h <= world.height * tile);
-    pixels += w * h;
-  } }, world, tile, 450);
-  assert.ok(pixels > 0);
-  assert.deepEqual(world, before);
 });

@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 
@@ -8,7 +9,7 @@ export function hungrySunbath(overrides = {}) {
   world.weather = 'rain';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     grass: 0.6, moisture: 0.75, shade: 0.7, puddle: 0.2, wear: 0, visits: 0 });
-  world.trees = [{ id: 0, x: 11, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 4, shape: 1 }];
+  world.trees = [{ heritage: neutralHeritage(), id: 0, x: 11, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 4, shape: 1 }];
   initializeTreeStructure(world.trees[0], { overwrite: true });
   world.nextTreeId = 1;
   world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];

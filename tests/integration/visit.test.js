@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { chooseHighlight, startHighlights, stopHighlights } from '../../src/ui/highlights.js';
-import { highlightCenter } from '../../src/ui/visit.js';
+import { projectGarden } from '../support/projection.js';
+import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
 function watch(world) {
   const camera = { actorId: 1 };
@@ -23,21 +24,20 @@ function watch(world) {
 test('来訪中の紹介は一度。前の訪問を覚えた子に寄り、見届けた再会の後で別れを知らせる', () => {
   const w = createWorld(), { camera, at } = watch(w);
   const c = w.character;
-  const guest = { kind: 'frog', since: 468, x: c.x + 3, y: c.y };
+  const guest = { kind: 'frog', since: 468, x: c.x + 3, y: c.y, from: { x: c.x + 2, y: c.y } };
   w.outings.guest = guest;
   w.outings.memories.push({ id: 1, met: { frog: 68 } });
   const intro = at(468);
   assert.equal(intro.key, 'guest');
-  assert.deepEqual(highlightCenter(w, {}, intro), { x: guest.x, y: guest.y });
+  const center = () => projectGarden(w, gardenSceneLayout(w), { watch: true, tour: camera.tour }).center;
+  assert.deepEqual(center(), { x: guest.x + .5, z: guest.y + .5 });
   assert.equal(at(496).key, 1);
   assert.equal(at(538).key, 1);
   const trip = { id: 1, kind: 'frog', since: 539, again: true };
   w.outings.trips.push(trip);
   const approach = at(539);
   assert.match(approach.caption, /またカエル.*近づいて/);
-  const tile = 12;
-  const characterPoint = { x: (c.x + .5) * tile, y: (c.y + .5) * tile };
-  assert.equal(highlightCenter(w, { tile, characterPoint }, approach).x, c.x + 1.5);
+  assert.deepEqual(center(), { x: c.x + 2, z: c.y + .5 });
   trip.arrived = 544;
   assert.match(at(544).caption, /再会/);
   w.outings.trips.length = 0;
@@ -45,7 +45,7 @@ test('来訪中の紹介は一度。前の訪問を覚えた子に寄り、見�
   w.outings.guest = null;
   const end = at(716);
   assert.match(end.caption, /カエルが帰って/);
-  assert.equal(highlightCenter(w, {}, end), undefined);
+  assert.deepEqual(center(), { x: c.x + .5, z: c.y + .5 });
   assert.equal(at(736).caption, undefined);
   w.outings.guest = { ...guest, since: 868 };
   assert.equal(at(868).key, 'guest');

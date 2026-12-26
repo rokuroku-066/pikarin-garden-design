@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { enqueueOperation } from '../../src/progression/garden.js';
+import { enqueueOperation } from '../../src/progression/operations.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 

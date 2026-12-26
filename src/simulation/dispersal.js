@@ -64,14 +64,13 @@ export function seedDrift(world, seed) {
 /** 一つの成熟した種房につき有限の種。受粉の利得にも根の蓄えを使う。 */
 export function releaseFlowerSeeds(world, flower) {
   if (flower.phase !== 'seed') return 0;
-  const count = Math.min(2 + Math.floor(clamp(flower.pollination ?? 0) * 1.01),
+  const count = Math.min(2 + Math.floor(clamp(flower.pollination) * 1.01),
     MAX_FLOWER_SEEDS - world.flowerSeeds.length - carriedSeeds(world), Math.floor(flower.reserve / 0.008));
   for (let index = 0; index < count; index++) {
     const id = world.nextFlowerSeedId++;
-    const seed = { id, x: flower.x, y: flower.y, kind: flower.kind, age: 0,
-      flight: FLOWER_SEED_FLIGHT - (id % 3) * ENVIRONMENT_INTERVAL * 2 };
-    if (flower.heritage) Object.assign(seed, flowerOffspring(world, flower));
-    world.flowerSeeds.push(seed);
+    world.flowerSeeds.push({ id, x: flower.x, y: flower.y, kind: flower.kind, age: 0,
+      flight: FLOWER_SEED_FLIGHT - (id % 3) * ENVIRONMENT_INTERVAL * 2,
+      ...flowerOffspring(world, flower) });
   }
   if (count > 0) delete flower.pollen;
   flower.reserve = Math.max(0, flower.reserve - count * 0.008);
@@ -179,7 +178,7 @@ export function updateFlowerSeeds(world, siteQuality, season, roots = flowerRoot
         phase: 'sprout', progress: 0, vitality: 0.5, reserve: 0.4, lightReserve: 0, pollination: 0,
         originSeedId: seed.id, parents: seed.parents ?? [], plantedBy: seed.plantedBy ?? 'wild',
         ...(seed.journey ? { journey: seed.journey } : {}),
-        ...(seed.heritage ? { heritage: { ...seed.heritage } } : {}) });
+        heritage: { ...seed.heritage } });
       occupied.add(key);
       world.stats.flowersSeeded += 1;
     } else retained.push(seed);

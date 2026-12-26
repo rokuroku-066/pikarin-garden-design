@@ -9,7 +9,7 @@ import { recordEventAt } from './events.js';
 import { distance, isWalkable, reachableIndices, tileIndex } from './spatial.js';
 import { initializeGarden } from './ecology.js';
 import { expandWorld } from './expansion.js';
-import { initializeHomes, neutralArchitecture } from './homes.js';
+import { initializeHomes } from './homes.js';
 import { initializeTreeStructure } from './tree-structure.js';
 import { initializeFlowerLight } from '../character/flower-light.js';
 import { initializeHeritage } from './heritage.js';
@@ -36,7 +36,6 @@ import { noteArrival, updateGatherings } from './gatherings.js';
 import { growTrail, fadeLivingLight } from './living-light.js';
 import { treadPlume, updatePlumes } from './plumes.js';
 import { updateCampfire } from './campfire.js';
-export { dayInfo, seasonInfo } from './time.js';
 
 export function createWorld(input = {}) {
   const config = normalizeConfig(input);
@@ -109,7 +108,6 @@ export function createWorld(input = {}) {
   world.character.inspectFlowerId = null;
   initializeFlowerLight(world);
   initializeHeritage(world);
-  world.nest.architecture = neutralArchitecture();
   updateShade(world);
   initializeFurnishings(world);
   initializeHydrology(world);

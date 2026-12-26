@@ -1,3 +1,5 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { flowerTraits } from '../support/garden-traits.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,13 +44,13 @@ function arrive(world) {
 
 function plant(world, kind, point) {
   if (kind === 'tree') {
-    world.trees.push({ id: world.nextTreeId++, ...point,
+    world.trees.push({ heritage: neutralHeritage(), id: world.nextTreeId++, ...point,
       shape: 123, growth: 1, vitality: 1, exhaustion: 0, fruit: 0 });
     initializeTreeStructure(world.trees.at(-1));
   }
-  if (kind === 'flower') world.flowers.push({ lightReserve: 0, id: world.nextFlowerId++, ...point,
+  if (kind === 'flower') world.flowers.push({ ...flowerTraits(), id: world.nextFlowerId++, ...point,
     kind: 0, phase: 'dormant', progress: 0, vitality: 1, reserve: 1 });
-  if (kind === 'bush') world.bushes.push({ id: world.nextBushId++, ...point,
+  if (kind === 'bush') world.bushes.push({ heritage: neutralHeritage(), id: world.nextBushId++, ...point,
     shape: 123, kind: 0, phase: 'dormant', progress: 0, growth: 1, vitality: 1, reserve: 1 });
 }
 

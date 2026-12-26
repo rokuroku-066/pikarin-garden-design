@@ -1,3 +1,4 @@
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -21,7 +22,7 @@ function nursery() {
   for (const tile of world.tiles) if (tile.terrain === 'land') {
     Object.assign(tile, { moisture: 0.34, fertility: 0.8, shade: 0, wear: 0, puddle: 0 });
   }
-  world.flowers = [{ lightReserve: 0, id: 0, x: 10, y: 10, kind: 0,
+  world.flowers = [{ ...flowerTraits(), id: 0, x: 10, y: 10, kind: 0,
     phase: 'dormant', progress: 0, vitality: 0.75, reserve: 0.65 }];
   world.nextFlowerId = 1;
   return world;
@@ -31,7 +32,7 @@ test('根は縦横だけで土を分け、隣が枯れた次の更新から取�
   const w = nursery(), [center] = w.flowers;
   const ground = tileAt(w, 10, 10);
   Object.assign(ground, { shade: 0.6, fertility: 0.3 });
-  const quality = flowerSiteQuality(ground, 0);
+  const quality = flowerSiteQuality(ground, 0, center.heritage);
   assert.ok(quality > FLOWER_UPKEEP && quality / 2 < FLOWER_UPKEEP);
   w.flowers.push({ ...center, id: 1, x: 11, reserve: 0.000001 }, { ...center, id: 2, x: 9, y: 9 });
   tileAt(w, 11, 10).wear = 1;
@@ -55,7 +56,7 @@ test('野生の種は隣の株との取り分が足りるまで待ち、ぴか�
   const w = nursery();
   const ground = tileAt(w, 10, 11);
   Object.assign(ground, { shade: 0.6, fertility: 0.3 });
-  w.flowerSeeds = [{ id: 0, x: 10, y: 11, age: 240, flight: 0, kind: 0 }];
+  w.flowerSeeds = [{ heritage: flowerTraits().heritage, id: 0, x: 10, y: 11, age: 240, flight: 0, kind: 0 }];
   w.nextFlowerSeedId = 1;
   const planted = structuredClone(w);
   planted.flowerSeeds[0].plantedBy = 'pikarin';
@@ -132,14 +133,14 @@ test('上限の枯株が空けた適地へ有限な種が定着する', () => {
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
     if (world.tiles[index].terrain !== 'land' || distance(point, parent) === 0
       || distance(point, landing) === 0) continue;
-    world.flowers.push({ lightReserve: 0, id: world.nextFlowerId++, ...point, kind: 0,
+    world.flowers.push({ ...flowerTraits(), id: world.nextFlowerId++, ...point, kind: 0,
       phase: 'dormant', progress: 0, vitality: 0.75, reserve: 0.65 });
   }
   const doomedId = world.nextFlowerId++;
-  world.flowers.push({ lightReserve: 0, id: doomedId, ...landing, kind: 2,
+  world.flowers.push({ ...flowerTraits(), id: doomedId, ...landing, kind: 2,
     phase: 'dormant', progress: 0, vitality: 0.1, reserve: 0.000001 });
   // 先に着地した種が空きを待つ。新しく成熟する種はすぐには発芽しない。
-  world.flowerSeeds = [{ id: 0, ...landing, kind: 0, age: 240, flight: 0 }];
+  world.flowerSeeds = [{ heritage: flowerTraits().heritage, id: 0, ...landing, kind: 0, age: 240, flight: 0 }];
   world.nextFlowerSeedId = 1;
   const reversed = structuredClone(world);
   reversed.flowers.reverse();

@@ -1,8 +1,9 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { updateNestComfort } from '../../src/simulation/ecology.js';
+import { updateNestComfort } from '../../src/simulation/homes.js';
 
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
@@ -11,7 +12,7 @@ function walking({ weather = 'rain', puddle = 0.68 } = {}) {
   const world = createWorld({ seed: '踏まれた庭の保存', climate: 'wet' });
   world.tick = 19; world.weather = weather;
   Object.assign(world.nest, { dampExposure: 0.71, leaves: 0.41, twigs: 0.32 });
-  world.abandonedNests = [{ x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
   world.stats.nestMoves = 1;
   Object.assign(world.character, { x: 11, y: 14, previousX: 11, previousY: 14,
     action: 'walk', intent: 'sleep', target: { x: 15, y: 14 },

@@ -28,14 +28,15 @@ export async function pollenCase(isolatedPage, screenshot, width) {
       w.flowers = w.flowers.filter(f => f.id !== plant.pollen.id);
       stale.click();
       const unlinked = !pair.querySelector('button') && pair.querySelectorAll('canvas').length === 2;
-      plant.pollen = { ...plant.pollen, heritage: {} };
+      const next = w.flowers.find(f => f.id !== plant.id && f.phase === 'bloom');
+      plant.pollen = { id: next.id, heritage: { ...next.heritage } };
       render();
-      const missingColor = pair.textContent.includes('蝶が届けた花粉') && pair.querySelectorAll('canvas').length === 1;
+      const updated = pair.querySelector('button')?.getAttribute('aria-label') === '花粉親の株 ' + next.id + ' を調べる';
       delete plant.pollen;
       render();
-      return { unlinked, missingColor, released: pair.firstChild.hidden };
+      return { unlinked, updated, released: pair.firstChild.hidden };
     }, world);
-    assert.deepEqual(result, { unlinked: true, missingColor: true, released: true });
+    assert.deepEqual(result, { unlinked: true, updated: true, released: true });
     assert.deepEqual(await saveOnLeave(page), world);
     return result;
   } finally { await context.close(); }

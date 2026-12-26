@@ -12,7 +12,7 @@ import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation
 import { fadeExperiences, familiarity, rememberSuccess, rememberFailure } from './experience.js';
 import { updateNestComfort, updateHomeExperience, homeObservationRadius, relocationCandidates,
   canRelocateTo, completeRelocation, recordNestRepair } from '../simulation/homes.js';
-import { inheritHeritage, neutralHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
+import { inheritHeritage, materialProfile, mixMaterial } from '../simulation/heritage.js';
 import { bushCrowdsPoint } from '../simulation/bushes.js';
 import { LEAF_BUNDLE as MATERIAL_BUNDLE, plantLeafCandidates, canGatherPlantLeaves, harvestPlantLeaves, faceGatherTarget } from './plant-leaves.js';
 import { nestViewingPoints, isNestViewingPoint } from './nest-view.js';
@@ -892,7 +892,7 @@ export function stepCharacter(world) {
         tree.fruit -= 1;
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';
-        character.fruitHeritage = structuredClone(tree.heritage ?? neutralHeritage());
+        character.fruitHeritage = structuredClone(tree.heritage);
         character.carryingFrom = { x: tree.x, y: tree.y };
         rememberSuccess(world, 'forage', tree);
         rememberChoice(world, 'tree', tree);
@@ -995,7 +995,7 @@ export function stepCharacter(world) {
         tree.fruit -= 1;
         world.stats.fruitHarvested += 1;
         character.carrying = 'fruit';
-        character.fruitHeritage = structuredClone(tree.heritage ?? neutralHeritage());
+        character.fruitHeritage = structuredClone(tree.heritage);
         character.carryingFrom = { x: tree.x, y: tree.y };
         rememberSuccess(world, 'forage', tree);
         rememberChoice(world, 'tree', tree);

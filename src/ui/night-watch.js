@@ -2,7 +2,7 @@ import { dayInfo } from '../simulation/time.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { moonlight } from '../rendering/moonlight.js';
 import { FIREFLY_FADE_TICKS, FIREFLY_RADIUS } from '../simulation/fireflies.js';
-import { fireflyPoint, fireflyPulse, reflectedPetals } from '../rendering/fireflies.js';
+import { fireflyPulse, reflectedPetals } from '../rendering/fireflies.js';
 
 const duration = 36, interval = 200;
 
@@ -65,37 +65,4 @@ export function nightHighlight(world, tour) {
     ?? candidates.find(f => candidates.some(g => g !== f && Math.hypot(g.x - f.x, g.y - f.y) < FIREFLY_RADIUS * 2))
     ?? candidates[0];
   return fly ? scene(world, fly) : null;
-}
-
-// 蛍の芯を中心近くに保ち、同じ画面に収まるときだけ住人、寝床、岸の順に構図に加える。
-export function nightCenter(world, layout, shot, width, height) {
-  const fly = world.fireflies?.find(f => f.id === shot.fireflyId && f.phase === 'glow');
-  if (!fly) return;
-  if (!(width > 0 && height > 0)) return shot.point;
-  const { tile, pixelWidth, pixelHeight, figures } = layout;
-  const scale = Math.ceil(Math.max(width / pixelWidth, height / pixelHeight));
-  const rx = width / (2 * scale), ry = height / (2 * scale);
-  const { x, y } = fireflyPoint(fly, tile);
-  let best = Infinity, dx = 0, dy = 0;
-  function consider(cx, cy, radius) {
-    const ax = cx - x, ay = cy - y;
-    const distance = Math.hypot(ax / rx, ay / ry);
-    if (distance >= best) return;
-    const sx = Math.sign(ax) * Math.min(Math.abs(ax) / 2, rx * .55);
-    const sy = Math.sign(ay) * Math.min(Math.abs(ay) / 2, ry * .55);
-    if (Math.abs(ax - sx) + radius > rx || Math.abs(ay - sy) + radius > ry) return;
-    best = distance;
-    dx = sx;
-    dy = sy;
-  }
-  for (const f of figures ?? []) consider(f.point.x, f.point.y - 20 * f.scale, 23 * f.scale);
-  if (best === Infinity) {
-    for (const nest of world.nests) consider((nest.x + .5) * tile, (nest.y + .5) * tile - 10, 24);
-  }
-  if (best === Infinity) {
-    world.tiles.forEach((cell, i) => {
-      if (cell.shore) consider((i % world.width + .5) * tile, (Math.floor(i / world.width) + .5) * tile, tile * 2);
-    });
-  }
-  return { x: (x + dx) / tile - .5, y: (y + dy) / tile - .5 };
 }

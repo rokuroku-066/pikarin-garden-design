@@ -20,8 +20,8 @@ export function favoriteFlower(actor) {
 
 export function rememberFlower(world, flower) {
   const { personality: p, tick } = world;
-  const color = flower.heritage?.color;
-  if (flower.phase !== 'bloom' || !color) return;
+  if (flower.phase !== 'bloom') return;
+  const color = flower.heritage.color;
   const list = p.flowerVisits ??= [];
   const index = list.findIndex(item => item.id === flower.id);
   const previous = index < 0 ? null : list.splice(index, 1)[0];
@@ -52,7 +52,7 @@ export function currentVisit(world) {
 export function validVisit(world, actor, visit) {
   if (!Number.isSafeInteger(visit?.id) || visit.id < 0 || visit.id >= world.nextFlowerId) return false;
   const plant = world.flowers.find(f => f.id === visit.id);
-  return (!plant || (plant.x === visit.x && plant.y === visit.y && plant.heritage?.color === visit.color))
+  return (!plant || (plant.x === visit.x && plant.y === visit.y && plant.heritage.color === visit.color))
     && Number.isInteger(visit.x) && Number.isInteger(visit.y) && isWalkable(world, visit.x, visit.y)
     && validColor(visit.color) && Number.isSafeInteger(visit.firstTick) && visit.firstTick >= actor.bornTick
     && Number.isSafeInteger(visit.lastTick) && visit.lastTick <= (actor.deathTick ?? world.tick)

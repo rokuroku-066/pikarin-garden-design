@@ -1,20 +1,16 @@
-import { TICK_MS, clamp } from './core/config.js';
+import { TICK_MS } from './core/config.js';
 import { FixedClock } from './core/clock.js';
 import { createWorld, stepWorld } from './simulation/world.js';
-import { createRenderer } from './rendering/renderer.js';
 import { createGardenMotion } from './rendering/motion.js';
 import { gardenSceneLayout, gardenSceneViewport } from './rendering/scene-layout.js';
-import { loadPikarinSprites } from './rendering/pikarin.js';
 import { createGardenSession } from './persistence/session.js';
 import { createObservationUI } from './ui/observation.js';
-import { highlightCenter } from './ui/visit.js';
 import { createGameUI } from './ui/game.js';
-import { createPhotographer, manageGarden, setPhotoRenderer } from './ui/backup.js';
+import { createPhotographer, manageGarden } from './ui/backup.js';
 import { sceneOverlay } from './rendering/three/overlay.js';
 
 const form = document.getElementById('setup-form');
 const canvas = document.getElementById('garden');
-const overlay = document.getElementById('garden-overlay');
 const container = document.getElementById('canvas-wrap');
 const ui = createObservationUI(document);
 const startButton = document.getElementById('start-button');
@@ -23,20 +19,16 @@ const session = createGardenSession({
   onNotice: ui.notice,
   onReadOnly(value) { document.getElementById('readonly').hidden = !value; },
 });
-const capture = createPhotographer(session, ui.notice);
-const depth = document.createElement('canvas');
-depth.id = 'garden-depth';
-depth.setAttribute('aria-hidden', 'true');
-depth.hidden = true;
-canvas.before(depth);
-let garden3D, renderer, foreground;
+const depth = document.getElementById('garden-depth');
+const failure = document.getElementById('display-failure');
+let garden, foreground, capture;
 const clock = new FixedClock(TICK_MS);
 const motion = createGardenMotion();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let started = false;
 let world;
 let game;
-let suspended = false;
+let leaving;
 let lastSave = 0;
 let lastDisplayTick = -1;
 let lastDisplayMoving = false;
@@ -48,69 +40,46 @@ let lastVisualTime = 0;
 let lastPoses;
 let lastLayout;
 
-function flatGarden() {
-  if (renderer) return;
-  setPhotoRenderer(null);
-  try { garden3D?.dispose(); }
-  catch (error) { console.warn('立体表示の解放に失敗しました。', error); }
-  garden3D = undefined;
-  depth.hidden = true;
-  container.classList.remove('spatial');
-  canvas.style.left = canvas.style.top = '';
-  renderer = createRenderer(canvas);
-  document.getElementById('garden-heading').textContent = 'はじまりの風景 · 平面表示';
-}
-
-function resumeFlatGarden() {
-  flatGarden();
-  if (!started) renderer.render(world, 0);
-  sizeCanvas();
-}
-
-async function prepareDisplay() {
-  try {
-    const context = depth.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
-    if (!context) return flatGarden();
-    const { createGarden3D } = await import('./rendering/three/garden.js');
-    garden3D = createGarden3D(depth, context);
-    foreground = canvas.getContext('2d');
-    container.classList.add('spatial');
-    depth.hidden = false;
-    setPhotoRenderer(garden3D.photo);
-    depth.addEventListener('webglcontextlost', resumeFlatGarden, { once: true });
-  } catch (error) {
-    console.warn('立体の庭を開始できませんでした。', error);
-    flatGarden();
+async function stopDisplay(error) {
+  if (failure.open) return;
+  console.warn('庭の描画が停止しました。', error);
+  startButton.disabled = true;
+  failure.addEventListener('cancel', event => event.preventDefault());
+  failure.showModal();
+  const status = document.getElementById('display-save');
+  if (started && !session.readOnly) {
+    status.textContent = '庭を保存しています…';
+    const result = await leave();
+    status.textContent = result?.ok ? '停止した時点の庭を保存しました。' : result?.error ?? '';
   }
+  await session.close();
 }
 
-function paint3D(layout, camera, time, highlight) {
-  if (!viewportWidth || !viewportHeight) return;
+function drawGarden(layout, camera, time, highlight) {
+  if (failure.open || !viewportWidth || !viewportHeight) return;
   const map = camera.overview && gardenSceneViewport(layout, viewportWidth, viewportHeight, camera);
   const placement = map ? map.placement : { width: viewportWidth, height: viewportHeight, left: 0, top: 0 };
   const { width, height } = placement;
   let projected;
   try {
-    projected = garden3D.render(world, layout, { ...camera, reduced: motionPreference.matches },
+    projected = garden.render(world, layout, { ...camera, reduced: motionPreference.matches },
       width, height, time);
   } catch (error) {
-    console.warn('立体の庭を描けないため平面表示に切り替えます。', error);
-    return resumeFlatGarden();
+    return stopDisplay(error);
   }
   const w = projected ? width : layout.pixelWidth, h = projected ? height : layout.pixelHeight;
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
   }
-  for (const el of [canvas, depth, overlay]) {
+  for (const el of [canvas, depth]) {
     for (const [key, value] of Object.entries(placement)) {
       if (el.style[key] !== value + 'px') el.style[key] = value + 'px';
     }
   }
   if (!started) return;
   if (projected) sceneOverlay(foreground, game.view(), projected, camera, time, highlight);
-  else foreground.clearRect(0, 0, w, h);
-  const current = projected ?? garden3D.mapLayout(world, layout, placement);
+  const current = projected ?? garden.mapLayout(world, layout, placement);
   game.draw(world, current, time, motionPreference.matches);
 }
 
@@ -120,24 +89,11 @@ function readConfig() {
 }
 
 function sizeCanvas() {
-  if (started) container.style.height = '';
+  if (failure.open) return;
   viewportWidth = container.clientWidth;
   viewportHeight = container.clientHeight;
   if (started) return game.fit();
-  if (garden3D) return paintScene(lastVisualTime);
-  const scale = Math.max(1, Math.floor(viewportWidth / renderer.viewWidth), Math.ceil(viewportWidth / canvas.width));
-  container.style.height = renderer.viewHeight * scale + 'px';
-  canvas.style.width = canvas.width * scale + 'px';
-  canvas.style.height = canvas.height * scale + 'px';
-  // 中央揃えのプレビューを、枠からはみ出している分だけ主役の方へ寄せる。
-  const bounds = gardenSceneLayout(world).characterBounds;
-  const shift = (length, frame, center) => {
-    const room = Math.max(0, Math.floor((length * scale - frame) / 2));
-    return clamp((length / 2 - center) * scale, -room, room);
-  };
-  const dx = shift(canvas.width, viewportWidth, bounds.left + bounds.width / 2);
-  const dy = shift(canvas.height, container.clientHeight, bounds.top + bounds.height / 2);
-  canvas.style.translate = `${dx}px ${dy}px`;
+  paintScene(lastVisualTime);
 }
 
 function paintScene(visualTime, poses) {
@@ -145,9 +101,8 @@ function paintScene(visualTime, poses) {
   lastVisualTime = visualTime;
   lastPoses = poses;
   if (!started) {
-    if (garden3D) return paint3D(gardenSceneLayout(world), { preview: true,
+    return drawGarden(gardenSceneLayout(world), { preview: true,
       right: document.getElementById('setup-panel').parentElement.offsetWidth }, visualTime);
-    return renderer.render(world, visualTime);
   }
   const { actorId } = game.camera;
   const highlight = game.camera.tour?.shot;
@@ -167,22 +122,8 @@ function paintScene(visualTime, poses) {
     lastDisplayMoving = pose?.moving;
   }
   lastLayout = layout;
-  const camera = game.camera.tour ? { ...game.camera,
-    center: highlightCenter(world, layout, highlight, viewportWidth, viewportHeight),
-    elapsed, reduced: motionPreference.matches } : game.camera;
-  if (garden3D) return paint3D(layout, camera, visualTime, highlight);
-  const view = gardenSceneViewport(layout, viewportWidth, viewportHeight, camera);
-  if (!view) return;
-  const duet = Boolean(layout.dreamNeighborId && !camera.center && !camera.overview && !camera.right);
-  const bounds = view.visibleBounds;
-  document.body.classList.toggle('low-dream', duet && layout.characterBounds.top > (bounds.top + bounds.bottom) / 2);
-  const { dreamBounds } = renderer.render(world, visualTime, pose, { layout, visibleBounds: view.visibleBounds, highlight });
-  for (const [property, value] of Object.entries(view.placement)) {
-    const pixels = value + 'px';
-    if (canvas.style[property] !== pixels) canvas.style[property] = pixels;
-    if (overlay.style[property] !== pixels) overlay.style[property] = pixels;
-  }
-  game.draw(world, { ...layout, placement: view.placement, dreamBounds }, visualTime, motionPreference.matches);
+  const camera = game.camera.tour ? { ...game.camera, elapsed } : game.camera;
+  drawGarden(layout, camera, visualTime, highlight);
 }
 
 function preview() {
@@ -190,7 +131,6 @@ function preview() {
   world = createWorld(readConfig());
   document.getElementById('speed-description').textContent = '箱庭の1日 ≈ 現実の' + 10 / world.config.speed + '分';
   ui.update(world, false);
-  renderer?.render(world, 0);
   sizeCanvas();
 }
 
@@ -199,6 +139,7 @@ async function persist(away = false) {
   lastSave = performance.now();
   const result = await session.save(world, { away });
   if (!session.readOnly) ui.saved(result, new Date());
+  return result;
 }
 
 function begin(loaded) {
@@ -211,16 +152,14 @@ function begin(loaded) {
   lastDisplayTick = -1;
   lastSave = performance.now();
   game ??= createGameUI(canvas, {
-    session, persist,
+    session, persist, photo: garden.photo,
     getWorld: () => world,
     redraw: () => paintScene(lastVisualTime, lastPoses),
     resetClock: () => { clock.reset(); motion.reset(); },
   });
   started = true;
-  canvas.style.translate = '';
   ui.start(world);
   if (loaded.saveError) ui.saved({ ok: false, error: loaded.saveError }, new Date());
-  overlay.hidden = false;
   game.start();
   sizeCanvas();
 }
@@ -240,7 +179,8 @@ function advance(count) {
 }
 
 function frame(now) {
-  if (!document.hidden && !suspended) {
+  if (failure.open) return;
+  if (!document.hidden && !leaving) {
     const running = started && !game.paused && !session.readOnly;
     // 一時停止していた時間を、回り道の残りを歩く時間に含めない。
     if (running && clock.previous === null) lastVisualTime = now;
@@ -254,33 +194,38 @@ function frame(now) {
 }
 
 function leave() {
-  if (!started || suspended) return;
-  suspended = true;
-  persist(true);
+  // 非表示への移行と描画の停止が重なっても、同じ保存が終わるまで待つ。
+  if (started) return leaving ??= persist(true);
 }
 
 async function resume() {
-  if (!started || !suspended) return;
+  if (failure.open || !started || !leaving) return;
   const loaded = await session.resume(world);
+  if (failure.open) return;
   if (!loaded.world) {
     started = false;
     location.reload();
     return;
   }
   if (loaded.error) ui.notice(loaded.error);
-  suspended = false;
+  leaving = undefined;
   begin(loaded);
   if (document.hidden) leave();
 }
 
 async function openGarden(loaded) {
   try {
-    await loadPikarinSprites();
+    const context = depth.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!context) throw new Error('WebGL 2 を利用できません。');
+    depth.addEventListener('webglcontextlost', stopDisplay, { once: true });
+    const { createGarden3D } = await import('./rendering/three/garden.js');
+    if (failure.open) return;
+    garden = createGarden3D(depth, context);
+    foreground = canvas.getContext('2d');
+    capture = createPhotographer(session, ui.notice, garden.photo);
   } catch (error) {
-    ui.notice(error.message + ' ページを再読み込みしてください。');
-    return;
+    return stopDisplay(error);
   }
-  await prepareDisplay();
   if (loaded.world) begin(loaded);
   else {
     preview();
@@ -288,11 +233,13 @@ async function openGarden(loaded) {
       ui.notice(loaded.error || 'ほかのタブで庭を開いています。');
     }
   }
+  if (failure.open) return;
   form.addEventListener('input', preview);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (started || loaded.error || session.readOnly) return;
+    if (failure.open || started || loaded.error || session.readOnly) return;
     begin({ world: createWorld(readConfig()) });
+    if (failure.open) return;
     persist();
     document.documentElement.requestFullscreen?.().catch(() => {});
   });

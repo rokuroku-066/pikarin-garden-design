@@ -47,7 +47,7 @@ export function storyPicture(world, camera) {
 
 // ラベルが移動した後の画面座標を使う。空きがなければ主役と字幕を優先する。
 function position(wrap, card, layout, site) {
-  const { placement, tile, offsetX, offsetY, characterBounds, dreamBounds } = layout;
+  const { placement, characterBounds, dreamBounds } = layout;
   const scale = placement.width / layout.pixelWidth;
   const avoid = [...document.querySelectorAll('.garden-caption, #controls > *, #observation-panel, .notice-stack')]
     .map(node => node.getBoundingClientRect()).filter(b => b.width && b.height);
@@ -57,11 +57,10 @@ function position(wrap, card, layout, site) {
   };
   reserve(characterBounds);
   reserve(dreamBounds);
-  if (site && layout.tileBox) {
+  if (site) {
     const b = layout.tileBox(site);
     reserve({ left: b.left - 40, top: b.top - 90, width: b.right - b.left + 80, height: b.bottom - b.top + 120 });
-  } else if (site) reserve({ left: offsetX + (site.x + .5) * tile - 25, top: offsetY + (site.y + .7) * tile - 43,
-    width: 51, height: 48 });
+  }
   const width = card.offsetWidth, height = card.offsetHeight;
   const right = wrap.clientWidth - width - 16, bottom = wrap.clientHeight - height - 16;
   const rows = [16, ...avoid.map(b => Math.ceil(b.bottom + 10)), bottom].sort((a, b) => a - b);

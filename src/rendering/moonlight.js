@@ -13,47 +13,22 @@ export function moonPhase(tick) {
     fraction: (1 - curve) / 2 };
 }
 
-// 球を一行ずつ輪切りにして、時刻欄と池で明るい側の幅をそろえる。
-function slice(moon, radius, y) {
-  const half = Math.floor(Math.sqrt(radius ** 2 - y ** 2));
-  const width = 2 * half + 1;
-  const lit = Math.round(width * moon.fraction);
-  return { half, width, lit, start: moon.waxing ? half + 1 - lit : -half };
-}
-
 export function paintMoon(canvas, moon) {
+  canvas.width = canvas.height = 54;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 15, 15);
-  for (let y = -7; y <= 7; y++) {
-    const { half, width } = slice(moon, 7.25, y);
-    ctx.fillStyle = '#434370';
-    ctx.fillRect(7 - half, y + 7, width, 1);
-    if (Math.abs(y) === 7 || !moon.fraction) continue;
-    ctx.fillStyle = y > 3 ? '#ffc966' : '#ffef9c';
-    const { start, lit } = slice(moon, 6.25, y);
-    ctx.fillRect(7 + start, y + 7, lit, 1);
-  }
-}
-
-// 自動観察中だけ、水面にかかる枝葉のマスクに月の周囲と光の尾を加える。
-export function moonWindow(world, moon, tile) {
-  if (moon?.x == null) return;
-  const x = Math.round((moon.x + .5) * tile), y = Math.round((moon.y + .5) * tile);
-  const bounds = { left: x - 2 * tile, top: y - 2 * tile, right: x + 2 * tile, bottom: y + 3 * tile };
-  const draw = ctx => {
-    ctx.save();
-    const glow = ctx.createRadialGradient(x, y, tile, x, y, tile * 2);
-    glow.addColorStop(0, 'rgba(0,0,0,.94)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    for (let j = Math.floor(bounds.top / tile); j * tile < bounds.bottom; j++) {
-      for (let i = Math.floor(bounds.left / tile); i * tile < bounds.right; i++) {
-        if (tileAt(world, i, j)?.terrain === 'water') ctx.fillRect(i * tile, j * tile, tile, tile);
-      }
-    }
-    ctx.restore();
-  };
-  return { kind: 'moon', y: -Infinity, index: -1, bounds, draw };
+  ctx.translate(27, 27);
+  ctx.scale(moon.waxing ? 1 : -1, 1);
+  ctx.fillStyle = '#434370';
+  ctx.beginPath();
+  ctx.arc(0, 0, 26, 0, Math.PI * 2);
+  ctx.fill();
+  if (!moon.fraction) return;
+  const terminator = 23 * (1 - 2 * moon.fraction);
+  ctx.fillStyle = '#ffef9c';
+  ctx.beginPath();
+  ctx.arc(0, 0, 23, -Math.PI / 2, Math.PI / 2);
+  ctx.ellipse(0, 0, Math.abs(terminator), 23, 0, Math.PI / 2, -Math.PI / 2, terminator > 0);
+  ctx.fill();
 }
 
 // 外縁では水面を複製しない。周囲に余白のある一つの池を選ぶ。
@@ -89,40 +64,4 @@ export function moonlight(world) {
   const pool = moon.fraction && moonPool(world);
   const x = pool ? pool.x + (progress - .5) * 1.5 : null;
   return { ...moon, strength, x, y: pool ? pool.y + .5 - Math.sin(progress * Math.PI) : null };
-}
-
-export function drawMoonWater(ctx, light, px, py, tile, h, time) {
-  const { strength, fraction } = light;
-  if (!strength) return;
-  // 星の光は新月ほど明るく残る。
-  if (h % 4 === 0) {
-    const x = px + 2 + (h >>> 10) % (tile - 4), y = py + 2 + (h >>> 6) % (tile - 4);
-    const glow = (.7 + .3 * Math.sin(time / 920 + h)) * strength * (1 - fraction * .6);
-    ctx.fillStyle = `rgba(255,255,213,${glow})`;
-    ctx.fillRect(x - 1, y, 3, 1);
-    ctx.fillRect(x, y - 1, 1, 3);
-  }
-  if (light.x === null) return;
-  const cx = Math.round((light.x + .5) * tile), cy = Math.round((light.y + .5) * tile);
-  const radius = tile - 1;
-  if (Math.abs(px - cx) > tile * 2 || py > cy + tile * 3 || py + tile < cy - radius) return;
-  for (let row = py; row < py + tile; row++) {
-    const y = row - cy;
-    if (y < -radius || y > tile * 3) continue;
-    const wave = Math.sin(time / 1060 + y * .8);
-    const shift = Math.round(wave * (1 + Math.abs(y) * .08));
-    const strip = (x, length, alpha) => {
-      const left = Math.max(px, cx + shift + x), right = Math.min(px + tile, cx + shift + x + length);
-      if (left >= right) return;
-      ctx.fillStyle = `rgba(255,243,173,${alpha * strength})`;
-      ctx.fillRect(left, row, right - left, 1);
-    };
-    if (y <= radius) {
-      const { start, lit } = slice(light, radius, y);
-      if (lit) strip(start, lit, y % 4 === 2 ? .6 : .96);
-    } else if (y % 3 === 0) {
-      const half = Math.round((.65 + wave * .3) * tile * Math.sqrt(fraction));
-      strip(-half, half * 2, (1 - y / (tile * 3)) * .8);
-    }
-  }
 }

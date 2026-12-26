@@ -3,7 +3,7 @@ import { dayInfo, seasonInfo } from '../../simulation/time.js';
 import { isSnowing } from '../../simulation/seasons.js';
 import { clamp } from '../../core/config.js';
 import { moonPhase } from '../moonlight.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 import { createHorizon } from './horizon.js';
 
 // 太陽の高さは季節で変化する。曇天と雨では直射を弱め、空からの散乱光を増やす。

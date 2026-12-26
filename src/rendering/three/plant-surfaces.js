@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 
 // 同じ模様を全ての株で使う。木肌や果皮の濃淡は、座標だけで決まる連続した粒の重ね合わせ。
 function noise(x, y) {

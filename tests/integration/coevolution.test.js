@@ -8,8 +8,6 @@ import { releaseFlowerSeeds } from '../../src/simulation/dispersal.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { socialCandidates } from '../../src/character/social-plans.js';
-import { addCoevolution } from '../../src/rendering/coevolution.js';
-import { drawButterfly } from '../../src/rendering/emergence.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
@@ -71,9 +69,7 @@ test('滞在を終えた花が種を多く残し、そこで次に飛来する�
   assert.deepEqual(w.coevolution.patches.slice(1), rain.coevolution.patches.slice(1));
   assert.equal(target.pollination, 1);
   assert.equal(target.pollen.id, first.id);
-  const ctx = { fillRect() {} };
   const before = structuredClone(w);
-  drawButterfly(ctx, w.butterflies[0], w, 12, 120);
   assert.match(coevolutionDetail(w, target), /蝶/);
   assert.deepEqual(before, w);
   for (const garden of [w, rain]) inheritPreference(garden, 1, target);
@@ -88,8 +84,8 @@ test('本人と仲間が眺めた花色が注光と手で運ぶ種の選択に�
   const w = flowerLightGarden();
   w.rngState = 36;
   const [a] = w.flowers;
-  a.heritage = { color: '#9ddfff' };
-  const b = { ...a, x: 6, id: w.nextFlowerId++, heritage: { color: '#ff9588' } };
+  a.heritage.color = '#9ddfff';
+  const b = { ...a, x: 6, id: w.nextFlowerId++, heritage: { ...a.heritage, color: '#ff9588' } };
   w.flowers.push(b);
   const neutral = structuredClone(w);
   stepCharacter(neutral);
@@ -149,12 +145,6 @@ test('開花で小虫が増え、カエルの採食で減り、シラサギの�
   assert.equal(tileAt(w, bird.x, bird.y).terrain, 'water');
   assert.equal(frogHabitat(w, shore), 0);
   const saved = resume(w);
-  for (const time of [0, 1000]) {
-    const objects = [];
-    addCoevolution(objects, w, 12, time);
-    assert.ok(objects.some(o => o.kind === 'heron'));
-    for (const object of objects) object.draw({ fillRect() {} });
-  }
   assert.deepEqual(saved, w);
   assert.deepEqual(stepWorld(saved, 520), stepWorld(w, 520));
   assert.notEqual(w.coevolution.heron?.since, bird.since);

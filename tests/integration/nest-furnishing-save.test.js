@@ -1,3 +1,4 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -50,8 +51,8 @@ test('仕立ての欠落・過量・総量を超える内訳と矛盾する作�
     w => { w.nest.furnishings.decor = NaN; },
     w => { w.nest.leaves = .16; },
     w => { w.nest.twigs = .24; },
-    w => { w.abandonedNests = [{ x: 1, y: 1, leaves: .1, twigs: .1, furnishings: { ...empty(), pillow: .11 } }]; },
-    w => { w.abandonedNests = [{ x: 1, y: 1, leaves: .1, twigs: .1, furnishings: { pillow: 0 } }]; },
+    w => { w.abandonedNests = [{ ...nestStructure(), x: 1, y: 1, leaves: .1, twigs: .1, furnishings: { ...empty(), pillow: .11 } }]; },
+    w => { w.abandonedNests = [{ ...nestStructure(), x: 1, y: 1, leaves: .1, twigs: .1, furnishings: { pillow: 0 } }]; },
     w => { delete w.character.nestTask; },
     w => { w.character.nestTask = 'levelUp'; },
     w => { w.character.nestTask = null; },
@@ -74,7 +75,7 @@ test('仕立ての欠落・過量・総量を超える内訳と矛盾する作�
     assert.equal(store.primary, 'preserve'); assert.equal(store.backup, 'backup');
   }
   const sparse = furnished();
-  sparse.abandonedNests = [{ x: 1, y: 1, leaves: .1, twigs: .1 }];
+  sparse.abandonedNests = [{ ...nestStructure(), x: 1, y: 1, leaves: .1, twigs: .1 }];
   const before = JSON.stringify(sparse); roundTrip(sparse);
   assert.equal(JSON.stringify(sparse), before, '旧居の未整備状態は読込時に書き換えない');
 });

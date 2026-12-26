@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lilyPad, drawLilyPad } from '../../src/rendering/lily-pads.js';
-
-const tile = 12;
+import { lilyPad } from '../../src/rendering/lily-pads.js';
 
 function pond() {
   const tiles = Array.from({ length: 7 }, () => ({ terrain: 'water', shade: 0 }));
@@ -38,23 +36,5 @@ test('よく茂った岸の花あかりを映し、日が沈むと同じ葉で�
   assert.equal(day.glow.color, '#9ddfff');
   assert.ok(day.open && day.bud);
   assert.deepEqual(lilyPad(w, 2, 0, 0, 1, 0), { ...day, open: false });
-  const colors = new Set();
-  drawLilyPad({ fillRect() { colors.add(this.fillStyle); } }, day, 0, 0, tile, 0);
-  assert.ok(colors.has(day.glow.color));
   assert.deepEqual(w, before);
-});
-
-test('つぼみ・花・二枚目の葉も池の一マスに収める', () => {
-  const w = pond();
-  const ctx = { fillRect(x, y) {
-    assert.ok(x >= 0 && x < tile && y >= 0 && y < tile);
-  } };
-  for (const need of [0, .4, .6, .8]) for (const light of [0, 1]) {
-    const pad = lilyPad(w, 1, 0, Math.floor(need * 2 ** 32), 1, light);
-    for (let x = 0; x < tile; x++) for (let y = 0; y < tile; y++) {
-      const hash = (x << 4) | (y << 12);
-      drawLilyPad(ctx, pad, 0, 0, tile, hash);
-      drawLilyPad(ctx, pad, 0, 0, tile, hash | 1);
-    }
-  }
 });

@@ -1,6 +1,6 @@
 import { ENVIRONMENT_INTERVAL } from '../core/config.js';
 import { recordEvent } from '../simulation/events.js';
-import { HERITAGE_FIELDS, materialProfile } from '../simulation/heritage.js';
+import { materialProfile, validFlowerHeritage, validHeritage } from '../simulation/heritage.js';
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../simulation/dispersal.js';
 import { nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { distance, neighbors, tileAt } from '../simulation/spatial.js';
@@ -58,8 +58,8 @@ export function socialAction(world, op, apply = false) {
     if (s.decoration?.id === flower.id) return invalid('この花の飾りはもう持っています');
     if (s.packed || c.intent === 'relocate' || s.task?.kind === 'pack') return invalid('お引っ越しの後で贈ろう');
     if (!apply) return valid;
-    s.decoration = { id: flower.id, family: flower.heritage?.family ?? 0,
-      color: flower.heritage?.color ?? '#f5abaf', ...position(flower) };
+    s.decoration = { id: flower.id, family: flower.heritage.family,
+      color: flower.heritage.color, ...position(flower) };
     experience(world, 'gift');
     react(world, 'gift');
     recordEvent(world, 'gift', 'もらった花飾りを寝床にかけたよ。', {
@@ -187,13 +187,6 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 const fraction = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const decimal = value => typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value);
 
-function validCargo(heritage) {
-  if (!heritage || !count(heritage.family) || heritage.family > 0xffffffff
-    || HERITAGE_FIELDS.some(key => !fraction(heritage[key]))) return false;
-  return count(heritage.generation)
-    || (decimal(heritage.generation) && BigInt(heritage.generation) > Number.MAX_SAFE_INTEGER);
-}
-
 function validTask(world, point) {
   const s = world.social, c = world.character, task = s.task;
   if (task === null) return c.intent !== 'social' && c.action !== 'social' && s.seed === null && s.fruit === null;
@@ -213,10 +206,10 @@ function validTask(world, point) {
       || seed.plantedBy || !count(seed.kind) || seed.kind > 2
       || !count(seed.age) || seed.age >= FLOWER_SEED_LIFETIME || distance(task.site, task.target) !== 1
       || world.flowerSeeds.length >= MAX_FLOWER_SEEDS || world.flowerSeeds.some(other => other.id === seed.id)
-      || (seed.heritage !== undefined && !validCargo(seed.heritage))) return false;
+      || !validFlowerHeritage(seed.heritage)) return false;
   }
   if (task.kind === 'deliver' && (!point(s.fruit) || !count(s.fruit.id)
-    || s.fruit.id >= world.nextTreeId || !validCargo(s.fruit.heritage) || distance(task.target, world.nest))) return false;
+    || s.fruit.id >= world.nextTreeId || !validHeritage(s.fruit.heritage) || distance(task.target, world.nest))) return false;
   return true;
 }
 

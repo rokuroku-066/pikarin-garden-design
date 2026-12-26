@@ -5,16 +5,13 @@ import { paintBlossom } from '../rendering/wildflowers.js';
 function flower(plant, label, visit) {
   const card = visit ? button('', visit) : el('span');
   if (visit) card.setAttribute('aria-label', '花粉親の株 ' + plant.id + ' を調べる');
-  const color = plant.heritage?.color;
-  if (color) {
-    const icon = el('canvas');
-    icon.setAttribute('aria-hidden', 'true');
-    paintBlossom(icon, color, plant.heritage);
-    card.append(icon);
-  }
+  const { color } = plant.heritage;
+  const icon = el('canvas');
+  icon.setAttribute('aria-hidden', 'true');
+  paintBlossom(icon, color, plant.heritage);
   const text = el('span', label + ' ' + plant.id);
-  if (color) text.append(el('small', flowerColorName(color) ?? color));
-  card.append(text);
+  text.append(el('small', flowerColorName(color) ?? color));
+  card.append(icon, text);
   return card;
 }
 

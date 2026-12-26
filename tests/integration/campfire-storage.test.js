@@ -17,11 +17,13 @@ function rejectChanges(world, changes) {
   }
 }
 
-test('従来の庭に焚火の履歴を補わず、消えた火の点火時刻は保存する', () => {
+test('焚火を使う前から全項目を検証し、消えた火の点火時刻は保存する', () => {
   const world = createWorld(), storage = memoryStorage();
-  delete world.campfire;
-  delete world.lastCampfireTick;
-  delete world.character.fireTarget;
+  rejectChanges(world, [
+    ['火の記録なし', w => { delete w.campfire; }],
+    ['時刻の記録なし', w => { delete w.lastCampfireTick; }],
+    ['予定地の記録なし', w => { delete w.character.fireTarget; }],
+  ]);
   assert.deepEqual(saveWorld(world, storage), { ok: true });
   assert.deepEqual(loadWorld(storage).world, world);
   world.tick = 1200 + CAMPFIRE_TICKS;
@@ -46,6 +48,7 @@ test('焚火用の小枝を集める子と運ぶ子の持ち物・足場・予�
     fireTarget: site, materialKind: 'twig', lastDecisionTick: world.tick });
   rejectChanges(world, [
     ['地図外', w => { w.characters[1].character.fireTarget.y = w.height; }],
+    ['採集予定地の記録なし', w => { delete w.characters[1].character.fireTarget; }],
     ['葉', w => { w.characters[1].character.materialKind = 'leaf'; }],
     ['旧寝床の枝', w => { w.characters[1].character.gatherSource = 'abandonedNest'; }],
     ['二人で準備', w => { Object.assign(w.character, w.characters[1].character); }],

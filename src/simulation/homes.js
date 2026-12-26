@@ -15,7 +15,7 @@ export const neutralArchitecture = () => ({ generation: 0, rim: [0, 0, 0, 0],
 /** 実際に組み込んだ材料と、その場所で経験した濡れから配置を更新する。 */
 export function recordNestRepair(world, kind, profile, amount) {
   if (!(amount > 0)) return;
-  const a = world.nest.architecture ??= neutralArchitecture();
+  const a = world.nest.architecture;
   const material = materialProfile({ materialTraits: profile });
   const wettest = Math.max(...a.wet);
   const side = wettest >= 0.08 ? a.wet.indexOf(wettest) : a.rim.indexOf(Math.min(...a.rim));
@@ -39,8 +39,7 @@ export function updateNestComfort(world) {
   const floorLeaves = world.nest.leaves - f.decor - f.roof;
   const amount = floorLeaves * 0.65 + world.nest.twigs * 0.35
     + Math.min(floorLeaves, 0.8) * f.loft * 0.04 + f.pillow * f.order * 0.08;
-  const rim = world.nest.architecture
-    ? world.nest.architecture.rim.reduce((sum, value) => sum + value, 0) / 4 : 0;
+  const rim = world.nest.architecture.rim.reduce((sum, value) => sum + value, 0) / 4;
   // 縁は濡れの負担を軽減する一方、同じ敷面の快適さに余分な材料が要る。
   world.nest.comfort = clamp(amount / (1 + rim * 0.25))
     * (1 - wet * (1 - rim * 0.35 * clamp(amount)) * 0.5);
@@ -58,7 +57,7 @@ export function updateHomeExperience(world) {
   }
   const wet = surfaceWater(tileAt(world, world.nest.x, world.nest.y));
   world.nest.dampExposure = clamp(world.nest.dampExposure + (wet - world.nest.dampExposure) * 0.015);
-  const a = world.nest.architecture ??= neutralArchitecture();
+  const a = world.nest.architecture;
   for (let side = 0; side < SIDES.length; side++) {
     const [dx, dy] = SIDES[side];
     const neighbor = tileAt(world, world.nest.x + dx, world.nest.y + dy);
@@ -134,7 +133,7 @@ export function returnNestMaterials(world, nest) {
 export function abandonNest(world, previous) {
   if (previous.leaves > 0 || previous.twigs > 0) {
     world.abandonedNests.push({ x: previous.x, y: previous.y, leaves: previous.leaves, twigs: previous.twigs,
-      architecture: structuredClone(previous.architecture ?? neutralArchitecture()), materialTraits: materialProfile(previous),
+      architecture: structuredClone(previous.architecture), materialTraits: materialProfile(previous),
       ...(previous.furnishings
         && Object.values(previous.furnishings).some(value => value > 0)
         ? { furnishings: structuredClone(previous.furnishings) } : {}) });
@@ -188,12 +187,11 @@ export function completeRelocation(world) {
       if (other.groupId === previous.id && other.character !== c) changeHome(other);
     }
   }
-  const previousDesign = previous.architecture ?? neutralArchitecture();
-  const a = structuredClone(previousDesign);
+  const a = structuredClone(previous.architecture);
   a.generation = Math.min(Number.MAX_SAFE_INTEGER, a.generation + 1);
   a.wet = [0, 0, 0, 0];
   // 再利用先の実在する縁も残す。空き地では前居の組み方だけを継承する。
-  if (reusable?.architecture) {
+  if (reusable) {
     const retained = clamp((reusable.leaves + reusable.twigs) / (2 * NEST_MATERIAL_CAPACITY));
     a.rim = a.rim.map((value, side) => value * (1 - retained) + reusable.architecture.rim[side] * retained);
     for (const key of ['aspect', 'weave']) a[key] = a[key] * (1 - retained) + reusable.architecture[key] * retained;

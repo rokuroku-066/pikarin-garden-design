@@ -63,7 +63,7 @@ function genealogy(world, content, { focus, queue }) {
     if (family.first) item.append(button('最初の場所' + pos(family.first), () => focus(family.first, family.name)));
     if (family.parents.length) item.append(el('p', '親株 ' + family.parents.join('・')));
     if (family.achievements.length) item.append(el('p', family.achievements.join('、')));
-    const plants = world.flowers.filter(flower => flower.heritage?.family === Number(id));
+    const plants = world.flowers.filter(flower => flower.heritage.family === Number(id));
     for (const plant of plants) {
       const parents = plant.parents?.length ? '　親 ' + plant.parents.join('・') : '';
       item.append(button('株 ' + plant.id + '　第' + plant.heritage.generation + '世代' + parents,

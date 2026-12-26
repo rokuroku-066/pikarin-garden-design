@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { nestStructure } from '../support/garden-traits.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { updateNestComfort } from '../../src/simulation/ecology.js';
 import { MAX_ABANDONED_NESTS } from '../../src/core/config.js';
-import { updateHomeExperience, relocationCandidates, canRelocateTo,
+import { updateNestComfort, updateHomeExperience, relocationCandidates, canRelocateTo,
   completeRelocation, updateAbandonedNests, neutralArchitecture } from '../../src/simulation/homes.js';
 
 const HOME = { x: 10, y: 10 };
@@ -398,7 +398,7 @@ test('旧居の上限超過では最古の材料だけを元の地面へ戻し�
 test('上限いっぱいでも旧居の再利用を先に除き、その場の材料だけを引き継ぐ', () => {
   const world = garden();
   world.abandonedNests = [
-    { ...DESTINATION, leaves: 0.4, twigs: 0.3 },
+    { ...DESTINATION, ...nestStructure(), leaves: 0.4, twigs: 0.3 },
     { x: 2, y: 1, leaves: 0.2, twigs: 0.1 },
     { x: 3, y: 1, leaves: 0.3, twigs: 0.2 },
     { x: 4, y: 1, leaves: 0.5, twigs: 0.4 },

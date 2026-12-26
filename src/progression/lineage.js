@@ -9,12 +9,11 @@ import { HERITAGE_FIELDS, flowerMoistureGap, inheritHeritage } from '../simulati
 const TRAITS = [...HERITAGE_FIELDS, 'color', 'bloomTime', 'retention'];
 const COLORS = Object.keys(FLOWER_COLORS);
 
-export function completeTraits(heritage) {
+export function initializeFlowerTraits(heritage) {
   const family = heritage.family;
-  heritage.color ??= COLORS[family % COLORS.length];
-  heritage.bloomTime ??= family % 7 === 0 ? 'night' : family % 3 === 0 ? 'day' : 'any';
-  heritage.retention ??= 0.25 + (family % 51) / 100;
-  return heritage;
+  heritage.color = COLORS[family % COLORS.length];
+  heritage.bloomTime = family % 7 === 0 ? 'night' : family % 3 === 0 ? 'day' : 'any';
+  heritage.retention = 0.25 + (family % 51) / 100;
 }
 
 export function registerFamily(world, plant) {
@@ -48,12 +47,12 @@ export function openPlantingSite(world, point, kind = 'flower') {
 export function flowerOffspring(world, mother) {
   const father = mother.pollen;
   const heritage = inheritHeritage(world, mother);
-  const original = completeTraits({ ...mother.heritage });
+  const original = mother.heritage;
   for (const key of ['color', 'bloomTime', 'retention']) heritage[key] = original[key];
   let colorRatio = 0;
   const cross = father && father.heritage.family !== original.family;
   if (cross) {
-    const other = completeTraits({ ...father.heritage });
+    const other = father.heritage;
     for (const key of TRAITS) {
       const choice = nextRandom(world);
       if (key === 'color') colorRatio = choice;

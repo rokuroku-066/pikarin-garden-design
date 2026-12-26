@@ -1,8 +1,9 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { leaveDeadwood, updateDeadwood } from '../../src/simulation/deadwood.js';
-import { updateNestComfort } from '../../src/simulation/ecology.js';
+import { updateNestComfort } from '../../src/simulation/homes.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
@@ -21,7 +22,7 @@ test('倒木から実際に地面へ戻った小枝だけを採り、運んで�
     target: null, path: [], memory: [], experiences: [], carrying: null, carryingFrom: null,
     materialKind: null, inspectKind: null, lastLeisureTick: 600, lastBuildTick: 0,
     actionTicks: 0, wetness: 0, moveCooldown: 0 });
-  const wood = { id: 100, x: 11, y: 10, shape: 1234, growth: 1 };
+  const wood = { heritage: neutralHeritage(), id: 100, x: 11, y: 10, shape: 1234, growth: 1 };
   world.nextTreeId = 101;
   leaveDeadwood(world, wood);
   const latentOnly = structuredClone(world);

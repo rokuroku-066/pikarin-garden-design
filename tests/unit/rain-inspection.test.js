@@ -1,3 +1,5 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { flowerTraits } from '../support/garden-traits.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import test from 'node:test';
@@ -15,7 +17,7 @@ function sheltered() {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false,
     shade: 0.6, puddle: 0.2, moisture: 0.8, grass: 0.5, visits: 0, wear: 0, footprints: 0 });
   world.trees = [{ id: 0, x: 10, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 3, shape: 1 }];
-  world.nextTreeId = 1; world.bushes = []; world.flowers = [{ lightReserve: 0, id: 0, x: 13, y: 10,
+  world.nextTreeId = 1; world.bushes = []; world.flowers = [{ ...flowerTraits(), id: 0, x: 13, y: 10,
     kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 }];
   world.nextFlowerId = 1;
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10, facing: 'front',
@@ -127,7 +129,7 @@ test('雨の観察途中も身体・濡れ・日陰・対象の変化で中断�
 test('一様に濡れた木陰では近い茂みも眺め、茂みが休眠したら中断する', () => {
   const w = sheltered(); w.flowers = [];
   for (const tile of w.tiles) tile.puddle = 0.8;
-  w.bushes = [{ id: 0, x: 13, y: 12, shape: 1, kind: 0, growth: 0.8,
+  w.bushes = [{ heritage: neutralHeritage(), id: 0, x: 13, y: 12, shape: 1, kind: 0, growth: 0.8,
     vitality: 0.9, reserve: 0.8, phase: 'bloom', progress: 0.3 }];
   w.nextBushId = Math.max(1, w.nextBushId);
   advance(w); assert.equal(w.character.intent, 'inspect');

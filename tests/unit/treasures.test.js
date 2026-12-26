@@ -5,7 +5,7 @@ import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { rememberFlower } from '../../src/character/flower-memory.js';
 import { heldTreasure, newTreasureBead, treasureCaption, updateTreasures, validTreasures } from '../../src/character/treasures.js';
-import { drawHeldTreasure, drawTreasure, drawTreasureShelf, shelfContents, treasureHands } from '../../src/rendering/treasures.js';
+import { drawTreasure, shelfContents } from '../../src/rendering/treasures.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 import { storyGarden } from '../support/story-garden.js';
@@ -156,20 +156,6 @@ test('玉を結んだ子本人の誕生から、違う品も含めて観賞の�
   assert.deepEqual(validateWorld(world), { ok: true }, '玉を結んだ時が最後の観賞');
 });
 
-test('一粒から三粒まですべての玉を手元と台の9×9 px内で描き分ける', () => {
-  const beads = [];
-  for (const color of ['#ffd28a', '#bbff99', '#aaffcc']) {
-    beads.push({ color });
-    const drawn = new Map();
-    const ctx = { fillRect(x, y) {
-      assert.ok(x >= 0 && x < 9 && y >= 0 && y < 9);
-      drawn.set(x + 9 * y, this.fillStyle);
-    } };
-    drawTreasure(ctx, { kind: 'stone', beads }, 4, 4);
-    for (const bead of beads) assert.ok([...drawn.values()].includes(bead.color));
-  }
-});
-
 test('探索中に見つけた宝物は、運搬途中に再開しても同じ時刻に寝床へ届く（REQ-52）', () => {
   const world = createWorld();
   for (let i = 0; i < 200 && !world.treasures.carrying; i++) stepWorld(world);
@@ -298,7 +284,7 @@ test('手がふさがった状態の観賞を拒否し、花びら以外の色�
   w.social.seed = {};
   assert.equal(validTreasures(w), false);
   const color = '#abcdef';
-  const ctx = { fillRect() { assert.notEqual(this.fillStyle, color); } };
+  const ctx = { beginPath() {}, ellipse() {}, fill() { assert.notEqual(this.fillStyle, color); } };
   for (const kind of ['leaf', 'stone']) drawTreasure(ctx, { kind, color }, 4, 4);
 });
 
@@ -336,53 +322,4 @@ test('宝物は最近触れた三つを手前へ。同時なら番号で決め�
   const before = structuredClone(w);
   for (const actor of w.characters) assert.deepEqual(shelfContents(actorView(w, actor)), [[b, d, c]]);
   assert.deepEqual(w, before);
-});
-
-test('眺めている品と両手は一緒に下がり、応答やほかのしぐさには手を空ける', () => {
-  const w = createWorld();
-  w.treasures.items.push({ kind: 'stone', x: 11, y: 13, tick: 0 });
-  assert.equal(treasureHands(w), null);
-  updateTreasures(w);
-  const top = () => {
-    let y = Infinity;
-    // 左でまたたく光を避け、品の真ん中の列だけを比べる。
-    drawHeldTreasure({ fillRect(x, py) { if (x === 22) y = Math.min(y, py); } }, w, 22, 42, 'front');
-    return y;
-  };
-  w.tick = w.treasures.viewing.until - 4;
-  const y = top();
-  const { lift } = treasureHands(w);
-  w.tick += 3;
-  assert.equal(lift - treasureHands(w).lift, 2);
-  assert.equal(top() - y, 2);
-  w.social.response = { kind: 'pet' };
-  assert.equal(treasureHands(w), null);
-  w.social.response = null;
-  w.personality.gesture = { kind: 'bow' };
-  assert.equal(treasureHands(w), null);
-});
-
-test('地図の四隅で台と手元が切れず、観賞中は台に同じ品を描かない', () => {
-  const w = createWorld(), color = '#c6a1ff';
-  w.treasures.items = ['stone', 'leaf', 'petal'].map(kind => ({ kind, x: 11, y: 13, tick: 0 }));
-  w.treasures.items[2].color = color;
-  w.treasures.viewing = { kind: 'petal', until: 12 };
-  const marks = [];
-  const ctx = { fillRect(x, y, width, height) { marks.push({ x, y, width, height, color: this.fillStyle }); } };
-  const tile = 12;
-  for (const x of [0, w.width - 1]) for (const y of [0, w.height - 1]) {
-    Object.assign(w.nest, { x, y });
-    const before = structuredClone(w);
-    marks.length = 0;
-    drawTreasureShelf(ctx, w, tile);
-    assert.ok(marks.length && !marks.some(dot => dot.color === color));
-    for (const facing of ['left', 'right', 'front', 'back']) {
-      drawHeldTreasure(ctx, w, (x + 0.5) * tile, (y + 0.8) * tile, facing);
-    }
-    assert.ok(marks.some(dot => dot.color === color));
-    assert.ok(marks.every(dot => dot.x >= -24 && dot.y >= -44
-      && dot.x + dot.width <= w.width * tile + 24 && dot.y + dot.height <= w.height * tile + 6));
-    for (const item of w.treasures.items) drawTreasure(ctx, item, 4, 4);
-    assert.deepEqual(w, before);
-  }
 });

@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 
 // 遠くの樹冠の隙間を周期的な濃淡として持つ。幹や葉が落とす近くの影とは別に使う。
 export function canopyTexture() {

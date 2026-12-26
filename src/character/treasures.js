@@ -71,7 +71,7 @@ function findTreasure(world) {
   const nearby = plant => distance(c, plant) <= 1;
   if (missing('petal')) {
     const flower = world.flowers.find(f => f.phase === 'bloom' && nearby(f));
-    if (flower) return { kind: 'petal', x: flower.x, y: flower.y, tick, color: flower.heritage?.color ?? '#ffb6d8' };
+    if (flower) return { kind: 'petal', x: flower.x, y: flower.y, tick, color: flower.heritage.color };
   }
   if (missing('leaf')) {
     const leafy = plant => nearby(plant) && plant.phase !== 'dormant' && plant.growth >= 0.45 && plant.vitality > 0;
@@ -132,7 +132,7 @@ function validBeads(world, item) {
       || !validColor(bead.color) || !Number.isSafeInteger(bead.seenTick) || !Number.isSafeInteger(bead.tiedTick)
       || bead.seenTick <= after || bead.tiedTick < bead.seenTick || bead.tiedTick > viewedAt) return false;
     const plant = world.flowers.find(f => f.id === bead.id);
-    if (plant && (distance(plant, bead) || plant.heritage?.color !== bead.color)) return false;
+    if (plant && (distance(plant, bead) || plant.heritage.color !== bead.color)) return false;
     after = bead.tiedTick;
   }
   return true;

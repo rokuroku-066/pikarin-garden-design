@@ -1,3 +1,4 @@
+import { nestStructure } from './garden-traits.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { updateNestComfort } from '../../src/simulation/homes.js';
 import { stepCharacter } from '../../src/character/behavior.js';
@@ -23,7 +24,7 @@ export function materialTripGarden({ kind = 'twig', start = MATERIAL_HOME, sourc
     carrying: null, carryingFrom: null, materialKind: null, gatherSource: null, cutTarget: null,
     lightTarget: null, hunger, energy: 95, light: 95, wetness: 0, memory: [], experiences: [],
     inspectKind: null, inspectFlowerId: null, lastBuildTick: 0, lastLeisureTick: world.tick });
-  if (kind === 'leaf') world.abandonedNests.push({ ...source, leaves: .48, twigs: 0 });
+  if (kind === 'leaf') world.abandonedNests.push({ ...nestStructure(), ...source, leaves: .48, twigs: 0 });
   else tileAt(world, source.x, source.y).twigs = .48;
   updateNestComfort(world);
   return world;

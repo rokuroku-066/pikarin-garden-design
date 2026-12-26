@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -13,7 +14,7 @@ function observing(arrived = false) {
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, grass: 0.7,
     moisture: 0.52, fertility: 0.8, wear: 0, shade: 0, puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 30, y: 20, leaves: 1, twigs: 1, comfort: 1, dampExposure: 0 });
-  world.bushes = [{ id: 0, x: 15, y: 10, shape: 5417, kind: 1, growth: 0.8,
+  world.bushes = [{ heritage: neutralHeritage(), id: 0, x: 15, y: 10, shape: 5417, kind: 1, growth: 0.8,
     vitality: 0.8, reserve: 0.8, phase: 'bloom', progress: 0.2 }];
   world.nextBushId = 1;
   Object.assign(world.character, { x: 12, y: arrived ? 10 : 12, previousX: 12, previousY: arrived ? 10 : 12,

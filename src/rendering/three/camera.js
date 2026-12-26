@@ -1,13 +1,11 @@
 import * as THREE from '../../vendor/three.module.js';
 import { clamp, TICK_MS } from '../../core/config.js';
+import { AVOIDANCE_SCALE } from '../scene-layout.js';
 import { actorView } from '../../simulation/actors.js';
 import { isWalkable } from '../../simulation/spatial.js';
 import { shelterPose } from '../../character/shelter-pose.js';
 import { birthScene } from '../../character/birth.js';
 import { flowerTip } from './grove.js';
-
-// 2Dの重なり回避は原画の幅に合わせてある。移動経路はそのままに、回避量だけを立体の幅に合わせる。
-const SHIFT_SCALE = 22;
 
 // 光の玉には、生まれた子と同じ立ち位置の補正を使う。誕生後は歩く子の補間位置を追う。
 export function birthView({ world, residents, layout, reduced, time }, previous) {
@@ -18,8 +16,8 @@ export function birthView({ world, residents, layout, reduced, time }, previous)
   const gathering = childId === null;
   if (gathering && !layout.birthPoint) return;
   const target = childId ? residents.find(r => r.actor.id === childId) : {
-    x: spot.x + .5 + layout.birthPoint.shift / SHIFT_SCALE,
-    z: spot.y + .5 + layout.birthPoint.shiftY / SHIFT_SCALE,
+    x: spot.x + .5 + layout.birthPoint.shift / AVOIDANCE_SCALE,
+    z: spot.y + .5 + layout.birthPoint.shiftY / AVOIDANCE_SCALE,
   };
   if (!target || !adults.every(Boolean)) return;
   // 手の上げ下げと視点が同時に動くよう、tickの間を描画用の時計で補間する。
@@ -37,7 +35,7 @@ function treeOffset(world, tree, figure, size, picking) {
   let fallback;
   const angles = picking ? [[.98, -.2], [.46, .89], [.46, -.89]] : [[.46, .89], [.46, -.89]];
   for (const [across, forward] of angles) for (const dx of [side, -side]) {
-    const x = tree.x + .5 + figure.shift / SHIFT_SCALE + dx * room * across;
+    const x = tree.x + .5 + figure.shift / AVOIDANCE_SCALE + dx * room * across;
     const z = tree.y + .5 + room * forward;
     if (!isWalkable(world, Math.floor(x), Math.floor(z))) continue;
     const offset = { x: dx * room * across * approach, z: room * forward * approach };
@@ -49,10 +47,10 @@ function treeOffset(world, tree, figure, size, picking) {
 
 export function residentPositions(world, layout, previous, elapsed) {
   const actors = new Map(world.characters.map(actor => [actor.id, actor]));
-  return (layout.figures ?? []).map(figure => {
+  return layout.figures.map(figure => {
     const size = 1.65 * figure.scale;
-    const x = figure.position.x + .5 + figure.shift / SHIFT_SCALE;
-    const z = figure.position.y + .5 + figure.shiftY / SHIFT_SCALE;
+    const x = figure.position.x + .5 + figure.shift / AVOIDANCE_SCALE;
+    const z = figure.position.y + .5 + figure.shiftY / AVOIDANCE_SCALE;
     const actor = actors.get(figure.id);
     const c = actor.character;
     const picking = c.intent === 'forage' || c.intent === 'stockForage';
@@ -95,6 +93,7 @@ export function mapLayout(world, layout, placement) {
       top: point.y + layout.offsetY - width / 2, width, height: width };
     return { ...figure, point, bounds };
   });
+  figures.sort((a, b) => a.point.y - b.point.y || Number(a.focused) - Number(b.focused) || a.id - b.id);
   return { ...layout, figures, placement, overhead: true,
     characterBounds: figures.find(f => f.focused)?.bounds };
 }
@@ -114,6 +113,41 @@ function watchedFlower(world, subject) {
   return flower && flowerTip(flower);
 }
 
+// 蛍を画面の中央付近に保ち、画角に余裕があれば住人、寝床、岸の順に構図へ加える。
+function fireflyCenter({ world, residents }, id, halfWidth, distance) {
+  const fly = world.fireflies.find(f => f.id === id && f.phase === 'glow');
+  if (!fly) return;
+  const x = fly.x + .5, z = fly.y + .5;
+  // 手前ほど画角に収まる横幅が狭くなるので、カメラまでの距離も考慮する。
+  const room = halfWidth * distance / Math.hypot(halfWidth, distance);
+  let nearest = Infinity, center = { x, z };
+  function consider(cx, cz, radius) {
+    const gap = Math.hypot(cx - x, cz - z);
+    if (gap >= nearest || gap / 2 + radius > room) return;
+    nearest = gap;
+    center = { x: (x + cx) / 2, z: (z + cz) / 2 };
+  }
+  for (const r of residents) consider(r.x, r.z, r.size * .55);
+  if (nearest === Infinity) {
+    for (const nest of world.nests) consider(nest.x + .5, nest.y + .5, 1.25);
+  }
+  if (nearest === Infinity) {
+    world.tiles.forEach((cell, i) => {
+      if (cell.shore) consider(i % world.width + .5, Math.floor(i / world.width) + .5, .5);
+    });
+  }
+  return center;
+}
+
+function highlightCenter(frame, subject, shot, halfWidth, distance) {
+  if (shot.key === 'firefly') return fireflyCenter(frame, shot.fireflyId, halfWidth, distance);
+  const guest = frame.watchedGuest;
+  if (guest && shot.key === 'guest') return { x: guest.x, z: guest.z };
+  if (shot.point) return { x: shot.point.x + .5, z: shot.point.y + .5 };
+  if (!guest || Math.hypot(guest.x - subject.x, guest.z - subject.z) > 12) return;
+  return { x: (guest.x + subject.x) / 2, z: (guest.z + subject.z) / 2 };
+}
+
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 100);
   let tourCenter;
@@ -123,16 +157,18 @@ export function createCamera() {
     const { layout, focus, residents, reduced, birth } = frame;
     const subject = residents.find(r => r.figure === focus);
     const inset = Math.min(view.right || 0, width * .6);
-    const target = view.center;
-    const center = target ? { x: target.x + .5, z: target.y + .5 } : {
-      x: subject.x + (layout.partnerShift || 0) / SHIFT_SCALE,
+    let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
+    const shot = view.tour?.shot;
+    const target = view.center ? { x: view.center.x + .5, z: view.center.y + .5 }
+      : shot && highlightCenter(frame, subject, shot, distance * Math.tan(camera.fov * Math.PI / 360) * width / height, distance);
+    const center = target ?? {
+      x: subject.x + (layout.partnerShift || 0) / AVOIDANCE_SCALE,
       z: subject.z,
     };
     const family = birth && !target && !view.zoom && view.yaw == null && view.pitch == null
       && (birth.adults.includes(subject) || birth.target === subject);
     let pitch = view.pitch ?? (view.preview ? .39 : view.watch ? .29 : .67);
     let yaw = view.yaw ?? (view.preview ? -.36 : -.18);
-    let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
     let aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
     if (family) {
       // 親の並びを横から見渡し、パネルの左側に光の玉と両親を一緒に収める。

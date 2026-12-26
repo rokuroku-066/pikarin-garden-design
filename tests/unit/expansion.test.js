@@ -1,3 +1,5 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -164,8 +166,8 @@ test('境界に実在する花と茂みから、追加した適地へ子株が�
       Object.assign(tile, { terrain: 'land', wear: 1, shade: 0, moisture: 0.52, fertility: 0.9, puddle: 0 });
     }
     const parent = { id: 0, x: kind === 'flower' ? 31 : 29, y: 21, kind: 1,
-      phase: 'seed', progress: 1, vitality: 0.9, reserve: 0.8, lightReserve: 0, pollination: 0,
-      ...(kind === 'bush' ? { growth: 0.8, shape: 1 } : {}) };
+      phase: 'seed', progress: 1, vitality: 0.9, reserve: 0.8,
+      ...(kind === 'bush' ? { growth: 0.8, shape: 1, heritage: neutralHeritage() } : flowerTraits()) };
     tileAt(world, parent.x, parent.y).wear = 0;
     world.rngState = 1;
     if (kind === 'flower') {

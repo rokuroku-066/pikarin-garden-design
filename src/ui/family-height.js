@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY } from '../core/config.js';
 import { familyFigures, paintFamilyHeight } from '../rendering/family-height.js';
-import { GROWTH_TICKS } from '../rendering/pikarin.js';
+import { ADULT_AGE } from '../simulation/actors.js';
 import { button, el } from './elements.js';
 
 // 日齢欄と同じ0.1日ずつ比べる。端数のある最後の目盛りだけ実際の大きさで描く。
@@ -22,8 +22,6 @@ export function showFamilyHeight(world, card, child, parents) {
   const age = el('small');
   heading.append(el('h3', '親子の背くらべ'), age);
   const canvas = el('canvas');
-  canvas.width = 144;
-  canvas.height = 59;
   canvas.setAttribute('aria-hidden', 'true');
   const names = el('div', '', 'height-names');
   for (const person of [parents[0], child, parents[1]]) {
@@ -58,7 +56,7 @@ export function showFamilyHeight(world, card, child, parents) {
   }
 
   function refresh() {
-    const limit = Math.min(child.ageTicks, GROWTH_TICKS);
+    const limit = Math.min(child.ageTicks, ADULT_AGE);
     if (end === limit) return;
     const follow = end > 0 && slider.value === slider.max;
     const initial = end === undefined;
@@ -67,8 +65,8 @@ export function showFamilyHeight(world, card, child, parents) {
       controls.hidden = !end;
       slider.max = Math.ceil(end / step);
     }
-    if (initial || end === GROWTH_TICKS) {
-      last.textContent = end === GROWTH_TICKS ? '成体' : child.cause ? '最後' : 'いま';
+    if (initial || end === ADULT_AGE) {
+      last.textContent = end === ADULT_AGE ? '成体' : child.cause ? '最後' : 'いま';
     }
     if (initial || follow) paint(follow ? Number(slider.max) : 0);
   }

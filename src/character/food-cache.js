@@ -6,10 +6,10 @@ import { recordEventAt } from '../simulation/events.js';
 import { distanceToHome, isClaimed } from '../simulation/actors.js';
 import { nearbyBuilding, stockCost, useBuilding } from '../simulation/gatherings.js';
 
-export const MAX_FOOD_CACHES = 2;
-export const CACHE_FRUIT_CAPACITY = 3;
+const MAX_FOOD_CACHES = 2;
+const CACHE_FRUIT_CAPACITY = 3;
 export const CACHE_WORK_TICKS = 12;
-export const CACHE_INTERVAL = 360;
+const CACHE_INTERVAL = 360;
 
 export function initializeFoodCaches(world) {
   world.foodCaches = [];
@@ -35,7 +35,7 @@ export function canStoreFruitAt(world, point) {
   return cache ? cache.fruits.length < CACHE_FRUIT_CAPACITY : world.foodCaches.length < MAX_FOOD_CACHES;
 }
 
-export function canStockFood(world) {
+function canStockFood(world) {
   const c = world.character;
   return c.hunger < 28 && c.energy >= 70 && c.light >= 65
     && daylight(world) > 0 && dayInfo(world).phase !== '夜' && world.weather !== 'rain';

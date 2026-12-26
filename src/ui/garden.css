@@ -1,97 +1,71 @@
 /* 設定中も庭の実景を表示し、右側の設定欄を避けて撮影する。 */
-.spatial, .spatial #garden, .spatial #garden-depth { position: absolute; inset: 0; image-rendering: auto; }
+.canvas-wrap, .canvas-wrap #garden, .canvas-wrap #garden-depth { position: absolute; inset: 0; }
 #garden-depth { pointer-events: none; }
-body:has(.spatial) {
-  --ink: #29382f;
-  --green: #21553f;
-  --line: #dddcd0;
-  --paper: #fffcf1;
-  --shade: 0 4px 24px #13211024, 0 1px 3px #13211012;
-  --panel: rgb(255 253 245 / 89%);
-  --glass: blur(20px) saturate(115%);
-}
-body:has(.spatial) .portrait {
-  background: url('/assets/references/pikarin_volume.jpg') center / cover no-repeat;
-  border-radius: 50%;
-  mix-blend-mode: multiply;
-}
-body:not(.observing):has(.spatial) {
+body:not(.observing, .managing) {
   --pad: clamp(24px, 4vw, 78px);
   --card: clamp(330px, 26vw, 390px);
   --head: clamp(60px, 9vh, 100px);
   background: #334d37;
   color: ivory;
 }
-body:not(.observing):has(.spatial) .page-shell {
+body:not(.observing, .managing) .page-shell {
   max-width: none; padding: 0 var(--pad); position: relative; min-height: max(100vh, 720px); isolation: isolate;
 }
-body:not(.observing):has(.spatial) .garden-panel {
-  position: absolute; inset: 0; z-index: -1; align-self: stretch;
-  border: none; box-shadow: none; border-radius: 0;
+body:not(.observing, .managing) .garden-panel {
+  position: absolute; inset: 0; z-index: -1;
 }
-body:not(.observing) .spatial::after {
+body:not(.observing) .canvas-wrap::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgb(10 27 17 / 46%), transparent 26%, transparent 60%, rgb(10 24 12 / 66%)),
     linear-gradient(90deg, rgb(23 45 24 / 14%), transparent 35%);
 }
-body:not(.observing):has(.spatial) .site-header { height: var(--head); border: 0; }
-body:not(.observing):has(.spatial) .brand {
+body:not(.observing, .managing) .site-header { height: var(--head); border: 0; }
+body:not(.observing, .managing) .brand {
   color: white; font: 600 22px 'Yu Mincho', serif; text-shadow: 0 1px 10px #17321270;
 }
-body:not(.observing):has(.spatial) .brand .portrait {
+body:not(.observing, .managing) .brand .portrait {
   mix-blend-mode: normal; width: 39px; height: 39px; border: 2px solid #fff8;
   box-shadow: var(--shade); background-color: ivory;
 }
-body:not(.observing):has(.spatial) .header-note {
+body:not(.observing, .managing) .header-note {
   font-size: 13px; color: white; text-decoration: none; background: #102a1d50;
   border: 1px solid #fff6; border-radius: 30px; padding: 6px 16px; backdrop-filter: blur(12px);
 }
-body:not(.observing):has(.spatial) .header-note:hover { background: #102a1d90; }
-body:not(.observing):has(.spatial) .garden-layout { display: block; }
-body:not(.observing):has(.spatial) .intro {
-  display: block; position: absolute; bottom: 11%; padding: 0;
+body:not(.observing, .managing) .header-note:hover { background: #102a1d90; }
+body:not(.observing, .managing) .intro {
+  position: absolute; bottom: 11%;
   text-shadow: 0 2px 14px #0c1e13a6; color: #fffdf3;
 }
-body:not(.observing):has(.spatial) h1 { font-size: clamp(26px, 2.7vw, 48px); font-weight: 600; }
-body:not(.observing):has(.spatial) .intro-description {
+body:not(.observing, .managing) h1 { font-size: clamp(26px, 2.7vw, 48px); font-weight: 600; }
+body:not(.observing, .managing) .intro-description {
   color: #fffdf3; margin-top: 10px; font-size: 15px; letter-spacing: .05em; line-height: 1.95;
 }
-body:not(.observing):has(.spatial) .site-footer {
+body:not(.observing, .managing) .site-footer {
   position: absolute; bottom: 0; color: #fffdefde; padding: 0 0 22px; text-shadow: 0 1px 6px #0c1e13;
 }
-body:not(.observing):has(.spatial) .notice-stack {
+body:not(.observing, .managing) .notice-stack {
   position: absolute; top: calc(var(--head) + 58px); max-width: 42vw; z-index: 1;
 }
-body:not(.observing):has(.spatial) .panel-top { display: none; }
-body:not(.observing):has(.spatial) .garden-caption {
+body:not(.observing, .managing) .garden-caption {
   position: absolute; left: var(--pad); top: var(--head); background: #0e24195c; border: 1px solid #fff4;
   backdrop-filter: blur(12px); border-radius: 30px; padding: 8px 17px; font-weight: 600; gap: 18px;
 }
-body:not(.observing):has(.spatial) .weather { color: #fff7d5; }
-body:not(.observing):has(.spatial) .side-panel {
+body:not(.observing, .managing) .weather { color: #fff7d5; }
+body:not(.observing, .managing) .side-panel {
   width: var(--card); margin-left: auto; background: var(--panel); backdrop-filter: var(--glass);
   padding: clamp(20px, 1.9vw, 32px); color: var(--ink); border: 1px solid #fff9;
   box-shadow: 0 18px 60px #0e1d193d; border-radius: 25px;
 }
-body:not(.observing):has(.spatial) .side-panel h2 { font-size: 25px; }
-body:has(.spatial) .field input, body:has(.spatial) .field select { background: #ffffffa8; border-color: #28422e26; border-radius: 11px; }
-body:has(.spatial) .speed-options { background: #21443112; }
-body:has(.spatial) .start-button {
-  border-radius: 24px; box-shadow: 0 4px 12px #213f2926; padding-inline: 23px;
-}
+body:not(.observing, .managing) .side-panel h2 { font-size: 25px; }
+body .field input, body .field select { background: #ffffffa8; border-color: #28422e26; border-radius: 11px; }
 @media (max-height: 799px) {
-  body:not(.observing):has(.spatial) .side-panel { padding: 17px 22px; }
-  body:not(.observing):has(.spatial) .field { margin-bottom: 10px; }
+  body:not(.observing, .managing) .side-panel { padding: 17px 22px; }
+  body:not(.observing, .managing) .field { margin-bottom: 10px; }
 }
-.observing:has(.spatial):not(.quiet) .garden-caption,
-.observing:has(.spatial) :is(.status-controls, .camera-controls button, #map-layers, #tools, #sheet) {
+.observing:not(.quiet) .garden-caption,
+.observing :is(.status-controls, .camera-controls button, #map-layers, #tools, #sheet) {
   background: var(--panel); border: 1px solid #fff9; box-shadow: var(--shade);
   backdrop-filter: var(--glass);
 }
-.observing:has(.spatial) #tools { border-radius: 26px; gap: 5px; padding: 6px; }
-.observing:has(.spatial):not(.overview) #tools { width: 332px; }
-.observing:has(.spatial) #tools button { font-size: 12px; font-weight: 600; gap: 3px; padding-block: 7px; }
-.observing:has(.spatial) canvas[data-icon] { image-rendering: auto; width: 25px; height: 25px; }
-.observing:has(.spatial):not(.quiet) #observation-panel { background: #0e251bd1; font-size: 14px; padding: 7px 19px; }
-.overview .spatial #garden-depth { box-shadow: 0 0 0 2px #fff9, 0 8px 30px #0e251b99; border-radius: 8px; }
-.overview .spatial #garden { box-shadow: none; }
+.observing:not(.quiet) #observation-panel { background: #0e251bd1; font-size: 14px; padding: 7px 19px; }
+.overview .canvas-wrap #garden-depth { box-shadow: 0 0 0 2px #fff9, 0 8px 30px #0e251b99; border-radius: 8px; }

@@ -30,8 +30,7 @@ function similarity(a, b) {
 }
 
 export function flowerPreference(world, plant) {
-  const color = plant.heritage?.color;
-  if (!color) return 0;
+  const color = plant.heritage.color;
   const self = world.actor ?? world.characters[0];
   if (!self) return 0;
   let own = 0, others = 0, count = 0;
@@ -63,15 +62,15 @@ function nectar(patch, visitor, flower) {
 }
 
 export function butterflyInterest(world, butterfly, flower) {
-  const visitor = world.coevolution?.visitor;
-  if (!visitor || visitor.id !== butterfly.id || !flower.heritage?.color) return 1;
+  const visitor = world.coevolution.visitor;
+  if (!visitor || visitor.id !== butterfly.id) return 1;
   return 1 + 2 * nectar(patchAt(world, flower), visitor, flower);
 }
 
 // 飛んでいる本人の好みは変えず、訪花を完了した先の集団に次の世代の特徴を残す。
 export function pollinationGain(world, butterfly, flower) {
-  const visitor = world.coevolution?.visitor;
-  if (!visitor || visitor.id !== butterfly.id || !flower.heritage?.color) return .34;
+  const visitor = world.coevolution.visitor;
+  if (!visitor || visitor.id !== butterfly.id) return .34;
   const patch = patchAt(world, flower);
   const reward = nectar(patch, visitor, flower);
   const share = .6 * reward;

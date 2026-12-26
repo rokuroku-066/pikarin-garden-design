@@ -5,7 +5,7 @@ import { tileAt } from '../../src/simulation/spatial.js';
 import { flowerSiteQuality, updateFlowers } from '../../src/simulation/ecology.js';
 import { initializeDispersal, windAt, seedDrift, releaseFlowerSeeds, updateFlowerSeeds,
   MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME } from '../../src/simulation/dispersal.js';
-import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { flowerTraits } from '../support/garden-traits.js';
 import { MAX_FLOWERS } from '../../src/core/config.js';
 
 const spring = { temperature: 17, growthFactor: 1 };
@@ -16,7 +16,7 @@ function nursery() {
     terrain: 'land', moisture: 0.52, fertility: 0.9, wear: 0, shade: 0, puddle: 0, shallow: 0,
   });
   world.flowers = [{ id: 0, x: 12, y: 12, kind: 1, phase: 'seed', progress: 0.99999,
-    vitality: 0.8, reserve: 0.6, lightReserve: 0, heritage: neutralHeritage() }];
+    vitality: 0.8, reserve: 0.6, ...flowerTraits() }];
   world.nextFlowerId = 1;
   initializeDispersal(world);
   return world;
@@ -79,19 +79,19 @@ test('風下へ移り、風上の木立で弱まる。水面と地図外へ失�
   const seed = world.flowerSeeds[0];
   assert.ok((seed.x - 12) * wind.dx + (seed.y - 12) * wind.dy > 0);
   const lost = nursery();
-  lost.flowerSeeds = [{ id: 0, x: 8, y: 8, kind: 1, age: 240, flight: 0 }];
+  lost.flowerSeeds = [{ id: 0, x: 8, y: 8, kind: 1, age: 240, flight: 0, heritage: flowerTraits().heritage }];
   tileAt(lost, 8, 8).terrain = 'water';
   assert.equal(updateFlowerSeeds(lost, flowerSiteQuality, spring).length, 0);
   assert.equal(lost.flowerSeeds.length, 0);
   lost.flowerSeeds = [{ id: 1, x: wind.dx > 0 ? lost.width - 1 : 0,
-    y: wind.dy > 0 ? lost.height - 1 : 0, kind: 1, age: 0, flight: 200 }];
+    y: wind.dy > 0 ? lost.height - 1 : 0, kind: 1, age: 0, flight: 200, heritage: flowerTraits().heritage }];
   updateFlowerSeeds(lost, flowerSiteQuality, spring);
   assert.equal(lost.flowerSeeds.length, 0);
 });
 
 test('着地した種は浅瀬の後退を待ち、定着時に種を消費して由来を維持する', () => {
   const world = nursery();
-  const heritage = { ...neutralHeritage(), family: 88, generation: 3 };
+  const heritage = { ...flowerTraits().heritage, family: 88, generation: 3 };
   world.flowerSeeds = [{ id: 0, x: 8, y: 8, kind: 1, age: 240, flight: 0, heritage }];
   const tile = tileAt(world, 8, 8);
   tile.shallow = 0.5;
@@ -120,7 +120,7 @@ test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風�
   assert.ok(drift.dx > original);
   assert.equal(drift.dy, -.075);
   const tall = { ...seed, heritage: { ...seed.heritage, height: 1 } };
-  assert.ok(seedDrift(world, tall).dx > seedDrift(world, { ...seed, heritage: { height: 0 } }).dx);
+  assert.ok(seedDrift(world, tall).dx > seedDrift(world, { ...seed, heritage: { ...seed.heritage, height: 0 } }).dx);
   assert.ok(seedDrift(world, { ...seed, flight: 20 }).dx < drift.dx);
   for (const effect of ['puddle', 'grass']) {
     tile[effect] = .5;
@@ -140,7 +140,7 @@ test('通り道を渡る綿毛は草と水が少なく高く飛ぶ間ほど風�
 test('株上限と同地点競合を守り、満席で待った種も期限で消える', () => {
   const world = nursery();
   world.flowers = Array.from({ length: MAX_FLOWERS - 1 }, (_, id) => ({ id, x: id % 30, y: Math.floor(id / 30) }));
-  world.flowerSeeds = [0, 1].map(id => ({ id, x: 8, y: 8, kind: 1, age: 240, flight: 0 }));
+  world.flowerSeeds = [0, 1].map(id => ({ id, x: 8, y: 8, kind: 1, age: 240, flight: 0, heritage: flowerTraits().heritage }));
   const born = updateFlowerSeeds(world, flowerSiteQuality, spring);
   assert.equal(born.length, 1);
   assert.equal(world.flowerSeeds.length, 1);

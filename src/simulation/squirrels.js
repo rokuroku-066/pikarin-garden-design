@@ -1,10 +1,9 @@
 import { clamp, ENVIRONMENT_INTERVAL, MAX_SEEDS, TICKS_PER_DAY } from '../core/config.js';
 import { hashString } from '../core/random.js';
-import { validHeritage } from '../progression/garden.js';
 import { openPlantingSite } from '../progression/lineage.js';
 import { bushCrowdsPoint } from './bushes.js';
 import { recordEventAt } from './events.js';
-import { inheritHeritage } from './heritage.js';
+import { inheritHeritage, validHeritage } from './heritage.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from './spatial.js';
 
 const CACHE_LIMIT = 6;

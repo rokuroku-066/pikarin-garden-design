@@ -1,9 +1,9 @@
-import { mixColor, petalColor } from '../../core/color.js';
+import { mixColor } from '../../core/color.js';
 import { branchSegments } from '../../simulation/tree-structure.js';
 import { traitValue } from '../../simulation/heritage.js';
 import { daylight, dayInfo, seasonInfo } from '../../simulation/time.js';
 import { petalOpening } from '../../simulation/petals.js';
-import { blossomName, flowerLayout } from '../wildflowers.js';
+import { blossomName, flowerLayout, petalCount } from '../wildflowers.js';
 import { seasonBlend } from '../seasons.js';
 import { orchardBloom } from '../orchard-bloom.js';
 import { bushFlowerStages } from '../bush-flowers.js';
@@ -32,10 +32,10 @@ export function branchTips(tree) {
 }
 
 export function flowerTip(flower) {
-  const { x, y, h } = flowerLayout(flower, 12);
+  const { x, y, h } = flowerLayout(flower);
   const height = (.45 + .32 * traitValue(flower, 'height'))
     * (flower.phase === 'sprout' ? .25 + flower.progress * .55 : flower.phase === 'dormant' ? .05 : 1);
-  return point(x / 12 + .09 * Math.cos(h), height, y / 12 + .085 * Math.sin(h));
+  return point(x + .09 * Math.cos(h), height, y + .085 * Math.sin(h));
 }
 
 function fruit(parts, p, radius, color) {
@@ -111,7 +111,7 @@ function orchard(parts, tree, palette, season, snow, target, detail, dew, beds) 
           fraction(seed, id, 7) - .5, .87 + rise * .39, 1, drop ? .026 * scale : 0);
       }
       if (bloom && j < bloom.count && bloom.progress < .52) {
-        parts.bloom(end, bloom.colors.p, .135 * scale, 5, bloom.progress < .12 ? .16 : 1, .5);
+        parts.bloom(end, bloom.color, .135 * scale, 5, bloom.progress < .12 ? .16 : 1, .5);
       }
     }
   }
@@ -150,10 +150,9 @@ function shrub(parts, bush, palette, season, target) {
   }
 }
 
-const counts = { '四弁': 4, '八重': 10, '星形': 6 };
 function wildflower(parts, world, item, light, target, dew) {
-  const head = flowerTip(item), { x, y, h } = flowerLayout(item, 12);
-  const base = point(x / 12, 0, y / 12), stem = '#53752a';
+  const head = flowerTip(item), { x, y, h } = flowerLayout(item);
+  const base = point(x, 0, y), stem = '#53752a';
   if (item.phase === 'dormant') {
     const snow = world.seasons.snow;
     const root = offset(base, 0, .01 - snow * .032, 0);
@@ -185,14 +184,14 @@ function wildflower(parts, world, item, light, target, dew) {
   }
   if (item.phase === 'bloom' || item.phase === 'bud') {
     const form = blossomName(item.heritage);
-    const color = petalColor(item), size = .186 + item.vitality * .102;
+    const color = item.heritage.color, size = .186 + item.vitality * .102;
     const opening = item.phase === 'bud' ? .04 : Math.min(petalOpening(world, item, light),
       .39 + item.progress * 3, (1 - item.progress) * 4);
     const spread = form === '杯形' ? opening * .66 : opening;
     const radius = item.phase === 'bud' ? size * (.6 + .29 * item.progress) : size;
     parts.oval(offset(head, 0, -.017, -.01), stem, .047, .039, .047);
-    parts.bloom(head, color, radius, counts[form] ?? 5, spread, .49 + .25 * Math.sin(h),
-      item.pollen?.heritage?.color, dew);
+    parts.bloom(head, color, radius, petalCount(form), spread, .49 + .25 * Math.sin(h),
+      item.pollen?.heritage.color, dew);
     if (traitValue(item, 'flowerCluster') > .66 && opening > .6) {
       for (const side of [-1, 1]) {
         const bud = offset(head, side * .23, -.13, .08);
@@ -219,7 +218,7 @@ function fallen(parts, world, near, target) {
   for (const seed of world.seeds) {
     if (!near(seed)) continue;
     const index = seed.x + seed.y * world.width;
-    const variation = i => fraction(seed.heritage?.family ?? 0, index, i);
+    const variation = i => fraction(seed.heritage.family, index, i);
     const base = offset(rootAt(seed), (variation(0) - .5) * .52, 0, (variation(1) - .5) * .52);
     const p = offset(base, 0, seed.fruit ? .14 : .036, 0);
     parts.shade(base, seed.fruit ? .24 : .11, seed.fruit ? .24 : .15);

@@ -3,33 +3,52 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { chromium } from '../../test-results/browser/node_modules/playwright/index.mjs';
+import { closeFailedContext } from '../support/close-failed-context.js';
 import { waitUntil } from '../support/wait-until.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { captureGardenViews } from './garden-views.mjs';
 import { campfireGarden, checkCampfireView } from './campfire.mjs';
 import { openStoragePage, readGarden, savedWorld, seedGarden } from './saved-garden.mjs';
-import { chromium } from '../../test-results/browser/node_modules/playwright/index.mjs';
+import { resetNavigationCase, resetFailureCase } from './reset.mjs';
+import { sessionCase } from './session.mjs';
+import { familyHeightCase } from './family-height.mjs';
+import { flowerAlbumCase } from './flower-album.mjs';
+import { habitRelayCase } from './habit-relay.mjs';
+import { pollenCase } from './pollen.mjs';
+import { groupMapCase } from './group-map.mjs';
+import { friendshipsCase, garlandCase } from './friendships.mjs';
+import { treeFamilyCase } from './tree-family.mjs';
+import { storyPictureCase } from './story-picture.mjs';
 
 const port = process.env.THREE_PORT || '4192';
 const origin = 'http://127.0.0.1:' + port;
 const output = resolve('test-results/three-visual');
 const screen = { width: 1280, height: 800 };
 
-test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開を確認する', { timeout: 300000 }, async t => {
+let server, browser;
+
+test.before(async () => {
   await mkdir(output, { recursive: true });
-  const server = spawn(process.execPath, ['scripts/serve.mjs'], {
+  server = spawn(process.execPath, ['scripts/serve.mjs'], {
     env: { ...process.env, PORT: port }, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
   });
-  t.after(() => server.kill());
   let ready = false;
   server.stdout.on('data', line => { if (String(line).includes(origin)) ready = true; });
   await waitUntil(() => ready, '試験サーバーが起動しません。');
-  const browser = await chromium.launch({
+  browser = await chromium.launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
     headless: true, args: ['--enable-unsafe-swiftshader'],
   });
-  t.after(() => browser.close());
+});
+
+test.after(async () => {
+  await browser?.close();
+  server?.kill();
+});
+
+test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開を確認する', { timeout: 300000 }, async () => {
   const page = await browser.newPage({ viewport: screen, screen });
   const errors = [];
   page.on('pageerror', error => errors.push(error.stack));
@@ -43,11 +62,11 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   await page.goto(origin);
   await page.waitForSelector('#start-button:enabled');
   const depth = page.locator('#garden-depth');
-  assert.ok(await visible('.spatial #garden-depth'));
+  assert.ok(await visible('#garden-depth'));
   assert.deepEqual(await depth.boundingBox(), { x: 0, y: 0, ...screen });
   await screenshot('preview');
   await click('#start-button');
-  await page.waitForSelector('.observing .spatial');
+  await page.waitForSelector('.observing #garden-depth');
   await page.clock.runFor(18);
   await screenshot('day');
   await click('#pause');
@@ -78,7 +97,8 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   await screenshot('map');
   for (const layer of ['groups', 'flowers', 'water', 'sun', 'visits']) {
     await click('[data-layer="' + layer + '"]');
-    assert.ok(await visible('#garden-overlay'));
+    assert.ok(await page.locator('#garden').evaluate(canvas =>
+      canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value)));
   }
   await click('#overview');
   await page.keyboard.press('h');
@@ -88,7 +108,7 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   await page.clock.runFor(32);
   await page.waitForFunction(() => document.querySelector('#garden').width === 1440, null, { polling: 100 });
   await page.reload();
-  await page.waitForSelector('.observing .spatial');
+  await page.waitForSelector('.observing #garden-depth');
   const after = await savedWorld(page);
   assert.deepEqual(after, before);
   await click('#pause');
@@ -98,11 +118,14 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   const reserved = await savedWorld(page, generation);
   assert.equal(reserved.progress.queue.at(-1).op.type, 'pet');
   await depth.evaluate(canvas => canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
-  await page.waitForFunction(() => !document.querySelector('.spatial') && document.querySelector('#garden-depth').hidden,
+  await page.waitForSelector('#display-failure[open]');
+  await page.waitForFunction(() => document.getElementById('display-save').textContent.includes('保存しました'),
     null, { polling: 100 });
-  assert.ok(await visible('#garden'));
-  await click('#overview');
-  assert.ok(await visible('[data-layer="flowers"]'));
+  assert.match(await page.locator('#display-save').textContent(), /保存しました/);
+  await page.clock.runFor(500);
+  assert.deepEqual(await savedWorld(page), reserved);
+  await page.locator('#display-failure a[href="/reset"]').click();
+  await page.waitForSelector('#manage-panel');
   assert.deepEqual(await savedWorld(page), reserved);
   await openStoragePage(page, origin);
   const report = await page.evaluate(async () => {
@@ -157,7 +180,7 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   const fire = campfireGarden();
   await seedGarden(page, origin, fire);
   await page.goto(origin);
-  await page.waitForSelector('.observing .spatial');
+  await page.waitForSelector('.observing #garden-depth');
   await checkCampfireView(page, screenshot, fire);
   assert.equal(await depth.evaluate(canvas => canvas.getContext('webgl2').getError()), 0);
   // 朝のプレビューを経ない読み込み。光のない日中からも描けることを検証する。
@@ -168,7 +191,7 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
     while (garden.tick < tick) stepWorld(garden);
     await seedGarden(page, origin, garden);
     await page.goto(origin);
-    await page.waitForSelector('.observing .spatial');
+    await page.waitForSelector('.observing #garden-depth');
     await click('#watch');
     await screenshot(name);
     if (name.startsWith('birth')) {
@@ -194,5 +217,57 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   await click('#close-sheet');
   assert.deepEqual(await caption.boundingBox(), original);
   assert.deepEqual(await savedWorld(page), garden);
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind === 'webgl2' ? null : getContext.call(this, kind, ...args);
+    };
+  });
+  await page.reload();
+  await page.waitForSelector('#display-failure[open]');
+  assert.ok(await page.locator('#start-button').isDisabled());
+  assert.deepEqual(await savedWorld(page), garden);
+  await page.goto(origin + '/reset');
+  await page.waitForSelector('#manage-panel');
+  assert.ok(await page.locator('#export-button').isEnabled());
   assert.deepEqual(errors, []);
+  await page.close();
 });
+
+test('複数タブでの排他と保存の復旧', () => sessionCase(browser, origin));
+test('バックアップからの復元とリセット後の再開', () => resetNavigationCase(browser, origin, output));
+test('リセット失敗時に主保存を守る', () => resetFailureCase(browser, origin));
+
+const cases = [
+  familyHeightCase, flowerAlbumCase, habitRelayCase, pollenCase, groupMapCase,
+  friendshipsCase, garlandCase, treeFamilyCase, storyPictureCase,
+];
+
+for (const run of cases) {
+  test(run.name, async () => {
+    const errors = [];
+    async function isolatedPage(viewport, { world }) {
+      const context = await browser.newContext({ viewport, screen: viewport });
+      try {
+        const page = await context.newPage();
+        page.on('pageerror', error => errors.push(error.stack));
+        const time = new Date('2026-05-02T06:00:00+09:00');
+        await page.clock.install({ time });
+        await page.clock.pauseAt(new Date(+time + 1000));
+        await seedGarden(page, origin, world);
+        await page.goto(origin);
+        await page.waitForSelector('.observing #garden-depth');
+        await page.clock.runFor(32);
+        return { context, page };
+      } catch (error) {
+        const closeError = await closeFailedContext(context);
+        if (closeError) throw new AggregateError([error, closeError], '庭の準備とブラウザの終了に失敗しました。');
+        throw error;
+      }
+    }
+    await run(isolatedPage, (page, name) => page.screenshot({
+      path: resolve(output, name + '.png'), animations: 'disabled',
+    }), screen.width);
+    assert.deepEqual(errors, []);
+  });
+}

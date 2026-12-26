@@ -1,3 +1,4 @@
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -13,8 +14,8 @@ function fixture() {
   w.trees = []; w.bushes = []; w.seeds = []; w.deadwood = []; w.abandonedNests = [];
   for (const t of w.tiles) Object.assign(t, { terrain: 'land', shore: false, moisture: .55,
     fertility: .7, shade: 0, puddle: 0, wear: 0 });
-  w.flowers = [{ id: 0, x: 13, y: 10, kind: 0, phase: 'bud', progress: .6,
-    vitality: .8, reserve: .7, lightReserve: 0 }];
+  w.flowers = [{ ...flowerTraits(), id: 0, x: 13, y: 10, kind: 0, phase: 'bud', progress: .6,
+    vitality: .8, reserve: .7 }];
   w.nextFlowerId = 1;
   Object.assign(w.nest, { x: 10, y: 16 });
   Object.assign(w.character, { x: 10, y: 10, previousX: 10, previousY: 10, facing: 'right',

@@ -1,3 +1,4 @@
+import { flowerTraits, nestStructure } from '../support/garden-traits.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,12 +17,12 @@ function garden() {
     moisture: .7, fertility: .6, shade: 0, wear: 0, visits: 0, puddle: .1,
     footprints: 0, twigs: 0 });
   world.trees = []; world.bushes = []; world.seeds = [];
-  world.flowers = [{ lightReserve: 0, id: 0, x: 4, y: 5, kind: 0, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
+  world.flowers = [{ ...flowerTraits(), id: 0, x: 4, y: 5, kind: 0, phase: 'bud', progress: .4, vitality: 1, reserve: .8 }];
   world.nextFlowerId = 1; world.nextTreeId = 8;
   world.deadwood = [{ id: 7, x: 5, y: 5, shape: 0xffffffff, growth: .8, remaining: .4 },
     { id: 3, x: 5, y: 5, shape: 0, growth: .2, remaining: .9 }];
   Object.assign(world.nest, { x: 16, y: 12, leaves: 2.4, twigs: 2.1, repairs: 19, comfort: .95, dampExposure: .41 });
-  world.abandonedNests = [{ x: 6, y: 4, leaves: 1.7, twigs: 2.2 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 6, y: 4, leaves: 1.7, twigs: 2.2 }];
   Object.assign(world.stats, { nestMoves: 2, nestBuilds: 26, inspections: 11 });
   Object.assign(world.character, { x: 16, y: 14, previousX: 16, previousY: 14,
     action: 'explore', intent: 'explore', facing: 'back', target: null, path: [], actionTicks: 0,
@@ -80,7 +81,7 @@ test('植物の発生後も観察を続け、雨・足場消失・移転での�
     // 有効な計画を保存・再開してから両世界へ同じ外的変化を与える。
     for (const branch of [world, before]) {
       if (cause === 'rain') branch.weather = 'rain';
-      if (cause === 'flower') branch.flowers.push({ lightReserve: 0, id: branch.nextFlowerId++, ...branch.character.target,
+      if (cause === 'flower') branch.flowers.push({ ...flowerTraits(), id: branch.nextFlowerId++, ...branch.character.target,
         kind: 1, phase: 'dormant', progress: 0, vitality: 1, reserve: 1 });
       if (cause === 'water') tileAt(branch, branch.character.target.x, branch.character.target.y).terrain = 'water';
       if (cause === 'moved') Object.assign(branch.nest, { x: 30, y: 22 });

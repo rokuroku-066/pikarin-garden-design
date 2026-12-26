@@ -6,7 +6,6 @@ import { inheritAppearance } from '../../src/simulation/appearance.js';
 import { bestFriend, friendScene, rememberLeisure, repetitionCost, updateFriends, validateFriends } from '../../src/simulation/friends.js';
 import { restoreWorld, validateWorld } from '../../src/persistence/storage.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
-import { drawFriends } from '../../src/rendering/friends.js';
 
 function together(n = 2) {
   const world = createWorld();
@@ -31,18 +30,11 @@ function resume(world) {
   return restored.world;
 }
 
-function checkDrawing(world) {
+function checkLayout(world) {
   const saved = structuredClone(world);
   const { figures } = gardenSceneLayout(world);
-  const draw = () => {
-    const pixels = [];
-    const ctx = { save() {}, restore() {}, fillRect(...args) { pixels.push([this.fillStyle, ...args]); } };
-    drawFriends(ctx, world, figures, 1234);
-    return pixels;
-  };
-  const first = draw();
-  assert.ok(first.length);
-  assert.deepEqual(draw(), first);
+  assert.equal(figures.length, world.characters.length);
+  assert.deepEqual(gardenSceneLayout(world).figures, figures);
   assert.deepEqual(world, saved);
 }
 
@@ -50,7 +42,7 @@ test('追いついたときだけ鬼を交代して二人で休む。途中再�
   const w = together();
   stepWorld(w);
   assert.equal(friendScene(w, 1).chaser, true);
-  checkDrawing(w);
+  checkLayout(w);
   const restored = resume(w);
   const broken = structuredClone(w);
   broken.friends.game.ids[1] = 1;
@@ -93,7 +85,7 @@ test('いっしょに過ごした仲間を覚え、離れた相手を訪ねて�
   }
   assert.equal(friendScene(w, 2).kind, 'reunion');
   assert.ok(w.diary.some(e => e.type === 'reunion'));
-  checkDrawing(w);
+  checkLayout(w);
   stepWorld(restored, w.tick - restored.tick);
   assert.deepEqual(restored, w);
 });
@@ -124,7 +116,7 @@ test('光は近くの子からその隣へ伝わる。眠った子には伝わ�
   assert.deepEqual(w.friends.wave, [{id: 1, tick: 180}, {id: 2, tick: 186}, {id: 3, tick: 192}]);
   assert.deepEqual(w.characters.map(a => a.character.light), stock);
   assert.ok(validateFriends(w));
-  checkDrawing(w);
+  checkLayout(w);
 });
 
 test('日暮れに集まって夜に一度だけ打ち上げる。雨や花の不足で中止する', () => {
@@ -150,7 +142,7 @@ test('日暮れに集まって夜に一度だけ打ち上げる。雨や花の�
   assert.equal(w.friends.game.phase, 'launch');
   assert.equal(w.friends.lastFestival, 1);
   assert.ok(w.characters.every((a, i) => scarce.characters[i].character.light - a.character.light === 1));
-  checkDrawing(w);
+  checkLayout(w);
   const launched = resume(w);
   stepWorld(w, 48);
   stepWorld(launched, 48);

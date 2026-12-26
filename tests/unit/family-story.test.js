@@ -5,9 +5,26 @@ import { restoreWorld } from '../../src/persistence/storage.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { ADULT_AGE } from '../../src/simulation/actors.js';
 import { stepWorld } from '../../src/simulation/world.js';
+import { createPhotographer } from '../../src/ui/backup.js';
 import { familyStory, familyStories } from '../../src/ui/family-story.js';
 import { photoCrop, previousSeasonPhoto } from '../../src/ui/year-photos.js';
 import { storyGarden } from '../support/story-garden.js';
+
+test('撮影に失敗した写真だけを見送り、次の写真は保存する', () => {
+  const messages = [], saved = [];
+  const session = { savePhoto(id, blob) { saved.push([id, blob]); return { ok: true }; } };
+  const image = new Blob(['garden']);
+  const capture = createPhotographer(session, text => messages.push(text), world => {
+    if (world.tick === 1) throw new Error('撮影失敗');
+    return { toBlob: callback => callback(image) };
+  });
+  capture({ tick: 1 }, { photoId: 'first' });
+  assert.deepEqual(saved, []);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /撮影できません/);
+  capture({ tick: 2 }, { photoId: 'second' });
+  assert.deepEqual(saved, [['second', image]]);
+});
 
 test('親のお手本と初めてのまねを区別し、後の同じしぐさでは再掲しない', () => {
   const { world, child } = storyGarden();

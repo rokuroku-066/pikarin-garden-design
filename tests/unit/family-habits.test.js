@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baseHabitStyle, familyHabitsOf, habitStyleFor, observeFamilyHabits, watchingFamilyHabit } from '../../src/character/family-habits.js';
 import { updatePersonality } from '../../src/character/personality.js';
-import { drawFamilyHearts } from '../../src/rendering/family-hearts.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { createWorld } from '../../src/simulation/world.js';
@@ -69,7 +68,7 @@ test('親が初めて実を食べても、まだ癖になっていなければ�
   assert.deepEqual(familyHabitsOf(child), {});
 });
 
-test('親子が初めて見たしぐさだけを字幕とハートで知らせる。片方が隠れる場合は描かない', () => {
+test('親子が初めて見たしぐさだけを字幕で知らせる', () => {
   const { world, parent, child, other } = family();
   eat(world, parent);
   observeFamilyHabits(world);
@@ -79,22 +78,6 @@ test('親子が初めて見たしぐさだけを字幕とハートで知らせ�
   assert.equal(watchingFamilyHabit(world, parent).child, child);
   assert.equal(watchingFamilyHabit(world, other), null);
   assert.match(describeAction(actorView(world, child)), /1号の実の持ち方/);
-  const figures = [
-    { id: parent.id, bounds: { left: 10, top: 30, width: 40, height: 40 } },
-    { id: child.id, bounds: { left: 70, top: 50, width: 24, height: 24 } },
-  ];
-  const bounds = { left: 0, top: 0, right: 100, bottom: 100 };
-  const draw = (all, visible) => {
-    const spots = [];
-    const ctx = { save() {}, restore() {}, fillRect(x, y) { spots.push([x, y]); } };
-    drawFamilyHearts(ctx, pair, all, visible, 0);
-    return spots;
-  };
-  const spots = draw(figures, bounds);
-  assert.ok(spots.some(([x]) => x === 30) && spots.some(([x]) => x === 82));
-  assert.deepEqual(draw(figures, bounds), spots);
-  assert.deepEqual(draw(figures, { ...bounds, right: 83 }), []);
-  assert.deepEqual(draw([...figures, { id: other.id, bounds: { left: 20, top: 10, width: 30, height: 30 } }], bounds), []);
   assert.deepEqual(world, before);
   child.character.action = 'sleep';
   assert.equal(watchingFamilyHabit(world, parent), null);

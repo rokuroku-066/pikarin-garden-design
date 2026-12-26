@@ -1,3 +1,4 @@
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -11,7 +12,7 @@ function budObservation() {
   const world = createWorld({ seed: '眺めているつぼみの字幕' });
   world.tick = 600; world.weather = 'sunny'; world.bushes = [];
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, puddle: 0 });
-  world.flowers = [0, 1].map(id => ({ lightReserve: 0, id, x: 10 + id, y: 10, kind: 2,
+  world.flowers = [0, 1].map(id => ({ ...flowerTraits(), id, x: 10 + id, y: 10, kind: 2,
     phase: 'bud', progress: .8, vitality: .5, reserve: .7 }));
   world.nextFlowerId = 2;
   Object.assign(world.character, { x: 10, y: 9, previousX: 10, previousY: 9, facing: 'front',

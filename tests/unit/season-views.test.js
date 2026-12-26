@@ -25,8 +25,8 @@ test('果樹の花は形質を映し、熟した実を採っても残りの花�
   assert.deepEqual(orchardBloom({ ...tree, fruit: 1.25 }), flowers);
   const child = orchardBloom({ ...tree, heritage: { flowerCluster: 0, leafWidth: .1 } });
   assert.equal(child.count, 1);
-  assert.notEqual(child.colors, flowers.colors);
-  for (const state of [{ fruit: 1 }, { fruit: 1.8 }, { growth: .7 }, { vitality: .15 }, { heritage: undefined }]) {
+  assert.notEqual(child.color, flowers.color);
+  for (const state of [{ fruit: 1 }, { fruit: 1.8 }, { growth: .7 }, { vitality: .15 }]) {
     assert.equal(orchardBloom({ ...tree, ...state }), null);
   }
 });

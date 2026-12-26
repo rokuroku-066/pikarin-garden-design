@@ -6,6 +6,7 @@ import { updateFlowers } from '../../src/simulation/ecology.js';
 import { updateBushes } from '../../src/simulation/bushes.js';
 import { leaveDeadwood, updateDeadwood } from '../../src/simulation/deadwood.js';
 import { branchSegments, prepareTreeCrown } from '../../src/simulation/tree-structure.js';
+import { initializeFlowerTraits } from '../../src/progression/lineage.js';
 import { HERITAGE_FIELDS, neutralHeritage, initialHeritage, inheritHeritage,
   addGroundMaterial, heritageWater, heritageGrowthFactor } from '../../src/simulation/heritage.js';
 
@@ -76,6 +77,10 @@ test('小花と茂みは散種先へ親の系統を残し、季節の段階で�
     const w = clearing(), collection = type === 'flower' ? w.flowers : w.bushes;
     const parent = { id: 0, x: 25, y: 20, kind: 1, shape: 3, growth: 1, vitality: .9,
       reserve: .9, phase: 'seed', progress: .999999, lightReserve: 0, heritage: traits() };
+    if (type === 'flower') {
+      parent.pollination = 0;
+      initializeFlowerTraits(parent.heritage);
+    }
     collection.push(parent);
     const original = structuredClone(parent.heritage);
     if (type === 'flower') { w.nextFlowerId = 1; updateFlowers(w, 1, summer); }

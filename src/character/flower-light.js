@@ -5,8 +5,8 @@ import { flowerSiteQuality, flowerWarmth, flowerCanUseLight } from '../simulatio
 import { recordEventAt } from '../simulation/events.js';
 
 export const SHARE_LIGHT_TICKS = 32;
-export const LIGHT_GIFT_MAX = 8;
-export const LIGHT_GIFT_RATIO = 0.02;
+const LIGHT_GIFT_MAX = 8;
+const LIGHT_GIFT_RATIO = 0.02;
 
 export function initializeFlowerLight(world) {
   for (const flower of world.flowers) flower.lightReserve = 0;
@@ -14,7 +14,7 @@ export function initializeFlowerLight(world) {
   world.stats.lightGifts = 0;
 }
 
-export function isLightSharingPoint(flower, point) {
+function isLightSharingPoint(flower, point) {
   return Boolean(flower && point && flower.y === point.y && Math.abs(flower.x - point.x) === 3);
 }
 
@@ -48,7 +48,7 @@ export function lightSharingPlans(world, flower) {
   return plans;
 }
 
-export function lightSharingSubject(world) {
+function lightSharingSubject(world) {
   const target = world.character.lightTarget;
   if (!target || !Number.isInteger(target.id)) return null;
   const flower = world.flowers.find(item => item.id === target.id && item.x === target.x && item.y === target.y);

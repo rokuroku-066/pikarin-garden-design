@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { projectGarden } from '../support/projection.js';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
@@ -100,16 +101,16 @@ test('地図端でも足元と世界を保ち、見守る子を替えても再�
     const same = resumed.figures.find(f => f.id === figure.id);
     assert.deepEqual(same.approach, figure.approach);
     assert.deepEqual(figure.point, plain.figures.find(f => f.id === figure.id).point);
-    assert.ok(figure.bounds.left >= 0 && figure.bounds.top >= 0);
+    assert.ok(figure.point.x >= 0 && figure.point.y >= 0);
   }
   assert.equal(scene.figures.find(f => f.focused).approach.partnerId, 1);
-  for (const camera of [{ center: { x: 20, y: 16 } }, { overview: true }]) {
-    assert.deepEqual(gardenSceneViewport(scene, 1280, 800, camera), gardenSceneViewport(plain, 1280, 800, camera));
-  }
+  const manual = { center: { x: 20, y: 16 } };
+  assert.deepEqual(projectGarden(w, scene, manual).center, { x: 20.5, z: 16.5 });
+  assert.deepEqual(gardenSceneViewport(scene, 1280, 800), gardenSceneViewport(plain, 1280, 800));
   assert.deepEqual(w, saved);
 });
 
-test('親に近づく途中は親子が収まっていれば視点と倍率を変えない', () => {
+test('親に近づく途中は親子が画角に収まり、倍率を変えない', () => {
   const { w, child, parent } = arrival();
   Object.assign(parent.character, { x: 15, y: 12 });
   Object.assign(child.character, { x: 16, y: 12, previousX: 16, previousY: 13,
@@ -118,12 +119,11 @@ test('親に近づく途中は親子が収まっていれば視点と倍率を�
   const options = { actorId: child.id };
   const previous = gardenSceneLayout(w, { ...options, pose: { ...pose, y: 13, moving: false } });
   const scene = gardenSceneLayout(w, { ...options, pose, previous });
-  assert.equal(scene.pairWidth, undefined);
   assert.ok(scene.figures.find(f => f.focused).approach.bounce > 0);
-  const view = gardenSceneViewport(scene, 1280, 800);
-  assert.deepEqual(view, gardenSceneViewport({ ...scene, partnerShift: 0 }, 1280, 800));
-  for (const { bounds } of scene.figures) {
-    assert.ok(bounds.left >= view.visibleBounds.left - 0.5);
-    assert.ok(bounds.left + bounds.width <= view.visibleBounds.right + 0.5);
+  const view = projectGarden(w, scene);
+  assert.equal(view.distance, projectGarden(w, previous).distance);
+  for (const { bounds } of view.figures) {
+    assert.ok(bounds.left >= 0 && bounds.left + bounds.width <= view.pixelWidth);
+    assert.ok(bounds.top >= 0 && bounds.top + bounds.height <= view.pixelHeight);
   }
 });

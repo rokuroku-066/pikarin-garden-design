@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { restoreWorld } from '../../src/persistence/storage.js';
-import { drawHumming } from '../../src/rendering/humming.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { storyGarden } from '../support/story-garden.js';
@@ -16,7 +15,7 @@ const singers = (world, actorId = 1) => gardenSceneLayout(world, { actorId }).fi
   .filter(f => f.humming).sort((a, b) => a.id - b.id);
 const voices = world => singers(world).map(f => f.id);
 
-test('鼻歌は仲良しのふたりで先唱を交代し、花飾りが咲くと歌声と花色が重なる', () => {
+test('鼻歌は仲良しのふたりで先唱を交代し、花飾りが咲くと歌声が重なる', () => {
   const w = garden(3);
   const bond = w.friends.links[0];
   const phrase = times => {
@@ -34,10 +33,8 @@ test('鼻歌は仲良しのふたりで先唱を交代し、花飾りが咲く�
   w.tick = bond.seen + 10;
   const before = structuredClone(w);
   const duet = singers(w).map(f => f.humming);
-  assert.equal(duet[0].color, w.personality.flowerVisits[0].color);
-  assert.equal(duet[1].color, '#fffdf5');
-  assert.equal(duet[0].flag, duet[1].color);
-  assert.equal(duet[1].flag, duet[0].color);
+  assert.deepEqual(duet.map(part => part.partnerId), [2, 1]);
+  assert.ok(duet.every(part => part.duet));
   assert.match(describeAction(w, null, duet[0]), /2号と、鼻歌/);
   const saved = restoreWorld(JSON.parse(JSON.stringify(w)));
   assert.equal(saved.error, null);
@@ -67,24 +64,4 @@ test('片方からの仲良しはひとりで歌い、ふたりからの仲良�
     interrupt(world.characters[1]);
     assert.deepEqual(voices(world), []);
   }
-});
-
-test('地図の上端では頭の脇に音符をよける。別の子と重なれば省き、動きの軽減時は位置を固定する', () => {
-  const figures = [{ id: 1, humming: { age: 0, color: '#ffeeaa', flag: '#aaeeff' },
-    bounds: { left: 1, top: 7, width: 44, height: 46 } }];
-  function draw(time) {
-    const pixels = [];
-    drawHumming({ canvas: { width: 96 }, save() {}, restore() {},
-      fillRect(x, y) { pixels.push({ x, y, color: this.fillStyle }); } }, figures, time);
-    return pixels;
-  }
-  const still = draw(0), start = draw(1);
-  assert.ok(start.some(p => p.color === '#aaeeff'));
-  assert.ok(start.some(p => p.color === '#ffeeaa'));
-  assert.ok(start.every(({ x, y }) => x >= 45 && x < 96 && y >= 0));
-  figures[0].humming.age = 9;
-  assert.notDeepEqual(draw(1), start);
-  assert.deepEqual(draw(0), still);
-  figures.push({ id: 2, bounds: { left: 46, top: 0, width: 44, height: 46 } });
-  assert.deepEqual(draw(1), []);
 });

@@ -46,7 +46,7 @@ export function tryGatherFirewood(world, start) {
   const { character: c, lastCampfireTick } = world;
   const { day, phase } = dayInfo(world);
   if (phase !== '夕方' || world.campfire || c.carrying || c.hunger > 44 || !ready(world)
-    || (lastCampfireTick != null && dayInfo({ tick: lastCampfireTick }).day === day)
+    || (lastCampfireTick !== null && dayInfo({ tick: lastCampfireTick }).day === day)
     || world.characters.some(a => a.character.fireTarget)) return false;
   const twigs = nearbyGround(world, p => tileAt(world, p.x, p.y)?.twigs >= BUNDLE
     && !isClaimed(world, 'gather', p) && !isClaimed(world, 'invent', p));

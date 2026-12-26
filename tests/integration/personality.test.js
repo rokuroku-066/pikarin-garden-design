@@ -5,7 +5,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { recordEvent } from '../../src/simulation/events.js';
 import { currentDream, emotion, habitStyle, learnedHabits, updatePersonality } from '../../src/character/personality.js';
 import { describeAction } from '../../src/ui/narrative.js';
-import { enqueueOperation } from '../../src/progression/garden.js';
+import { enqueueOperation } from '../../src/progression/operations.js';
 import { decodeBackup, encodeBackup } from '../../src/persistence/backup.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';

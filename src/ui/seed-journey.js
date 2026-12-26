@@ -1,9 +1,10 @@
 import { flowerColorName } from '../core/color.js';
-import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
+import { drawPortrait, portraitScale } from '../rendering/pikarin.js';
+import { illustrationContext } from '../rendering/illustration.js';
 import { paintMemoryLandscape } from '../rendering/memory-landscape.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, here, phases, pos } from './elements.js';
-import { paintFlower } from './icons.js';
+import { paintBlossom } from '../rendering/wildflowers.js';
 
 function timeOf(config, tick) {
   const { day, hour, minute, phase } = dayInfo({ tick });
@@ -15,30 +16,25 @@ function timeOf(config, tick) {
 // 左は種がくっついた時、右は開花した時。空と草の色もそれぞれの時刻と季節から描く。
 function illustration(actor, item, start, bloom) {
   const canvas = el('canvas');
-  canvas.width = 128;
-  canvas.height = 48;
   canvas.setAttribute('aria-hidden', 'true');
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
+  const ctx = illustrationContext(canvas, 128, 48);
   paintMemoryLandscape(ctx, 0, start);
   paintMemoryLandscape(ctx, 64, bloom);
-  const age = actor.origin === 'birth' ? item.tick - actor.bornTick : undefined;
-  const scale = pikarinScale(age, actor.traits.appearance.size);
-  ctx.save();
-  ctx.translate(32, 44);
-  ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance,
-    facing: 'right', action: 'walk', travellingSeed: true });
-  ctx.restore();
+  drawPortrait(ctx, actor.traits, 32, 44, portraitScale(actor, item.tick), { facing: 'right', seed: true });
   const flower = el('canvas');
-  paintFlower(flower, item.color);
+  paintBlossom(flower, item.color);
   ctx.drawImage(flower, 80, 12, 32, 32);
-  for (const [x, y] of [[52, 23], [54, 19], [58, 16], [63, 15], [68, 16], [72, 19], [75, 23]]) {
-    ctx.fillStyle = '#976537';
-    ctx.fillRect(x, y + 1, 2, 2);
-    ctx.fillStyle = '#fff8ca';
-    ctx.fillRect(x, y, 2, 2);
-  }
+  ctx.beginPath();
+  ctx.moveTo(52, 23);
+  ctx.quadraticCurveTo(64, 7, 76, 23);
+  ctx.strokeStyle = '#916443';
+  ctx.lineCap = 'round';
+  ctx.setLineDash([.2, 4.2]);
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.strokeStyle = '#fff8ca';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   return canvas;
 }
 

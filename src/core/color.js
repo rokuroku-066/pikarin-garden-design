@@ -55,13 +55,6 @@ export function flowerColorName(color) {
   return names.reduce((best, item) => distance(item) < distance(best) ? item : best).name;
 }
 
-// 形質を持たない株は、元の種類に対応する花色で描く。
-export function petalColor(flower) {
-  if (/^#[0-9a-f]{6}$/i.test(flower.heritage?.color)) return flower.heritage.color;
-  const kind = Number.isFinite(flower.kind) ? Math.max(0, Math.min(2, Math.floor(flower.kind))) : 0;
-  return ['#f7e9c3', '#eab7b1', '#bcc0e6'][kind];
-}
-
 // 保存する花色も描画用パレットも、同じ8bitの丸めで混ぜる。
 export function mixColor(from, to, ratio) {
   const component = offset => Math.round(parseInt(from.slice(offset, offset + 2), 16) * (1 - ratio)

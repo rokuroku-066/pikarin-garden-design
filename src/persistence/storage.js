@@ -6,6 +6,7 @@ import { validateProgression } from '../progression/garden.js';
 import { FURNISHING_CAPACITY, FURNISHING_TASKS } from '../simulation/nest-furnishing.js';
 import { actorView, bindPrimary } from '../simulation/actors.js';
 import { validPopulation } from '../simulation/population.js';
+import { validFlowerHeritage, validHeritage } from '../simulation/heritage.js';
 import { validateSocial } from '../character/social.js';
 import { validPersonality } from '../character/personality.js';
 import { validTreasures } from '../character/treasures.js';
@@ -60,26 +61,12 @@ function array(value, maximum, field) {
   requireThat(Array.isArray(value) && value.length <= maximum, field);
 }
 
-// 無指定の個体/材料は中立形を表す。記録済みの形質を読込時に再生成・補正しない。
-function heritage(value, field, optional = true) {
-  if (optional && value === undefined) return;
-  requireThat(isRecord(value), field);
-  integer(value.family, `${field}.family`, 0xffffffff);
-  if (typeof value.generation === 'string') {
-    requireThat(/^[1-9]\d*$/.test(value.generation)
-      && BigInt(value.generation) > BigInt(Number.MAX_SAFE_INTEGER), `${field}.generation`);
-  } else integer(value.generation, `${field}.generation`);
-  for (const key of ['leafWidth', 'branchSpread', 'height', 'flowerCluster']) number(value[key], 0, 1, `${field}.${key}`);
-}
-
-function materialTraits(value, field, optional = true) {
-  if (optional && value === undefined) return;
+function materialTraits(value, field) {
   requireThat(isRecord(value), field);
   for (const key of ['leafWidth', 'branchSpread']) number(value[key], 0, 1, `${field}.${key}`);
 }
 
-function nestArchitecture(value, field, optional = false) {
-  if (optional && value === undefined) return;
+function nestArchitecture(value, field) {
   requireThat(isRecord(value), field);
   integer(value.generation, `${field}.generation`);
   for (const key of ['weave', 'aspect']) number(value[key], 0, 1, `${field}.${key}`);
@@ -90,9 +77,8 @@ function nestArchitecture(value, field, optional = false) {
   }
 }
 
-function nestFurnishings(nest, field, optional = false) {
+function nestFurnishings(nest, field) {
   const value = nest.furnishings;
-  if (optional && value === undefined) return;
   requireThat(isRecord(value), field);
   for (const [key, maximum] of Object.entries({ ...FURNISHING_CAPACITY, loft: 1, order: 1 })) {
     number(value[key], 0, maximum, `${field}.${key}`);
@@ -208,7 +194,7 @@ export function validateWorld(world) {
       number(tree.vitality, 0, 1, '木の健全さ');
       number(tree.exhaustion, 0, 1, '木の累積消耗');
       treeBranches(tree.branches, tree.growth, '木の枝');
-      heritage(tree.heritage, '木の継承形質');
+      requireThat(validHeritage(tree.heritage), '木の継承形質');
     }
     array(world.deadwood, MAX_DEADWOOD, '倒木');
     for (const wood of world.deadwood) {
@@ -222,14 +208,14 @@ export function validateWorld(world) {
         requireThat(wood[key] > 0, `倒木.${key}の正の量`);
       }
       treeBranches(wood.branches, wood.growth, '倒木の枝');
-      heritage(wood.heritage, '倒木の継承形質');
+      requireThat(validHeritage(wood.heritage), '倒木の継承形質');
       // 同じ根元で後代の木が育ち、さらに枯れる場合もある。位置は重複してよい。
     }
     array(world.seeds, MAX_SEEDS, '種');
     for (const seed of world.seeds) {
       point(seed, '種の位置');
       integer(seed.age, '種の経過時間');
-      heritage(seed.heritage, '種の継承形質');
+      requireThat(validHeritage(seed.heritage), '種の継承形質');
     }
     integer(world.nextFlowerId, '次の花ID');
     array(world.flowers, MAX_FLOWERS, '花');
@@ -247,7 +233,7 @@ export function validateWorld(world) {
       for (const key of ['progress', 'vitality']) number(flower[key], 0, 1, `花.${key}`);
       number(flower.reserve, 0, 1, '花.reserve');
       number(flower.lightReserve, 0, FLOWER_LIGHT_CAPACITY, '花.lightReserve');
-      heritage(flower.heritage, '花の継承形質');
+      requireThat(validFlowerHeritage(flower.heritage), '花の継承形質');
     }
     array(world.bushes, MAX_BUSHES, '花の茂み');
     integer(world.nextBushId, '次の茂みID');
@@ -264,12 +250,12 @@ export function validateWorld(world) {
       choice(bush.kind, [0, 1, 2], '茂みの種類');
       choice(bush.phase, ['sprout', 'bud', 'bloom', 'seed', 'dormant'], '茂みの段階');
       for (const key of ['growth', 'vitality', 'reserve', 'progress']) number(bush[key], 0, 1, `茂み.${key}`);
-      heritage(bush.heritage, '茂みの継承形質');
+      requireThat(validHeritage(bush.heritage), '茂みの継承形質');
     }
     requireThat(validPopulation(world), '群れ・個体・家系');
     inspectNests(world, point);
     inspectPrimary(world);
-    const checks = { requireThat, number, integer, array, point, heritage, isRecord };
+    const checks = { requireThat, number, integer, array, point, isRecord };
     validateEmergence(world, checks);
     validateFireflies(world, checks);
     for (const actor of world.characters) inspectCharacter(actorView(world, actor), checks);
@@ -339,12 +325,12 @@ function inspectNests(world, point) {
     requireThat(!positions.has(position), '寝床の重複位置');
     positions.add(position);
     for (const key of ['leaves', 'twigs']) number(nest[key], 0, NEST_MATERIAL_CAPACITY, field + '.' + key);
+    nestArchitecture(nest.architecture, field + 'の組み方');
+    materialTraits(nest.materialTraits, field + 'の材料形質');
   }
   if (!world.nests.length) point(world.nest, '無人の庭の基準位置');
   for (const nest of world.nests) {
     place(nest, '寝床');
-    nestArchitecture(nest.architecture, '寝床の組み方');
-    materialTraits(nest.materialTraits, '寝床の材料形質');
     nestFurnishings(nest, '寝床の仕立て');
     number(nest.comfort, 0, 1, '寝床.comfort');
     integer(nest.repairs, '寝床の補修回数');
@@ -353,16 +339,14 @@ function inspectNests(world, point) {
   array(world.abandonedNests, MAX_ABANDONED_NESTS, '旧寝床');
   for (const nest of world.abandonedNests) {
     place(nest, '旧寝床');
-    nestArchitecture(nest.architecture, '旧寝床の組み方', true);
-    materialTraits(nest.materialTraits, '旧寝床の材料形質');
-    nestFurnishings(nest, '旧寝床の仕立て', true);
+    if (nest.furnishings !== undefined) nestFurnishings(nest, '旧寝床の仕立て');
   }
 }
 
 function inspectCampfire(world, point) {
   const { campfire, lastCampfireTick, tick } = world;
-  if (lastCampfireTick != null) integer(lastCampfireTick, '最後の点火時刻', tick);
-  if (campfire != null) {
+  if (lastCampfireTick !== null) integer(lastCampfireTick, '最後の点火時刻', tick);
+  if (campfire !== null) {
     point(campfire, '焚火の位置');
     integer(campfire.litTick, '点火時刻', tick);
     requireThat(lastCampfireTick === campfire.litTick && tick - campfire.litTick < CAMPFIRE_TICKS,
@@ -377,12 +361,12 @@ function inspectCampfire(world, point) {
     if (c.action === 'lightFire' || c.action === 'warmByFire') {
       requireThat(c.action === c.intent, '焚火の行動と目的');
     }
-    if (!lighting && !warming && c.fireTarget == null) continue;
+    if (!lighting && !warming && c.fireTarget === null) continue;
     requireThat(c.action === (c.path.length ? 'walk' : c.intent)
       && c.gatherSource === null && c.inspectKind === null, '焚火の移動と作業');
     if (!lighting) requireThat(c.carrying === null && c.carryingFrom === null, '焚火の手ぶら状態');
     if (warming) {
-      requireThat(campfire && c.fireTarget == null && c.materialKind === null
+      requireThat(campfire && c.fireTarget === null && c.materialKind === null
         && isFireSeat(campfire, c.target), '火を囲む立ち位置');
       requireThat(c.lastDecisionTick >= campfire.litTick && c.actionTicks <= tick - c.lastDecisionTick,
         '火を囲む時刻');
@@ -413,11 +397,11 @@ function inspectCharacter(world, checks) {
   choice(character.intent, [...INTENTS, ...GARDEN_ACTIONS], '目的');
   choice(character.carrying, [null, 'fruit', 'leaf', 'twig'], '運んでいる物');
   if (character.fruitHeritage !== null) {
-    heritage(character.fruitHeritage, '運ぶ実の継承形質', false);
+    requireThat(validHeritage(character.fruitHeritage), '運ぶ実の継承形質');
     requireThat(character.carrying === 'fruit', '実の形質と所持品');
   }
   if (character.carriedTraits !== null) {
-    materialTraits(character.carriedTraits, '運ぶ材料の形質', false);
+    materialTraits(character.carriedTraits, '運ぶ材料の形質');
     requireThat(['leaf', 'twig'].includes(character.carrying), '材料形質と所持品');
   }
   for (const key of ['hunger', 'energy', 'light']) number(character[key], 0, 100, key);

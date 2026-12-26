@@ -23,31 +23,3 @@ export function pathClover(cell, hash) {
   if (!(grass > need)) return null;
   return { bloom: grass * cell.moisture > need, side: hash & 1 ? 1 : -1 };
 }
-
-// 三つ葉は観察できる小花より低く、芯と色のついた花弁を持たない。
-export function drawPathClover(ctx, clover, x, y, tile, hash, colors) {
-  const { bloom, side } = clover;
-  const size = tile - 6;
-  const rootX = x + 3 + (hash >>> 4) % size;
-  const rootY = y + 6 + (hash >>> 12) % size;
-  const spot = (color, dx, dy, width = 1, height = 1) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(rootX + side * dx - (side < 0 ? width - 1 : 0), rootY + dy, width, height);
-  };
-  spot(colors.leavesDark, 0, -3, 1, 4);
-  spot(colors.leaves, -1, -3);
-  spot(colors.leaves, 1, -2);
-  for (const [dx, dy] of [[-2, -2], [-1, -5], [2, -1]]) {
-    spot(colors.leavesDark, dx - 1, dy, 3);
-    spot(colors.leavesDark, dx, dy + 1);
-    spot(colors.leaves, dx - 1, dy - 1, 1, 2);
-    spot(colors.leaves, dx + 1, dy - 1, 1, 2);
-    spot(colors.tuftLight, dx, dy);
-  }
-  if (!bloom) return;
-  spot(colors.leaves, 1, -4, 1, 3);
-  spot('#bcaa91', 2, -3);
-  spot('#ece1ba', 1, -4, 3);
-  spot('#fffbed', 1, -5, 3);
-  spot('#fffbed', 2, -6, 1, 3);
-}

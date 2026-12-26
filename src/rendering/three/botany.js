@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 import { barkMap, blade, peelMap, veinMap } from './plant-surfaces.js';
 
 export const tau = 2 * Math.PI;

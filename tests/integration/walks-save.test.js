@@ -62,7 +62,7 @@ test('散歩中の水たまりを迂回し、道中の開花を覚え、翌日�
   assert.deepEqual(world.character.path[0], { x: 11, y: 10 });
   tileAt(world, 11, 10).puddle = 1;
   world.flowers.push({ x: 11, y: 8, id: world.nextFlowerId++, kind: 1, phase: 'bloom', progress: 0,
-    vitality: 0.8, lightReserve: 0, reserve: 0.7, heritage: createWorld().flowers[0].heritage });
+    vitality: 0.8, pollination: 0, lightReserve: 0, reserve: 0.7, heritage: createWorld().flowers[0].heritage });
   stepWorld(world);
   assert.ok(world.social.task.detour);
   const detour = resume(world);

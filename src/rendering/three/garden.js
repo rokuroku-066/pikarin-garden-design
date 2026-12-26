@@ -28,7 +28,7 @@ export function createGarden3D(canvas, context) {
   function prepare(world, layout, view, width, height, time) {
     const previous = !view.reduced && !view.overview && lastDraw?.world === world ? lastDraw : null;
     const frame = { world, layout, ...skyState(world), targets: [], reduced: view.reduced,
-      focus: layout.figures?.find(f => f.focused),
+      focus: layout.figures.find(f => f.focused),
       residents: residentPositions(world, layout, previous?.residents, previous && time - previous.time),
       time: view.reduced ? 0 : time / 1000 };
     frame.guest = guestPosition(world, frame.time);

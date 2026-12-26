@@ -1,9 +1,9 @@
 import test from 'node:test';
+import { projectGarden } from '../support/projection.js';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
-import { highlightCenter } from '../../src/ui/visit.js';
+import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { chooseHighlight, startHighlights, stopHighlights } from '../../src/ui/highlights.js';
 
 function watchRest(action) {
@@ -77,11 +77,9 @@ test('長い雨宿りでは池と別の花に短く寄り、一度見た場所�
   assert.match(pond.caption, /雨粒/);
   assert.equal(tileAt(world, pond.point.x, pond.point.y).terrain, 'water');
   assert.equal(camera.actorId, 2);
-  const width = 1280, height = 800;
   const layout = gardenSceneLayout(world);
-  const center = highlightCenter(world, layout, pond, width, height);
-  const placement = center => gardenSceneViewport(layout, width, height, { watch: true, center }).placement;
-  assert.notDeepEqual(placement(center), placement());
+  const view = projectGarden(world, layout, { watch: true, tour: camera.tour });
+  assert.deepEqual(view.center, { x: pond.point.x + .5, z: pond.point.y + .5 });
   watch(170);
   assert.deepEqual(camera.tour.shot, pond);
   assert.deepEqual(world, before);

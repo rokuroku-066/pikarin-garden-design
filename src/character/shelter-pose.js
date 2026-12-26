@@ -11,7 +11,7 @@ function nearbySubjects(world, character) {
     const range = distance(character, point);
     if (range === 0 || range > 4) return;
     const dx = point.x - character.x, dy = point.y - character.y;
-    // 44px本体の外へ中心が出やすい側。遮蔽の厳密な画素判定ではない。
+    // 同じ種類なら、南側か左右に離れた位置の対象を優先する。
     const visibleSide = dy >= (subject === 'water' || subject === 'puddle' ? 1 : 2) || Math.abs(dx) >= 3;
     const previous = nearest.get(subject);
     if (!previous || (visibleSide && !previous.visibleSide)

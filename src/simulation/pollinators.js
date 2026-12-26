@@ -14,7 +14,7 @@ export const BUTTERFLY_MAX_ROAM = 140;
 export const BUTTERFLY_MAX_GAP = 960;
 export const BUTTERFLY_MARGIN = 2;
 
-export function butterfliesActive(world) {
+function butterfliesActive(world) {
   return world.weather === 'sunny' && daylight(world) > 0.2 && seasonInfo(world).temperature > 10;
 }
 
@@ -107,7 +107,7 @@ export function chooseFlower(world, butterfly, flowers) {
     const opening = petalOpening(world, flower, light);
     const interest = butterflyInterest(world, butterfly, flower);
     const score = Math.hypot(flower.x - butterfly.x, flower.y - butterfly.y) * (2 - opening) / visibility(world, flower) / interest
-      + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0) + (flower.pollination ?? 0) * 4;
+      + (flower.id === butterfly.lastFlowerId && flowers.length > 1 ? 8 : 0) + flower.pollination * 4;
     if (score < minimum || (score === minimum && flower.id < best.id)) {
       best = flower;
       minimum = score;
@@ -167,12 +167,12 @@ export function updatePollinators(world) {
       butterfly.visitTicks += 1;
       if (butterfly.visitTicks === POLLINATION_TICKS) {
         const previous = world.flowers.find(flower => flower.id === butterfly.lastFlowerId);
-        if (previous?.heritage && previous !== target) {
+        if (previous && previous !== target) {
           target.pollen = { id: previous.id, heritage: { ...previous.heritage } };
         }
         recordFact(world, 'pollination', { flowerId: target.id });
         const gain = pollinationGain(world, butterfly, target);
-        target.pollination = clamp((target.pollination ?? 0) + gain);
+        target.pollination = clamp(target.pollination + gain);
         world.stats.butterflyVisits += 1;
         butterfly.lastFlowerId = target.id;
         beginWandering(world, butterfly);
