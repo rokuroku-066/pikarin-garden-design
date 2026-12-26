@@ -101,14 +101,14 @@ test('探索中の6通りのしぐさは落ち着いた時だけ。雨の相合�
   const b = structuredClone(w.characters[0]);
   b.id = 2;
   w.characters.push(b);
-  const figures = [f, { id: 2, scale: 1, point: { x: 120, y: 42 } }];
-  const paired = leafUmbrellas(w, figures);
+  const walkers = w.characters.map((actor, i) => ({ actor, figure: {}, x: 10 + 1.8 * i, z: 10, size: 1.65 }));
+  const paired = leafUmbrellas(w, walkers);
   assert.equal(paired.size, 1);
-  assert.ok(paired.get(1).radius >= 45);
+  assert.ok(paired.get(1).radius > 1.8);
   b.character.carrying = 'twig';
-  assert.equal(leafUmbrellas(w, figures).get(1).radius, 27);
+  assert.equal(leafUmbrellas(w, walkers).get(1).radius, .675 * 1.65);
   w.config.season = 'winter';
-  assert.equal(leafUmbrellas(w, figures).size, 0);
+  assert.equal(leafUmbrellas(w, walkers).size, 0);
 });
 
 test('自動観察は眠っている子から遊ぶ子へ。倍率、途中の視点、復帰先と世界の不変を確認', () => {

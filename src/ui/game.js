@@ -21,7 +21,7 @@ const notices = { play: '光遊びに誘いました', call: 'ぴかりんを呼
   pin: '思い出帳を更新しました', name: '系統に名前を付けました' };
 const xy = ({ x, y }) => ({ x, y });
 
-export function createGameUI(canvas, { session, photo, getWorld, persist, resetClock, redraw }) {
+export function createGameUI(canvas, { session, photo, getWorld, persist, resumeClock, redraw }) {
   const sheet = byId('sheet'), content = byId('sheet-content');
   const controls = byId('controls');
   const message = byId('message');
@@ -340,12 +340,11 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resetC
   byId('speed').onclick = () => {
     const world = getWorld();
     world.config.speed = world.config.speed === 2 ? 0.5 : world.config.speed * 2;
-    resetClock();
     update();
   };
   byId('pause').onclick = () => {
     paused = !paused;
-    resetClock();
+    if (!paused) resumeClock();
     update();
     announce(paused ? '一時停止中です' : '再開しました');
     // 停止中は次のフレームが来ないので、案内を避けて小窓を置き直す。

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { createCharacterMotion } from '../../src/rendering/motion.js';
+import { FixedClock } from '../../src/core/clock.js';
 
 test('4方向の実歩行を補間し、到着後の向きと世界・乱数を保つ（CHECK-58）', () => {
   for (const [dx, dy, facing, arrivedFacing] of [
@@ -53,6 +54,30 @@ test('開始時に選んだ速度に歩行表示の所要時間も従う', () =>
     assert.equal(motion.sample(w, 10 + 750 / speed).moving, false);
     assert.equal(motion.sample(w, 10 + 750 / speed).facing, 'back');
   }
+});
+
+test('停止中の実時間を除き、歩行途中の倍速変更では残りの歩幅だけを新しい速度で進める', () => {
+  const w = createWorld(), motion = createCharacterMotion(), clock = new FixedClock();
+  const start = w.character.x;
+  function sample(now) {
+    w.tick += clock.advance(now, w.config.speed);
+    return motion.sample(w, clock.visualTime);
+  }
+  sample(0);
+  w.character.x++;
+  w.character.moveCooldown = 2;
+  sample(500);
+  const paused = sample(600);
+  clock.resume(5600);
+  assert.deepEqual(sample(5600), paused);
+  assert.equal(clock.accumulated, 100);
+  assert.equal(sample(5616).x, start + 116 / 750);
+  w.config.speed = 2;
+  assert.equal(sample(5632).x, start + 148 / 750);
+  assert.equal(clock.visualTime, 632);
+  assert.equal(clock.accumulated, 148);
+  assert.equal(sample(5632 + 301).moving, false);
+  assert.equal(w.tick, 5);
 });
 
 test('前の補間中に次の一歩が確定したら新しい実区間の向きへ切り替える', () => {

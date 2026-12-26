@@ -61,7 +61,11 @@ export function pondFish(world, seed, time) {
       const cy = middle + (i === 0 ? 0 : i % 2 ? offset : -offset);
       const alpha = clamp(count - i) * visibility(world, cx - .5, cy - .5);
       if (alpha <= 0) continue;
-      fish.push({ x: cx, z: cy, leader: i === 0, left: Math.cos(t) < 0,
+      // 両端で体ごと向きを変える。岸に近い両外側の魚は長い尾を池の内側に回す。
+      const forward = Math.cos(t);
+      const across = i >= 3 ? (i % 2 ? 1 : -1) : Math.sin(t);
+      const yaw = Math.atan2(-across * .24 / radius, forward);
+      fish.push({ x: cx, z: cy, leader: i === 0, left: forward < 0, yaw,
         wag: Math.sin(time / 145 + i + h), color: (h + i) % 3, alpha });
     }
   }

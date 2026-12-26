@@ -62,7 +62,8 @@ function drawGarden(layout, camera, time, highlight) {
   const { width, height } = placement;
   let projected;
   try {
-    projected = garden.render(world, layout, { ...camera, reduced: motionPreference.matches },
+    projected = garden.render(world, layout, { ...camera, reduced: motionPreference.matches,
+      fraction: motionPreference.matches ? 0 : clock.accumulated / TICK_MS },
       width, height, time);
   } catch (error) {
     return stopDisplay(error);
@@ -155,7 +156,7 @@ function begin(loaded) {
     session, persist, photo: garden.photo,
     getWorld: () => world,
     redraw: () => paintScene(lastVisualTime, lastPoses),
-    resetClock: () => { clock.reset(); motion.reset(); },
+    resumeClock: () => clock.resume(performance.now()),
   });
   started = true;
   ui.start(world);
@@ -182,13 +183,14 @@ function frame(now) {
   if (failure.open) return;
   if (!document.hidden && !leaving) {
     const running = started && !game.paused && !session.readOnly;
-    // 一時停止していた時間を、回り道の残りを歩く時間に含めない。
-    if (running && clock.previous === null) lastVisualTime = now;
     if (running) advance(clock.advance(now, world.config.speed));
     if (started && !session.readOnly && now - lastSave >= 10000) persist();
     if (running && world.tick !== lastDisplayTick) game.update();
-    if (running || !started) paintScene(motionPreference.matches ? 0 : now,
-      started ? motion.sample(world, now, motionPreference.matches) : undefined);
+    if (running || !started) {
+      const time = started ? clock.visualTime : now;
+      paintScene(motionPreference.matches ? 0 : time,
+        started ? motion.sample(world, time, motionPreference.matches) : undefined);
+    }
   }
   requestAnimationFrame(frame);
 }

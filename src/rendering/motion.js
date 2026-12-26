@@ -8,17 +8,20 @@ export function createCharacterMotion() {
     const position = { x: c.x, y: c.y };
     const previous = state;
     if (!previous || previous.world !== world || world.tick < previous.tick || reducedMotion) {
-      state = { world, tick: world.tick, from: position, to: position, at: now, duration: 0 };
+      state = { world, tick: world.tick, from: position, to: position, at: now, elapsed: 0, duration: 0 };
       return { ...position, moving: false, facing: c.facing };
     }
     if (c.x !== previous.to.x || c.y !== previous.to.y) {
       const adjacent = Math.abs(c.x - previous.to.x) + Math.abs(c.y - previous.to.y) === 1;
       // 中断中に複数セル進んだ場合は、未観測の経路を直線で横断しない。
       state = { world, tick: world.tick, from: adjacent ? previous.to : position, to: position,
-        at: now, duration: adjacent ? (c.moveCooldown + 1) * TICK_MS / world.config.speed : 0 };
+        at: now, elapsed: 0, duration: adjacent ? (c.moveCooldown + 1) * TICK_MS : 0 };
     }
     state.tick = world.tick;
-    const progress = state.duration ? Math.min(1, Math.max(0, (now - state.at) / state.duration)) : 1;
+    // 倍速の切り替えは直前のコマからの経過分だけに適用する。
+    state.elapsed += Math.max(0, now - state.at) * world.config.speed;
+    state.at = now;
+    const progress = state.duration ? Math.min(1, state.elapsed / state.duration) : 1;
     const moving = progress < 1;
     // 世界が到着後の対象へ向いても、補間中は実際に歩く区間の方向を保つ。
     const facing = moving ? state.to.x > state.from.x ? 'right' : state.to.x < state.from.x ? 'left'

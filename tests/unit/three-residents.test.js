@@ -8,6 +8,7 @@ import { RESPONSE_TICKS, socialAction } from '../../src/character/social.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { birthView, createCamera, mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
 import { createLight } from '../../src/rendering/three/light.js';
+import { nestPillow, pillowContact } from '../../src/rendering/three/homes.js';
 import { createResidents } from '../../src/rendering/three/residents.js';
 
 // WebGLを立ち上げずに実際のモデルと表示位置を検査する。
@@ -18,10 +19,11 @@ function garden(t) {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(world.character.x, 3, world.character.y + 5);
   const part = name => scene.getObjectByName(name);
-  function draw({ time = 1, pose, map = false, day = 1 } = {}) {
+  function draw({ time = 1, pose, map = false, day = 1, reduced = false, fraction = 0, guest, figure } = {}) {
     const layout = gardenSceneLayout(world, { pose });
+    if (figure) Object.assign(layout.figures[0], figure);
     const positions = residentPositions(world, layout);
-    residents.update({ world, layout, camera: map ? mapCamera(layout) : camera, time, day,
+    residents.update({ world, layout, camera: map ? mapCamera(layout) : camera, time, day, reduced, fraction, guest,
       focus: layout.figures[0], center: positions[0], residents: positions, range: 30 });
     scene.updateMatrixWorld();
     const matrices = [];
@@ -37,6 +39,146 @@ function garden(t) {
     assert.equal(scene.children.length, 0);
   });
   return { world, draw, part };
+}
+
+test('にらめっこは到着後の相手を向き、相手が去ったら元の向きに戻る', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character;
+  Object.assign(c, { action: 'explore', facing: 'right' });
+  world.outings.guest = { kind: 'squirrel', x: c.x - 1, y: c.y - 1, since: 0 };
+  const trip = { kind: 'squirrel', id: 1, since: 0, arrived: 0 };
+  world.outings.trips.push(trip);
+  const guest = { x: c.x - .25, eyeY: .62, z: c.y - .5 };
+  const facing = () => part('head').getWorldDirection(new THREE.Vector3());
+  draw({ guest, pose: { x: c.x - .5, y: c.y, facing: 'right', moving: true } });
+  assert.ok(facing().x > .9);
+  for (const time of [2, 3]) {
+    draw({ guest, time });
+    const look = facing().setY(0).normalize();
+    const toward = new THREE.Vector3(guest.x, 0, guest.z).sub(part('pikarin-1').position).setY(0).normalize();
+    assert.ok(look.dot(toward) > .999);
+    guest.z += 1.5;
+  }
+  world.outings.guest = null;
+  world.outings.trips.length = 0;
+  draw({ time: 4 });
+  assert.ok(facing().x > .9);
+});
+
+test('親のしぐさを目撃した子は食事中の向きを保ち、手ぶらの見回しでは親を向く', t => {
+  const { world, draw, part } = garden(t);
+  const actor = world.characters[0];
+  const parent = { ...structuredClone(actor), id: 2 };
+  parent.character.x -= 2;
+  world.characters.push(parent);
+  actor.parents = [2];
+  Object.assign(actor.character, { action: 'eat', carrying: 'fruit', facing: 'front' });
+  parent.personality.gesture = { kind: 'pillow', tick: world.tick };
+  actor.personality.familyHabits = { pillow: { parentId: 2, seenTick: world.tick } };
+  draw();
+  assert.equal(part('pikarin-1').rotation.y, 0);
+  assert.ok(part('prop-fruit').visible);
+  Object.assign(actor.character, { action: 'explore', carrying: null });
+  draw({ time: 2 });
+  assert.ok(Math.sin(part('pikarin-1').rotation.y) < -.99);
+});
+
+test('親子の手と光が一緒に上がり、動きを減らすと日光浴・挨拶・ばんざいの姿勢を保つ', t => {
+  const { draw, part } = garden(t);
+  function hands(kind, lift, reduced) {
+    draw({ figure: { [kind]: { lift, right: true } }, reduced, time: reduced ? 0 : 1 });
+    return ['arm-l', 'arm-r'].map(n => part(n).position.clone());
+  }
+  const open = hands('familySunbath', 0, false);
+  const low = part('prop-habit').position.y;
+  const held = hands('familySunbath', 1, false);
+  assert.ok(open[0].distanceTo(open[1]) > held[0].distanceTo(held[1]) + .2);
+  assert.ok(part('prop-habit').position.y > low);
+  for (const kind of ['familySunbath', 'wave', 'approach']) {
+    const first = hands(kind, .02, true);
+    assert.ok(!part('eye-r').visible);
+    assert.deepEqual(first, hands(kind, .91, true));
+    if (kind === 'familySunbath') assert.deepEqual(first, held);
+    else assert.ok(first[1].y > .6);
+  }
+});
+
+test('枕を二度たたく手が小さな枕の上面まで届き、睡眠中の癖の光も消し忘れない', t => {
+  const { world, draw, part } = garden(t);
+  const { nest } = world;
+  nest.leaves = 1;
+  nest.furnishings.pillow = .072;
+  Object.assign(world.character, { x: nest.x, y: nest.y, action: 'sleep', light: 70 });
+  world.personality.gesture = { kind: 'pillow', tick: 0, double: true };
+  const { center, height, width } = nestPillow(nest);
+  for (const x of [center.x - 1.2, center.x, center.x + 1.2]) {
+    const p = pillowContact(nest, x, 1.65);
+    assert.ok(Math.abs((p.x - center.x) ** 2 / width ** 2 + (p.y - center.y) ** 2 / height ** 2 - 1) < 1e-8);
+    assert.ok(Math.abs(p.x - x) < .5);
+  }
+  for (const tick of [2, 4, 6]) {
+    world.tick = tick;
+    draw({ time: tick / 4 });
+    const actor = part('pikarin-1');
+    const d = part('arm-l').worldToLocal(pillowContact(nest, actor.position.x, actor.scale.x)).length();
+    if (tick === 4) assert.ok(d > 1);
+    else {
+      assert.ok(d < 1);
+      assert.ok(part('prop-habit').visible && part('prop-habit').scale.x > .5);
+    }
+  }
+  world.personality.gesture = null;
+  draw();
+  assert.ok(!part('prop-habit').visible);
+});
+
+test('足元をのぞいた顔は下を向いてから戻り、枕作りの後半にも手が動く', t => {
+  const { world, draw, part } = garden(t);
+  stepWorld(world, 572);
+  function tilt(ticks) {
+    stepWorld(world, ticks);
+    draw();
+    return part('head').rotation.x;
+  }
+  const start = tilt(0), down = tilt(4), end = tilt(4);
+  assert.ok(down > .3 && down > start + .35 && down > end + .35);
+  world.character.action = 'nestWork';
+  function hand(actionTicks, fraction) {
+    world.character.actionTicks = actionTicks;
+    draw({ fraction });
+    return part('arm-l').position.y;
+  }
+  assert.ok(hand(12, 0) < hand(18, 0));
+  assert.ok(hand(18, 0) < hand(18, .5));
+  assert.ok(hand(18, .5) < hand(23, 0));
+});
+
+for (const action of ['sleep', 'warmByFire', 'eat']) {
+  test(action + 'に入るとき、停止・撮影を挟んでも姿勢を滑らかにつなぐ', t => {
+    const { world, draw, part } = garden(t);
+    const c = world.character;
+    if (action === 'eat') c.carrying = 'fruit';
+    if (action === 'warmByFire') world.campfire = { x: c.x, y: c.y + 2, litTick: 0 };
+    const position = () => action === 'eat' ? part('prop-fruit').position.y : part('foot-l').position.z;
+    draw();
+    const start = position();
+    c.action = action;
+    world.tick++;
+    draw({ time: 1.02 });
+    assert.ok(Math.abs(position() - start) < 1e-9);
+    const intermediate = { time: 1.2, fraction: .72 };
+    const matrices = draw(intermediate);
+    const halfway = position();
+    draw({ map: true, reduced: true, time: 0 });
+    assert.deepEqual(draw(intermediate), matrices);
+    world.tick++;
+    draw({ time: 1.45, fraction: .72 });
+    const end = position();
+    assert.ok(Math.abs(start - end) > .2);
+    assert.ok((start - halfway) * (end - halfway) < 0);
+    draw({ time: 0, reduced: true });
+    assert.equal(position(), end);
+  });
 }
 
 test('3Dの住人は目を閉じて伏せ、眠っている間は呼吸しても足元を動かさない', t => {

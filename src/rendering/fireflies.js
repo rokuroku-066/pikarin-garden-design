@@ -3,7 +3,7 @@ import { mixColor } from '../core/color.js';
 import { tileAt } from '../simulation/spatial.js';
 import { FIREFLY_FADE_TICKS, FIREFLY_RADIUS } from '../simulation/fireflies.js';
 
-function visibility(firefly) {
+export function fireflyVisibility(firefly) {
   // 出現途中で雨が来た場合も、消灯開始時の明るさから減らしていく。
   const enteredAtAge = firefly.age - (FIREFLY_FADE_TICKS - firefly.fadeTicks);
   return firefly.phase === 'fade'
@@ -25,7 +25,7 @@ export function fireflyPulse(firefly, world) {
     if (other.id === firefly.id) continue;
     const distance = Math.hypot(firefly.x - other.x, firefly.y - other.y) / (2 * FIREFLY_RADIUS);
     if (distance >= 1) continue;
-    const strength = (1 - distance * distance) * visibility(other);
+    const strength = (1 - distance * distance) * fireflyVisibility(other);
     company = Math.max(company, strength);
     if (other.id < firefly.id) {
       // 近くでほぼ同時、飛行圏の端で最大四分の一拍遅れて光る。
