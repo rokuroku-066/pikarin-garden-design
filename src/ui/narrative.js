@@ -21,6 +21,7 @@ import { familySunbaths } from '../character/family-sunbath.js';
 import { parentApproach } from '../character/parent-approach.js';
 import { relation } from '../records/kin.js';
 import { treasureCaption } from '../character/treasures.js';
+import { birthMoment } from './family-story.js';
 
 const actions = { explore: 'あたりを見まわしています', forage: '木の実を採っています',
   stockForage: '蓄えるための実を採っています', storeFruit: '食料置き場に実を置いています',
@@ -97,6 +98,9 @@ function dreamStory(world) {
 export function describeAction(world, pose, humming) {
   const c = world.character;
   if (!c) return '木の実と乾いた居場所がそろうと、旅の仲間が訪れます';
+  const actor = world.actor ?? world.characters?.[0];
+  const birth = actor && birthMoment(world, actor.id);
+  if (birth) return birth.caption;
   const walking = pose?.moving || c.action === 'walk';
   const social = world.social;
   const reaction = social?.response?.kind;
@@ -117,7 +121,6 @@ export function describeAction(world, pose, humming) {
   const seen = gesture && world.personality.familyHabits?.[gesture.kind];
   const showing = gesture && !walking;
   if (showing && seen?.learnedTick) return seen.parentId + '号ゆずりの癖　' + habitStyle(world, gesture.kind).label;
-  const actor = world.actor ?? world.characters?.[0];
   const pair = watchingFamilyHabit(world, actor);
   if (pair) {
     const name = { fruit: '実の持ち方', pillow: '枕ぽんぽん', bow: 'おじぎ' }[pair.kind];

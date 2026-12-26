@@ -5,7 +5,7 @@ import { outingScene } from '../simulation/outings.js';
 import { completedBuilding, construction, renovationCaption } from '../simulation/settlements.js';
 import { waveAge, WAVE_GLOW } from '../simulation/seasons.js';
 import { restScenery } from './rest-scenery.js';
-import { familyStory } from './family-story.js';
+import { birthMoment, familyStory } from './family-story.js';
 import { watchGarland } from './garland.js';
 import { moonHighlight, nightHighlight } from './night-watch.js';
 import { TICKS_PER_DAY } from '../core/config.js';
@@ -46,6 +46,11 @@ export function chooseHighlight(camera, world) {
   const guest = followVisit(world, tour);
   const shots = world.characters.map(actor => {
     const { id, character: c, social } = actor;
+    // 両親を同じ優先度にして、光を集め始めてから見守りの終わりまで同じ親を追う。
+    const birth = birthMoment(world, id);
+    if (birth && birth.kind !== 'newborn') {
+      return { key: id, score: 9, caption: id + '号は' + birth.caption, story: birth.kind };
+    }
     const company = friendScene(world, id);
     if (company && company.kind !== 'wave') return { key: id, score: 3 + company.priority };
     const story = familyStory(world, actor);

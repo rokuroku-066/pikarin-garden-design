@@ -148,6 +148,14 @@ export function createProps(parts, rig) {
     for (const object of props.values()) object.visible = false;
     stalk.visible = false;
     if (actor.travellingSeed) show('tuft', 0, body.position.y + rig.head.position.y + rig.head.scale.y - 1, 0);
+    if (state.birth) {
+      if (state.cheer > 0) {
+        const heart = show('heart', 0, 1.12 + body.position.y + state.birth.progress * .22, .035, 'welcome');
+        heart.scale.setScalar(state.cheer * 1.24);
+        heart.rotation.y = -root.rotation.y;
+      }
+      return null;
+    }
     if (asleep) return null;
     const color = actor.personality.flowerVisits?.at(-1)?.color;
     const strength = actor.personality.flowerGlow;

@@ -291,6 +291,23 @@ function walkShift(f, from, tile, dt) {
   f.shiftY = from.shiftY + uy * (forward - stride) + ux * side;
 }
 
+// 親の立ち位置は動かさず、寝床の少し手前で光と生まれた子の足元をそろえる。
+function birthPlace(scene, figures, birth) {
+  const { tile, worldWidth, worldHeight } = scene;
+  const [a, b] = birth.parents.map(id => figures.find(f => f.id === id).point);
+  const x = (birth.spot.x + .5) * tile, y = (birth.spot.y + .8) * tile;
+  const middle = clamp((a.x + b.x) / 2, x - STOP_RADIUS, x + STOP_RADIUS);
+  const front = clamp(Math.max(a.y, b.y) + 22, y, y + 32);
+  let px = clamp(Math.round(middle), 0, worldWidth);
+  const py = Math.min(Math.round(front), worldHeight);
+  if (py - Math.max(a.y, b.y) < 18) {
+    // 下端で手前に回れないときは、仲間と同じ方法で横の空きを探す。
+    const slot = { point: { x, y: py }, scale: pikarinScale(0), range: horizontalRange(x, 'newborn', worldWidth) };
+    px = openPlace(slot, figures, null, px);
+  }
+  return { x: px, y: py, shift: px - x, shiftY: py - y };
+}
+
 /** 描画と同じ寸法・丸めで、現在のposeから配置用の形だけを求める。 */
 export function gardenSceneLayout(world, { pose = null, poses, actorId, previous, elapsed } = {}) {
   const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
@@ -328,16 +345,35 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
   const memories = world.weather === 'rain' && figures.length > 1 ? sharedFlowers(world) : null;
   const last = previous?.figures && new Map(previous.figures.map(f => [f.id, f]));
   const dt = elapsed >= 0 ? elapsed * (world.config?.speed ?? 1) : Infinity;
-  planStops(figures, memories, last, tile, worldWidth, dt);
+  const birth = world.population?.birth;
+  const child = birth?.childId && figures.find(f => f.id === birth.childId);
+  const others = child ? figures.filter(f => f !== child) : figures;
+  planStops(others, memories, last, tile, worldWidth, dt);
+  if (birth) {
+    scene.birthPoint = birthPlace(scene, others, birth);
+    if (child) {
+      // 歩き出した子は実際の移動に合わせて光の位置から離れる。
+      const weight = clamp((4 - distance(child.position, birth.spot)) / 3, 0, 1);
+      child.point.x += scene.birthPoint.shift * weight;
+      child.shiftY = scene.birthPoint.shiftY * weight;
+      child.newborn = true;
+      child.axis = null;
+    }
+  }
   const walking = figures.filter(f => f.axis);
   if (walking.length) passFigures(walking, figures.filter(f => !f.axis), worldWidth, worldHeight, last);
   for (const figure of figures) {
     const { point, scale, position } = figure;
     const x = (position.x + 0.5) * tile, y = point.y;
     figure.shift = figure.axis === 'x' ? figure.detour : point.x - x;
-    figure.shiftY = figure.axis === 'y' ? figure.detour : 0;
+    figure.shiftY = figure.axis === 'y' ? figure.detour : figure.shiftY ?? 0;
     point.x = x;
-    walkShift(figure, last?.get(figure.id), tile, dt);
+    const from = last?.get(figure.id);
+    if (from?.newborn && !figure.pose?.moving && !distance(from.position, position)) {
+      // 見守りの終了だけでは足元を動かさない。次に歩き出すときに通常の補間へ戻す。
+      figure.newborn = true;
+      figure.shiftY = from.shiftY;
+    } else if (figure !== child) walkShift(figure, from, tile, dt);
     figure.shift = clamp(figure.shift, -x, worldWidth - x);
     if (figure.shiftY) {
       // 上端を歩く大柄な子が、すれ違いで頭を余白の外に出さないようにする。

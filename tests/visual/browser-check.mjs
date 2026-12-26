@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { waitUntil } from '../support/wait-until.js';
 import { closeFailedContext } from '../support/close-failed-context.js';
-import { WIDTH, HEIGHT } from '../../src/core/config.js';
+import { WIDTH, HEIGHT, TICKS_PER_DAY } from '../../src/core/config.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { validateWorld } from '../../src/persistence/storage.js';
@@ -2081,6 +2081,21 @@ try {
   await check('親子の黄色・頬・体格・初代の姿・幼体と寝姿', () => appearanceCase(isolatedPage, output));
   await check('体格の突然変異と孫への継承', () => sizeInheritanceCase(isolatedPage, output));
   await check('仲間の重なり・地図端と親子の描画とクリック', () => overlapCase(isolatedPage, output));
+  await check('光を集めて生まれた子を喜んで見守る', async () => {
+    const world = stepWorld(createWorld(), 2 * TICKS_PER_DAY - 4);
+    const { page, context } = await isolatedPage({ width: 1280, height: 800 }, { world });
+    try {
+      await page.locator('#watch').click();
+      const caption = page.locator('#current-action');
+      assert.match(await caption.textContent(), /ひかりを集め/);
+      await screenshot(page, 'birth-light');
+      await page.clock.runFor(2250);
+      assert.match(await caption.textContent(), /3号を見守/);
+      await screenshot(page, 'birth-joy');
+      await page.clock.runFor(4000);
+      assert.doesNotMatch(await caption.textContent(), /見守/);
+    } finally { await context.close(); }
+  });
   await check('仲間の切替・家系図・群れの表示・無人の庭', () => householdCase(isolatedPage, screenshot));
   await check('ブラウザエラーなし', () => assert.deepEqual(browserErrors, []));
   await check('広場と光る道・地図端での描画と調査', () => livingGardenCase(browser, origin, output));

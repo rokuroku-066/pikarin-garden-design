@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../../src/vendor/three.module.js';
-import { createWorld } from '../../src/simulation/world.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { BIRTH_TICKS, WATCH_TICKS } from '../../src/character/birth.js';
 import { RESPONSE_TICKS, socialAction } from '../../src/character/social.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
-import { mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
+import { birthView, createCamera, mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
+import { createLight } from '../../src/rendering/three/light.js';
 import { createResidents } from '../../src/rendering/three/residents.js';
 
 // WebGLを立ち上げずに実際のモデルと表示位置を検査する。
@@ -52,6 +55,65 @@ test('3Dの住人は目を閉じて伏せ、眠っている間は呼吸しても
   draw({ time: 2 });
   assert.notEqual(part('head').scale.y, sleepHeight);
   assert.deepEqual(part('pikarin-1').position, anchor);
+});
+
+test('両手から集めた光が子に変わり、親は笑って手を上げてから子を見守る', t => {
+  const world = stepWorld(createWorld(), 2 * TICKS_PER_DAY - BIRTH_TICKS);
+  const scene = new THREE.Scene(), models = createResidents(scene), light = createLight(scene);
+  t.after(() => models.dispose());
+  const follow = createCamera();
+  const part = name => scene.getObjectByName(name);
+  const [a, b] = world.population.birth.parents.map(id => 'pikarin-' + id);
+  let layout;
+  function draw(reduced = false) {
+    const snapshot = structuredClone(world);
+    layout = gardenSceneLayout(world, { previous: layout, elapsed: 250 });
+    const residents = residentPositions(world, layout);
+    const frame = { world, layout, residents, reduced, focus: residents.find(r => r.figure.focused).figure,
+      day: .35, time: reduced ? 0 : 1, grove: { lanterns: [] } };
+    frame.birth = birthView(frame);
+    Object.assign(frame, follow(frame, { watch: true }, 1280, 720));
+    models.update(frame);
+    light(frame);
+    for (const r of [...residents, ...(frame.birth ? [frame.birth.target] : [])]) {
+      const p = new THREE.Vector3(r.x, .6, r.z).project(frame.camera);
+      assert.ok(Math.abs(p.x) < .95 && Math.abs(p.y) < .95);
+    }
+    assert.equal(follow(frame, { watch: true, yaw: .8 }, 1280, 720).yaw, .8);
+    assert.deepEqual(world, snapshot);
+    return frame.birth;
+  }
+  assert.equal(draw().hands.length, 2);
+  const orb = part('birth-light');
+  const start = orb.scale.x;
+  stepWorld(world, BIRTH_TICKS - 1);
+  draw();
+  assert.ok(orb.visible && orb.scale.x > start);
+  const hands = () => [a, b].flatMap(name => ['arm-l', 'arm-r'].map(key => part(name).getObjectByName(key).position.y));
+  const gathering = hands();
+  stepWorld(world);
+  const child = draw().target;
+  assert.equal(orb.visible, false);
+  assert.ok(Math.hypot(child.x - orb.position.x, child.z - orb.position.z) < .1);
+  stepWorld(world, 5);
+  draw(true);
+  const raised = hands();
+  assert.ok(raised.every((y, i) => y > gathering[i]));
+  for (const parent of [a, b]) {
+    assert.equal(part(parent).getObjectByName('eye-l').visible, false);
+    assert.ok(part(parent).getObjectByName('prop-welcome').visible);
+  }
+  stepWorld(world, WATCH_TICKS - 6);
+  const { target } = draw();
+  assert.ok(hands().every((y, i) => y < raised[i]));
+  for (const parent of [a, b]) {
+    const local = part(parent).worldToLocal(new THREE.Vector3(target.x, 0, target.z));
+    assert.ok(Math.abs(local.x) < .01 && local.z > 0);
+    assert.equal(part(parent).getObjectByName('prop-welcome').visible, false);
+  }
+  stepWorld(world);
+  assert.equal(draw(), undefined);
+  assert.equal(orb.visible, false);
 });
 
 test('なでられると両手を上げ、実を運ぶ間は手元の実を残す', t => {

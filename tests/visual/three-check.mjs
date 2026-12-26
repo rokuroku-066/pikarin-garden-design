@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { waitUntil } from '../support/wait-until.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { captureGardenViews } from './garden-views.mjs';
 import { openStoragePage, readGarden, savedWorld, seedGarden } from './saved-garden.mjs';
 import { chromium } from '../../test-results/browser/node_modules/playwright/index.mjs';
@@ -154,13 +155,20 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   }
   // 朝のプレビューを経ない読み込み。光のない日中からも描けることを検証する。
   const garden = createWorld();
-  for (const [tick, name] of [[2791, 'shelter'], [7201, 'family']]) {
+  const birth = 2 * TICKS_PER_DAY;
+  for (const [tick, name] of [[2791, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
+    [birth + 5, 'birth-joy'], [birth + 16, 'birth-watch'], [7201, 'family']]) {
     while (garden.tick < tick) stepWorld(garden);
     await seedGarden(page, origin, garden);
     await page.goto(origin);
     await page.waitForSelector('.observing .spatial');
     await click('#watch');
     await screenshot(name);
+    if (name.startsWith('birth')) {
+      assert.match(await page.locator('#current-action').textContent(),
+        tick < birth ? /ひかりを集め/ : /3号を見守/);
+      assert.deepEqual(await savedWorld(page), garden);
+    }
     const saved = await savedWorld(page);
     assert.equal(saved.tick, tick);
     assert.ok(saved.characters.length > 1);

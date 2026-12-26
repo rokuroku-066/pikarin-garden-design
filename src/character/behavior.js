@@ -21,6 +21,7 @@ import { nestCarePlan, canContinueNestCare } from './nest-care.js';
 import { NEST_WORK_TICKS, completeNestTask, removeNestMaterial, flattenNest, nestRoofProtection } from '../simulation/nest-furnishing.js';
 import { SUNBATH_EXPERIENCE_GAIN, sunbathGain } from './sunlight.js';
 import { isBedtime, readyToWake } from './sleep.js';
+import { birthAction, sleepOrBirth } from './birth.js';
 import { CUT_TICKS, woodcuttingPlan, cuttingAvailable, completeWoodcutting } from './woodcutting.js';
 import { SHARE_LIGHT_TICKS, lightSharingPlans, canContinueLightSharing,
   completeLightSharing } from './flower-light.js';
@@ -112,6 +113,29 @@ function start(world, intent, target, plannedPath) {
     : intent === 'carry' ? 'eat' : intent;
   if ((intent === 'build' || intent === 'nestWork') && !path.length) faceNestTarget(world);
   return true;
+}
+
+// 夜明けの短い親子の行動はその場で行い、進行は両親の更新後に一度だけ判定する。
+export function beginBirthAction(world, action) {
+  const { character: c, personality, social, treasures } = world;
+  if (social.task?.kind === 'stroll') social.task = null;
+  if (personality.dream) delete personality.flowerDreamColor;
+  personality.dream = personality.gesture = treasures.viewing = null;
+  c.materialKind = null;
+  start(world, action, c, []);
+}
+
+export function endBirthAction(world, sleepTicks) {
+  const c = world.character;
+  if (!birthAction(c.action)) return;
+  if (sleepTicks !== null) {
+    start(world, 'sleep', c, []);
+    c.actionTicks = sleepTicks + world.tick - world.population.birth.started;
+  } else {
+    finish(c);
+    c.intent = 'explore';
+    c.action = 'rest';
+  }
 }
 
 // 材料の採取は一度だけ。中断時は地面へ戻し、空腹のまま運び続けない。
@@ -719,7 +743,7 @@ function move(world) {
 function updateBody(world) {
   const character = world.character;
   const tile = tileAt(world, character.x, character.y);
-  const sleeping = character.action === 'sleep';
+  const sleeping = sleepOrBirth(character);
   const sunbathing = character.action === 'sunbathe';
   const sheltering = character.action === 'shelter';
   const hungry = character.hunger > 90;
@@ -748,7 +772,7 @@ function updateBody(world) {
     }
   }
   if (sleeping) {
-    world.stats.sleptTicks += 1;
+    if (character.action === 'sleep') world.stats.sleptTicks += 1;
     if (distance(character, world.nest) === 0) flattenNest(world);
   }
   if (sunbathing) world.stats.sunbathedTicks += 1;
@@ -782,6 +806,7 @@ export function stepCharacter(world) {
   updateHomeExperience(world);
   character.actionTicks += 1;
   if (world.tick % 8 === 0) observe(world);
+  if (birthAction(character.action)) return;
   if ((character.intent === 'invent' || character.intent === 'shareLight' || character.intent === 'sunbathe')
     && stepInvention(world, { start, move, finish, returnMaterial, repairHome })) return;
   if (stepFriend(world, start, move)) return;

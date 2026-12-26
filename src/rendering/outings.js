@@ -119,6 +119,7 @@ export function leafUmbrellas(world, figures) {
   const result = new Map();
   if (world.weather !== 'rain' || isSnowing(world)) return result;
   const walkers = figures.filter(f => {
+    if (f.id === world.population?.birth?.childId) return false;
     const actor = world.characters.find(a => a.id === f.id);
     return actor && (actor.character.path.length || f.pose?.moving) && !actor.character.carrying
       && !actor.treasures?.carrying && !actor.social?.packed && !actor.social?.seed && !actor.social?.fruit;

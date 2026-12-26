@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY } from '../core/config.js';
+import { sleepOrBirth } from '../character/birth.js';
 import { actorName, actorView, NEARBY_RADIUS } from './actors.js';
 import { recordEventAt } from './events.js';
 import { dayInfo } from './time.js';
@@ -41,10 +42,10 @@ function meet(world) {
   const { characters, tick, friends } = world;
   for (let i = 0; i < characters.length; i++) {
     const a = characters[i];
-    if (a.character.action === 'sleep') continue;
+    if (sleepOrBirth(a.character)) continue;
     for (let j = i + 1; j < characters.length; j++) {
       const b = characters[j];
-      if (a.groupId !== b.groupId || b.character.action === 'sleep'
+      if (a.groupId !== b.groupId || sleepOrBirth(b.character)
         || distance(a.character, b.character) > NEARBY_RADIUS) continue;
       let link = friends.links.find(pair => pair.a === a.id && pair.b === b.id);
       if (!link) {
@@ -259,7 +260,7 @@ function play(world, game) {
 // 点灯時の距離で次の輪を決める。離れた相手や眠った子には伝わらない。
 function ripple(world) {
   const { tick, friends, characters } = world;
-  const awake = a => a.character.action !== 'sleep' && a.character.light > 0;
+  const awake = a => !sleepOrBirth(a.character) && a.character.light > 0;
   if (!friends.wave.length) {
     if (tick % 180 || characters.length < 2) return;
     const ready = characters.filter(awake);

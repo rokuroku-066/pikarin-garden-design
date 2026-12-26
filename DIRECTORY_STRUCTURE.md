@@ -55,7 +55,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 |---|---|---|
 | 家族と群れ | [誕生と定住](src/simulation/population.js)・[外見の遺伝](src/simulation/appearance.js)・[独立と合流](src/simulation/groups.js)・[同居条件](src/simulation/habitat.js) | [仲間と家系図](src/ui/companions.js)・[群れの印](src/rendering/group-map.js)・[背くらべ](src/ui/family-height.js) |
 | 食事と寝床 | [採食の競合](src/simulation/foraging.js)・[就寝と起床](src/character/sleep.js)・[寝床の移転](src/simulation/homes.js)・[材料の組み込み](src/character/nest-work.js) | [寝姿](src/rendering/sleep-pose.js)・[寝床と土地の調査](src/ui/inspection.js) |
-| 親子の行動 | [親のそばへ](src/character/parent-approach.js)・[ひなたぼっこ](src/character/family-sunbath.js)・[手を振る](src/character/greeting.js) | [背丈](src/rendering/family-height.js)・[ハート](src/rendering/family-hearts.js) |
+| 親子の行動 | [出産と見守り](src/character/birth.js)・[親のそばへ](src/character/parent-approach.js)・[ひなたぼっこ](src/character/family-sunbath.js)・[手を振る](src/character/greeting.js) | [誕生の光](src/rendering/birth-light.js)・[立体の光](src/rendering/three/light.js)・[背丈](src/rendering/family-height.js)・[ハート](src/rendering/family-hearts.js) |
 | 癖の継承 | [親の模倣](src/character/family-habits.js)・[覚えた日の記録](src/character/habit-moments.js)・[継承の照合](src/records/habit-relay.js) | [しぐさ](src/rendering/habit-portraits.js)・[空模様](src/rendering/habit-landscape.js)・[親を見た日](src/ui/family-habits.js)・[伝わった日](src/ui/habit-relay.js) |
 | 表情と反応 | [なでた時の反応](src/character/petting.js) | [ドット絵](src/rendering/pixels.js)・[本体](src/rendering/pikarin.js)・[体色](src/rendering/coat.js)・[表情](src/rendering/expressions.js)・[頬に寄せる手](src/rendering/petting.js) |
 | 花と種 | [花色](src/core/color.js)・[花弁の開き方](src/simulation/petals.js)・[散布](src/simulation/dispersal.js)・[花あかり](src/simulation/flower-glow.js) | [綿毛](src/rendering/emergence.js)・[旅した種](src/ui/seed-journey.js)・[花粉の届け先](src/ui/pollen.js) |

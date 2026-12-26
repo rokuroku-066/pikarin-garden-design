@@ -22,6 +22,15 @@ function posture(frame, resident, umbrella) {
   const { actor, figure, x, z } = resident;
   const view = actorView(world, actor);
   const { character: c, personality, social } = actor;
+  const birth = frame.birth;
+  if (birth?.adults.includes(resident)) {
+    const { target, gathering, progress } = birth;
+    const yaw = Math.atan2(target.x - x, target.z - z);
+    const cheer = gathering ? 0 : THREE.MathUtils.smoothstep(progress, 0, .19)
+      * (1 - THREE.MathUtils.smoothstep(progress, .36, .68));
+    const expression = gathering ? 'gaze' : progress < .09 ? 'surprise' : cheer > .22 ? 'grin' : null;
+    return { resident, view, time, reduced, birth, cheer, expression, yaw };
+  }
   const moving = !!figure.pose?.moving;
   const company = friendScene(view, actor.id);
   const asleep = !moving && (c.action === 'sleep' || company?.rest);
@@ -79,7 +88,7 @@ function posture(frame, resident, umbrella) {
 function animate(rig, frame, state) {
   const { body, root, head } = rig;
   const { resident, time, reduced, moving, asleep, petting, gesture, amount, expression, outing,
-    sharing, shaking, inspecting } = state;
+    sharing, shaking, inspecting, birth, cheer } = state;
   const { x, z, actor, figure, size } = resident;
   const c = actor.character;
   const distance = Math.hypot(frame.camera.position.x - x, frame.camera.position.z - z);
@@ -110,7 +119,8 @@ function animate(rig, frame, state) {
   const bow = gesture === 'bow' ? amount : 0;
   const lift = outing?.kind === 'stretch' ? stretch : 0;
   const tumble = outing?.kind === 'slip' ? .21 * stretch : 0;
-  const jump = !reduced && expression === 'joy' && !moving ? .065 * Math.max(0, Math.sin(phase * 2.2)) : 0;
+  const jump = reduced ? 0 : cheer ? .085 * cheer * Math.max(0, Math.sin(phase * 2.2))
+    : expression === 'joy' && !moving ? .065 * Math.max(0, Math.sin(phase * 2.2)) : 0;
   body.position.set(0, bounce + jump, 0);
   body.rotation.z = shaking ? Math.sin(time * 14) * .13 : outing?.kind === 'sway' ? Math.sin(phase) * .138 :
     (bends[outing?.kind] ?? 0) * stretch + slide * .063;
@@ -123,6 +133,12 @@ function animate(rig, frame, state) {
   head.rotation.x = asleep ? -.09 : sunward ? -.41 : (lookDown ? .08 : -.201) + (bow + lean) * .48 + breath * .022;
   head.rotation.y = -(sharing ? .125 : .28) * Math.sin(root.rotation.y);
   head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
+  if (birth) {
+    // 喜んで顔を上げ、手を下ろしたら小さな子をのぞき込む。
+    head.rotation.x = .14 - .37 * cheer + breath * .026;
+    head.rotation.y = -.48 * Math.sin(root.rotation.y);
+    head.rotation.z = .08 * Math.sin(root.rotation.y);
+  }
   const light = (1 - frame.day) * c.light / 100;
   const exhale = near && !reduced && seasonInfo(frame.world).key === 'winter'
     ? ((phase * (asleep ? .8 : 1) + Math.PI * 1.5) % (2 * Math.PI)) / 2.7 : 0;
@@ -142,7 +158,19 @@ function animate(rig, frame, state) {
     let tx = .459, ty = .288, tz = .094 + swing * .127;
     const wave = figure.wave?.right === (side > 0) ? figure.wave.lift : 0;
     const high = lift || figure.approach?.lift || wave || (outing?.kind === 'scratch' && side === 1 ? stretch : 0);
-    if (asleep) {
+    if (birth?.gathering) {
+      ax = .27; ay = .38; az = .25;
+      tx = .182 - .067 * birth.progress;
+      ty = .316 + .068 * birth.progress;
+      tz = .514;
+      // 両手の間から光を送る。親の回転と寝床の敷き葉の高さを含める。
+      if (side === 1) birth.hands.push(body.localToWorld(new THREE.Vector3(0, ty + .036, tz + .052)));
+    } else if (birth) {
+      ax = .31; az = .21; ay += .17 * cheer;
+      tx = .246 + .22 * cheer;
+      ty = .303 + .49 * cheer;
+      tz = .415 - .215 * cheer;
+    } else if (asleep) {
       ax = .296; ay = .173; az = .233;
       tx = .157; ty = .154 + (side === -1 && gesture === 'pillow' ? amount * .078 : 0); tz = .409;
     } else if (state.umbrella && side === 1) {
@@ -202,6 +230,7 @@ export function createResidents(scene) {
     rigs.delete(rig.actor);
   }
   function update(frame) {
+    if (frame.birth) frame.birth.hands.length = 0;
     const umbrellas = leafUmbrellas(frame.world, frame.layout.figures ?? []);
     const current = new Set(frame.residents.map(r => r.actor));
     for (const rig of rigs.values()) if (!current.has(rig.actor)) release(rig);
