@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG, TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { dayInfo } from '../../src/simulation/time.js';
+import { birthAction } from '../../src/character/birth.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 
@@ -14,6 +15,11 @@ function observeSleep(world, sleeping, nights) {
   const now = dayInfo(world);
   for (const { id, character } of world.characters) {
     const start = sleeping.get(id);
+    // 夜明けの出産と見守りでは、起床時刻までの休息が続く。
+    if (start && birthAction(character.action)) {
+      assert.ok(world.population.birth.parents.includes(id));
+      continue;
+    }
     if (!start && character.intent === 'sleep') {
       assert.ok(character.hunger < 88,
         `${world.config.climate}・${world.config.seed}の${id}号が${world.tick} tickに強い空腹のまま就寝を優先`);

@@ -118,11 +118,14 @@ export function foragingGrounds(world, sources) {
   return { supply, expansion: food * clamp(opportunities - 1) };
 }
 
-export function nursery(world, nest, members, grounds) {
+export function nursery(world, nest, members, grounds, { preparing = false, reserved } = {}) {
   const edge = neighbors(world, nest.x, nest.y);
   const water = floorWater(world, nest);
-  const spot = edge.find(p => surfaceWater(tileAt(world, p.x, p.y)) < 0.45)
-    ?? (water < 0.45 ? nest : null);
+  // 雨の間は乾いた場所を選ぶ。降っていないときだけ夜明けに水が引く余地を見込む。
+  const limit = preparing && world.weather !== 'rain' ? 0.46 : 0.45;
+  const available = p => !reserved || !distance(p, reserved);
+  const spot = edge.find(p => available(p) && surfaceWater(tileAt(world, p.x, p.y)) < limit)
+    ?? (available(nest) && water < limit ? nest : null);
   if (!spot || water >= 0.55) return null;
 
   // 中央は共同の敷面。縁に沿って眠る分と、子が育つまで同居する期間を比べる。

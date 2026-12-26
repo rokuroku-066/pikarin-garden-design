@@ -1,4 +1,5 @@
 import { clamp } from '../core/config.js';
+import { sleepOrBirth } from '../character/birth.js';
 import { distance, tileAt } from './spatial.js';
 import { recordEventAt } from './events.js';
 
@@ -173,7 +174,7 @@ export function weatherNest(world, nest) {
 
 export function flattenNest(world) {
   const c = world.character, f = world.nest.furnishings;
-  if (!f || c.action !== 'sleep'
+  if (!f || !sleepOrBirth(c)
     || distance(c, world.nest) !== 0 || !(world.nest.leaves > 0)) return;
   const roof = furnishingsOf(world.nest).roof;
   if (!(world.nest.leaves - roof > 0)) return;

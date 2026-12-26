@@ -26,7 +26,8 @@ import { validInvention } from '../character/invention.js';
 const ACTIONS = ['explore', 'walk', 'forage', 'carry', 'eat', 'sleep', 'sunbathe', 'shelter', 'rest'];
 const INTENTS = ['explore', 'forage', 'carry', 'sleep', 'sunbathe', 'shelter'];
 const GARDEN_ACTIONS = ['gather', 'build', 'inspect', 'shake', 'relocate', 'chop', 'shareLight',
-  'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social', 'invent', 'lightFire', 'warmByFire'];
+  'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social', 'invent', 'lightFire', 'warmByFire',
+  'giveBirth', 'watchNewborn'];
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const STAT_KEYS = [
   'steps', 'meals', 'seedsDropped', 'germinations', 'matured',

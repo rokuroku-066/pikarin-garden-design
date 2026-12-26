@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
 import { gardenSceneLayout } from '../scene-layout.js';
-import { createCamera, mapCamera, mapLayout, projectScene, residentPositions } from './camera.js';
+import { birthView, createCamera, mapCamera, mapLayout, projectScene, residentPositions } from './camera.js';
 import { createGround } from './ground.js';
 import { createGrove } from './grove.js';
 import { createResidents } from './residents.js';
@@ -32,6 +32,7 @@ export function createGarden3D(canvas, context) {
       residents: residentPositions(world, layout, previous?.residents, previous && time - previous.time),
       time: view.reduced ? 0 : time / 1000 };
     frame.guest = guestPosition(world, frame.time);
+    frame.birth = birthView(frame, previous?.birth);
     if (view.overview || !frame.focus) {
       overhead ??= mapCamera(layout);
       Object.assign(frame, { camera: overhead, center: { x: world.width / 2, z: world.height / 2 }, range: 36 });
@@ -58,7 +59,7 @@ export function createGarden3D(canvas, context) {
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
     const frame = prepare(world, layout, view, width, height, time);
     lens.draw(scene, frame, w, h);
-    lastDraw = { world, layout, view, width, height, time, residents: frame.residents };
+    lastDraw = { world, layout, view, width, height, time, residents: frame.residents, birth: frame.birth };
     return frame.camera.isOrthographicCamera ? null : projectScene(frame, width, height);
   }
 

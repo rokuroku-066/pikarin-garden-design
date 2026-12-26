@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY as DAY, ENVIRONMENT_INTERVAL, clamp } from '../core/config.js';
 import { hashString, nextRandom } from '../core/random.js';
-import { observe, returnMaterial } from '../character/behavior.js';
+import { beginBirthAction, endBirthAction, observe, returnMaterial } from '../character/behavior.js';
+import { BIRTH_TICKS, WATCH_TICKS, sleepOrBirth, validBirth } from '../character/birth.js';
 import { initializeSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
 import { initializePersonality } from '../character/personality.js';
@@ -9,7 +10,7 @@ import { favoriteFlower, validVisit } from '../character/flower-memory.js';
 import { leaveLegacy } from './living-light.js';
 import { learnedFamilyHabits, validFamilyHabits } from '../character/family-habits.js';
 import { learnedMoments } from '../character/habit-moments.js';
-import { actorName, actorView, bindPrimary, stageOf, ADULT_AGE, NEARBY_RADIUS } from './actors.js';
+import { actorName, actorView, bindPrimary, stageOf, ADULT_AGE, ELDER_AGE, NEARBY_RADIUS } from './actors.js';
 import { inheritAppearance, validAppearance } from './appearance.js';
 import { createGroup, updateGroups, validGroups } from './groups.js';
 import { MEALS_PER_DAY, floorWater, foodSources, foragingGrounds, nursery, reserve } from './habitat.js';
@@ -177,11 +178,13 @@ function arrive(world) {
   join(world, group, [], point ?? world.nest);
 }
 
-function eligible(world, actor) {
+function eligible(world, actor, ahead) {
   const c = actor.character;
-  return stageOf(actor) === 'adult' && world.tick >= actor.restUntil && c.energy >= 60 && c.light >= 20
+  const age = actor.ageTicks + ahead;
+  return age >= ADULT_AGE && age < ELDER_AGE && world.tick + ahead >= actor.restUntil && c.energy >= 60 && c.light >= 20
     && c.hunger < 64 && actor.health >= 75 && actor.stress < 0.65 && !c.carrying
     && (!actor.social.task || actor.social.task.kind === 'stroll')
+    && !world.invention?.learners.some(row => row.id === actor.id && row.task)
     && c.intent !== 'relocate';
 }
 
@@ -189,8 +192,8 @@ export function birthChance(world, a, b) {
   return pairChance(world, a, b);
 }
 
-function pairChance(world, a, b, home) {
-  if (a.id === b.id || !eligible(world, a) || !eligible(world, b) || distance(a.character, b.character) > 4) return 0;
+function pairChance(world, a, b, home, ahead = 0) {
+  if (a.id === b.id || !eligible(world, a, ahead) || !eligible(world, b, ahead) || distance(a.character, b.character) > 4) return 0;
   const nest = actorView(world, a).nest;
   if (distance(a.character, nest) > 4) return 0;
   const fitness = Math.min(a.health, b.health) / 100 * (1 - Math.max(a.stress, b.stress));
@@ -206,31 +209,63 @@ function compareParents(x, y) {
     || x.steps - y.steps || x.a.restUntil - y.a.restUntil;
 }
 
-function growPopulation(world, sources) {
+function beginBirth(world) {
   const p = world.population, list = world.characters;
-  if (world.tick - p.lastAddition < DAY || list.length >= MAX_RESIDENTS || !foodMargin(world)) return;
-  if (list.length <= 1) {
-    if (p.samples.at(-1).dry) arrive(world);
-    return;
-  }
+  if (list.length < 2 || list.length >= MAX_RESIDENTS || world.tick + BIRTH_TICKS - p.lastAddition < DAY
+    || !foodMargin(world)) return;
   // 寝床ごとに一度だけ見積もる。子を迎えられない寝床は抽選前に除く。
   const homes = new Map();
-  const grounds = foragingGrounds(world, sources);
+  const grounds = foragingGrounds(world, foodSources(world));
   for (const group of world.groups) {
     const members = list.filter(a => a.groupId === group.id);
-    homes.set(group.id, nursery(world, actorView(world, members[0]).nest, members, grounds));
+    homes.set(group.id, nursery(world, actorView(world, members[0]).nest, members, grounds, { preparing: true }));
   }
   const candidates = [];
   for (const a of list) for (const b of list) {
     const home = homes.get(a.groupId);
-    const chance = pairChance(world, a, b, home);
+    const chance = pairChance(world, a, b, home, BIRTH_TICKS);
     if (chance) candidates.push({ a, b, home, chance, steps: distance(a.character, b.character) });
   }
   candidates.sort(compareParents);
   const pair = candidates[0];
   if (!pair || nextRandom(p) >= pair.chance) return;
   const { a, b, home } = pair;
-  join(world, actorView(world, a).group, [a, b], home.spot);
+  p.birth = { started: world.tick, parents: [a.id, b.id], childId: null, spot: position(home.spot),
+    sleepTicks: [a, b].map(({ character: c }) => c.action === 'sleep' ? c.actionTicks : null) };
+  for (const parent of [a, b]) beginBirthAction(actorView(world, parent), 'giveBirth');
+}
+
+function advanceBirth(world, sources) {
+  const { birth } = world.population;
+  const parents = birth.parents.map(id => world.characters.find(a => a.id === id));
+  const elapsed = world.tick - birth.started;
+  const watching = birth.childId !== null;
+  const together = parents.every(a => a?.character.action === (watching ? 'watchNewborn' : 'giveBirth'));
+  if (together && watching && elapsed < BIRTH_TICKS + WATCH_TICKS
+    && world.characters.some(a => a.id === birth.childId)) return;
+  if (together && !watching) {
+    const [a, b] = parents;
+    const { group, nest } = actorView(world, a);
+    const remaining = BIRTH_TICKS - elapsed;
+    const ready = parents.every(parent => eligible(world, parent, remaining))
+      && distance(nest, birth.spot) <= 1 && distance(nest, a.character) <= 4
+      && distance(a.character, b.character) <= 4;
+    if (ready && remaining > 0) return;
+    // 朝の環境更新と加齢を反映してから、予約した一組・一か所を再確認する。再抽選はしない。
+    if (ready && remaining === 0 && world.characters.length < MAX_RESIDENTS && foodMargin(world)) {
+      const members = world.characters.filter(actor => actor.groupId === group.id);
+      const home = nursery(world, nest, members, foragingGrounds(world, sources), { reserved: birth.spot });
+      if (home?.support) {
+        birth.childId = join(world, group, parents, birth.spot).id;
+        for (const parent of parents) beginBirthAction(actorView(world, parent), 'watchNewborn');
+        return;
+      }
+    }
+  }
+  parents.forEach((parent, i) => {
+    if (parent) endBirthAction(actorView(world, parent), birth.sleepTicks[i]);
+  });
+  delete world.population.birth;
 }
 
 function updateHealth(world, actor) {
@@ -238,15 +273,15 @@ function updateHealth(world, actor) {
   const dt = ENVIRONMENT_INTERVAL / DAY;
   const starving = c.hunger >= 92;
   actor.hungerTicks = starving ? actor.hungerTicks + ENVIRONMENT_INTERVAL : 0;
-  if (c.action !== 'sleep') {
-    const others = world.characters.filter(other => other !== actor && other.character.action !== 'sleep'
+  if (!sleepOrBirth(c)) {
+    const others = world.characters.filter(other => other !== actor && !sleepOrBirth(other.character)
       && distance(c, other.character) <= NEARBY_RADIUS).length;
     const overload = Math.max(0, others - 3);
     actor.stress = clamp(actor.stress + dt * (overload ? overload * (1.5 - actor.traits.resilience) : -0.55));
   }
   const hungerLoss = actor.hungerTicks >= DAY / 4 ? 90 : 0;
   const stressLoss = Math.max(0, actor.stress - 0.55) * 140;
-  const recovery = !starving && !stressLoss ? (c.action === 'sleep' ? 55 : c.hunger < 48 ? 22 : 0) : 0;
+  const recovery = !starving && !stressLoss ? (sleepOrBirth(c) ? 55 : c.hunger < 48 ? 22 : 0) : 0;
   actor.health = clamp(actor.health + dt * (recovery - hungerLoss - stressLoss), 0, 100);
   if (!actor.health) return hungerLoss >= stressLoss ? 'hunger' : 'crowding';
   return null;
@@ -294,10 +329,12 @@ export function updatePopulation(world) {
   }
   updateGroups(world);
   bindPrimary(world);
-  if (!(world.tick % FOOD_SAMPLE) || !world.population.samples.length) {
-    const sources = sampleFood(world);
-    if (!(world.tick % DAY)) growPopulation(world, sources);
-  }
+  const p = world.population;
+  const sources = !(world.tick % FOOD_SAMPLE) || !p.samples.length ? sampleFood(world) : null;
+  if (p.birth) advanceBirth(world, sources);
+  else if (!((world.tick + BIRTH_TICKS) % DAY)) beginBirth(world);
+  else if (!(world.tick % DAY) && world.characters.length <= 1 && world.tick - p.lastAddition >= DAY
+    && foodMargin(world) && p.samples.at(-1).dry) arrive(world);
 }
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -339,5 +376,5 @@ export function validPopulation(world) {
     || !count(a.lifespan) || a.lifespan < 11 * DAY || a.lifespan > 13 * DAY || a.ageTicks >= a.lifespan
     || !count(a.restUntil) || a.restUntil > world.tick + 2 * DAY || !count(a.hungerTicks)
     || !Number.isFinite(a.health) || a.health <= 0 || a.health > 100 || !fraction(a.stress))) return false;
-  return validGroups(world);
+  return validGroups(world) && validBirth(world);
 }

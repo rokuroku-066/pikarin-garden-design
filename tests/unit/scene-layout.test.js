@@ -41,6 +41,28 @@ function assertForward(last, next, tile) {
   } else assert.deepEqual(next.point, last.point, '歩いていないコマで動かない');
 }
 
+test('地図の四隅でも光と子の足元が一致し、誕生や見守りの終了で親子を押し動かさない', () => {
+  for (const x of [0, 39]) for (const y of [0, 29]) {
+    const w = group([x, y], [x, y]);
+    w.population = { birth: { parents: [1, 2], childId: null, spot: { x, y } } };
+    const light = gardenSceneLayout(w);
+    w.population.birth.childId = 3;
+    w.characters.push({ id: 3, character: { x, y }, ageTicks: 0 });
+    const before = structuredClone(w);
+    const born = gardenSceneLayout(w, { previous: light, elapsed: 250 });
+    const points = byId(born);
+    assert.deepEqual(w, before);
+    assert.deepEqual(points.slice(0, 2), byId(light));
+    assert.deepEqual(points[2], { x: light.birthPoint.x, y: light.birthPoint.y });
+    assert.ok(points[2].x >= 0 && points[2].x <= born.worldWidth);
+    assert.ok(points[2].y >= 0 && points[2].y <= born.worldHeight);
+    assert.ok(points.slice(0, 2).every(p => Math.hypot(p.x - points[2].x, p.y - points[2].y) > 16));
+    delete w.population.birth;
+    const after = gardenSceneLayout(w, { previous: born, elapsed: 250 });
+    assert.deepEqual(byId(after), points);
+  }
+});
+
 test('雨宿りして向き合う二人の口元を離し、画面端や一時停止中の交代でも両方の顔を追える', () => {
   for (const x of [0, 12, 39]) {
     const w = group([x, 10], [x, 10]);

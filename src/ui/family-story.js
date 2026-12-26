@@ -1,3 +1,4 @@
+import { birthScene } from '../character/birth.js';
 import { familyHabitsOf } from '../character/family-habits.js';
 import { flowerColorName } from '../core/color.js';
 import { flowerVisitors, relation } from '../records/kin.js';
@@ -15,6 +16,21 @@ const day = tick => dayInfo({ tick }).day + '日目';
 export function familyMember(world, id) {
   return world.characters.find(actor => actor.id === id)
     ?? world.population.history.findLast(actor => actor.id === id);
+}
+
+// 親の今の行動と、生まれた子の記録は別に扱う。子は次のtickから自分の行動を伝える。
+export function birthMoment(world, id) {
+  const scene = birthScene(world, id);
+  if (!scene) return;
+  const [a, b] = scene.parents;
+  if (scene.kind === 'newborn') {
+    if (scene.elapsed === 0) return { kind: 'newborn', caption: a + '号と' + b + '号のもとに生まれました' };
+    return;
+  }
+  const together = (id === a ? b : a) + '号と、';
+  return scene.kind === 'giveBirth'
+    ? { kind: 'giveBirth', caption: together + '子を産むためにひかりを集めています' }
+    : { kind: 'birth', caption: together + '生まれたばかりの' + scene.childId + '号を見守っています' };
 }
 
 // parentId があるときは、親の物語に残る子の誕生と、その親をお手本にしたしぐさだけ。

@@ -1,4 +1,5 @@
 import { hashString, nextRandom } from '../core/random.js';
+import { sleepOrBirth } from './birth.js';
 import { MAX_FRUIT, TICKS_PER_DAY, NEST_MATERIAL_CAPACITY } from '../core/config.js';
 import { actorView, isClaimed, NEARBY_RADIUS, stageOf } from '../simulation/actors.js';
 import { recordEventAt } from '../simulation/events.js';
@@ -328,7 +329,7 @@ export function updateInvention(world) {
     if (row.interest && tick - row.interest.tick >= (row.interest.kind === 'signal' ? CALL_LENGTH : 240)) {
       row.interest = null;
     }
-    if (tick % 60 === 0 && actor.character.action !== 'sleep') compareScene(world, actor, row);
+    if (tick % 60 === 0 && !sleepOrBirth(actor.character)) compareScene(world, actor, row);
     if (!row.demonstration) continue;
     for (const id of row.demonstration.witnesses) {
       const other = alive(world, id);

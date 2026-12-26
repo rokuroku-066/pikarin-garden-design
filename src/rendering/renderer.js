@@ -8,6 +8,7 @@ import { watchingFamilyHabit } from '../character/family-habits.js';
 import { mixColor, petalColor } from '../core/color.js';
 import { drawSharedFlower, drawTrail, sharedFlowerLayout } from './flower-glow.js';
 import { drawFamilyHearts } from './family-hearts.js';
+import { birthFrame } from './birth-light.js';
 import { cloverExclusions, drawPathClover, pathClover, PATH_WEAR } from './path-clover.js';
 import { drawDream, drawPairedDream } from './dreams.js';
 import { drawHeldTreasure, drawTreasureShelf, treasureHands } from './treasures.js';
@@ -1630,9 +1631,14 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
       context.scale(scale, scale);
       context.translate(-x, -y);
     }
-    if (figure.umbrella) drawUmbrella(context, x, y, figure.umbrella, time);
-    const held = drawOuting(context, x, y, characterOptions, scenePose, drawPikarin);
-    if (world.treasures) drawHeldTreasure(context, world, held?.x ?? x, held?.y ?? y, characterOptions.facing, figure.wave);
+    if (figure.birth) {
+      drawPikarin(context, x, y, { ...figure.birth, hue: characterOptions.hue, appearance: characterOptions.appearance,
+        travellingSeed: characterOptions.travellingSeed, visualTime: time });
+    } else {
+      if (figure.umbrella) drawUmbrella(context, x, y, figure.umbrella, time);
+      const held = drawOuting(context, x, y, characterOptions, scenePose, drawPikarin);
+      if (world.treasures) drawHeldTreasure(context, world, held?.x ?? x, held?.y ?? y, characterOptions.facing, figure.wave);
+    }
     context.restore();
   };
   return { drawCharacter, action, sharing, sunlight, actionTicks: character.actionTicks };
@@ -1727,6 +1733,7 @@ export function createRenderer(canvas) {
     const trees = Array.isArray(world.trees) ? world.trees.filter(Boolean) : [];
     const bushes = Array.isArray(world.bushes) ? world.bushes.filter(Boolean) : [];
     const figures = scene.figures ?? [];
+    const welcome = birthFrame(world, scene, !time);
     const umbrellas = leafUmbrellas(source, figures);
     const pair = scene.sharedFlower && sharedFlowerLayout(scene, focus, scene.sharedFlower);
     const witness = !pair && watchingFamilyHabit(world, world.actor);
@@ -1738,7 +1745,7 @@ export function createRenderer(canvas) {
       const parentFacing = parent && actor === witness.child && parent.point.x !== figure.point.x
         ? (parent.point.x > figure.point.x ? 'right' : 'left') : null;
       return actorDrawing(view, { ...figure, traits: actor?.traits, partnerFacing, parentFacing,
-        umbrella: umbrellas.get(figure.id) }, scene, trees, bushes, time);
+        birth: welcome?.poses.get(figure.id), umbrella: umbrellas.get(figure.id) }, scene, trees, bushes, time);
     };
     const drawings = figures.map(drawing);
     // 全地物は世界座標のまま共通offsetで描き、独立した本体の押し戻しはしない。
@@ -2029,6 +2036,7 @@ export function createRenderer(canvas) {
       Math.round(36 * width * height / (32 * 24)), scene.figures, glow);
     if (fire) fire.illuminate(ctx, light.darkness);
     farewell(ctx, world, tile);
+    welcome?.draw(ctx);
     if (watchingGuest) visitor?.reveal(ctx);
     if (featuredFly) drawFirefly(ctx, featuredFly, world, tile, true);
     ctx.restore();

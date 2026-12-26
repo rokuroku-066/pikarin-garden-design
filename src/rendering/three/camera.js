@@ -1,12 +1,33 @@
 import * as THREE from '../../vendor/three.module.js';
-import { clamp } from '../../core/config.js';
+import { clamp, TICK_MS } from '../../core/config.js';
 import { actorView } from '../../simulation/actors.js';
 import { isWalkable } from '../../simulation/spatial.js';
 import { shelterPose } from '../../character/shelter-pose.js';
+import { birthScene } from '../../character/birth.js';
 import { flowerTip } from './grove.js';
 
 // 2Dの重なり回避は原画の幅に合わせてある。移動経路はそのままに、回避量だけを立体の幅に合わせる。
 const SHIFT_SCALE = 22;
+
+// 光の玉には、生まれた子と同じ立ち位置の補正を使う。誕生後は歩く子の補間位置を追う。
+export function birthView({ world, residents, layout, reduced, time }, previous) {
+  const scene = world.population?.birth && birthScene(world, world.population.birth.parents[0]);
+  if (!scene) return;
+  const { parents, spot, elapsed, duration, childId } = scene;
+  const adults = parents.map(id => residents.find(r => r.actor.id === id));
+  const gathering = childId === null;
+  if (gathering && !layout.birthPoint) return;
+  const target = childId ? residents.find(r => r.actor.id === childId) : {
+    x: spot.x + .5 + layout.birthPoint.shift / SHIFT_SCALE,
+    z: spot.y + .5 + layout.birthPoint.shiftY / SHIFT_SCALE,
+  };
+  if (!target || !adults.every(Boolean)) return;
+  // 手の上げ下げと視点が同時に動くよう、tickの間を描画用の時計で補間する。
+  const since = previous?.tick === world.tick ? previous.since : time;
+  const fraction = clamp((time - since) * 1000 * world.config.speed / TICK_MS);
+  const progress = reduced ? (gathering ? .8 : .26) : clamp((elapsed + fraction) / (duration - 1));
+  return { adults, target, gathering, progress, hands: [], tick: world.tick, since };
+}
 
 // 雨宿りは幹の手前、実の採取は左右から足場を探す。眺める株が変わっても位置は保つ。
 function treeOffset(world, tree, figure, size, picking) {
@@ -99,25 +120,44 @@ export function createCamera() {
   let closeUp;
   let glance;
   return (frame, view, width, height) => {
-    const { layout, focus, residents, reduced } = frame;
+    const { layout, focus, residents, reduced, birth } = frame;
     const subject = residents.find(r => r.figure === focus);
+    const inset = Math.min(view.right || 0, width * .6);
     const target = view.center;
     const center = target ? { x: target.x + .5, z: target.y + .5 } : {
       x: subject.x + (layout.partnerShift || 0) / SHIFT_SCALE,
       z: subject.z,
     };
+    const family = birth && !target && !view.zoom && view.yaw == null && view.pitch == null
+      && (birth.adults.includes(subject) || birth.target === subject);
+    let pitch = view.pitch ?? (view.preview ? .39 : view.watch ? .29 : .67);
+    let yaw = view.yaw ?? (view.preview ? -.36 : -.18);
+    let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
+    let aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
+    if (family) {
+      // 親の並びを横から見渡し、パネルの左側に光の玉と両親を一緒に収める。
+      const [a, b] = birth.adults;
+      const x = (Math.min(a.x, b.x, birth.target.x) + Math.max(a.x, b.x, birth.target.x)) / 2;
+      const z = (Math.min(a.z, b.z, birth.target.z) + Math.max(a.z, b.z, birth.target.z)) / 2;
+      const span = Math.max(...[a, b, birth.target].map(r => Math.hypot(r.x - x, r.z - z) + (r.size ?? 1) * .6));
+      const blend = reduced ? 1 : THREE.MathUtils.smoothstep(birth.gathering ? birth.progress : 1 - birth.progress, 0, .21);
+      const side = b.x >= a.x ? 1 : -1;
+      center.x = THREE.MathUtils.lerp(center.x, x, blend);
+      center.z = THREE.MathUtils.lerp(center.z, z, blend);
+      yaw = THREE.MathUtils.lerp(yaw, Math.atan2((a.z - b.z) * side, Math.abs(b.x - a.x)), blend);
+      pitch = THREE.MathUtils.lerp(pitch, view.watch ? .24 : .43, blend);
+      aim = THREE.MathUtils.lerp(aim, .84, blend);
+      const fit = span * Math.max(1.8, 3.6 * height / (width - inset));
+      distance = THREE.MathUtils.lerp(distance, Math.max(view.watch ? 5.3 : 7, fit), blend);
+    }
     if (view.tour && tourCenter && !reduced) {
       const blend = 1 - Math.exp(-Math.max(0, view.elapsed) / 340);
       center.x = THREE.MathUtils.lerp(tourCenter.x, center.x, blend);
       center.z = THREE.MathUtils.lerp(tourCenter.z, center.z, blend);
     }
     tourCenter = view.tour ? center : null;
-    let pitch = view.pitch ?? (view.preview ? .39 : view.watch ? .29 : .67);
-    let yaw = view.yaw ?? (view.preview ? -.36 : -.18);
-    let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
-    let aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
     const watch = view.watch && !view.tour && !target && !view.zoom && view.yaw == null;
-    if (watch && !frame.gift && view.pitch == null) {
+    if (watch && !family && !frame.gift && view.pitch == null) {
       const tip = watchedFlower(frame.world, subject);
       let dx = 0, dz = 0;
       if (subject.seated) {
@@ -170,7 +210,6 @@ export function createCamera() {
       distance = THREE.MathUtils.lerp(distance, Math.max(3.35, 5.5 * height / width), strength);
     } else closeUp = null;
     camera.aspect = width / height;
-    const inset = Math.min(view.right || 0, width * .6);
     camera.setViewOffset(width, height, inset / 2, 0, width, height);
     camera.position.set(center.x + distance * Math.sin(yaw) * Math.cos(pitch),
       aim + distance * Math.sin(pitch), center.z + distance * Math.cos(yaw) * Math.cos(pitch));

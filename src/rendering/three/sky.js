@@ -157,6 +157,11 @@ export function createSky(scene) {
       heart.position.lerp(flower, .84 * strength);
       heart.position.z += .23 * strength;
       heart.intensity = THREE.MathUtils.lerp(heart.intensity, 1.35, strength);
+    } else if (frame.birth) {
+      const { target, progress, gathering } = frame.birth;
+      hand.color.set(0xffb651);
+      hand.position.set(target.x, .86, target.z);
+      hand.intensity = gathering ? 1.3 + 2.6 * progress : 3.9 * (1 - progress) ** 2;
     } else if (frame.watchedGuest) {
       // 夜の紹介では、手元用の光源をカメラ側からの淡い補助光に使う。
       const { x, y, z } = frame.watchedGuest;
