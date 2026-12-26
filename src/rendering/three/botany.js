@@ -9,6 +9,10 @@ export const radial = (p, angle, length, rise) =>
   offset(p, Math.sin(angle) * length, rise, Math.cos(angle) * length);
 export const fraction = (seed, index, field) => hash(index, field, seed) / 4294967296;
 
+// 苗の寸法を保ち、育つほど幹を伸ばす。枝の横幅や実の半径には加えない。
+export const treeScale = tree => (.19 + .81 * tree.growth) * (1 + (tree.giant ?? 0));
+export const trunkLift = tree => .7 * tree.growth * treeScale(tree);
+
 // 幹のうねりと小枝を挿す座標に同じ中心線を使う。両端は保存済みの節に一致する。
 function axis(t) {
   return point(Math.sin(t * Math.PI) * .68 + Math.sin(t * tau) * .34,
@@ -236,7 +240,7 @@ export function createPlantParts(scene) {
       middle.set(x, size * .53, z).applyMatrix4(camera.matrixWorldInverse).negate();
       mask.value.set(middle.x, middle.y, middle.z, size * .63);
     },
-    coversSubject(camera, tip, fruit) {
+    coversSubject(camera, tip, fruit, radius = 0) {
       const face = mask.value;
       if (!face.w) return false;
       tip.applyMatrix4(camera.matrixWorldInverse).negate();
@@ -244,11 +248,12 @@ export function createPlantParts(scene) {
       if (tip.distanceToSquared(face) < (.76 * face.w) ** 2) return true;
       if (fruit && tip.z > 0 && tip.z < fruit.z) {
         const depth = tip.z / fruit.z;
+        // 地面の実は、花の芯だけでなく株元の葉や脇花も遮る。
         if (Math.hypot(tip.x - fruit.x * depth, tip.y - fruit.y * depth) < .29 + .16 * depth) return true;
       }
       if (tip.z <= 0 || tip.z >= face.z - .52 * face.w) return false;
       const depth = tip.z / face.z;
-      return Math.hypot(tip.x - face.x * depth, tip.y - face.y * depth) < .62 * face.w * depth;
+      return Math.hypot(tip.x - face.x * depth, tip.y - face.y * depth) < radius + .62 * face.w * depth;
     },
     shade(origin, rx, rz = rx) {
       parts.shade.add(offset(origin, 0, .012, 0), identity, scale.set(rx, 1, rz), '#251808');

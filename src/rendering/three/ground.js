@@ -11,6 +11,7 @@ import { moonlight } from '../moonlight.js';
 import { createMeadow, WOODLAND_DISTANCE } from './meadow-grass.js';
 import { sunDirection } from './sky.js';
 import { branchTips } from './grove.js';
+import { treeScale } from './botany.js';
 import { createGroundDetails } from './meadow-details.js';
 
 // 池・浅瀬・水たまり・溝は同じ高さの水面と土の交線を岸にする。
@@ -286,7 +287,7 @@ function treeReflection(width, height) {
     data.fill(0);
     const { foliage } = seasonInfo(world);
     for (const tree of world.trees) {
-      const size = .19 + .81 * tree.growth;
+      const size = treeScale(tree);
       cloud(tree.x + .5, tree.y + .5, size * .29, 0, 1);
       for (const tip of branchTips(tree)) {
         const level = tip.y < 1.4 ? 1 : tip.y < 2.5 ? 2 : 3;

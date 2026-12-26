@@ -8,7 +8,7 @@ import { blossomName, flowerLayout, petalCount } from '../wildflowers.js';
 import { seasonBlend } from '../seasons.js';
 import { orchardBloom } from '../orchard-bloom.js';
 import { bushFlowerStages } from '../bush-flowers.js';
-import { createPlantParts, fraction, offset, point, radial, tau } from './botany.js';
+import { createPlantParts, fraction, offset, point, radial, tau, treeScale, trunkLift } from './botany.js';
 import { blocksGuest, crossesFrame, crossesLanterns, drawHomes, drawLanterns, lanternsBlockFace } from './homes.js';
 import { drawHearth } from './campfire.js';
 
@@ -22,12 +22,12 @@ const bark = new Color('#876847');
 const snowTint = new Color('#e5edf0');
 const shrubStem = new Color('#6a6131');
 const rootAt = item => point(item.x + .5, 0, item.y + .5);
-const treeScale = tree => (.19 + .81 * tree.growth) * (1 + (tree.giant ?? 0));
+const FLOWER_SCALE = .75;
 
 // 枝の東・南・高さをワールド座標に直す。小鳥がとまる足場も同じ座標を使う。
 function treePoints(tree, branches) {
-  const scale = treeScale(tree);
-  return branches.map(({ to }) => offset(rootAt(tree), to.x * scale, to.z * scale * 1.14, to.y * scale));
+  const scale = treeScale(tree), lift = trunkLift(tree);
+  return branches.map(({ to }) => offset(rootAt(tree), to.x * scale, to.z * scale * 1.14 + lift, to.y * scale));
 }
 
 export function branchTips(tree) {
@@ -67,7 +67,14 @@ export function flowerTip(flower) {
   const { x, y, h } = flowerLayout(flower);
   const height = (.45 + .32 * traitValue(flower, 'height'))
     * (flower.phase === 'sprout' ? .25 + flower.progress * .55 : flower.phase === 'dormant' ? .05 : 1);
-  return point(x + .09 * Math.cos(h), height, y + .085 * Math.sin(h));
+  return point(x + .09 * FLOWER_SCALE * Math.cos(h), height * FLOWER_SCALE, y + .085 * FLOWER_SCALE * Math.sin(h));
+}
+
+function flowerRadius(item) {
+  if (item.phase === 'seed') return .068 * FLOWER_SCALE;
+  if (item.phase !== 'bloom' && item.phase !== 'bud') return 0;
+  const size = (.186 + item.vitality * .102) * FLOWER_SCALE;
+  return item.phase === 'bud' ? size * (.6 + .29 * item.progress) : size;
 }
 
 function fruit(parts, p, radius, color) {
@@ -87,7 +94,7 @@ function orchard(parts, tree, palette, season, snow, target, detail, dew, beds) 
   const branches = branchSegments(tree), tips = treePoints(tree, branches);
   const size = tree.growth;
   const bend = fraction(tree.shape, 93, 6) - .5;
-  const fork = offset(center, -.65 * bend * scale, branches[0].from.z * .78 * scale, .08 * scale);
+  const fork = offset(center, -.65 * bend * scale, branches[0].from.z * .78 * scale + trunkLift(tree), .08 * scale);
   const trunk = scale * (.08 + .127 * size);
   parts.shade(base, scale * .98);
   const stem = parts.bough(base, fork, trunk, bend * tau, bark);
@@ -183,54 +190,54 @@ function shrub(parts, bush, palette, season, target) {
 
 function wildflower(parts, world, item, light, target, dew) {
   const head = flowerTip(item), { x, y, h } = flowerLayout(item);
-  const base = point(x, 0, y), stem = '#53752a';
+  const base = point(x, 0, y), stem = '#53752a', s = FLOWER_SCALE;
   if (item.phase === 'dormant') {
     const snow = world.seasons.snow;
     const root = offset(base, 0, .01 - snow * .032, 0);
     const tint = mixColor('#847539', '#d2dce2', snow * .78);
     for (let j = 0; j < 6; j++) {
       const length = .12 + .105 * fraction(h, j, 5);
-      parts.leaf(root, h + j * 2.4, .17 + j * .064, length, .117, tint, 0, 1, .68);
+      parts.leaf(root, h + j * 2.4, .17 + j * .064, length * s, .117 * s, tint, 0, 1, .68);
     }
-    parts.shade(base, .152);
+    parts.shade(base, .152 * s);
     target(item, head, .14);
     return;
   }
   const center = base.clone().lerp(head, .5);
-  center.x += .065 * Math.sin(h);
-  center.z -= .036;
+  center.x += .065 * s * Math.sin(h);
+  center.z -= .036 * s;
   const curve = t => base.clone().lerp(center, t).lerp(center.clone().lerp(head, t), t);
   const joint = curve(.49);
   let previous = base;
   for (let j = 1; j <= 7; j++) {
     const p = curve(j / 7);
-    parts.rod(previous, p, .017 - .003 * j / 7, stem);
+    parts.rod(previous, p, (.017 - .003 * j / 7) * s, stem);
     previous = p;
   }
   const width = .16 + .23 * traitValue(item, 'leafWidth');
   for (let j = 0; j < 5; j++) {
     parts.leaf(curve(.11 + j * .097), h + j * 2.4, .47 + Math.sin(h + j) * .28,
-      Math.min(head.y, .42 - j * .033), width * .86, item.vitality < .4 ? '#92833c' : '#709337',
-      .16 * Math.sin(h + j), 1, 1, dew && j === 3 ? .016 : 0);
+      Math.min(head.y, (.42 - j * .033) * s), width * .86 * s, item.vitality < .4 ? '#92833c' : '#709337',
+      .16 * Math.sin(h + j), 1, 1, dew && j === 3 ? .016 * s : 0);
   }
   if (item.phase === 'bloom' || item.phase === 'bud') {
     const form = blossomName(item.heritage);
-    const color = item.heritage.color, size = .186 + item.vitality * .102;
+    const color = item.heritage.color, radius = flowerRadius(item);
     const opening = item.phase === 'bud' ? .04 : Math.min(petalOpening(world, item, light),
       .39 + item.progress * 3, (1 - item.progress) * 4);
     const spread = form === '杯形' ? opening * .66 : opening;
-    const radius = item.phase === 'bud' ? size * (.6 + .29 * item.progress) : size;
-    parts.oval(offset(head, 0, -.017, -.01), stem, .047, .039, .047);
+    parts.oval(offset(head, 0, -.017 * s, -.01 * s), stem, .047 * s, .039 * s, .047 * s);
     parts.bloom(head, color, radius, petalCount(form), spread, .49 + .25 * Math.sin(h),
       item.pollen?.heritage.color, dew);
     if (traitValue(item, 'flowerCluster') > .66 && opening > .6) {
       for (const side of [-1, 1]) {
-        const bud = offset(head, side * .23, -.13, .08);
-        parts.rod(joint, bud, .012, stem);
+        const bud = offset(head, side * .23 * s, -.13 * s, .08 * s);
+        parts.rod(joint, bud, .012 * s, stem);
         parts.bloom(bud, color, radius * .54, 5, spread, .4);
       }
     }
-  } else if (item.phase === 'seed') parts.oval(head, item.progress < .5 ? '#899d4e' : '#b48043', .068);
+  } else if (item.phase === 'seed') parts.oval(head, item.progress < .5 ? '#899d4e' : '#b48043', flowerRadius(item));
+  // 小さなつぼみも選びやすいように、クリック範囲は芯の周りに余裕を残す。
   target(item, head, .26);
 }
 
@@ -339,7 +346,7 @@ export function createGrove(scene) {
       const obscures = !camera.isOrthographicCamera && Math.abs(flower.x - x) < distance + 3
         && Math.abs(flower.y - z) < distance + 3
         && (fire && Math.hypot(flower.x - fire.x, flower.y - fire.y) <= 1
-          || parts.coversSubject(camera, flowerTip(flower), fruit));
+          || parts.coversSubject(camera, flowerTip(flower), fruit, flowerRadius(flower)));
       if (setHidden(flower, obscures)) changed = true;
     }
     // 重なりを避けた後の足元で判定する。寝床では仲間も幹と同じ位置になることがある。
@@ -360,7 +367,7 @@ export function createGrove(scene) {
       const scale = treeScale(tree);
       const obscures = !camera.isOrthographicCamera && depth > .71 && depth < distance + 1.6 * scale
         && (depth > distance * .37 && across < 3.1 + 1.6 * scale || across < .58 + 1.16 * scale)
-        && depth / distance * camera.position.y < 4.26 * scale;
+        && depth / distance * camera.position.y < 4.26 * scale + trunkLift(tree);
       // 地面の材料を拾うときは、かがんで前へ出る顔の分だけ手元を空ける。
       const intersects = nearby.some(r => {
         const c = r.actor?.character;

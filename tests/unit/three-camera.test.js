@@ -4,7 +4,7 @@ import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, mapLayout, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
-import { createGrove, flowerTip } from '../../src/rendering/three/grove.js';
+import { branchTips, createGrove, flowerTip } from '../../src/rendering/three/grove.js';
 import { giftLight } from '../../src/rendering/three/light.js';
 import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
@@ -221,6 +221,44 @@ test('実を採るときは幹の脇の陸に立ち、採取終了や木の消�
     const [rest] = residentPositions(world, layout, returning, 500);
     assert.deepEqual([rest.x, rest.z], [x + .5, y + .5]);
   }
+});
+
+test('採果の観察では成木も大樹も足元と主枝を映し、移動中と手動の視点では引かない', () => {
+  const world = createWorld(), tree = world.trees[0];
+  const { x, y } = tree;
+  Object.assign(world.character, { x, y, previousX: x + 1, previousY: y,
+    action: 'forage', intent: 'forage', target: { x, y }, path: [] });
+  const layout = gardenSceneLayout(world), residents = residentPositions(world, layout);
+  const [subject] = residents;
+  const frame = { world, layout, residents, focus: subject.figure, reduced: true, time: 1 };
+  const camera = createCamera();
+  const watch = options => camera(frame, { watch: true, ...options }, 1280, 720);
+  const normal = watch({ yaw: 0 }).distance;
+  for (const giant of [0, 1]) {
+    Object.assign(tree, { growth: 1, giant });
+    const before = structuredClone(world);
+    const view = watch();
+    const foot = new THREE.Vector3(subject.x, 0, subject.z);
+    for (const p of [foot, ...branchTips(tree)]) {
+      const pixel = p.project(view.camera);
+      assert.ok(Math.abs(pixel.x) < .95 && Math.abs(pixel.y) < .95);
+    }
+    assert.equal(view.distance > normal, giant > 0);
+    assert.deepEqual(world, before);
+  }
+  assert.equal(watch({ yaw: .5 }).distance, normal);
+  frame.focus.pose = { moving: true };
+  assert.equal(watch().distance, normal);
+  frame.focus.pose = null;
+  frame.reduced = false;
+  frame.time++;
+  const picking = watch().distance;
+  subject.fruitTree = undefined;
+  frame.time += .1;
+  const leaving = watch().distance;
+  assert.ok(normal < leaving && leaving < picking);
+  frame.reduced = true;
+  assert.equal(watch().distance, normal);
 });
 
 test('採果は入ってきた側に立ち、実を持って出発するまで足元と木を保つ', () => {
