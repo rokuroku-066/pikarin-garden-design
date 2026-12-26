@@ -133,6 +133,10 @@ export function modelParts() {
     stalk: new THREE.CylinderGeometry(.75, 1, 1, 8),
     blade: new THREE.BoxGeometry(),
   };
+  // 薄い瞳にも丸いレンズと同じ範囲の空を映す。縮尺で平たくなる法線を補う。
+  const normals = geometry.cornea.attributes.normal;
+  for (let i = 0; i < normals.count; i++) normals.setZ(i, normals.getZ(i) * .45);
+  geometry.cornea.normalizeNormals();
   const map = glowTexture();
   const fleecy = coatTexture();
   const materials = {
@@ -222,7 +226,8 @@ function eye(parts, head, side, glass) {
   head.add(socket);
   socket.position.set(x, y, surface(x, y));
   socket.quaternion.setFromUnitVectors(Z, outward(x, y, socket.position.z));
-  const iris = mesh(socket, 'cornea', glass, 0, 0, -.015, .174, .173, .082);
+  // 瞳とその上の反射を一緒に薄くし、横顔の輪郭に沿わせる。
+  const iris = mesh(socket, 'cornea', glass, 0, 0, -.015, .174, .173, .037);
   iris.name = side < 0 ? 'eye-l' : 'eye-r';
   mesh(iris, 'oval', materials.glint, -.294, .448, .815, .35, .355, .217);
   const lid = mesh(socket, 'eyelid', materials.cocoa, 0, 0, -1);

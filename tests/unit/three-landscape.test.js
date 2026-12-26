@@ -8,6 +8,8 @@ import { createGround } from '../../src/rendering/three/ground.js';
 import { createHorizon } from '../../src/rendering/three/horizon.js';
 import { skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
+import { nestLanterns } from '../../src/rendering/three/homes.js';
+import { flowerLightGarden } from '../support/flower-light-fixtures.js';
 
 function describeScene(scene) {
   const geometry = [];
@@ -103,6 +105,25 @@ test('立体の地形・植生・寝床は四季の全景と追従を往復し�
   assert.equal(scene.children.length, 0);
 });
 
+test('寝顔の脇に家の子の数だけ灯りを掛け、離れた子の光は残さない', () => {
+  const world = createWorld(), nest = world.nest;
+  Object.assign(nest, { repairs: 1, leaves: .48, twigs: .32 });
+  world.tick = 1800;
+  Object.assign(world.character, { x: nest.x, y: nest.y, light: 55 });
+  const first = world.characters[0];
+  for (let count = 1; count <= 5; count++) {
+    if (count > 1) world.characters.push({ ...first, id: count });
+    const lamps = nestLanterns(world, nest);
+    assert.equal(lamps.length, count);
+    const offsets = lamps.map(lamp => lamp.center.x - nest.x - .5);
+    assert.ok(offsets[0] < 0 && (count === 1 || offsets.at(-1) > 0));
+    assert.ok(offsets.every((x, i) => Math.abs(x) > .6 && (!i || x - offsets[i - 1] > .25)));
+    assert.ok(lamps.every(lamp => lamp.glow > 0 && lamp.top.y > lamp.center.y));
+  }
+  world.character.x += 3;
+  assert.ok(nestLanterns(world, nest).every(lamp => lamp.glow === 0));
+});
+
 test('長雨で草地のすべてのマスに水がたまっても、くぼみの間には地面が残る', () => {
   const scene = new THREE.Scene();
   const world = createWorld();
@@ -144,6 +165,35 @@ test('果樹の枝・幹・花の茎と編み枝が地面から大きく突き�
   for (const tree of world.trees) {
     for (const tip of branchTips(tree)) assert.ok(bounds.containsPoint(tip));
   }
+  grove.dispose();
+});
+
+test('手前で顔を遮る株だけを隠し、視点を回すと花の芯と選択位置が戻る', () => {
+  const world = flowerLightGarden(), scene = new THREE.Scene();
+  const { x, y } = world.character;
+  const front = Object.assign(world.flowers[0], { x, y: y + 1 });
+  world.flowers.push({ ...front, id: world.nextFlowerId++, x: x + 2 },
+    { ...front, id: world.nextFlowerId++, y: y + 2, phase: 'sprout' });
+  const before = structuredClone(world);
+  const tips = world.flowers.map(flowerTip);
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0] };
+  const grove = createGrove(scene), follow = createCamera();
+  function from(yaw, garden = world) {
+    const targets = [];
+    const view = follow(frame, { watch: true, pitch: .22, yaw }, 1280, 720);
+    grove.update({ ...frame, world: garden, ...view, targets });
+    return tips.map(p => targets.some(t => t.x === p.x && t.y === p.y && t.z === p.z));
+  }
+  assert.deepEqual(from(Math.PI), [true, true, true]);
+  const first = describeScene(scene);
+  assert.deepEqual(from(0), [false, true, true], '脇のつぼみと足元の芽は残す');
+  const hidden = describeScene(scene);
+  assert.deepEqual(from(Math.PI), [true, true, true]);
+  assert.deepEqual(describeScene(scene), first);
+  from(0, { ...world, flowers: world.flowers.slice(1) });
+  assert.deepEqual(hidden, describeScene(scene), '隠した株の茎や花弁も残らない');
+  assert.deepEqual(world, before);
   grove.dispose();
 });
 

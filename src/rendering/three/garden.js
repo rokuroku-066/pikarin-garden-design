@@ -40,7 +40,7 @@ export function createGarden3D(canvas, context) {
     }
     sky(frame);
     ground.update(frame);
-    grove.update(frame);
+    frame.grove = grove.update(frame);
     residents.update(frame);
     wildlife(frame);
     light(frame);

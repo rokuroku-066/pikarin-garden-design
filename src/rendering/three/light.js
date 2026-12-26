@@ -57,12 +57,15 @@ export function createLight(scene) {
     sparks.setMatrixAt(sparks.count++, matrix.makeScale(radius, radius, radius).setPosition(x, y, z));
   }
   let lastWorld, lastTick, paths;
-  return ({ world, day, time, center, range, residents, gift }) => {
+  return ({ world, day, time, center, range, residents, gift, grove }) => {
     sparks.count = 0;
     if (lastWorld !== world || lastTick !== world.tick) {
       paths = nightPaths(world);
       lastWorld = world;
       lastTick = world.tick;
+    }
+    for (const { center: p, color, glow } of grove.lanterns) {
+      spark(p.x, p.y, p.z, 1.08, color, glow);
     }
     if (gift) {
       const { origin, flower, strength } = gift;

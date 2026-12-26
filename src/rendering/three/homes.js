@@ -36,24 +36,34 @@ function treasures(parts, owner, origin) {
   });
 }
 
-function lanterns(parts, world, nest, origin) {
+const cord = (nest, u) => point(nest.x + .5 + u * 1.55, .69 + u * u * .48, nest.y - .47);
+
+// 空けた中央から寝顔を見せる。外側の灯りは支柱のすぐ内側につなぐ。
+export function nestLanterns(world, nest) {
   const lamps = homeLights(world, nest);
+  const darkness = 1 - daylight(world);
+  return lamps.map(({ stage, light, color }, i) => {
+    const u = i < Math.ceil(lamps.length / 2) ? -.86 + i * .21 : .86 - (lamps.length - 1 - i) * .21;
+    const top = cord(nest, u);
+    return { top, center: offset(top, 0, -.19, 0), stage, color, glow: Math.sqrt(light * darkness) };
+  });
+}
+
+function lanterns(parts, nest, lamps) {
   if (!lamps.length) return;
-  const cord = u => offset(origin, u * 1.55, .83 + u * u * .29, -.97);
   for (const side of [-1, 1]) {
-    const top = cord(side);
-    parts.rod(offset(top, 0, -1.12, 0), top, .043, wood[2]);
+    const top = cord(nest, side);
+    parts.rod(offset(top, 0, -top.y, 0), top, .043, wood[2]);
     parts.leaf(top, side * 1.52, .68, .32, .25, greens[2]);
   }
-  for (let i = 0; i < 10; i++) parts.rod(cord(i / 5 - 1), cord((i + 1) / 5 - 1), .015, wood[1]);
-  const darkness = 1 - daylight(world);
-  lamps.forEach(({ stage, light, color }, i) => {
-    const p = offset(cord((i - (lamps.length - 1) / 2) * .36), 0, -.13, 0);
+  for (let i = 0; i < 10; i++) parts.rod(cord(nest, i / 5 - 1), cord(nest, (i + 1) / 5 - 1), .015, wood[1]);
+  for (const { top, center: p, stage, color, glow } of lamps) {
     const r = stage === 'baby' ? .072 : stage === 'young' ? .096 : .117;
-    const glow = Math.sqrt(light * darkness);
+    parts.rod(top, p, .012, wood[1]);
+    parts.oval(offset(p, 0, .124, 0), '#d49a40', r * .67, .033, r * .67);
     parts.oval(p, mixColor(color, '#fff7be', glow), r, .136, r, glow > .1 ? 'lantern' : 'berry');
     if (stage === 'elder') parts.oval(offset(p, 0, -.16, 0), '#eda934', .042);
-  });
+  }
 }
 
 function nestRoof(parts, world, nest, origin, f) {
@@ -156,7 +166,6 @@ function nestShape(parts, world, nest, target, abandoned) {
     parts.leaf(radial(origin, i * 2.4, radius, loops * .036), i * 2.4, .24, .38, .34, greens[i % 4]);
   }
   nestRoof(parts, world, nest, origin, f);
-  lanterns(parts, world, nest, origin);
   const group = world.groups.find(g => g.nestId === nest.id);
   const actor = world.characters.find(a => a.groupId === group?.id);
   if (actor) {
@@ -267,8 +276,15 @@ function drawVillage(parts, world, near) {
 
 export function drawHomes(parts, world, near, target) {
   drawVillage(parts, world, near);
-  for (const nest of world.nests) if (near(nest)) nestShape(parts, world, nest, target, false);
+  const lights = [];
+  for (const nest of world.nests) if (near(nest)) {
+    nestShape(parts, world, nest, target, false);
+    const lamps = nestLanterns(world, nest);
+    lanterns(parts, nest, lamps);
+    lights.push(...lamps);
+  }
   for (const nest of world.abandonedNests) if (near(nest)) nestShape(parts, world, nest, target, true);
   const marks = groupMarks(world.groups);
   for (const site of world.settlements) if (near(site)) building(parts, site, marks.get(site.groupId)?.color ?? '#ffe49a', target);
+  return lights;
 }

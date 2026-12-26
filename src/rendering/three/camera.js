@@ -76,9 +76,15 @@ export function mapLayout(world, layout, placement) {
     characterBounds: figures.find(f => f.focused)?.bounds };
 }
 
-// 雨宿り中の視線と同じ株を使い、通常の方角から近い側に回り込む。
-function shelterFlower(world, subject) {
-  if (subject.figure.pose?.moving || subject.actor.character.action !== 'shelter') return;
+// 行き先のマスと眺める株は別。視線と同じ対象の花の芯を使う。
+function watchedFlower(world, subject) {
+  if (subject.figure.pose?.moving) return;
+  const c = subject.actor.character;
+  if (c.action === 'inspect' && c.inspectKind === 'flower') {
+    const flower = world.flowers.find(f => f.id === c.inspectFlowerId);
+    return flower && flowerTip(flower);
+  }
+  if (c.action !== 'shelter') return;
   const look = shelterPose(actorView(world, subject.actor));
   if (look?.subject !== 'flower') return;
   const flower = world.flowers.find(f => f.x === look.target.x && f.y === look.target.y);
@@ -110,11 +116,13 @@ export function createCamera() {
     let aim = target ? .35 : subject.size * (view.watch ? .48 : .35);
     const watch = view.watch && !view.tour && !target && !view.zoom && view.yaw == null;
     if (watch && !frame.gift && view.pitch == null) {
-      const tip = shelterFlower(frame.world, subject);
+      const tip = watchedFlower(frame.world, subject);
       let dx = 0, dz = 0;
       if (tip) {
         const direction = Math.atan2(tip.x - subject.x, tip.z - subject.z);
-        yaw = direction + (direction > 0 ? -1 : 1) * .91;
+        // すぐ手前のつぼみは顔を透かす範囲から外れるまで側面へ回る。
+        const close = Math.hypot(tip.x - subject.x, tip.z - subject.z) < 1.6;
+        yaw = direction + (direction >= 0 ? -1 : 1) * (close ? 1.25 : .91);
         dx = (tip.x - center.x) * .42;
         dz = (tip.z - center.z) * .42;
         pitch = .21;

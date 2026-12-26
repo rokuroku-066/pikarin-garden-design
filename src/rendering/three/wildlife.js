@@ -16,10 +16,10 @@ export function createWildlife(scene) {
   scene.add(bodies);
   const pose = new THREE.Object3D();
   const tint = new THREE.Color();
-  function part(color, x, y, z, w, h, d, angle = 0, tilt = 0) {
+  function part(color, x, y, z, w, h, d, angle = 0, tilt = 0, yaw = 0) {
     if (bodies.count >= bodies.instanceMatrix.count) return;
     pose.position.set(x, y, z);
-    pose.rotation.set(tilt, 0, angle);
+    pose.rotation.set(tilt, yaw, angle);
     pose.scale.set(w, h, d);
     pose.updateMatrix();
     bodies.setColorAt(bodies.count, tint.set(color));
@@ -71,7 +71,7 @@ export function createWildlife(scene) {
     }
   }
 
-  function birds({ world, time }) {
+  function birds({ world, time, grove }) {
     const bird = world.bird;
     const heron = world.coevolution.heron;
     for (const b of [bird, heron]) {
@@ -81,6 +81,7 @@ export function createWildlife(scene) {
       const s = flight ? b.target.x < b.x ? -1 : 1 : b.x < world.width / 2 ? 1 : -1;
       let x = b.x + .5, y = tall ? .49 : 2 + .08 * Math.sin(time * 4), z = b.y + .5;
       const tree = !tall && world.trees.find(t => t.id === b.treeId);
+      if (!tall && !flight && tree && !grove.visible(tree)) continue;
       if (tree) {
         const tip = branchTips(tree)[s > 0 ? 0 : 1] ?? branchTips(tree)[0];
         if (tip) {
@@ -109,9 +110,10 @@ export function createWildlife(scene) {
     }
   }
 
-  function insects({ time, world }) {
+  function insects({ time, world, grove }) {
     for (const b of world.butterflies) {
       const plant = b.phase === 'flower' && b.visitTicks && world.flowers.find(f => f.id === b.targetFlowerId);
+      if (plant && !grove.visible(plant)) continue;
       const p = plant ? flowerTip(plant) : { x: b.x + .5, z: b.y + .5, y: .83 + .15 * Math.sin(time * 3 + b.id) };
       const v = world.coevolution.visitor;
       const color = v?.id === b.id ? v.color : [0xffbe40, 0xee7297, 0xa999f0][b.id % 3];
@@ -128,7 +130,7 @@ export function createWildlife(scene) {
       }
     }
     for (const flower of world.flowers) {
-      if (flower.phase !== 'bloom' || midgeDensity(world, flower) < .1 + flower.id % 5 / 8) continue;
+      if (flower.phase !== 'bloom' || !grove.visible(flower) || midgeDensity(world, flower) < .1 + flower.id % 5 / 8) continue;
       const pos = flowerTip(flower), a = time * 3 + flower.id;
       const x = pos.x + .27 * Math.sin(a), z = pos.z + .22 * Math.cos(a), y = pos.y + .19 + .096 * Math.sin(2 * a);
       part(0xd48116, x, y, z, .045, .036, .04);
@@ -141,20 +143,32 @@ export function createWildlife(scene) {
       if (seed.flight || seed.journey) part(0xfffcea, p.x + .5, y + .092, p.y + .5, .105, .044, .09);
     }
   }
+  function fish(f) {
+    const x = (f.x + 5) / 12, z = (f.y + 3) / 12, s = f.left ? -1 : 1;
+    const y = -.11 - .13 * (1 - f.alpha);
+    const coat = [0xff612b, 0xfffada, 0xffaf34][f.color];
+    const fin = [0xff9a4b, 0x9ecacc, 0xffce63][f.color];
+    const w = f.leader ? .235 : .18;
+    // 尾の付け根を細くし、振れた側へ二枚のひれを一緒に向ける。
+    part(coat, x, y, z, w, .073, .096);
+    part(fin, x - s * w * .4, y + .061, z, w * .43, .022, .033);
+    part(coat, x - s * w, y, z + f.wag * .018, .087, .039, .036, 0, 0, s * f.wag * .28);
+    for (const side of [-1, 1]) {
+      const a = f.wag * .44 + side * .63;
+      part(fin, x - s * (w + .05 + .08 * Math.cos(a)), y, z + f.wag * .034 + .08 * Math.sin(a),
+        .113, .021, .042, 0, 0, s * a);
+      part(fin, x - s * .02, y, z + side * .089, .086, .015, .036, 0, 0, s * side * .6);
+      part(0x17272a, x + s * w * .61, y + .043, z + side * .05, .019, .019, .019);
+    }
+  }
+
   return frame => {
     bodies.count = 0;
     const { world, time } = frame;
     insects(frame);
     visitor(frame);
     birds(frame);
-    for (const f of pondFish(world, 12, hashString(world.config.seed), time * 1000)) {
-      const x = (f.x + 5) / 12, z = (f.y + 3) / 12, s = f.left ? -1 : 1;
-      const color = [0xf16e46, 0xfffada, 0xffaf34][f.color], y = -.095 - .13 * (1 - f.alpha);
-      const w = f.leader ? .235 : .18;
-      part(color, x, y, z, w, .055, .083);
-      part(color, x - s * w, y, z + f.wag * .04, .096, .034, .083);
-      part(0x17272a, x + s * .11, y + .045, z + .03, .018, .018, .018);
-    }
+    for (const f of pondFish(world, 12, hashString(world.config.seed), time * 1000)) fish(f);
     for (const m of world.invention.marks) {
       for (const s of [-1, 1]) part(0xb27841, m.x + .5, .105, m.y + .5 + s * .08,
         .03, .33, .027, 0, m.shape === 'cross' ? s * 1.2 : 1.25);

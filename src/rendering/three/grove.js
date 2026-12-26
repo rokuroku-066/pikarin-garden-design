@@ -227,37 +227,55 @@ export function createGrove(scene) {
   const targets = [];
   const hidden = new WeakSet();
   let previous, tick, cx, cz, radius, overview;
+  const near = item => Math.abs(item.x - cx) <= radius && Math.abs(item.y - cz) <= radius;
+  const visible = item => near(item) && !hidden.has(item);
+  const details = { visible, lanterns: [] };
   function target(item, p, size) {
     targets.push({ x: p.x, y: p.y, z: p.z, radius: size, tile: { x: item.x, y: item.y } });
   }
   function rebuild(world) {
     targets.length = 0;
     parts.clear();
-    const near = item => Math.abs(item.x - cx) <= radius && Math.abs(item.y - cz) <= radius;
     const season = seasonInfo(world), light = daylight(world);
     const { hour } = dayInfo(world);
     const dew = season.temperature > 7 && (hour < 10 || hour >= 17 || world.weather === 'rain');
+    for (const flower of world.flowers) {
+      if (visible(flower)) wildflower(parts, world, flower, light, target, dew && !overview);
+    }
+    parts.markFlowers();
     const palette = foliage[season.index].map((color, i) =>
       mixColor(color, foliage[(season.index + 1) % 4][i], seasonBlend(season.progress)));
-    for (const tree of world.trees) if (near(tree) && !hidden.has(tree)) {
+    for (const tree of world.trees) if (visible(tree)) {
       // 遠景では同じ小枝の先に幅広の葉を少数だけ残す。果柄と鳥の足場は不変。
       const distance = Math.hypot(tree.x - cx, tree.y - cz);
       const detail = overview ? .21 : Math.max(.19, Math.min(1, (14 - distance) / 8));
       orchard(parts, tree, palette, season, world.seasons.snow, target, detail, dew && !overview);
     }
     for (const bush of world.bushes) if (near(bush)) shrub(parts, bush, palette, season, target);
-    for (const flower of world.flowers) if (near(flower)) wildflower(parts, world, flower, light, target, dew && !overview);
     fallen(parts, world, near, target);
-    drawHomes(parts, world, near, target);
+    details.lanterns = drawHomes(parts, world, near, target);
     parts.finish();
+  }
+  function setHidden(item, obscures) {
+    if (obscures === hidden.has(item)) return false;
+    if (obscures) hidden.add(item);
+    else hidden.delete(item);
+    return true;
   }
   function update({ world, center, range, targets: hits, camera, residents }) {
     const x = Math.round(center.x), z = Math.round(center.z);
     const span = Math.ceil(range / 4) * 4 + 6;
-    // レンズ近くを覆う樹冠は、幹や根を途中で切らず木ごと隠す。見え方が同じ間は再構築しない。
+    // 木と小花は株単位で隠す。視点を変えても遮る株が同じ間は再構築しない。
     const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
     const distance = Math.max(.01, Math.hypot(dx, dz));
     let changed = false;
+    parts.reveal(camera, residents.find(r => r.figure.focused), center);
+    for (const flower of world.flowers) {
+      const obscures = !camera.isOrthographicCamera && Math.abs(flower.x - x) < distance + 3
+        && Math.abs(flower.y - z) < distance + 3
+        && parts.coversFace(camera, flowerTip(flower));
+      if (setHidden(flower, obscures)) changed = true;
+    }
     for (const tree of world.trees) {
       const tx = tree.x + .5 - center.x, tz = tree.y + .5 - center.z;
       const depth = (tx * dx + tz * dz) / distance;
@@ -266,11 +284,7 @@ export function createGrove(scene) {
       const obscures = !camera.isOrthographicCamera && depth > .71 && depth < distance + 1.6 * scale
         && (depth > distance * .37 && across < 3.1 + 1.6 * scale || across < .58 + 1.16 * scale)
         && depth / distance * camera.position.y < 4.26 * scale;
-      if (obscures !== hidden.has(tree)) {
-        changed = true;
-        if (obscures) hidden.add(tree);
-        else hidden.delete(tree);
-      }
+      if (setHidden(tree, obscures)) changed = true;
     }
     if (changed || previous !== world || world.tick !== tick || cx !== x || cz !== z || radius !== span
       || overview !== camera.isOrthographicCamera) {
@@ -282,8 +296,8 @@ export function createGrove(scene) {
       overview = camera.isOrthographicCamera;
       rebuild(world);
     }
-    parts.reveal(camera, residents.find(r => r.figure.focused), center);
     for (const item of targets) hits.push(item);
+    return details;
   }
   return { update, dispose: parts.dispose };
 }
