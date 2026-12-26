@@ -115,8 +115,8 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
       mesh.setColorAt(mesh.count++, tint.set(color).multiplyScalar(intensity));
     },
     clear() { mesh.count = 0; },
-    markFlowers() {
-      if (material.userData.flowerCount) material.userData.flowerCount.value = mesh.count;
+    markWhole() {
+      if (material.userData.wholeCount) material.userData.wholeCount.value = mesh.count;
     },
     finish() {
       mesh.visible = mesh.count > 0;
@@ -138,18 +138,18 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
 
 // レンズ直前の樹木は株単位で除外済み。残った枝が顔を横切る部分だけ小さく抜く。
 function openView(material, mask, sheen = '') {
-  const flowerCount = material.userData.flowerCount = { value: 0 };
+  const wholeCount = material.userData.wholeCount = { value: 0 };
   material.customProgramCacheKey = () => sheen;
   material.onBeforeCompile = shader => {
     shader.uniforms.watchPoint = mask;
-    shader.uniforms.flowerCount = flowerCount;
-    // 先頭の小花は株単位で判定済み。茎・葉・花弁・露の一部だけを切らない。
-    shader.vertexShader = 'uniform int flowerCount; flat out int wildflower;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\n wildflower = int(gl_InstanceID < flowerCount);');
-    shader.fragmentShader = 'uniform vec4 watchPoint; flat in int wildflower;\n' + shader.fragmentShader.replace(
+    shader.uniforms.wholeCount = wholeCount;
+    // 先頭の小花と灯りは全体で判定済み。花弁やひもの一部だけを切らない。
+    shader.vertexShader = 'uniform int wholeCount; flat out int wholeObject;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n wholeObject = int(gl_InstanceID < wholeCount);');
+    shader.fragmentShader = 'uniform vec4 watchPoint; flat in int wholeObject;\n' + shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
        float heightAboveGround = cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz);
-       if (wildflower == 0 && watchPoint.w > 0. && heightAboveGround > .42 && vViewPosition.z < watchPoint.z - .52 * watchPoint.w) {
+       if (wholeObject == 0 && watchPoint.w > 0. && heightAboveGround > .42 && vViewPosition.z < watchPoint.z - .52 * watchPoint.w) {
          float depth = vViewPosition.z / max(.01,watchPoint.z);
          vec2 delta = vViewPosition.xy * watchPoint.z / max(.001,vViewPosition.z) - watchPoint.xy;
          if (length(delta) < .84 * watchPoint.w + (1.-depth) * .84) discard;
@@ -215,7 +215,7 @@ export function createPlantParts(scene) {
   const orient = (yaw, rise, roll) => rotation.setFromEuler(angles.set(-rise, yaw, roll, 'YXZ'));
   return {
     clear() { for (const b of batches) b.clear(); },
-    markFlowers() { for (const b of batches) b.markFlowers(); },
+    markWhole() { for (const b of batches) b.markWhole(); },
     finish() { for (const b of batches) b.finish(); },
     dispose() {
       for (const b of batches) b.dispose();
@@ -235,10 +235,16 @@ export function createPlantParts(scene) {
       middle.set(x, size * .53, z).applyMatrix4(camera.matrixWorldInverse).negate();
       mask.value.set(middle.x, middle.y, middle.z, size * .63);
     },
-    coversFace(camera, tip) {
+    coversSubject(camera, tip, fruit) {
       const face = mask.value;
       if (!face.w) return false;
       tip.applyMatrix4(camera.matrixWorldInverse).negate();
+      // 芯が体の内側に入ると、立ち止まってからも外側の花弁だけが突き出す。
+      if (tip.distanceToSquared(face) < (.76 * face.w) ** 2) return true;
+      if (fruit && tip.z > 0 && tip.z < fruit.z) {
+        const depth = tip.z / fruit.z;
+        if (Math.hypot(tip.x - fruit.x * depth, tip.y - fruit.y * depth) < .29 + .16 * depth) return true;
+      }
       if (tip.z <= 0 || tip.z >= face.z - .52 * face.w) return false;
       const depth = tip.z / face.z;
       return Math.hypot(tip.x - face.x * depth, tip.y - face.y * depth) < .62 * face.w * depth;

@@ -216,6 +216,26 @@ test('葉と小枝は歩行中は背中の脇に見え、組み込むときに�
   }
 });
 
+test('横向きで運ぶ材料は顔の手前か輪郭の外にあり、振り向く途中も手から離れない', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  for (const kind of ['leaf', 'twig']) {
+    Object.assign(world.character, { action: 'walk', intent: 'build', carrying: kind });
+    const before = structuredClone(world);
+    const position = (facing, time) => {
+      draw({ time, pose: { x, y, moving: true, facing } });
+      const palm = part('arm-r').localToWorld(new THREE.Vector3(0, 1, 0));
+      const item = part('prop-' + kind).getWorldPosition(new THREE.Vector3());
+      assert.ok(palm.distanceTo(item) < .24);
+      return item.sub(part('head').getWorldPosition(new THREE.Vector3()));
+    };
+    assert.ok(position('left', 2).z > .73);
+    for (let i = 1; i <= 20; i++) position('right', 2 + i / 60);
+    assert.ok(position('right', 3).x > .85);
+    assert.deepEqual(world, before);
+  }
+});
+
 test('食事用と貯蔵用の実を採る間だけ木を向いて枝を見上げ、両手を伸ばす', t => {
   const { world, draw, part } = garden(t);
   const { x, y } = world.character;

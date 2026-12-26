@@ -54,10 +54,10 @@ export function createLens(renderer) {
         float blur = abs(focus/dist-1.);
         float radius = smoothstep(.14+.055*close,.78,blur) * mix(4.2,11.,close);
         if (flower.w > 0.) radius *= mix(1.,smoothstep(.29,.7,distance(world,flower.xyz)),flower.w);
-        // 雨天の遠景では細い雨筋が複数の点に分離しないよう、縮小した像を使う。
-        float lod = max(0.,log2(max(1.,radius)) - (air.y < .2 ? 1.23 : 1.98));
+        // 雪や小さな光が採色点の輪に分かれないよう、隣の点まで届く縮小画像を使う。
+        float lod = max(.26,log2(max(1.,radius)) - .42);
         // 細葉の一画素だけが強く光るのを避ける。
-        vec3 base = textureLod(picture,coords,.26).rgb;
+        vec3 base = textureLod(picture,coords,lod).rgb;
         vec3 color = base;
         vec2 dir = vec2(1.,0.);
         float weight = 1.;
@@ -71,7 +71,9 @@ export function createLens(renderer) {
             vec2 tap = coords + dir * units * radius * sqrt(.1+.1*float(i));
             // 縮小画像の一画素が手前の輪郭をまたぐときは、背景色に混ぜない。
             float behind = min(distanceAt(tap),distanceAt(tap + dir * units * exp2(lod)*1.55));
-            float w = smoothstep(dist * .68,dist*.93,behind);
+            // ピントのずっと奥にある丘・木立・空は一緒にぼかす。
+            float layer = min(dist,focus + 12.);
+            float w = smoothstep(layer * .68,layer*.93,behind);
             vec3 sampleColor = textureLod(picture,tap,lod).rgb;
             w *= 1. + 1.85 * smoothstep(.5,1.6,max(max(sampleColor.r,sampleColor.g),sampleColor.b));
             color += sampleColor * w;

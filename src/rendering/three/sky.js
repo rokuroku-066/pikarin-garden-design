@@ -122,6 +122,8 @@ export function createSky(scene) {
   const weather = precipitation(scene);
   const horizon = createHorizon(scene, sun);
   const tint = new THREE.Color();
+  const clearSky = new THREE.Color(0xb7d4df), snowSky = new THREE.Color(0xe7effc);
+  const twilight = new THREE.Color(0xffdcb1), sunset = new THREE.Color(0xffb758);
   return function update(frame) {
     const { camera, world, day, center, residents, arc, altitude, clear } = frame;
     const wide = camera.isOrthographicCamera;
@@ -130,7 +132,7 @@ export function createSky(scene) {
     ambient.color.set(0x909fca).lerp(tint.set(0xf1f3ff), day);
     ambient.groundColor.set(0x303153).lerp(tint.set(0xc4a37c), day);
     ambient.intensity = .36 + day * (1.22 + .69 * (1 - clear));
-    sun.color.set(0x93caff).lerp(tint.set(0xfff4da).lerp(new THREE.Color(0xffb758), warmth * .62), day);
+    sun.color.set(0x93caff).lerp(tint.set(0xfff4da).lerp(sunset, warmth * .62), day);
     sun.intensity = (.69 + moon.fraction * .6) * (1 - day) + (4.95 - .64 * warmth) * day * clear;
     rim.color.set(0x7eaafe).lerp(tint.set(0xffebbf), day);
     rim.intensity = .24 + day * .76;
@@ -170,11 +172,13 @@ export function createSky(scene) {
       hand.intensity = 1.68 * (1 - day);
     }
     const dusk = arc > 0 ? 1 - THREE.MathUtils.smoothstep(altitude, .01, .29) : 0;
-    scene.background.set(0x12243c).lerp(tint.set(0xaecbd4).lerp(new THREE.Color(0xffe6c2), warmth * .63),
-      day * (1 - .78 * dusk));
-    scene.fog.color.set(0x0f2e43).lerp(tint.set(world.weather === 'rain' ? 0x748d91 : 0x697857), day * (1 - dusk));
+    // 霧の奥は空と同じ色にし、樹冠の隙間に明るい断片が残るのを防ぐ。
+    tint.set(0x849da4).lerp(clearSky, clear)
+      .lerp(snowSky, world.seasons.snow * .62).lerp(twilight, warmth * .76);
+    scene.background.set(0x132941).lerp(tint, day * (1 - .86 * dusk));
+    scene.fog.color.copy(scene.background);
     scene.fog.near = wide ? 65 : frame.distance * 1.23;
-    scene.fog.far = wide ? 100 : frame.distance + 22 + clear * 16;
+    scene.fog.far = wide ? 100 : frame.distance + 37 + clear * 23;
     horizon(frame);
     weather(frame);
   };

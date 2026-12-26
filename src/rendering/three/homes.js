@@ -50,7 +50,32 @@ function treasures(parts, shelves) {
   }
 }
 
-const cord = (nest, u) => point(nest.x + .5 + u * 1.55, .69 + u * u * .48, nest.y - .47);
+const lampSpan = 1.55, frameSpan = 1.22, frameZ = -.41;
+const cord = (nest, u) => point(nest.x + .5 + u * lampSpan, .69 + u * u * .48, nest.y - .47);
+
+// 灯りの列を横切るときだけ、支柱とひもを灯りごと退ける。
+export function crossesLanterns(nest, { x, z, size }) {
+  const u = THREE.MathUtils.clamp((x - nest.x - .5) / lampSpan, -1, 1);
+  const p = cord(nest, u);
+  return Math.hypot(x - p.x, z - p.z) < size * .46;
+}
+
+export function lanternsBlockFace(nest, covers) {
+  for (let i = -5; i <= 5; i++) {
+    const top = cord(nest, i / 5);
+    if (Math.abs(i) === 5 && covers(offset(top, 0, -.53, 0))) return true;
+    if (covers(top)) return true;
+  }
+  return false;
+}
+
+// 奥側から寝床に入る子の顔を、組みかけの低い梁や支柱で分断しない。
+export function crossesFrame(nest, { x, z, size }) {
+  const dx = Math.abs(x - nest.x - .5);
+  const dz = z - (nest.y + .5 + frameZ);
+  return Math.hypot(dx - frameSpan, dz) < .45 * size
+    || (dx <= frameSpan && dz <= 0 && dz > -.56 * size);
+}
 
 // 空けた中央から寝顔を見せる。外側の灯りは支柱のすぐ内側につなぐ。
 export function nestLanterns(world, nest) {
@@ -82,10 +107,10 @@ function lanterns(parts, nest, lamps) {
 
 function nestRoof(parts, world, nest, origin, f) {
   const height = .19 + Math.min(1, f.frame / .24) * 1.65;
-  const post = x => offset(origin, x, height, -.41);
+  const post = x => offset(origin, x, height, frameZ);
   if (f.frame) {
     for (const side of [-1, 1]) {
-      const top = post(side * 1.22);
+      const top = post(side * frameSpan);
       parts.rod(offset(top, 0, -height, 0), top, .086, wood[0]);
       parts.rod(top, offset(post(0), 0, .54, 0), .062, wood[2]);
     }
@@ -110,7 +135,7 @@ function nestRoof(parts, world, nest, origin, f) {
   });
 }
 
-function nestShape(parts, world, nest, target, abandoned) {
+function nestShape(parts, world, nest, target, abandoned, hideFrame) {
   const { origin, leaves, twigs, radius, spread, depth, actor, shelves } = nestFootprint(world, nest, abandoned);
   const f = furnishingsOf(nest);
   const { weave, rim } = nest.architecture;
@@ -178,7 +203,7 @@ function nestShape(parts, world, nest, target, abandoned) {
   for (let i = 0; i < Math.ceil(f.decor * 80); i++) {
     parts.leaf(radial(origin, i * 2.4, radius, loops * .036 * rise(i * 2.4)), i * 2.4, .24, .38, .34, greens[i % 4]);
   }
-  nestRoof(parts, world, nest, origin, f);
+  if (!hideFrame) nestRoof(parts, world, nest, origin, f);
   if (actor) {
     treasures(parts, shelves);
     const gift = nestDecoration(world, actor);
@@ -309,17 +334,21 @@ function drawVillage(parts, world, near) {
   }
 }
 
-export function drawHomes(parts, world, near, target) {
-  drawVillage(parts, world, near);
+export function drawLanterns(parts, world, near, hiddenLanterns) {
   const lights = [];
   for (const nest of world.nests) if (near(nest)) {
-    nestShape(parts, world, nest, target, false);
+    if (hiddenLanterns.has(nest)) continue;
     const lamps = nestLanterns(world, nest);
     lanterns(parts, nest, lamps);
     lights.push(...lamps);
   }
+  return lights;
+}
+
+export function drawHomes(parts, world, near, target, hiddenFrames) {
+  drawVillage(parts, world, near);
+  for (const nest of world.nests) if (near(nest)) nestShape(parts, world, nest, target, false, hiddenFrames.has(nest));
   for (const nest of world.abandonedNests) if (near(nest)) nestShape(parts, world, nest, target, true);
   const marks = groupMarks(world.groups);
   for (const site of world.settlements) if (near(site)) building(parts, site, marks.get(site.groupId)?.color ?? '#ffe49a', target);
-  return lights;
 }

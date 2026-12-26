@@ -148,9 +148,32 @@ function highlightCenter(frame, subject, shot, halfWidth, distance) {
   return { x: (guest.x + subject.x) / 2, z: (guest.z + subject.z) / 2 };
 }
 
+// 来訪者と見守る子の間を狙ったまま、手前で大写しになる別の子の頭を画面下へよける。
+function visitPitch(residents, subject, center, yaw, pitch, aim, distance, halfAngle, aspect) {
+  const x = Math.sin(yaw), z = Math.cos(yaw);
+  let result = pitch;
+  for (const r of residents) {
+    if (r === subject) continue;
+    const dx = r.x - center.x, dz = r.z - center.z;
+    const toward = dx * x + dz * z, across = Math.abs(dx * z - dz * x);
+    const gap = distance - toward;
+    if (gap <= 0 || gap >= 3.5 * r.size) continue;
+    const width = gap * Math.tan(halfAngle) * aspect;
+    const height = r.size * .5 - aim;
+    // 画面下端の視線が体の球に接する角度。遠い子や横を通り抜ける子への補正は弱める。
+    const sine = (distance * Math.sin(halfAngle) + r.size * .59) / Math.hypot(toward, height);
+    const clear = Math.atan2(height, toward) + Math.asin(Math.min(1, sine)) - halfAngle;
+    const weight = (1 - THREE.MathUtils.smoothstep(gap / r.size, 2, 3.5))
+      * (1 - THREE.MathUtils.smoothstep(across, width, width + r.size));
+    result = Math.max(result, THREE.MathUtils.lerp(pitch, Math.min(.78, clear), weight));
+  }
+  return result;
+}
+
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 100);
   let tourCenter;
+  let tourPitch;
   let closeUp;
   let glance;
   return (frame, view, width, height) => {
@@ -159,8 +182,9 @@ export function createCamera() {
     const inset = Math.min(view.right || 0, width * .6);
     let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
     const shot = view.tour?.shot;
+    const halfAngle = camera.fov * Math.PI / 360;
     const target = view.center ? { x: view.center.x + .5, z: view.center.y + .5 }
-      : shot && highlightCenter(frame, subject, shot, distance * Math.tan(camera.fov * Math.PI / 360) * width / height, distance);
+      : shot && highlightCenter(frame, subject, shot, distance * Math.tan(halfAngle) * width / height, distance);
     const center = target ?? {
       x: subject.x + (layout.partnerShift || 0) / AVOIDANCE_SCALE,
       z: subject.z,
@@ -186,12 +210,17 @@ export function createCamera() {
       const fit = span * Math.max(1.8, 3.6 * height / (width - inset));
       distance = THREE.MathUtils.lerp(distance, Math.max(view.watch ? 5.3 : 7, fit), blend);
     }
+    const visit = frame.watchedGuest && target && shot?.key === focus.id
+      && !view.center && !view.zoom && view.yaw == null && view.pitch == null;
+    if (visit) pitch = visitPitch(residents, subject, center, yaw, pitch, aim, distance, halfAngle, width / height);
     if (view.tour && tourCenter && !reduced) {
       const blend = 1 - Math.exp(-Math.max(0, view.elapsed) / 340);
       center.x = THREE.MathUtils.lerp(tourCenter.x, center.x, blend);
       center.z = THREE.MathUtils.lerp(tourCenter.z, center.z, blend);
+      if (visit && tourPitch != null) pitch = THREE.MathUtils.lerp(tourPitch, pitch, blend);
     }
     tourCenter = view.tour ? center : null;
+    tourPitch = view.tour ? pitch : null;
     const watch = view.watch && !view.tour && !target && !view.zoom && view.yaw == null;
     if (watch && !family && !frame.gift && view.pitch == null) {
       const tip = watchedFlower(frame.world, subject);

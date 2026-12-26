@@ -7,7 +7,7 @@ import { createCamera, mapCamera, residentPositions } from '../../src/rendering/
 import { createGround } from '../../src/rendering/three/ground.js';
 import { createGroundDetails } from '../../src/rendering/three/meadow-details.js';
 import { createHorizon } from '../../src/rendering/three/horizon.js';
-import { skyState } from '../../src/rendering/three/sky.js';
+import { createSky, skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
 import { nestLanterns } from '../../src/rendering/three/homes.js';
 import { guestPosition } from '../../src/rendering/three/wildlife.js';
@@ -62,6 +62,31 @@ test('四隅で回り込んでも外の林が主役を遮らず、全景から�
     assert.deepEqual(describeScene(scene), first);
     assert.deepEqual(world, before);
   }
+});
+
+test('奥の林の霧が空とつながり、天気と積雪に応じて色や見通しが変わる', () => {
+  const world = createWorld({ season: 'winter' }), scene = new THREE.Scene();
+  const sky = createSky(scene);
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, time: 0, residents: residentPositions(world, layout), focus: layout.figures[0] };
+  const view = createCamera()(frame, { watch: true }, 1280, 720);
+  function draw(weather, snow = 0) {
+    world.weather = weather;
+    world.seasons.snow = snow;
+    const before = structuredClone(world);
+    sky({ ...frame, ...view, ...skyState(world) });
+    assert.deepEqual(world, before);
+    assert.ok(scene.fog.color.equals(scene.background));
+    assert.ok(scene.fog.near > view.distance);
+    return { color: scene.background.clone(), far: scene.fog.far };
+  }
+  world.tick = 600;
+  const sun = draw('sunny'), rain = draw('rain'), snow = draw('rain', 1);
+  assert.ok(sun.far > rain.far);
+  assert.ok(snow.color.b > rain.color.b);
+  assert.deepEqual(draw('sunny'), sun);
+  world.tick = 1800;
+  assert.ok(draw('sunny').color.b < sun.color.b);
 });
 
 test('立体の地形・植生・寝床は四季の全景と追従を往復しても同じ庭を再現する', () => {
@@ -195,6 +220,20 @@ test('手前で顔を遮る株だけを隠し、視点を回すと花の芯と�
   assert.deepEqual(describeScene(scene), first);
   from(0, { ...world, flowers: world.flowers.slice(1) });
   assert.deepEqual(hidden, describeScene(scene), '隠した株の茎や花弁も残らない');
+  const carrier = frame.residents[0];
+  carrier.rollingFruit = tips[1].clone().add(new THREE.Vector3(0, 0, -.24));
+  assert.deepEqual(from(0), [false, false, true], '実を隠す横の株も避ける');
+  assert.deepEqual(from(Math.PI), [true, true, true]);
+  carrier.rollingFruit = null;
+  assert.deepEqual(from(0), [false, true, true], '転がり終えたら横の株が戻る');
+  const z = carrier.z;
+  carrier.figure.pose = { moving: true };
+  carrier.z = tips[0].z;
+  assert.deepEqual(from(Math.PI), [false, true, true], '歩く子の体に芯が入るときも花弁だけを残さない');
+  carrier.figure.pose = { moving: false, facing: 'back' };
+  assert.deepEqual(from(0), [false, true, true], '同じ位置で後ろ向きに止まっても背中を突き抜けない');
+  carrier.z = z;
+  assert.deepEqual(from(Math.PI), [true, true, true], '通り過ぎたら同じ株が戻る');
   assert.deepEqual(world, before);
   grove.dispose();
 });
@@ -209,14 +248,16 @@ test('近くの仲間に食い込む幹は隠し、全景と隣のマスから�
   camera.position.set(center.x, 3, z + 7);
   camera.lookAt(center.x, .8, z);
   camera.updateMatrixWorld();
-  function visible(gap, view = camera, fruitTree) {
+  function visible(gap, view = camera, fruitTree, character = {}) {
     const targets = [];
-    const residents = [{ x: x - gap, z, size: 1.65, fruitTree, figure: { focused: false } }];
+    const residents = [{ x: x - gap, z, size: 1.65, fruitTree, figure: { focused: false }, actor: { character } }];
     const result = grove.update({ world, center, camera: view, targets, residents, range: 16 });
     assert.equal(targets.some(t => t.tile.x === tree.x && t.tile.y === tree.y), result.visible(tree));
     return result.visible(tree);
   }
   assert.ok(visible(1));
+  assert.ok(!visible(1, camera, null, { action: 'gather' }), 'かがんで拾う子の手元は空ける');
+  assert.ok(visible(.9, camera, null, { action: 'gather', gatherSource: 'tree', gatherTarget: tree }));
   assert.ok(!visible(.3));
   assert.ok(visible(.3, camera, tree), '実を採る立ち位置への補間中も対象の木は消さない');
   assert.ok(!visible(.3, camera, world.trees[1]));
@@ -224,6 +265,93 @@ test('近くの仲間に食い込む幹は隠し、全景と隣のマスから�
   assert.ok(!visible(.3));
   assert.ok(visible(1));
   grove.dispose();
+});
+
+test('横から張り出す枝が主役や隣の寝顔にかかるときだけ木と選択位置を隠す', t => {
+  const world = createWorld(), grove = createGrove(new THREE.Scene());
+  t.after(grove.dispose);
+  const tree = world.trees[0], tip = branchTips(tree)[0];
+  const center = { x: tip.x - 2.5, z: tip.z - 1.6 };
+  const camera = new THREE.PerspectiveCamera();
+  function view(focused, action, direction = 1, fruitTree) {
+    camera.position.set(center.x, 10, center.z + 9 * direction);
+    camera.lookAt(center.x, .8, center.z);
+    camera.updateMatrixWorld();
+    const targets = [];
+    const residents = [{ x: tip.x, z: center.z, size: 1.65, actor: { character: { action } },
+      figure: { focused }, fruitTree }];
+    if (!focused) residents.push({ ...center, size: 1.65, figure: { focused: true },
+      actor: { character: { action: 'sunbathe' } } });
+    const { visible } = grove.update({ world, camera, center, targets, residents, range: 18 });
+    assert.equal(targets.some(p => p.x === tip.x && p.y === tip.y && p.z === tip.z), visible(tree));
+    return visible(tree);
+  }
+  assert.ok(view(false, 'walk'));
+  assert.ok(!view(true, 'walk'));
+  assert.ok(!view(false, 'sleep'));
+  assert.ok(!view(false, 'sunbathe'));
+  assert.ok(view(true, 'forage', 1, tree));
+  assert.ok(view(false, 'sleep', -1));
+});
+
+test('灯りの支柱とひもを通り抜ける間は灯りのにじみも消え、寝床は選べる', t => {
+  const world = createWorld(), grove = createGrove(new THREE.Scene());
+  t.after(grove.dispose);
+  const nest = world.nest;
+  Object.assign(nest, { repairs: 1, leaves: .48, twigs: .32 });
+  world.tick = 1800;
+  const center = { x: nest.x + .5, z: nest.y + .5 };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(center.x, 5, center.z + 7);
+  camera.lookAt(center.x, .6, center.z);
+  camera.updateMatrixWorld();
+  const before = structuredClone(world);
+  function draw(dx, dz, view = camera) {
+    const targets = [], residents = [{ x: center.x + dx, z: center.z + dz, size: 1, figure: {} }];
+    const { lanterns } = grove.update({ world, camera: view, center, targets, residents, range: 16 });
+    assert.ok(targets.some(p => p.x === center.x && p.z === center.z && p.y === .17));
+    return lanterns;
+  }
+  const first = draw(0, 0);
+  assert.equal(first.length, 1);
+  for (const x of [-1.55, 0, 1.55]) assert.deepEqual(draw(x, -1), []);
+  assert.deepEqual(draw(0, -1, mapCamera(gardenSceneLayout(world))), first);
+  assert.deepEqual(draw(0, -1), []);
+  assert.deepEqual(draw(0, 0), first);
+  const focus = { x: center.x, z: center.z - 3 };
+  camera.position.set(focus.x, 1.3, focus.z + 7);
+  camera.lookAt(focus.x, .87, focus.z);
+  camera.updateMatrixWorld();
+  const residents = [{ ...focus, size: 1.65, figure: { focused: true } }];
+  const frame = { world, camera, center: focus, targets: [], residents, range: 16 };
+  assert.deepEqual(grove.update(frame).lanterns, [], '支柱に触れなくても顔の前を通るひもは一式を隠す');
+  assert.deepEqual(draw(0, 0), first);
+  assert.deepEqual(world, before);
+});
+
+test('寝床の奥の子に重なる梁と屋根だけを退け、離れたら同じ姿に戻す', t => {
+  const world = createWorld(), scene = new THREE.Scene(), grove = createGrove(scene);
+  t.after(grove.dispose);
+  const nest = world.nest;
+  Object.assign(nest, { repairs: 0, leaves: 1, twigs: 1 });
+  Object.assign(nest.furnishings, { frame: .24, roof: .2 });
+  const center = { x: nest.x + .5, z: nest.y + .5 };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(center.x, 3, center.z + 7);
+  camera.lookAt(center.x, .6, center.z);
+  camera.updateMatrixWorld();
+  function draw(dz, view = camera) {
+    const targets = [], residents = [{ x: center.x, z: center.z + dz, size: 1.65, figure: {} }];
+    grove.update({ world, camera: view, center, targets, residents, range: 16 });
+    assert.ok(targets.some(p => p.x === center.x && p.z === center.z && p.y === .17));
+    return scene.children.filter(m => m.visible).reduce((sum, m) => sum + m.count, 0);
+  }
+  const first = draw(0);
+  assert.ok(draw(-1) < first);
+  const map = mapCamera(gardenSceneLayout(world));
+  assert.equal(draw(-1, map), draw(0, map));
+  assert.ok(draw(-1) < first);
+  assert.equal(draw(0), first);
 });
 
 test('寝床に隣接する果樹は根元だけを外へ寄せ、枝先と選べるマスを変えない', t => {

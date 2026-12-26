@@ -109,7 +109,7 @@ export function createProps(parts, rig) {
   rig.root.add(stalk);
   const stem = Array.from({ length: 3 }, () => parts.mesh(stalk, 'stalk', parts.tint('#779139')));
   const grip = new THREE.Vector3();
-  const palm = new THREE.Vector3(.51, .33, .21);
+  const palm = new THREE.Vector3();
   function holdUmbrella(x, y, z) {
     const top = props.get('umbrella').position;
     grip.set(x, y, z).applyQuaternion(rig.body.quaternion).add(rig.body.position);
@@ -145,6 +145,7 @@ export function createProps(parts, rig) {
     const { figure, size, x, z } = resident;
     const { action, actionTicks } = c;
     const { root, body } = rig;
+    resident.rollingFruit = null;
     for (const object of props.values()) object.visible = false;
     stalk.visible = false;
     if (actor.travellingSeed) show('tuft', 0, body.position.y + rig.head.position.y + rig.head.scale.y - 1, 0);
@@ -226,16 +227,23 @@ export function createProps(parts, rig) {
     const material = c.carrying === kind && (kind === 'leaf' || kind === 'twig') && !wind &&
       (action === 'walk' || state.moving);
     if ((material || treasure && !view.treasures.viewing) && !figure.wave && outing?.kind !== 'roll') {
+      // 右へ向くと持ち手が体の奥に回るので、肩から材料までを一緒に前へ差し出す。
+      const reach = material ? THREE.MathUtils.smoothstep(Math.sin(root.rotation.y), .4, 1) : 0;
+      palm.set(.51, .33, .21);
       hand.position.copy(palm);
       if (material) hand.position.x += .066;
       hand.position.y += material ? .114 : kind === 'stone' ? .106 : .073;
+      if (reach) {
+        palm.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -1.12 * reach);
+        hand.position.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -1.12 * reach);
+      }
       hand.position.applyQuaternion(body.quaternion).add(body.position);
       hand.quaternion.copy(body.quaternion);
       if (material) {
-        hand.rotateY(-.68);
+        hand.rotateY(-.68 - .81 * reach);
         hand.rotateZ(kind === 'leaf' ? .46 : .78);
       }
-      return { palm };
+      return { palm, reach };
     }
     treasure?.beads?.forEach(({ color }, i, all) => {
       beads[i] ??= new THREE.MeshStandardMaterial({ roughness: .36 });
@@ -249,6 +257,7 @@ export function createProps(parts, rig) {
       const y = wind ? .76 + .08 * Math.sin(time * 6) : .3 - .2 * phase + .055 * Math.sin(phase * Math.PI * 2);
       hand.position.set(0, y, .56 + .39 * phase);
       hand.rotation.z = time * 2;
+      if (kind === 'fruit') resident.rollingFruit = hand.getWorldPosition(new THREE.Vector3());
       return null;
     }
     return hand.position;

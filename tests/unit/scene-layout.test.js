@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
-import { mapLayout } from '../../src/rendering/three/camera.js';
+import { mapLayout, residentPositions } from '../../src/rendering/three/camera.js';
 import { projectGarden } from '../support/projection.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
 import { tileAt } from '../../src/simulation/spatial.js';
@@ -316,6 +316,43 @@ test('並んで歩く途中で片方が曲がり、もう片方が止まって�
     }
   }
   assert.deepEqual(w, stepWorld(control, w.tick - control.tick));
+});
+
+test('寝床への直線上で子が歩き出しても、材料を運ぶ子が脇を通ってから横に並ぶ', () => {
+  for (const [direction, y] of [[1, 13], [-1, 0], [1, 35]]) {
+    const start = 15 - 3 * direction, meet = start + direction;
+    const w = group([start, y], [meet, y, 690]);
+    walk(w.character, 'build', [start, y], [[meet, y], [15 - direction, y], [15, y]]);
+    w.character.carrying = 'leaf';
+    const motion = createGardenMotion();
+    const elapsed = TICK_MS / 15;
+    let scene, last, resting;
+    for (let i = 0; i <= 270; i++) {
+      w.tick = Math.floor(i / 15);
+      // 一歩45コマ。二歩目の途中から幼い子も同じ向きへ一歩進む。
+      if ([15, 60, 105].includes(i)) {
+        w.character.x = w.character.path.shift().x;
+        if (!w.character.path.length) w.character.action = 'build';
+      }
+      if (i === 90) Object.assign(w.characters[1].character, {
+        x: meet + direction, action: 'explore', path: [], moveCooldown: 2,
+      });
+      const poses = motion.sample(w, i * elapsed);
+      scene = gardenSceneLayout(w, { poses, previous: scene, elapsed });
+      const [walker, child] = residentPositions(w, scene);
+      resting ??= child.x;
+      if (i <= 90) assert.equal(child.x, resting);
+      assert.ok(Math.hypot(walker.x - child.x, walker.z - child.z) > .44 * (walker.size + child.size));
+      if (last) {
+        const step = Math.hypot(walker.x - last.x, walker.z - last.z);
+        assert.ok(step <= 1 / 45 + 1e-8 && (walker.x - last.x) * direction >= 0);
+        if (step && walker.figure.pose.moving) assert.ok(Math.abs(step - 1 / 45) < 1e-8);
+      }
+      last = walker;
+    }
+    assert.ok(!last.figure.pose.moving && Math.abs(last.x - 15.5) < 1);
+    assert.equal(last.z, y + .5);
+  }
 });
 
 test('仲間の隣で止まる最後の一歩で眠っている子を押さず、離れても引きずらない', () => {
