@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
 import { coatTone, CHEEK_COLORS } from '../coat.js';
-import { pebble } from './botany.js';
+import { pebble, treeScale, trunkLift } from './botany.js';
 
 const Z = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -193,9 +193,10 @@ function glassEyes() {
     for (const tree of frame.world.trees) {
       const x = tree.x + .5 - resident.x, z = tree.y + .5 - resident.z;
       if (x * x + z * z > 110 || tree.growth < .3) continue;
-      const y = tree.growth * 2.6 - resident.size * .6;
+      const scale = treeScale(tree);
+      const y = scale * 2.6 + trunkLift(tree) - resident.size * .6;
       const d = Math.max(.01, Math.hypot(x, y, z));
-      trees[i++].set(x / d, y / d, z / d, Math.cos(Math.atan2(1.64 * tree.growth, d)));
+      trees[i++].set(x / d, y / d, z / d, Math.cos(Math.atan2(1.64 * scale, d)));
       if (i === trees.length) break;
     }
     for (; i < trees.length; i++) trees[i].set(0, 0, 0, 2);

@@ -18,10 +18,11 @@ export function leafUmbrellas(world, residents) {
     return (actor.character.path.length || figure.pose?.moving) && !actor.character.carrying
       && !actor.treasures?.carrying && !actor.social?.packed && !actor.social?.seed && !actor.social?.fruit;
   }).sort((a, b) => a.actor.id - b.actor.id);
+  const share = 1.5, opening = .4;
   while (walkers.length) {
     const a = walkers.shift();
     const i = walkers.findIndex(b => Math.abs(a.size - b.size) < .31 * Math.min(a.size, b.size)
-      && Math.hypot(b.x - a.x, b.z - a.z) < 1.8 * Math.min(a.size, b.size));
+      && Math.hypot(b.x - a.x, b.z - a.z) < (share + opening) * Math.min(a.size, b.size));
     if (i < 0) {
       result.set(a.actor.id, { radius: .675 * a.size });
       continue;
@@ -30,7 +31,7 @@ export function leafUmbrellas(world, residents) {
     const dx = b.x - a.x, dz = b.z - a.z, size = Math.max(a.size, b.size);
     // 二人の間が開くにつれて、手前の葉を戻しながらもう一枚を開く。
     const gap = Math.hypot(dx, dz);
-    const split = Math.max(0, (gap / Math.min(a.size, b.size) - 1.4) / .4);
+    const split = Math.max(0, (gap / Math.min(a.size, b.size) - share) / opening);
     result.set(a.actor.id, {
       x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: 1.33 * size, yaw: -Math.atan2(dz, dx),
       radius: gap / 2 + .64 * size, depth: .7 * size, split,

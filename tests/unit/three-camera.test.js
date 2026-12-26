@@ -4,7 +4,7 @@ import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, mapLayout, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
-import { createGrove, flowerTip } from '../../src/rendering/three/grove.js';
+import { branchTips, createGrove, flowerTip } from '../../src/rendering/three/grove.js';
 import { giftLight } from '../../src/rendering/three/light.js';
 import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
@@ -221,6 +221,52 @@ test('実を採るときは幹の脇の陸に立ち、採取終了や木の消�
     const [rest] = residentPositions(world, layout, returning, 500);
     assert.deepEqual([rest.x, rest.z], [x + .5, y + .5]);
   }
+});
+
+test('採果の観察では距離を保ち、普通の成木は枝を見上げ、大樹はぴかりんを中心に映す', () => {
+  const world = createWorld(), tree = world.trees[0];
+  tree.growth = 1;
+  const { x, y } = tree;
+  Object.assign(world.character, { x, y, previousX: x + 1, previousY: y,
+    action: 'forage', intent: 'forage', target: { x, y }, path: [] });
+  const layout = gardenSceneLayout(world), residents = residentPositions(world, layout);
+  const [subject] = residents;
+  const frame = { world, layout, residents, focus: subject.figure, reduced: true, time: 1 };
+  const camera = createCamera();
+  const watch = options => camera(frame, { watch: true, ...options }, 1280, 720);
+  frame.focus.pose = { moving: true };
+  const normal = watch();
+  const position = normal.camera.position.clone();
+  frame.focus.pose = null;
+  const heights = [];
+  for (const giant of [0, .5, 1]) {
+    tree.giant = giant;
+    const before = structuredClone(world);
+    const view = watch();
+    assert.equal(view.distance, normal.distance);
+    assert.equal(view.yaw, normal.yaw);
+    assert.equal(view.pitch, normal.pitch);
+    heights.push(view.camera.position.y);
+    const foot = new THREE.Vector3(subject.x, 0, subject.z);
+    for (const p of giant === 0 ? [foot, ...branchTips(tree)] : [foot]) {
+      const pixel = p.project(view.camera);
+      assert.ok(Math.abs(pixel.x) < .95 && Math.abs(pixel.y) < .95);
+    }
+    if (giant === 1) assert.deepEqual(view.camera.position, position);
+    assert.deepEqual(world, before);
+  }
+  assert.ok(heights[0] > heights[1] && heights[1] > heights[2]);
+  tree.giant = 0;
+  assert.equal(watch({ yaw: .5 }).camera.position.y, position.y);
+  frame.reduced = false;
+  frame.time++;
+  const picking = watch().camera.position.y;
+  subject.fruitTree = undefined;
+  frame.time += .1;
+  const leaving = watch().camera.position.y;
+  assert.ok(position.y < leaving && leaving < picking);
+  frame.reduced = true;
+  assert.equal(watch().camera.position.y, position.y);
 });
 
 test('採果は入ってきた側に立ち、実を持って出発するまで足元と木を保つ', () => {

@@ -209,6 +209,28 @@ test('長雨で草地のすべてのマスに水がたまっても、くぼみ�
   ground.dispose();
 });
 
+test('小花は足元から手元の高さに咲き、成木の主枝は成体の背丈の約2倍に伸びる', () => {
+  const world = createWorld();
+  const height = () => residentPositions(world, gardenSceneLayout(world))[0].size;
+  const adult = height();
+  world.characters[0].ageTicks = 0;
+  assert.equal(height(), adult * .55);
+  const flower = world.flowers.find(f => f.phase === 'bloom');
+  const tree = world.trees[0];
+  for (const h of [0, .5, 1]) {
+    const plant = { ...flower, heritage: { ...flower.heritage, height: h } };
+    const tip = flowerTip(plant);
+    assert.ok(tip.y > .2 * adult && tip.y < .4 * adult);
+    assert.ok(flowerTip({ ...plant, phase: 'sprout', progress: .5 }).y < tip.y);
+    const sapling = { ...tree, branches: null, growth: .1, heritage: { ...tree.heritage, height: h } };
+    const mature = { ...sapling, growth: 1 };
+    const branch = branchTips(mature)[0];
+    assert.ok(branchTips(sapling)[0].y < height());
+    assert.ok(branch.y > 1.9 * adult && branch.y < 2.5 * adult);
+    assert.equal(branchTips({ ...mature, giant: 1 })[0].y, 2 * branch.y);
+  }
+});
+
 test('果樹の枝・幹・花の茎と編み枝が地面から大きく突き出さず、枝先が樹冠に届く', () => {
   const scene = new THREE.Scene();
   const grove = createGrove(scene);

@@ -6,6 +6,7 @@ import { isWalkable } from '../../simulation/spatial.js';
 import { shelterPose } from '../../character/shelter-pose.js';
 import { birthScene } from '../../character/birth.js';
 import { flowerTip } from './grove.js';
+import { trunkLift } from './botany.js';
 
 // 光の玉には、生まれた子と同じ立ち位置の補正を使う。誕生後は歩く子の補間位置を追う。
 export function birthView({ world, residents, layout, reduced, fraction = 0 }) {
@@ -67,7 +68,7 @@ function treeStep(tree, position, stance, leaving) {
 export function residentPositions(world, layout, previous, elapsed) {
   const actors = new Map(world.characters.map(actor => [actor.id, actor]));
   return layout.figures.map(figure => {
-    const size = 1.65 * figure.scale;
+    const size = 1.5 * figure.scale;
     const x = figure.position.x + .5 + figure.shift / AVOIDANCE_SCALE;
     const z = figure.position.y + .5 + figure.shiftY / AVOIDANCE_SCALE;
     const actor = actors.get(figure.id);
@@ -251,7 +252,10 @@ export function createCamera() {
     if (watch && !frame.gift) {
       const tip = watchedFlower(frame.world, subject);
       let dx = 0, dz = 0;
-      if (subject.seated) {
+      if (subject.fruitTree && !subject.figure.pose?.moving) {
+        // 大樹に育つほど枝を追う量を減らし、幹のそばの顔と手元に寄ったまま映す。
+        aim += trunkLift(subject.fruitTree) * (1 - (subject.fruitTree.giant ?? 0));
+      } else if (subject.seated) {
         // 向かい合う二人を横から、四方に広がった輪を斜めから映す。
         const c = subject.actor.character;
         const fire = frame.world.campfire;
@@ -278,10 +282,11 @@ export function createCamera() {
         pitch = THREE.MathUtils.lerp(glance.pitch, pitch, t);
         dx = THREE.MathUtils.lerp(glance.dx, dx, t);
         dz = THREE.MathUtils.lerp(glance.dz, dz, t);
+        aim = THREE.MathUtils.lerp(glance.aim, aim, t);
       }
       center.x += dx;
       center.z += dz;
-      glance = { actor: subject.actor, time: frame.time, yaw, pitch, dx, dz };
+      glance = { actor: subject.actor, time: frame.time, yaw, pitch, dx, dz, aim };
     } else glance = null;
     // 3マス先の株と手を同じ画角に入れ、顔も横から見える方向に回り込む。
     // 中断時は発光をすぐに止め、カメラの寄りだけを短く残す。
