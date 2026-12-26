@@ -35,7 +35,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | 担当 | 実装 |
 |---|---|
 | 画面と写真 | [カメラ](src/rendering/three/camera.js)が追従・自由視点・全景の座標変換を行う。[レンズ](src/rendering/three/lens.js)で奥行きに応じてぼかしと陰影を加える。[季節写真](src/ui/backup.js)には専用の描画領域で撮った全景を渡す。 |
-| 住人 | [モデル](src/rendering/three/pikarin-model.js)で体・毛・表情を組み立て、[姿勢](src/rendering/three/residents.js)と[持ち物](src/rendering/three/pikarin-props.js)を行動に合わせる。 |
+| 住人 | [モデル](src/rendering/three/pikarin-model.js)で体・手足・表情を組み立て、[姿勢](src/rendering/three/residents.js)と[持ち物](src/rendering/three/pikarin-props.js)を行動に合わせる。 |
 | 地面・水・草原 | [地形と水面](src/rendering/three/ground.js)は起伏、水位と反射を計算する。[草房と細葉](src/rendering/three/meadow-grass.js)は風に合わせてしなり、[地表の細部](src/rendering/three/meadow-details.js)は穂、足跡、浮き葉などを配置する。 |
 | 質感と木漏れ日 | [植物の表面](src/rendering/three/plant-surfaces.js)は樹皮、果皮、花弁や葉の模様を作る。[木漏れ日](src/rendering/three/canopy.js)はレンズで復元した位置に日光と月光を投影する。 |
 | 草木・建物 | [枝葉と木材の形状](src/rendering/three/botany.js)を[果樹・花・資源](src/rendering/three/grove.js)と[寝床・集落](src/rendering/three/homes.js)で共有する。[小動物](src/rendering/three/wildlife.js)の足場には同じ枝先や花の芯を使う。 |

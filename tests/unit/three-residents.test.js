@@ -267,6 +267,16 @@ test('敷き葉から踏み出す間、支える足とその影は地面の同�
   }
 });
 
+test('近くで見ても体と手足に毛並みの模様や凹凸がなく、輪郭に産毛を描かない', t => {
+  const { draw, part } = garden(t);
+  draw();
+  assert.ok(!part('head').getObjectByProperty('isLineSegments', true));
+  for (const name of ['coat', 'arm-l', 'arm-r', 'foot-l', 'foot-r']) {
+    const { material } = part(name);
+    assert.ok(!material.map && !material.bumpMap, name);
+  }
+});
+
 test('体内光の強さで夜の体が明るくなり、手足の陰影と体色を保つ', t => {
   const { world, draw, part } = garden(t);
   world.character.light = 85;
