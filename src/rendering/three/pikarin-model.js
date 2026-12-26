@@ -1,12 +1,11 @@
 import * as THREE from '../../vendor/three.module.js';
 import { coatTone, CHEEK_COLORS } from '../coat.js';
-import { hash } from '../pixels.js';
 import { pebble } from './botany.js';
 
 const Z = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
 const direction = new THREE.Vector3();
-// 頭頂から少しずつふくらみ、両手の付け根の辺りで丸くなる。顔と産毛も同じ面に沿わせる。
+// 頭頂から少しずつふくらみ、両手の付け根の辺りで丸くなる。顔も同じ面に沿わせる。
 const breadth = y => 1 - .073 * y;
 const surface = (x, y) => Math.sqrt(Math.max(0, (1 - y * y) * breadth(y) ** 2 - x * x));
 const outward = (x, y, z) => new THREE.Vector3(x, y * breadth(y) ** 2 + .073 * breadth(y) * (1 - y * y), z).normalize();
@@ -78,40 +77,6 @@ function arc(points, radius) {
   return geometry;
 }
 
-function coatFibers() {
-  const points = [];
-  // Fibonacci 球面上に短い毛を配置。近くで逆光になった輪郭だけに残す。
-  for (let i = 0; i < 12000; i++) {
-    const y = (i + .5) / 6000 - 1;
-    const radius = Math.sqrt(1 - y * y) * breadth(y);
-    const a = i * 2.399963 + .035 * Math.sin(i * 721.44);
-    const x = radius * Math.sin(a), z = radius * Math.cos(a);
-    if (z > .46 && y > -.24 && y < .46) continue;
-    const length = 1.012 + .008 * Math.sin(i * 97);
-    points.push(x, y, z, x * length + .006 * Math.sin(i), y * length + .005 * Math.cos(i), z * length);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  return geometry;
-}
-
-// 毛並みの細かな凹凸。遠くでは縮小した模様を使い、移動時のちらつきを防ぐ。
-function coatTexture() {
-  const width = 768, height = 384;
-  const data = new Uint8Array(width * height * 4);
-  for (let i = 0; i < width * height; i++) {
-    const value = 226 + hash(i, 75) % 24;
-    data.set([value, value, value, 255], i * 4);
-  }
-  const map = new THREE.DataTexture(data, width, height);
-  map.wrapS = THREE.RepeatWrapping;
-  map.generateMipmaps = true;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.magFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
-
 function glowTexture() {
   const data = new Uint8Array(64 * 64 * 4);
   for (let i = 0; i < 64 * 64; i++) {
@@ -140,7 +105,6 @@ export function modelParts() {
     stone: pebble(),
     small: new THREE.SphereGeometry(1, 12, 8),
     plane: new THREE.PlaneGeometry(),
-    hairs: coatFibers(),
     eyelid: arc([[-.132, 0], [-.072, -.033], [0, -.045], [.072, -.033], [.132, 0]], .019),
     smile: smile(),
     tongue: onFace(tongue, .004),
@@ -159,7 +123,6 @@ export function modelParts() {
   for (let i = 0; i < normals.count; i++) normals.setZ(i, normals.getZ(i) * .45);
   geometry.cornea.normalizeNormals();
   const map = glowTexture();
-  const fleecy = coatTexture();
   const materials = {
     shadow: new THREE.MeshBasicMaterial({ color: 0x1c1007, map, transparent: true, opacity: .66, depthWrite: false }),
     glow: new THREE.SpriteMaterial({ map, color: 0xffbd46, opacity: .48, transparent: true,
@@ -189,9 +152,9 @@ export function modelParts() {
     return materials[color];
   }
   function dispose() {
-    for (const resource of [...Object.values(geometry), ...Object.values(materials), map, fleecy]) resource.dispose();
+    for (const resource of [...Object.values(geometry), ...Object.values(materials), map]) resource.dispose();
   }
-  return { geometry, materials, mesh, tint, fleecy, dispose };
+  return { geometry, materials, mesh, tint, dispose };
 }
 
 export function span(object, x, y, z, tx, ty, tz, radius, extension = 0) {
@@ -283,10 +246,8 @@ function mouth(parts, head) {
 }
 
 // 体表の位置から手足との隙間を計算する。体内光も同じ陰影を通して夜間の立体感を保つ。
-function warmCoat(parts, actor) {
-  const coat = new THREE.MeshStandardMaterial({ color: coatTone(actor.traits.hue).color, roughness: .92,
-    map: parts.fleecy, bumpMap: parts.fleecy, bumpScale: .00064, emissive: 0xffb944 });
-  coat.color.multiplyScalar(1.06);
+function warmCoat(actor) {
+  const coat = new THREE.MeshStandardMaterial({ color: coatTone(actor.traits.hue).color, roughness: .92, emissive: 0xffb944 });
   const paws = coat.clone();
   const bodySpace = new THREE.Matrix4();
   const joints = Array.from({ length: 4 }, () => new THREE.Vector3());
@@ -323,18 +284,17 @@ function warmCoat(parts, actor) {
       } else {
         occlusion = .52 + .48*smoothstep(.96,1.34,length(localPoint));
       }
-      float fuzz = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.7);
+      float edge = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.7);
       float rim = .24+.76*smoothstep(-.54,.92,n.y-.34*n.x);
       vec3 glow = totalEmissiveRadiance;
       outgoingLight -= glow;
       outgoingLight *= mix(vec3(1.),vec3(.67,.58,.49),down);
-      outgoingLight += glow * (1.12 + .42*n.y - .28*n.x + .16*fuzz) * mix(vec3(1.,1.17,1.34),vec3(.88,.69,.58),down);
-      outgoingLight += mix(vec3(.12,.17,.28),vec3(.61,.41,.20),sunLevel) * rim * fuzz;
+      outgoingLight += glow * (1.12 + .42*n.y - .28*n.x + .16*edge) * mix(vec3(1.,1.17,1.34),vec3(.88,.69,.58),down);
+      outgoingLight += mix(vec3(.12,.17,.28),vec3(.61,.41,.20),sunLevel) * rim * edge;
       // 手元の近い点光源や直射で黄色が白く飽和しないよう、高輝度域だけをなだらかに圧縮。
       vec3 excess = max(outgoingLight - .62,vec3(0.));
       outgoingLight = min(outgoingLight,vec3(.62)) + .385*excess/(.385 + excess);
-      float fiber = texture2D(map,vMapUv).r - .93;
-      outgoingLight *= occlusion * (.985 + (.54 + 1.25*rim*fuzz)*fiber);
+      outgoingLight *= occlusion;
       #include <opaque_fragment>`);
   };
   function shade(root, head, limbs, light, day) {
@@ -356,7 +316,7 @@ export function createPikarin(parts, actor) {
   const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
   root.name = 'pikarin-' + actor.id;
   head.name = 'head';
-  const { coat, paws, shade, openEyes } = warmCoat(parts, actor);
+  const { coat, paws, shade, openEyes } = warmCoat(actor);
   const glass = glassEyes();
   const blush = new THREE.Color(CHEEK_COLORS[actor.traits.appearance.cheek] ?? '#ffb870');
   const cheek = new THREE.MeshStandardMaterial({ color: blush, roughness: .98, emissive: blush,
@@ -375,19 +335,6 @@ export function createPikarin(parts, actor) {
   ball.name = 'coat';
   ball.castShadow = true;
   ball.receiveShadow = true;
-  // 産毛は奥行きを保ち、あごに回り込むほど光を弱める。体内光は個体ごとに異なる。
-  const fuzz = new THREE.LineBasicMaterial({ transparent: true, opacity: .31 });
-  fuzz.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying float fiberLight;\n' + shader.vertexShader.replace('#include <project_vertex>', `
-      #include <project_vertex>
-      vec3 n = normalize(normalMatrix * position);
-      float edge = abs(dot(n, normalize(mvPosition.xyz)));
-      fiberLight = (1. - smoothstep(.05,.35,edge)) * (.2 + .8*smoothstep(-.78,.65,n.y));`);
-    shader.fragmentShader = 'varying float fiberLight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-      'diffuseColor.a *= fiberLight;\n if(diffuseColor.a < .01) discard;\n #include <opaque_fragment>');
-  };
-  const hairs = new THREE.LineSegments(parts.geometry.hairs, fuzz);
-  head.add(hairs);
   const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: materials.glow.map,
     color: 0xfffafa, transparent: true, depthWrite: false }));
   head.add(mist);
@@ -410,8 +357,6 @@ export function createPikarin(parts, actor) {
   });
   const rose = new THREE.Color(0xff8392);
   function face(expression, blink, light, close, exhale, frame, resident) {
-    hairs.visible = close;
-    fuzz.color.set(0xffe5af).multiplyScalar(.12 + .88 * frame.day + .82 * light);
     mist.visible = close && exhale > 0 && exhale < 1;
     if (mist.visible) {
       mist.position.set(-.1 * exhale, .1 + .37 * exhale, 1.04 + .72 * exhale);
@@ -432,7 +377,6 @@ export function createPikarin(parts, actor) {
     paws.dispose();
     glass.material.dispose();
     cheek.dispose();
-    fuzz.dispose();
     mist.material.dispose();
   }
   return { root, body, head, limbs, face, dispose };
