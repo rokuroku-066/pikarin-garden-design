@@ -9,6 +9,7 @@ import { orchardBloom } from '../orchard-bloom.js';
 import { bushFlowerStages } from '../bush-flowers.js';
 import { createPlantParts, fraction, offset, point, radial, tau } from './botany.js';
 import { blocksGuest, drawHomes } from './homes.js';
+import { drawHearth } from './campfire.js';
 
 const foliage = [
   ['#5b7936', '#779442', '#94ac46', '#476633', '#678637'],
@@ -268,8 +269,9 @@ export function createGrove(scene) {
       const detail = overview ? .21 : Math.max(.19, Math.min(1, (14 - distance) / 8));
       orchard(parts, tree, palette, season, world.seasons.snow, target, detail, dew && !overview, beds);
     }
-    for (const bush of world.bushes) if (near(bush)) shrub(parts, bush, palette, season, target);
+    for (const bush of world.bushes) if (visible(bush)) shrub(parts, bush, palette, season, target);
     fallen(parts, world, near, target);
+    if (world.campfire && near(world.campfire)) drawHearth(parts, world.campfire, target);
     details.lanterns = drawHomes(parts, world, visible, target);
     parts.finish();
   }
@@ -290,11 +292,19 @@ export function createGrove(scene) {
       const obscures = !!watchedGuest && !camera.isOrthographicCamera && blocksGuest(site, camera, watchedGuest);
       if (setHidden(site, obscures)) changed = true;
     }
-    parts.reveal(camera, residents.find(r => r.figure.focused), center);
+    const subject = residents.find(r => r.figure.focused);
+    parts.reveal(camera, subject, center);
+    // 火を囲む子を映す間は、石の輪にかかる株を虫や選択位置ごと隠す。
+    const fire = !camera.isOrthographicCamera && subject?.seated && world.campfire;
+    for (const bush of world.bushes) {
+      const overlaps = !!fire && Math.hypot(bush.x - fire.x, bush.y - fire.y) < .99 + bush.growth;
+      if (setHidden(bush, overlaps)) changed = true;
+    }
     for (const flower of world.flowers) {
       const obscures = !camera.isOrthographicCamera && Math.abs(flower.x - x) < distance + 3
         && Math.abs(flower.y - z) < distance + 3
-        && parts.coversFace(camera, flowerTip(flower));
+        && (fire && Math.hypot(flower.x - fire.x, flower.y - fire.y) <= 1
+          || parts.coversFace(camera, flowerTip(flower)));
       if (setHidden(flower, obscures)) changed = true;
     }
     // 重なりを避けた後の足元で判定する。寝床では仲間も幹と同じ位置になることがある。

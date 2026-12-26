@@ -149,6 +149,7 @@ function searchPath(world, start, goal, waterPenalty, search) {
     const y = Math.floor(current / world.width);
     for (const { dx, dy } of directions) {
       const nx = x + dx, ny = y + dy;
+      if (world.campfire?.x === nx && world.campfire.y === ny) continue;
       if (!isWalkable(world, nx, ny)) continue;
       const index = tileIndex(world, nx, ny);
       const tile = world.tiles[index];

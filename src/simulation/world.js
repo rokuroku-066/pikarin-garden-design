@@ -35,6 +35,7 @@ import { initializeInvention, updateInvention } from '../character/invention.js'
 import { noteArrival, updateGatherings } from './gatherings.js';
 import { growTrail, fadeLivingLight } from './living-light.js';
 import { treadPlume, updatePlumes } from './plumes.js';
+import { updateCampfire } from './campfire.js';
 export { dayInfo, seasonInfo } from './time.js';
 
 export function createWorld(input = {}) {
@@ -47,7 +48,7 @@ export function createWorld(input = {}) {
     config, width: INITIAL_WIDTH, height: INITIAL_HEIGHT, tick: 0, rngState: initialSeed,
     tiles: [], trees: [], seeds: [], nest: { x: 15, y: 14 },
     character: initialBody({ x: 15, y: 14 }),
-    weather: 'sunny', diary: [], nextTreeId: 0,
+    weather: 'sunny', diary: [], nextTreeId: 0, campfire: null, lastCampfireTick: null,
     stats: { steps: 0, meals: 0, seedsDropped: 0, germinations: 0, matured: 0,
       sleptTicks: 0, sunbathedTicks: 0, rainShelteredTicks: 0, fruitHarvested: 0, withered: 0, treesFelled: 0 },
   };
@@ -144,6 +145,7 @@ export function stepWorld(world, count = 1) {
       updateCoevolution(world);
       updatePlumes(world);
     }
+    updateCampfire(world);
     updatePollinators(world);
     updateFireflies(world);
     updateBird(world);

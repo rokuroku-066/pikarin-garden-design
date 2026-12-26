@@ -288,6 +288,8 @@ function undergrowth(parts, world, near, seed, nests) {
   // 庭の端から端まで宝物を数え直さず、近くに下草のある寝床だけ一度調べる。
   const beds = new Map();
   function covered(p, width) {
+    const fire = world.campfire;
+    if (fire && Math.hypot(p.x - fire.x - .5, p.z - fire.y - .5) < .77 + width) return true;
     for (const nest of nests) {
       const dx = p.x - nest.x - .5, dz = p.z - nest.y - .5;
       if (Math.abs(dx) > 2.3 || Math.abs(dz) > 2.3) continue;
@@ -363,6 +365,7 @@ export function createGroundDetails(scene, clock, grain) {
     const { foliage } = seasonInfo(world);
     const light = daylight(world);
     const reserved = cloverExclusions(world);
+    if (world.campfire) reserved.add(world.campfire.y * world.width + world.campfire.x);
     const nests = [...world.nests, ...world.abandonedNests];
     const frost = world.seasons.snow;
     const dew = (world.weather === 'rain' ? .48 : .27) * (1 - frost);

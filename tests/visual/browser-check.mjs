@@ -19,6 +19,7 @@ import { treasureShelfCase } from './treasure-shelf.mjs';
 import { treasureAlbumCase } from './treasure-album.mjs';
 import { parentApproachCase } from './parent-approach.mjs';
 import { gardenScenesCase } from './garden-scenes.mjs';
+import { campfireCase } from './campfire.mjs';
 import { familyStoryCase } from './family-story.mjs';
 import { friendshipsCase, garlandCase } from './friendships.mjs';
 import { strollMoonCase } from './stroll-moon.mjs';
@@ -1856,6 +1857,7 @@ try {
   await check('自動観察で雨の池から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width));
   await check('自動観察で金の穂から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width, 'plumes'));
   await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));
+  await check('焚火を囲んで座る仲間 ' + width, () => campfireCase(isolatedPage, screenshot, width));
   await check('建物の完成と親子のしぐさの小窓 ' + width, () => storyPictureCase(isolatedPage, screenshot, width));
   await check('家族の物語・前年と今年の写真 ' + width, () => familyStoryCase(isolatedPage, screenshot, width));
   await check('仲間の記録とふたりの花飾り ' + width, () => friendshipsCase(isolatedPage, screenshot, width));

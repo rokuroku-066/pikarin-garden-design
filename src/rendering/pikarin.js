@@ -3,6 +3,7 @@ import { COAT_TONES, coatTone, drawCheeks, paintCheeks } from './coat.js';
 import { drawFlowerLight } from './flower-glow.js';
 import { drawSleepPose, paintSleepPoses, paintSleepCheeks, SLEEP_SHEET_HEIGHT } from './sleep-pose.js';
 import { drawPettingBody, drawPettingHands, paintPettingParts, PETTING_SHEET_HEIGHT } from './petting.js';
+import { paintSeatedPoses, SEATED_DROP, SEATED_SHEET_HEIGHT } from './seated-pose.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 
 export const BODY_HEIGHT = 40;
@@ -30,6 +31,7 @@ const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
 const VIEW_ROW = { front: 0, right: 1, back: 2 };
 const SLEEP_BASE_Y = PIKARIN_SIZE * 3;
 const PETTING_BASE_Y = SLEEP_BASE_Y + SLEEP_SHEET_HEIGHT;
+const SEATED_BASE_Y = PETTING_BASE_Y + PETTING_SHEET_HEIGHT;
 const FACE = { x: 5, y: 12, width: 34, height: 14 };
 const CHEEKS_Y = FACE.height * 2;
 let bodies, faces, loading;
@@ -77,7 +79,7 @@ function prepareColors(ctx) {
 
 // 体色と表情の全組み合わせを持たず、どの子にも同じ2枚を使う。
 function prepareSheets(source) {
-  const body = sheet(PIKARIN_SIZE * COAT_TONES.length, PETTING_BASE_Y + PETTING_SHEET_HEIGHT);
+  const body = sheet(PIKARIN_SIZE * COAT_TONES.length, SEATED_BASE_Y + SEATED_SHEET_HEIGHT);
   const face = sheet(FACE.width * EXPRESSIONS.length, CHEEKS_Y + 7);
   paintCheeks(face, CHEEKS_Y);
   const crop = sheet(PIKARIN_VIEWS.front.width, PIKARIN_VIEWS.front.height);
@@ -92,16 +94,23 @@ function prepareSheets(source) {
   crop.canvas.width = 0;
   paintSleepPoses(body, SLEEP_BASE_Y);
   paintPettingParts(body, PETTING_BASE_Y);
+  paintSeatedPoses(body, SEATED_BASE_Y);
   prepareColors(body);
   paintSleepCheeks(body, SLEEP_BASE_Y);
   bodies = body.canvas;
   faces = face.canvas;
 }
 
-function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, wave, familySunbath, hands }, sleep) {
+function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, wave, familySunbath, hands, seated }, sleep) {
   const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
   const color = coatTone(hue).index;
   const size = PIKARIN_SIZE;
+  if (seated) {
+    ctx.drawImage(bodies, color * size, SEATED_BASE_Y + row * size, size, size, 0, 0, size, size);
+    ctx.translate(0, SEATED_DROP);
+    if (appearance) drawCheeks(ctx, faces, CHEEKS_Y, row, appearance.cheek);
+    return;
+  }
   const arms = petting ?? wave ?? familySunbath ?? hands;
   if (sleep) {
     drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep, appearance?.cheek);
@@ -272,14 +281,14 @@ export function drawPikarin(ctx, x, y, options = {}) {
     || (!moving && ['pick', 'plant', 'pack', 'return'].includes(options.socialTask));
   const picking = !moving && action === 'gather' && options.gatheringPlant === true;
   // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
-  const building = action === 'build' && material !== null;
+  const building = (action === 'build' || action === 'lightFire') && material !== null;
   const tending = action === 'nestWork';
   const caching = action === 'storeFruit' || action === 'retrieveFruit' || action === 'stockForage';
   const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
   const chopping = action === 'chop' && ['left', 'right'].includes(facing) && Number.isFinite(options.cutReach);
   const progressing = collecting || building || chopping || tending || caching;
   const gesture = progressing || moving ? null : habitPose(options, facing);
-  const emotion = sleeping || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
+  const emotion = sleeping || options.seated || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
   const familyFace = options.familySunbath && (options.familySunbath.lift > 0.5 ? 'grin' : 'gaze');
   const expression = sleeping ? 'sleep' : petting?.smile || options.wave || options.hands?.kind === 'cheer'
     ? 'grin' : familyFace ?? gesture?.face ?? emotion ?? (
@@ -297,7 +306,7 @@ export function drawPikarin(ctx, x, y, options = {}) {
   const hop = !sleeping && !moving && !progressing && emotion !== 'shy'
     && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
   const stride = options.bounce ?? (Math.floor(time / 220) % 2 === 0 ? 1 : 0);
-  const bob = petting ? 0 : gesture ? gesture.bob : moving ? -stride
+  const bob = petting || options.seated ? 0 : gesture ? gesture.bob : moving ? -stride
     : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks ?? 0) / 4))
     : progressing ? workBob
     : emotion ? emotionBob(emotion, time)

@@ -4,7 +4,7 @@ import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } fro
 import { sharedFlowerLayout } from '../../src/rendering/flower-glow.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { TICK_MS } from '../../src/core/config.js';
+import { TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
 
 const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
 
@@ -14,6 +14,16 @@ function group(...places) {
 }
 
 const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
+
+// すれ違いの再現用。各日の焚火を済ませた状態にし、夕方の寄り道で経路が変わるのを防ぐ。
+function walkingScene(config, tick) {
+  const w = createWorld(config);
+  while (w.tick < tick) {
+    w.lastCampfireTick = w.tick;
+    stepWorld(w, Math.min(TICKS_PER_DAY, tick - w.tick));
+  }
+  return w;
+}
 
 function footDistance(last, next, tile) {
   return Math.hypot(
@@ -238,7 +248,7 @@ test('立ち止まった仲間をよける間も、コマ間隔と歩行速度�
 
 test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
   // 北へ並んで歩いた後、1号が観察に着き、2号は西へ曲がってから北へ進む。
-  const w = stepWorld(createWorld({ climate: 'dry' }), 10374);
+  const w = walkingScene({ climate: 'dry' }, 10374);
   const control = structuredClone(w);
   const motion = createGardenMotion();
   let scene;
@@ -297,7 +307,7 @@ test('仲間の隣で止まる最後の一歩で眠っている子を押さず�
 
 test('寝床へ曲がって到着する間、眠っている子の足元を保ち、歩く子が逆行も足踏みもしない（REQ-58）', () => {
   // 2号が東へ曲がり、寝床で眠る1号の北隣まで歩く。
-  const w = stepWorld(createWorld({ seed: 'sleep-7' }), 4014);
+  const w = walkingScene({ seed: 'sleep-7' }, 4014);
   assert.equal(w.character.action, 'sleep');
   const motion = createGardenMotion();
   let scene;
@@ -319,7 +329,7 @@ test('寝床へ曲がって到着する間、眠っている子の足元を保�
 });
 
 test('仲間をよけて西へ歩き、南へ曲がって採集するときに行き過ぎて戻らない', () => {
-  const w = stepWorld(createWorld({ climate: 'wet', speed: 2 }), 14749);
+  const w = walkingScene({ climate: 'wet', speed: 2 }, 14749);
   const motion = createGardenMotion();
   const elapsed = TICK_MS / 5 / w.config.speed;
   let scene;
