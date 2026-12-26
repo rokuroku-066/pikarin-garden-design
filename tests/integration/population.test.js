@@ -32,9 +32,10 @@ function resumeSplit(w, flood = false) {
   const deadline = group.split.started + DAY + 1;
   while (group.split && !carrying() && w.tick < deadline) stepWorld(w);
   assert.ok(carrying());
+  // 浸水を試すときは葉を運ぶ子を少し待たせ、小枝が先に届くようにする。
+  if (flood) w.characters.find(a => a.id === builders[0]).character.moveCooldown = ENVIRONMENT_INTERVAL;
   const restored = resume(w);
   while (group.split && w.tick < deadline) {
-    // 夕方の行動で天候と運搬の重なる時刻が変わるため、浸水の条件を両方の庭でそろえる。
     if (flood && group.split.twig) {
       for (const garden of [w, restored]) tileAt(garden, x, y).puddle = .5;
     }
@@ -116,13 +117,16 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   assert.deepEqual(validateWorld(world), { ok: true });
 });
 
-test('光を集めてから子を迎え、動き出した子をしばらく見守る。途中で再開しても一度だけ生まれる', () => {
+test('朝に子を迎えて見守った後は二度寝せず、途中で再開しても誕生と起床は一度だけ記録する', () => {
   const world = stepWorld(pair(), DAY - BIRTH_TICKS - 1);
   const straight = structuredClone(world);
   const until = BIRTH_TICKS + WATCH_TICKS + 1;
   const [a, b] = world.characters;
   const events = () => world.diary.filter(e => e.type === 'birth');
   assert.ok(!world.population.birth);
+  assert.ok([a, b].every(p => p.character.action === 'sleep'));
+  const since = world.tick;
+  const sleepEvents = () => world.diary.filter(e => e.tick > since && ['sleep', 'dream', 'wake'].includes(e.type));
   stepWorld(world);
   const before = world.population.rngState;
   assert.deepEqual(world.population.birth.parents, [a.id, b.id]);
@@ -131,6 +135,7 @@ test('光を集めてから子を迎え、動き出した子をしばらく見�
   assert.equal(world.characters.length, 2);
   assert.equal(world.population.births, 0);
   assert.equal(events().length, 0);
+  assert.deepEqual(sleepEvents(), []);
   assert.equal(world.population.rngState, before);
   assert.ok(world.characters.every(p => p.character.action === 'giveBirth' && !p.restUntil
     && birthScene(world, p.id).elapsed === BIRTH_TICKS - 1));
@@ -140,6 +145,8 @@ test('光を集めてから子を迎え、動き出した子をしばらく見�
   assert.equal(birthScene(world, child.id).kind, 'newborn');
   assert.equal(events().length, 1);
   assert.equal(events()[0].tick, child.bornTick);
+  assert.deepEqual(sleepEvents().map(e => [e.type, e.actorId, e.tick]),
+    [a, b].map(p => ['wake', p.id, child.bornTick]));
   assert.deepEqual([child.character.x, child.character.y], [events()[0].x, events()[0].y]);
   const after = world.population.rngState;
   stepWorld(world, WATCH_TICKS - 1);
@@ -152,12 +159,31 @@ test('光を集めてから子を迎え、動き出した子をしばらく見�
   const watching = resume(world);
   stepWorld(world);
   assert.equal(birthScene(world, a.id), null);
+  assert.ok([a, b].every(p => p.character.action !== 'sleep' && p.character.intent !== 'sleep'));
   assert.equal(events().length, 1);
   assert.equal(world.population.births, 1);
   assert.deepEqual(validateWorld(world), { ok: true });
   assert.deepEqual(stepWorld(straight, until), world);
   assert.deepEqual(stepWorld(gathering, WATCH_TICKS + 1), world);
   assert.deepEqual(stepWorld(watching), world);
+  // 以前は入眠を記録せずに眠りに戻っていたため、行動そのものも追う。
+  for (let i = 0; i < 100; i++) {
+    stepWorld(world);
+    assert.ok([a, b].every(p => p.character.intent !== 'sleep'));
+  }
+  assert.equal(sleepEvents().length, 2);
+});
+
+test('片方の親だけが眠っていた場合は、その親だけに起床を記録する', () => {
+  const w = stepWorld(pair(), DAY - BIRTH_TICKS - 1);
+  const [awake, asleep] = w.characters;
+  const slept = asleep.character.actionTicks;
+  Object.assign(awake.character, { action: 'explore', intent: 'explore', actionTicks: 0 });
+  stepWorld(w);
+  assert.deepEqual(w.population.birth.sleepTicks, [null, slept + 1]);
+  stepWorld(w, BIRTH_TICKS);
+  assert.equal(w.population.births, 1);
+  assert.deepEqual(w.diary.filter(e => e.type === 'wake' && e.tick === w.tick).map(e => e.actorId), [asleep.id]);
 });
 
 test('出産の中断では分配も記録もせず、誕生後に親子が欠けたら見守りだけを終える', () => {
@@ -174,6 +200,8 @@ test('出産の中断では分配も記録もせず、誕生後に親子が欠�
   assert.equal(w.population.births, 0);
   assert.equal(a.restUntil + b.restUntil, 0);
   assert.ok(b.character.energy >= energy && b.character.light >= light - .01);
+  assert.ok([a, b].every(p => p.character.action === 'sleep'));
+  assert.ok(!w.diary.some(e => e.tick === w.tick && e.type === 'wake'));
   assert.ok(!w.diary.some(e => e.type === 'birth'));
   assert.deepEqual(validateWorld(w), { ok: true });
   const child = watching.characters.at(-1);
@@ -182,6 +210,7 @@ test('出産の中断では分配も記録もせず、誕生後に親子が欠�
   assert.equal(watching.population.birth, undefined);
   assert.equal(watching.population.births, 1);
   assert.ok(watching.characters.every(p => p.restUntil > watching.tick));
+  assert.ok(watching.characters.every(p => p.character.action !== 'sleep' && p.character.intent !== 'sleep'));
   assert.deepEqual(validateWorld(watching), { ok: true });
 });
 

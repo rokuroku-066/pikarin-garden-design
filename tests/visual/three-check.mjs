@@ -8,6 +8,7 @@ import { closeFailedContext } from '../support/close-failed-context.js';
 import { waitUntil } from '../support/wait-until.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { WATCH_TICKS } from '../../src/character/birth.js';
 import { captureGardenViews } from './garden-views.mjs';
 import { campfireGarden, checkCampfireView } from './campfire.mjs';
 import { openStoragePage, readGarden, savedWorld, seedGarden } from './saved-garden.mjs';
@@ -187,7 +188,7 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   const garden = createWorld();
   const birth = 2 * TICKS_PER_DAY;
   for (const [tick, name] of [[2791, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
-    [birth + 5, 'birth-joy'], [birth + 16, 'birth-watch'], [7201, 'family']]) {
+    [birth + 5, 'birth-joy'], [birth + 16, 'birth-watch'], [birth + WATCH_TICKS, 'birth-awake'], [7201, 'family']]) {
     while (garden.tick < tick) stepWorld(garden);
     await seedGarden(page, origin, garden);
     await page.goto(origin);
@@ -195,8 +196,9 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
     await click('#watch');
     await screenshot(name);
     if (name.startsWith('birth')) {
-      assert.match(await page.locator('#current-action').textContent(),
-        tick < birth ? /ひかりを集め/ : /3号を見守/);
+      const caption = await page.locator('#current-action').textContent();
+      if (name === 'birth-awake') assert.match(caption, /ひと休み/);
+      else assert.match(caption, tick < birth ? /ひかりを集め/ : /3号を見守/);
       assert.deepEqual(await savedWorld(page), garden);
     }
     const saved = await savedWorld(page);

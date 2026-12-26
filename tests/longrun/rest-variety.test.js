@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG, TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { dayInfo } from '../../src/simulation/time.js';
-import { birthAction } from '../../src/character/birth.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 
-const DURATION = 6 * TICKS_PER_DAY;
+// 雨の多い庭で初産の翌朝まで追い、親がそれぞれの時刻に起きる日も比べる。
+const DURATION = 7 * TICKS_PER_DAY;
 const RESTS = ['sleep', 'shelter', 'sunbathe'];
 const seconds = ticks => ticks * TICK_MS / 1000;
 
@@ -15,8 +15,8 @@ function observeSleep(world, sleeping, nights) {
   const now = dayInfo(world);
   for (const { id, character } of world.characters) {
     const start = sleeping.get(id);
-    // 夜明けの出産と見守りでは、起床時刻までの休息が続く。
-    if (start && birthAction(character.action)) {
+    // 光を集めている間はまだ中断しうる。子を迎えた時点で起床と数える。
+    if (start && character.action === 'giveBirth') {
       assert.ok(world.population.birth.parents.includes(id));
       continue;
     }
@@ -113,7 +113,7 @@ function summarize(samples) {
   return result;
 }
 
-test('3気候・2たねで6日間の全員の眠りと初代の休息後の行き先を調べる', context => {
+test('3気候・2たねで7日間の全員の眠りと初代の休息後の行き先を調べる', context => {
   const samples = [];
   for (const climate of ['mild', 'dry', 'wet']) {
     for (const seed of [DEFAULT_CONFIG.seed, 'wet-rain']) {
