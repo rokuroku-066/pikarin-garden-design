@@ -64,6 +64,36 @@ test('四隅で回り込んでも外の林が主役を遮らず、全景から�
   }
 });
 
+test('遠景は同じ構図で再転送せず、影の範囲が変われば画面外の株も判定し直す', () => {
+  const world = createWorld(), layout = gardenSceneLayout(world);
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
+  const horizon = createHorizon(scene, sun);
+  const setting = { world, layout, focus: layout.figures[0], residents: residentPositions(world, layout) };
+  const frame = { world, ...createCamera()(setting, { watch: true }, 1280, 720) };
+  sun.target.position.set(frame.center.x, 0, frame.center.z);
+  sun.position.set(-30, 20, -30).add(sun.target.position);
+  function draw(radius) {
+    const camera = sun.shadow.camera;
+    Object.assign(camera, { left: -radius, right: radius, top: radius, bottom: -radius });
+    camera.updateProjectionMatrix();
+    horizon(frame);
+    return scene.children.reduce((sum, mesh) => sum + mesh.count, 0);
+  }
+  const wide = draw(95);
+  const original = describeScene(scene);
+  const versions = () => scene.children.map(m => [m.instanceMatrix.version, m.instanceColor.version]);
+  const first = versions();
+  draw(95);
+  assert.deepEqual(versions(), first);
+  const narrow = draw(1);
+  assert.ok(narrow > 0 && narrow < wide);
+  assert.ok(scene.children.every(m => !m.castShadow));
+  assert.ok(draw(7) > narrow, '画面外でも影を落とす株は残す');
+  assert.ok(scene.children.some(m => m.castShadow));
+  draw(95);
+  assert.deepEqual(describeScene(scene), original);
+});
+
 test('奥の林の霧が空とつながり、天気と積雪に応じて色や見通しが変わる', () => {
   const world = createWorld({ season: 'winter' }), scene = new THREE.Scene();
   const sky = createSky(scene);

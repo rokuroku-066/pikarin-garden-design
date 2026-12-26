@@ -118,7 +118,8 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
     markWhole() {
       if (material.userData.wholeCount) material.userData.wholeCount.value = mesh.count;
     },
-    finish() {
+    finish(castShadow = shadow) {
+      mesh.castShadow = castShadow;
       mesh.visible = mesh.count > 0;
       mesh.boundingSphere = null;
       for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {

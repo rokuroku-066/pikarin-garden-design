@@ -314,55 +314,66 @@ export function createCamera() {
 
 export function projectScene(frame, width, height) {
   const { layout, camera, residents, targets, center, pitch, yaw, distance } = frame;
-  const point = new THREE.Vector3();
-  const project = (x, y, z) => {
-    point.set(x, y, z).project(camera);
-    return { x: (1 + point.x) * width / 2, y: (1 - point.y) * height / 2, depth: point.z };
+  // 次の描画でも同じカメラを使うため、クリック判定には表示時の行列を残す。
+  const view = camera.matrixWorldInverse.clone();
+  const projection = camera.projectionMatrix.clone();
+  const rayCamera = {
+    isPerspectiveCamera: camera.isPerspectiveCamera,
+    matrixWorld: camera.matrixWorld.clone(),
+    projectionMatrixInverse: camera.projectionMatrixInverse.clone(),
   };
-  const objects = targets.filter(target => {
-    point.set(target.x, target.y, target.z).applyMatrix4(camera.matrixWorldInverse);
-    return -point.z >= distance * .56 || target.y < .3;
-  }).map(target => {
-    const pixel = project(target.x, target.y, target.z);
-    return { ...pixel, tile: target.tile, radius: radiusAt(target, target.radius) };
-  });
-  function radiusAt(p, radius) {
-    point.set(p.x, p.y, p.z).applyMatrix4(camera.matrixWorldInverse);
-    return radius * height * camera.projectionMatrix.elements[5] / (-2 * point.z);
+  const point = new THREE.Vector3();
+  function screenPoint(point) {
+    point.applyMatrix4(projection);
+    return { x: (1 + point.x) * width / 2, y: (1 - point.y) * height / 2, depth: point.z };
   }
+  const radiusAt = (z, radius) => radius * height * projection.elements[5] / (-2 * z);
   const figures = residents.map(({ figure, actor, size, seated, x, z }) => {
     const sleep = actor.character.action === 'sleep' && !figure.pose?.moving;
     const y = size * (sleep ? .32 : seated ? .397 : .5);
-    const pixel = project(x, y, z);
-    const r = radiusAt({ x, y, z }, size * .55);
+    point.set(x, y, z).applyMatrix4(view);
+    const r = radiusAt(point.z, size * .55);
+    const pixel = screenPoint(point);
     const halfHeight = r * (sleep ? .77 : seated ? .86 : 1);
     const bounds = { left: pixel.x - r, top: pixel.y - halfHeight, width: 2 * r, height: 2 * halfHeight };
     const tile = { x: actor.character.x, y: actor.character.y };
     return { ...figure, bounds, tile, screen: pixel };
   }).filter(f => f.screen.depth >= -1 && f.screen.depth <= 1);
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const ray = new THREE.Raycaster();
   function pick(x, y) {
     const hits = figures.filter(f => Math.hypot((x - f.screen.x) / f.bounds.width,
       (y - f.screen.y) / f.bounds.height) <= .51).sort((a, b) => a.screen.depth - b.screen.depth);
     if (hits.length) return { actor: true, actorIds: hits.map(f => f.id), tile: hits[0].tile };
-    const hit = objects.filter(o => o.depth >= -1 && o.depth <= 1 && Math.hypot(x - o.x, y - o.y) <= o.radius)
-      .sort((a, b) => a.depth - b.depth)[0];
+    // 枝先や花の投影は住人以外を押したときだけ。深さが同じなら先に登録した対象を選ぶ。
+    let hit, depth = Infinity;
+    for (const target of targets) {
+      point.copy(target).applyMatrix4(view);
+      if (-point.z < distance * .56 && target.y >= .3) continue;
+      const radius = radiusAt(point.z, target.radius);
+      const pixel = screenPoint(point);
+      if (pixel.depth < -1 || pixel.depth > 1 || pixel.depth >= depth) continue;
+      if (Math.hypot(x - pixel.x, y - pixel.y) <= radius) {
+        hit = target;
+        depth = pixel.depth;
+      }
+    }
     if (hit) return { tile: hit.tile };
-    ray.setFromCamera({ x: x * 2 / width - 1, y: 1 - y * 2 / height }, camera);
+    const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera({ x: x * 2 / width - 1, y: 1 - y * 2 / height }, rayCamera);
     if (!ray.ray.intersectPlane(ground, point)) return {};
     const tx = Math.floor(point.x), ty = Math.floor(point.z);
     if (tx >= 0 && tx < layout.width && ty >= 0 && ty < layout.height) return { tile: { x: tx, y: ty } };
     return {};
   }
-  const step = 2 * distance / (height * camera.projectionMatrix.elements[5]);
+  const step = 2 * distance / (height * projection.elements[5]);
   function pan(dx, dy) {
     const forward = dy / Math.sin(pitch);
     return { x: clamp(center.x - .5 - (Math.cos(yaw) * dx + Math.sin(yaw) * forward) * step, 0, layout.width - 1),
       y: clamp(center.z - .5 - (Math.cos(yaw) * forward - Math.sin(yaw) * dx) * step, 0, layout.height - 1) };
   }
   function tileBox(tile) {
-    const points = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([dx, dz]) => project(tile.x + dx, .03, tile.y + dz));
+    const points = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([dx, dz]) =>
+      screenPoint(point.set(tile.x + dx, .03, tile.y + dz).applyMatrix4(view)));
     const xs = points.map(p => p.x), ys = points.map(p => p.y);
     return { points, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   }

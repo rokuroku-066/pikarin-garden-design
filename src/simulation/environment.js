@@ -6,7 +6,7 @@ import { growLandmark, isSnowing } from './seasons.js';
 import { distance, fixtureAt, reachableIndices, tileAt, tileIndex } from './spatial.js';
 import { updateGarden } from './ecology.js';
 import { initialHeritage, inheritHeritage, heritageWater, traitValue, addGroundMaterial } from './heritage.js';
-import { bushCoverAt, bushCrowdsPoint } from './bushes.js';
+import { bushCoverMap, bushCrowdsPoint } from './bushes.js';
 import { leaveDeadwood, updateDeadwood } from './deadwood.js';
 import { distanceToHome, residents } from './actors.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
@@ -100,18 +100,19 @@ export function updateEnvironment(world) {
   updateHydrology(world);
   const light = daylight(world);
   const season = seasonInfo(world);
-  for (const [index, tile] of world.tiles.entries()) {
+  const baseline = { mild: 0.42, dry: 0.23, wet: 0.59 }[world.config.climate];
+  const cover = bushCoverMap(world);
+  for (let index = 0; index < world.tiles.length; index++) {
+    const tile = world.tiles[index];
     if (tile.terrain === 'water') continue;
-    const baseline = { mild: 0.42, dry: 0.23, wet: 0.59 }[world.config.climate];
     const target = clamp(baseline + (tile.shore ? 0.22 : 0) + (world.weather === 'rain'
       ? 0.29 : 0)
       + tile.shallow * 0.2
       + tile.shade * 0.06 + tile.puddle * 0.08 - light * 0.07 - (season.temperature - 17) * 0.002);
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
     tile.wear = clamp(tile.wear - 0.0008 * (0.4 + tile.moisture));
-    const cover = bushCoverAt(world, index % world.width, Math.floor(index / world.width));
     const capacity = clamp((0.25 + tile.fertility * 0.75) * (1 - tile.shade * 0.7) * (1 - tile.wear)
-      * (1 - cover * 0.35) * (1 - tile.shallow * 0.75));
+      * (1 - cover[index] * 0.35) * (1 - tile.shallow * 0.75));
     tile.grass = clamp(tile.grass + (capacity * (0.65 + season.foliage * 0.35) - tile.grass)
       * 0.012 * tile.moisture * season.growthFactor);
     tile.fertility = clamp(tile.fertility + 0.000015 * tile.moisture);

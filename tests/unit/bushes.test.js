@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { initializeBushes, updateBushes, bushCoverAt, bushCrowdsPoint } from '../../src/simulation/bushes.js';
-import { distance, isWalkable, tileAt } from '../../src/simulation/spatial.js';
+import { initializeBushes, updateBushes, bushCoverMap, bushCrowdsPoint } from '../../src/simulation/bushes.js';
+import { distance, isWalkable, tileAt, tileIndex } from '../../src/simulation/spatial.js';
 import { randomInt } from '../../src/core/random.js';
 import { MAX_BUSHES } from '../../src/core/config.js';
 
@@ -255,23 +255,46 @@ test('種は不適地に定着せず、株も種もない世界へ暦や初期�
   assert.equal(world.stats.bushesSeeded, 0);
 });
 
+test('茂みの被覆は地図端や株の重なり、蓄え切れを含めて各マスで全株を調べた値と一致する', () => {
+  const world = nursery();
+  world.bushes = [
+    { ...bush(0, 0, 0), growth: 1, vitality: 1 },
+    bush(1, 1, 0),
+    bush(2, world.width - 1, world.height - 1),
+    { ...bush(3, 5, 5), reserve: 0 },
+    { ...bush(4, 9, 7), growth: 2 / 3 },
+  ];
+  const cover = bushCoverMap(world);
+  for (let y = 0; y < world.height; y++) for (let x = 0; x < world.width; x++) {
+    let expected = 0;
+    for (const plant of world.bushes) {
+      if (plant.reserve <= 0) continue;
+      const extent = 1 + plant.growth * 1.5;
+      expected += Math.max(0, 1 - distance(plant, { x, y }) / extent) * plant.growth * plant.vitality;
+    }
+    assert.equal(cover[tileIndex(world, x, y)], Math.min(1, expected), `${x}, ${y}`);
+  }
+});
+
 test('被覆と木への競合範囲は衰弱で縮み、地形・通行・世界乱数を変更しない', () => {
   const world = nursery();
   const plant = world.bushes[0];
   Object.assign(plant, { growth: 0.8, vitality: 1 });
   const before = structuredClone(world);
-  assert.equal(bushCoverAt(world, 10, 10), 0.8);
-  assert.ok(bushCoverAt(world, 12, 10) > 0);
-  assert.equal(bushCoverAt(world, 13, 10), 0);
+  const cover = bushCoverMap(world);
+  const root = tileIndex(world, 10, 10);
+  assert.equal(cover[root], 0.8);
+  assert.ok(cover[root + 2] > 0);
+  assert.equal(cover[root + 3], 0);
   assert.equal(bushCrowdsPoint(world, { x: 12, y: 10 }), true);
   assert.equal(isWalkable(world, 10, 10), true);
   assert.deepEqual(world, before);
   Object.assign(plant, { growth: 0.1, vitality: 0.1 });
-  assert.ok(bushCoverAt(world, 10, 10) < 0.02);
+  assert.ok(bushCoverMap(world)[root] < 0.02);
   assert.equal(bushCrowdsPoint(world, { x: 12, y: 10 }), false);
   assert.equal(bushCrowdsPoint(world, { x: 10, y: 10 }), true);
   plant.reserve = 0;
-  assert.equal(bushCoverAt(world, 10, 10), 0);
+  assert.equal(bushCoverMap(world)[root], 0);
   assert.equal(bushCrowdsPoint(world, { x: 10, y: 10 }), false);
 });
 

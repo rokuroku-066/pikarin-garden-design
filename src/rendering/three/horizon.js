@@ -80,12 +80,15 @@ function plant(scene, tall) {
   canopy.computeVertexNormals();
   const branches = batch(scene, stems, new THREE.MeshLambertMaterial(), 256);
   const leaf = batch(scene, canopy, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 256);
+  stems.computeBoundingSphere();
+  canopy.computeBoundingSphere();
+  const bounds = stems.boundingSphere.clone().union(canopy.boundingSphere);
   let radius = 0, height = 0;
   for (const vertices of [wood, leaves]) for (let i = 0; i < vertices.length; i += 3) {
     radius = Math.max(radius, Math.hypot(vertices[i], vertices[i + 2]));
     height = Math.max(height, vertices[i + 1]);
   }
-  return { branches, leaf, radius, height };
+  return { branches, leaf, radius, height, bounds, castsShadow: false };
 }
 
 // 庭の四辺を囲む格子から株元をずらし、角でも林の密度が変わらないようにする。
@@ -114,13 +117,32 @@ function woodland(width, height, trees, bushes) {
 
 export function createHorizon(scene, sun) {
   const trees = plant(scene, true), bushes = plant(scene, false);
-  const parts = [trees.branches, trees.leaf, bushes.branches, bushes.leaf];
+  const groups = [trees, bushes];
   const palette = [new THREE.Color(), new THREE.Color()], color = new THREE.Color(), scale = point();
   const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), bounds = new THREE.Sphere();
+  const lastView = new THREE.Matrix4(), lastShadow = new THREE.Matrix4();
   const shadow = point();
-  let plants;
+  let plants, last;
   return ({ world, camera, center, yaw, pitch }) => {
-    for (const part of parts) part.clear();
+    if (!camera.isOrthographicCamera) {
+      // 影用のカメラは描画時に更新されるため、株を選ぶ前にも今回の光源に合わせる。
+      sun.updateMatrixWorld();
+      sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      // 同じ時刻・構図で手足や草だけが動く間は林の行列と色を再転送しない。
+      if (last?.world === world && last.tick === world.tick && last.snow === world.seasons.snow
+        && last.x === center.x && last.z === center.z && last.yaw === yaw && last.pitch === pitch
+        && lastView.equals(matrix) && lastShadow.equals(sun.shadow.matrix)) return;
+      last = { world, tick: world.tick, snow: world.seasons.snow, x: center.x, z: center.z, yaw, pitch };
+      lastView.copy(matrix);
+      lastShadow.copy(sun.shadow.matrix);
+    } else last = null;
+    for (const group of groups) {
+      group.castsShadow = false;
+      group.branches.clear();
+      group.leaf.clear();
+    }
     if (!camera.isOrthographicCamera) {
       plants ??= woodland(world.width, world.height, trees, bushes);
       const season = seasonInfo(world);
@@ -128,7 +150,8 @@ export function createHorizon(scene, sun) {
         tint.copy(foliage[season.index][i]).lerp(foliage[(season.index + 1) % 4][i], seasonBlend(season.progress));
         tint.lerp(snow, world.seasons.snow * (.27 + i * .45));
       }
-      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      frustum.setFromProjectionMatrix(matrix);
+      const shadowView = sun.shadow.getFrustum();
       shadow.subVectors(sun.target.position, sun.position);
       shadow.divideScalar(-shadow.y).setY(0);
       const shadowLength = shadow.length();
@@ -150,11 +173,18 @@ export function createHorizon(scene, sun) {
         const visible = THREE.MathUtils.smoothstep(clearance, .3, 1.4 + radius * .6);
         if (!visible) continue;
         scale.copy(plant.scale).multiplyScalar(visible);
+        // 実際の幹と葉を囲む球で、画面にも影の範囲にも入らない株だけを除く。
+        bounds.copy(group.bounds).applyMatrix4(matrix.compose(root, turn, scale));
+        if (shadowView.intersectsSphere(bounds)) group.castsShadow = true;
+        else if (!frustum.intersectsSphere(bounds)) continue;
         group.branches.add(root, turn, scale, plant.bark, light);
         color.lerpColors(palette[0], palette[1], tone);
         group.leaf.add(root, turn, scale, color, light);
       }
     }
-    for (const part of parts) part.finish();
+    for (const group of groups) {
+      group.branches.finish(group.castsShadow);
+      group.leaf.finish(group.castsShadow);
+    }
   };
 }
