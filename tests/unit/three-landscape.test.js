@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld } from '../../src/simulation/world.js';
+import { seasonInfo } from '../../src/simulation/time.js';
+import { treeAppearance } from '../../src/rendering/tree-appearance.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
-import { createCamera, mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
+import { createCamera, mapCamera, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
 import { createGround } from '../../src/rendering/three/ground.js';
 import { createGroundDetails } from '../../src/rendering/three/meadow-details.js';
 import { createHorizon } from '../../src/rendering/three/horizon.js';
 import { createSky, skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
+import { createPlantParts } from '../../src/rendering/three/botany.js';
+import { orchard } from '../../src/rendering/three/orchard.js';
 import { nestLanterns } from '../../src/rendering/three/homes.js';
 import { guestPosition } from '../../src/rendering/three/wildlife.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
@@ -228,6 +232,98 @@ test('小花は足元から手元の高さに咲き、成木の主枝は成体�
     assert.ok(branchTips(sapling)[0].y < height());
     assert.ok(branch.y > 1.9 * adult && branch.y < 2.5 * adult);
     assert.equal(branchTips({ ...mature, giant: 1 })[0].y, 2 * branch.y);
+  }
+});
+
+test('親子は同じ樹形と季節色を持ち、受け継いだ背丈・広がり・葉幅で房が変わる', () => {
+  const world = createWorld(), season = seasonInfo(world);
+  const parent = world.trees[0], form = treeAppearance(parent, season);
+  const child = { ...world.trees[1], heritage: { ...parent.heritage, generation: 1 } };
+  assert.deepEqual(treeAppearance(child, season), form);
+  for (const [trait, key] of [['height', 'rise'], ['branchSpread', 'spread'], ['leafWidth', 'leafWidth']]) {
+    child.heritage[trait] = 1;
+    assert.ok(treeAppearance(child, season)[key] > form[key]);
+  }
+  const colors = [0, 1, 2, 3].map(index => treeAppearance(parent, { index, progress: 0 }).light);
+  assert.equal(new Set(colors).size, 4);
+  assert.equal(treeAppearance(parent, { index: 3, progress: 1 }).light, colors[0]);
+});
+
+test('同じ主枝から七つの樹形が育ち、葉の房を選べて全景にしても実と枝先が動かない', t => {
+  const world = createWorld(), grove = createGrove(new THREE.Scene());
+  t.after(grove.dispose);
+  const tree = world.trees[0], { x, y } = tree;
+  Object.assign(tree, { growth: 1, fruit: 3.4 });
+  for (const branch of tree.branches) branch.length = 1;
+  world.trees = [tree];
+  const layout = gardenSceneLayout(world), center = { x: x + .5, z: y + .5 };
+  const camera = new THREE.PerspectiveCamera(45, 1.6, .1, 100);
+  camera.position.set(center.x, 3, center.z + 9);
+  camera.lookAt(center.x, 3, center.z);
+  camera.updateMatrixWorld();
+  const tips = branchTips(tree);
+  function draw(view) {
+    const frame = { world, layout, center, camera: view, range: 16, distance: 9, residents: [], targets: [] };
+    grove.update(frame);
+    return frame.targets.filter(p => p.tile.x === x && p.tile.y === y);
+  }
+  const colors = new Set();
+  const kinds = ['apple', 'zelkova', 'birch', 'willow', 'yew', 'oak', 'rowan'];
+  const shapes = kinds.map((kind, family) => {
+    tree.heritage.family = family;
+    world.tick++;
+    const before = structuredClone(world);
+    const appearance = treeAppearance(tree, seasonInfo(world));
+    assert.equal(appearance.kind, kind);
+    colors.add(appearance.light);
+    const targets = draw(camera);
+    const top = targets.reduce((a, b) => a.y > b.y ? a : b);
+    const width = Math.max(...targets.map(p => Math.abs(p.x - center.x)));
+    const view = projectScene({ camera, layout, targets, residents: [], distance: 9 }, 1280, 800);
+    const pixel = new THREE.Vector3().copy(top).project(camera);
+    assert.deepEqual(view.pick((1 + pixel.x) * 640, (1 - pixel.y) * 400).tile, { x, y });
+    assert.deepEqual(draw(mapCamera(layout)), targets);
+    assert.deepEqual(branchTips(tree), tips);
+    assert.deepEqual(world, before);
+    return { top: top.y, width };
+  });
+  const [apple, zelkova, birch, willow, yew, oak, rowan] = shapes;
+  assert.equal(colors.size, kinds.length);
+  assert.ok(birch.top > rowan.top && rowan.top > apple.top && yew.top > willow.top);
+  assert.ok(zelkova.width > apple.width && oak.width > birch.width);
+  world.trees = [];
+  world.tick++;
+  assert.deepEqual(draw(camera), []);
+});
+
+test('冬もイチイは葉を保ち、落葉や遠景の簡略化で子枝や実の位置を変えない', t => {
+  const scene = new THREE.Scene(), parts = createPlantParts(scene);
+  t.after(parts.dispose);
+  const tree = createWorld().trees[0];
+  Object.assign(tree, { growth: 1, vitality: 1, fruit: 3.3 });
+  for (const branch of tree.branches) branch.length = 1;
+  tree.branches.push({ parent: 0, direction: 2, length: .55 });
+  function draw(index, detail = 1) {
+    const targets = [];
+    parts.clear();
+    orchard(parts, tree, { index, progress: 0, foliage: index === 3 ? .48 : 1 }, 0,
+      (_, p) => targets.push(p), detail, false, []);
+    parts.finish();
+    for (const tip of branchTips(tree)) assert.ok(targets.some(p => p.equals(tip)));
+    const triangles = scene.children.reduce((sum, mesh) => sum + mesh.count * mesh.geometry.index.count / 3, 0);
+    return { targets, triangles };
+  }
+  for (const family of [0, 3, 4]) {
+    tree.heritage.family = family;
+    const before = structuredClone(tree);
+    const summer = draw(1), winter = draw(3), distant = draw(1, .21);
+    if (family === 4) assert.equal(winter.triangles, summer.triangles);
+    else assert.ok(winter.triangles < summer.triangles);
+    assert.ok(distant.triangles < summer.triangles);
+    assert.deepEqual(winter.targets, summer.targets);
+    assert.deepEqual(distant.targets, summer.targets);
+    assert.deepEqual(draw(1), summer);
+    assert.deepEqual(tree, before);
   }
 });
 
