@@ -57,14 +57,16 @@ function posture(frame, resident, umbrella) {
   if (basking) expression = 'grin';
 
   const glance = c.inspectKind === 'flower' && c.action === 'inspect' && world.flowers.find(f => f.id === c.inspectFlowerId);
-  const subject = sharing?.flower || glance || (c.action === 'chop' && c.cutTarget)
+  const subject = sharing?.flower || glance || resident.fruitTree || (c.action === 'chop' && c.cutTarget)
     || (c.action === 'gather' && c.gatherTarget) || shelter?.target;
   const facing = moving ? figure.pose.facing : outing?.facing || shelter?.facing || mealPose(view)?.facing || c.facing;
   let yaw = directions[facing] ?? 0;
   if (!moving) {
     if (petting || figure.wave || figure.familySunbath || cheering || asleep || basking || view.treasures?.viewing) yaw = 0;
     else if (partner) yaw = Math.atan2(partner.x - x, partner.z - z);
-    else if (subject && (subject.x !== c.x || subject.y !== c.y)) yaw = Math.atan2(subject.x + .5 - x, subject.y + .5 - z);
+    else if (subject && (resident.fruitTree || subject.x !== c.x || subject.y !== c.y)) {
+      yaw = Math.atan2(subject.x + .5 - x, subject.y + .5 - z);
+    }
     else if (social.response && !c.carrying) yaw = 0;
   }
   const shaking = shelter?.kind === 'shake' || c.action === 'shake';
@@ -116,7 +118,8 @@ function animate(rig, frame, state) {
   head.scale.set(.447, radius, asleep ? .472 : .441);
   head.position.set(0, radius + (asleep ? -.04 : .102), (bow + lean) * .058);
   const lookDown = !moving && inspecting;
-  const sunward = !moving && (c.action === 'sunbathe' || outing?.kind === 'sky');
+  const picking = !moving && !!resident.fruitTree;
+  const sunward = !moving && (c.action === 'sunbathe' || outing?.kind === 'sky' || picking);
   head.rotation.x = asleep ? -.09 : sunward ? -.41 : (lookDown ? .08 : -.201) + (bow + lean) * .48 + breath * .022;
   head.rotation.y = -(sharing ? .125 : .28) * Math.sin(root.rotation.y);
   head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
@@ -172,6 +175,12 @@ function animate(rig, frame, state) {
       tx += .097 * spread;
       ty += (.32 + .035 * breath) * spread;
       tz += .097 * spread;
+    } else if (picking) {
+      const reach = reduced ? 1 : Math.sin(Math.PI * Math.min(1, c.actionTicks / 12));
+      ax = .28; ay = .43; az = .23;
+      // 手前の腕は口元の下で幹を支え、奥の手を枝に向ける。
+      const support = side === -Math.sign(Math.sin(root.rotation.y));
+      tx = .18; ty = .36 + (support ? .21 : .46) * reach; tz = .59;
     } else if (lean) {
       ax = .248; az = .19;
       tx = .278; ty += lean * (c.gatherSource === 'tree' ? .35 : -.143); tz = .48;

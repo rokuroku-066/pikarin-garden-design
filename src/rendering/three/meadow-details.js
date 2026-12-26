@@ -9,6 +9,7 @@ import { visiblePlume } from '../plumes.js';
 import { lilyPad } from '../lily-pads.js';
 import { hash } from '../pixels.js';
 import { batch, fraction, point, radial, tau } from './botany.js';
+import { nestFootprint } from './homes.js';
 
 // 中央に折り目をつけ、先端がわずかにくぼむ丸い小葉。軸から三方向へ開く。
 function leaflet() {
@@ -30,6 +31,25 @@ function leaflet() {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// 傘の上半分は丸く残し、軸につながる裏側を薄く淡い色にする。
+function mushroomCap() {
+  const geometry = new THREE.SphereGeometry(1, 18, 12);
+  const { position } = geometry.attributes;
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y < 0) {
+      position.setY(i, .14 * y);
+      colors.push(.94, .67, .39);
+    } else {
+      colors.push(.52 + .42 * y, .039 + .088 * y, .022 + .045 * y);
+    }
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -98,7 +118,10 @@ function parts(scene, clock, grain) {
   disk.computeVertexNormals();
   const pad = batch(scene, disk, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42 }), 64, false);
   const grains = batch(scene, new THREE.SphereGeometry(1, 5, 3), lit(), 128, false);
-  const batches = [seed, stick, pad, grains, leaf, dew, stones];
+  const caps = batch(scene, mushroomCap(), new THREE.MeshPhongMaterial({
+    vertexColors: true, specular: 0x624136, shininess: 26,
+  }), 64);
+  const batches = [seed, stick, pad, grains, leaf, dew, stones, caps];
   const rotation = new THREE.Quaternion(), euler = new THREE.Euler();
   const size = point(), delta = point(), middle = point(), up = point(0, 1, 0);
   const tilt = (yaw, rise = 0) => rotation.setFromEuler(euler.set(-rise, yaw, 0, 'YXZ'));
@@ -111,6 +134,9 @@ function parts(scene, clock, grain) {
     },
     drop(p, r) {
       dew.add(p, tilt(0), size.set(r, r * .89, r), 0xaad3c6);
+    },
+    cap(p, radius, height, tint) {
+      caps.add(p, tilt(0), size.set(radius, height, radius), tint);
     },
     stone(p, color, radius, yaw) {
       stones.add(p, tilt(yaw, Math.sin(yaw) * .11),
@@ -258,22 +284,60 @@ function tracks(parts, cell, tick, snow, x, z, h) {
   }
 }
 
-function undergrowth(parts, world, near) {
+function undergrowth(parts, world, near, seed, nests) {
+  // 庭の端から端まで宝物を数え直さず、近くに下草のある寝床だけ一度調べる。
+  const beds = new Map();
+  function covered(p, width) {
+    for (const nest of nests) {
+      const dx = p.x - nest.x - .5, dz = p.z - nest.y - .5;
+      if (Math.abs(dx) > 2.3 || Math.abs(dz) > 2.3) continue;
+      if (!beds.has(nest)) beds.set(nest, nestFootprint(world, nest, world.abandonedNests.includes(nest)));
+      const { leaves, twigs, radius, spread, depth, shelves } = beds.get(nest);
+      if ((leaves || twigs) && (dx / (radius * spread + width)) ** 2 + (dz / (radius * depth + width)) ** 2 < 1) return true;
+      for (const { foot, radius } of shelves) {
+        if ((p.x - foot.x) ** 2 + (p.z - foot.z) ** 2 < (radius + width) ** 2) return true;
+      }
+    }
+    return false;
+  }
   for (const patch of world.landscape.patches) {
     const x = patch.index % world.width + .5;
     const z = Math.floor(patch.index / world.width) + .5;
     if (!near(x, z)) continue;
-    const p = point(x, 0, z);
+    // 株の順番や生えた日によらず、元のマス内で位置と姿を固定する。
+    const variation = field => fraction(seed, patch.index, field);
+    const yaw = variation(0) * tau;
+    const scale = .68 + .42 * variation(4);
     if (patch.kind === 'grass') {
+      const p = point(x + (variation(2) - .5) * .32, 0, z + (variation(1) - .5) * .32);
+      if (covered(p, .28 * scale)) continue;
+      const length = .21 * scale;
       for (let k = 0; k < 7; k++) {
-        const yaw = k * 2.4;
-        parts.oval(radial(p, yaw, .135, .14), k % 2 ? 0x357666 : 0x5fa65a, .067, .022, .216, yaw, .85);
+        const angle = yaw + k * 2.4;
+        const rise = .75 + .42 * variation(5 + k);
+        const out = length * Math.cos(rise), up = length * Math.sin(rise);
+        parts.oval(radial(p, angle, .86 * out, .86 * up), k % 2 ? 0x357666 : 0x5fa65a,
+          .067 * scale, .022 * scale, length, angle, rise);
+        if (k === 1 && patch.water > .04) {
+          const drop = radial(p, angle, 1.69 * out, 1.69 * up + .04 * scale);
+          parts.oval(drop, 0xa0e6f5, .047 * scale, .055 * scale, .047 * scale);
+        }
       }
-      if (patch.water > .04) parts.oval(radial(p, 2.4, .23, .29), 0xa0e6f5, .047, .055, .047);
     } else {
-      parts.twig(p, point(x, .217, z), 0xffdfa0, .068);
-      parts.oval(point(x, .23, z), 0xb84a2d, .199, .128, .199);
-      parts.oval(point(x + .08, .339, z), 0xffe7ce, .038, .018, .042);
+      const p = point(x + (variation(2) - .5) * .44, -.035, z + (variation(1) - .5) * .44);
+      const cap = radial(p, yaw, .045 * scale, .035 + (.15 + .07 * variation(3)) * scale);
+      const radius = .203 * scale, height = (.12 + .07 * variation(6)) * scale;
+      if (covered(cap, radius)) continue;
+      parts.twig(p, cap, 0xffdfa0, .069 * scale);
+      parts.cap(cap, radius, height, [0xffeee0, 0xffccca, 0xe6cbe5][Math.floor(3 * variation(5))]);
+      // 斑点は傘の楕円面に沿わせ、傘の大きさが変わっても浮かせない。
+      for (let k = 0; k < 4; k++) {
+        const angle = yaw + k * 2.4;
+        const r = .22 + k * .19;
+        const spot = radial(cap, angle, r * radius, Math.sqrt(1 - r * r) * height);
+        const size = (.023 + .018 * variation(7 + k)) * scale;
+        parts.oval(spot, 0xffebcf, size, .012 * scale, size, angle, -Math.asin(r));
+      }
     }
   }
   for (const { x, y } of world.landscape.buried) {
@@ -342,7 +406,7 @@ export function createGroundDetails(scene, clock, grain) {
         else plume(p, root, h, cell.plume, map);
       }
     }
-    undergrowth(p, world, near);
+    undergrowth(p, world, near, seed, nests);
     p.finish();
   }
   return { update, dispose: p.dispose };

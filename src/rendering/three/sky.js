@@ -149,6 +149,7 @@ export function createSky(scene) {
     } else heart.intensity = 0;
     hand.intensity = 0;
     if (frame.gift) {
+      hand.color.set(0xff9329);
       const { origin, flower, strength } = frame.gift;
       hand.position.copy(origin).lerp(flower, .19);
       hand.position.y += .19;
@@ -156,6 +157,12 @@ export function createSky(scene) {
       heart.position.lerp(flower, .84 * strength);
       heart.position.z += .23 * strength;
       heart.intensity = THREE.MathUtils.lerp(heart.intensity, 1.35, strength);
+    } else if (frame.watchedGuest) {
+      // 夜の紹介では、手元用の光源をカメラ側からの淡い補助光に使う。
+      const { x, y, z } = frame.watchedGuest;
+      hand.position.set(x, y + .86, z).lerp(camera.position, .15);
+      hand.color.set(0xcfe6ff);
+      hand.intensity = 1.68 * (1 - day);
     }
     const dusk = arc > 0 ? 1 - THREE.MathUtils.smoothstep(altitude, .01, .29) : 0;
     scene.background.set(0x12243c).lerp(tint.set(0xaecbd4).lerp(new THREE.Color(0xffe6c2), warmth * .63),

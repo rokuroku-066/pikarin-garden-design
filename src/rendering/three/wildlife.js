@@ -7,6 +7,17 @@ import { flyingSeedPosition } from '../emergence.js';
 import { pondFish } from '../fish.js';
 import { branchTips, flowerTip } from './grove.js';
 
+// 自動観察の遮蔽判定も、行き先ではなく跳躍中の位置を使う。
+export function guestPosition(world, time) {
+  const g = world.outings.guest;
+  if (!g) return;
+  const t = time ? clamp((world.tick - g.moved) / (g.kind === 'snail' ? 40 : 5)) : 1;
+  const x = .5 + g.from.x + (g.x - g.from.x) * t;
+  const z = .5 + g.from.y + (g.y - g.from.y) * t;
+  const y = g.kind === 'snail' ? 0 : Math.sin(t * Math.PI) * (g.kind === 'frog' ? .46 : .19);
+  return { x, y, z };
+}
+
 // 羽・尾・実も同じ曲面を変形してまとめて描く。個体の移動先は世界側で確定している。
 export function createWildlife(scene) {
   const bodies = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 9),
@@ -26,13 +37,15 @@ export function createWildlife(scene) {
     bodies.setMatrixAt(bodies.count++, pose.matrix);
   }
 
-  function visitor({ world, time }) {
+  function eye(x, y, z) {
+    part(0x24191a, x, y, z, .045, .056, .04);
+    part(0xfff9df, x - .012, y + .019, z + .034, .014, .014, .012);
+  }
+
+  function visitor({ world, guest }) {
     const g = world.outings.guest;
     if (!g) return;
-    const t = time ? clamp((world.tick - g.moved) / (g.kind === 'snail' ? 40 : 5)) : 1;
-    const x = .5 + g.from.x + (g.x - g.from.x) * t;
-    const z = .5 + g.from.y + (g.y - g.from.y) * t;
-    const y = g.kind === 'snail' ? 0 : Math.sin(t * Math.PI) * (g.kind === 'frog' ? .46 : .19);
+    const { x, y, z } = guest;
     const s = g.x < g.from.x ? -1 : 1;
     if (g.kind === 'snail') {
       part(0xb5a38b, x, .105, z, .42, .105, .14);
@@ -44,7 +57,7 @@ export function createWildlife(scene) {
       }
       for (const side of [-1, 1]) {
         part(0xc7b794, x + s * .32, .25, z + side * .07, .023, .14, .023, -.28 * s);
-        part(0x251823, x + s * .36, .38, z + side * .07, .037, .037, .037);
+        eye(x + s * .36, .38, z + side * .07);
       }
       return;
     }
@@ -52,10 +65,11 @@ export function createWildlife(scene) {
     const coat = frog ? 0x79ac3c : 0xbd5b24;
     const top = y + (frog ? .38 : .6);
     if (!frog) {
-      for (let i = 0; i < 12; i++) {
-        const a = i / 11 * Math.PI;
-        part(0xaf501e, x - s * (.26 + .33 * Math.sin(a)), y + .52 - .35 * Math.cos(a),
-          z, .14, .19, .14, s * a);
+      for (let i = 0; i <= 18; i++) {
+        const t = i / 18, a = t * Math.PI;
+        const r = .093 + .122 * Math.sin(a * .93);
+        part(i >= 16 ? 0xe5a66b : 0xb55020, x - s * (.26 + .33 * Math.sin(a)), y + .52 - .35 * Math.cos(a),
+          z, r, r * 1.12, r, s * a);
       }
       if (world.landscape.carry) part(0xf05c26, x + s * .4, y + .33, z + .09, .15, .15, .15);
     }
@@ -63,12 +77,17 @@ export function createWildlife(scene) {
     part(0xffe7b0, x + s * .07, y + .25, z + .09, .245, .185, .154);
     part(coat, x + s * .18, top, z, .27, frog ? .18 : .24, .225);
     for (const sign of [-1, 1]) {
-      const eye = x + s * .22 + sign * .125;
-      if (frog) part(coat, eye, top + .12, z + .105, .105, .122, .11);
-      else part(coat, eye - s * .075, top + .185, z, .072, .147, .062);
-      part(0x20191a, eye, top + (frog ? .13 : .023), z + .198, .042, .055, .04);
+      const ex = x + s * .22 + sign * .125;
+      if (frog) part(coat, ex, top + .12, z + .105, .105, .122, .11);
+      else {
+        part(coat, ex - s * .075, top + .185, z, .072, .147, .062);
+        part(0xffd19a, ex - s * .075, top + .228, z + .046, .042, .064, .019);
+        part(0xffd99b, x + s * .22 + sign * .044, top - .06, z + .196, .077, .062, .05);
+      }
+      eye(ex, top + (frog ? .13 : .023), z + .198);
       part(coat, x + sign * .18, y + .1, z + .07, .15, .09, .19);
     }
+    if (!frog) part(0x48251b, x + s * .22, top - .025, z + .24, .04, .029, .024);
   }
 
   function birds({ world, time, grove }) {

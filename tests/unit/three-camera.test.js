@@ -139,6 +139,31 @@ test('雨宿りでは幹と南の花をよけ、雨がやんでも足元が飛�
   assert.deepEqual(foot(residentPositions(world, layout)[0]), root);
 });
 
+test('実を採るときは幹の脇の陸に立ち、採取終了や木の消失で足元を戻す', () => {
+  for (const [intent, side] of [['forage', 1], ['stockForage', -1]]) {
+    const world = createWorld(), c = world.character;
+    const { x, y } = c;
+    Object.assign(c, { action: intent, intent, target: { x, y } });
+    Object.assign(world.trees[0], { x, y, growth: 1, fruit: 2 });
+    world.flowers.length = 0;
+    world.tiles[y * world.width + x + side].terrain = 'land';
+    world.tiles[y * world.width + x - side].terrain = 'water';
+    const before = structuredClone(world);
+    const layout = gardenSceneLayout(world);
+    const picking = residentPositions(world, layout);
+    const gap = r => (r.x - x - .5) * side;
+    assert.ok(gap(picking[0]) > .9);
+    assert.equal(mapLayout(world, layout, {}).figures[0].point.x, picking[0].x * layout.tile);
+    assert.deepEqual(world, before);
+    if (intent === 'forage') Object.assign(c, { action: 'rest', intent: null, target: null });
+    else world.trees.shift();
+    const returning = residentPositions(world, layout, picking, 16);
+    assert.ok(gap(returning[0]) > 0 && gap(returning[0]) < gap(picking[0]));
+    const [rest] = residentPositions(world, layout, returning, 500);
+    assert.deepEqual([rest.x, rest.z], [x + .5, y + .5]);
+  }
+});
+
 test('庭の四隅で視点を回し、パネルを開いても表示した子・花・土地を選べる', () => {
   const world = createWorld();
   const follow = createCamera();

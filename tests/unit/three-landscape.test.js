@@ -5,10 +5,12 @@ import { createWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
 import { createGround } from '../../src/rendering/three/ground.js';
+import { createGroundDetails } from '../../src/rendering/three/meadow-details.js';
 import { createHorizon } from '../../src/rendering/three/horizon.js';
 import { skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
 import { nestLanterns } from '../../src/rendering/three/homes.js';
+import { guestPosition } from '../../src/rendering/three/wildlife.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
 
 function describeScene(scene) {
@@ -197,6 +199,100 @@ test('手前で顔を遮る株だけを隠し、視点を回すと花の芯と�
   grove.dispose();
 });
 
+test('近くの仲間に食い込む幹は隠し、全景と隣のマスからの採取では木を残す', () => {
+  const world = createWorld();
+  const grove = createGrove(new THREE.Scene());
+  const tree = world.trees[0];
+  const x = tree.x + .5, z = tree.y + .5;
+  const camera = new THREE.PerspectiveCamera();
+  const center = { x: x - 2, z };
+  camera.position.set(center.x, 3, z + 7);
+  camera.lookAt(center.x, .8, z);
+  camera.updateMatrixWorld();
+  function visible(gap, view = camera, fruitTree) {
+    const targets = [];
+    const residents = [{ x: x - gap, z, size: 1.65, fruitTree, figure: { focused: false } }];
+    const result = grove.update({ world, center, camera: view, targets, residents, range: 16 });
+    assert.equal(targets.some(t => t.tile.x === tree.x && t.tile.y === tree.y), result.visible(tree));
+    return result.visible(tree);
+  }
+  assert.ok(visible(1));
+  assert.ok(!visible(.3));
+  assert.ok(visible(.3, camera, tree), '実を採る立ち位置への補間中も対象の木は消さない');
+  assert.ok(!visible(.3, camera, world.trees[1]));
+  assert.ok(visible(.3, mapCamera(gardenSceneLayout(world))));
+  assert.ok(!visible(.3));
+  assert.ok(visible(1));
+  grove.dispose();
+});
+
+test('寝床に隣接する果樹は根元だけを外へ寄せ、枝先と選べるマスを変えない', t => {
+  const world = createWorld(), grove = createGrove(new THREE.Scene());
+  t.after(grove.dispose);
+  const tree = Object.assign(world.trees[0], { growth: 1, giant: .8 });
+  const tip = branchTips(tree)[0];
+  const camera = mapCamera(gardenSceneLayout(world));
+  function draw(x) {
+    Object.assign(world.nest, { x, y: tree.y, leaves: 1 });
+    world.tick++;
+    const targets = [];
+    grove.update({ world, camera, center: tip, range: 16, targets, residents: [] });
+    const hits = targets.filter(p => p.tile.x === tree.x && p.tile.y === tree.y);
+    assert.ok(hits.some(p => p.x === tip.x && p.y === tip.y && p.z === tip.z));
+    return hits[0];
+  }
+  const original = draw(tree.x - 3);
+  assert.ok(draw(tree.x - 1).x > original.x);
+  assert.ok(draw(tree.x + 1).x < original.x);
+  assert.deepEqual(draw(tree.x - 3), original);
+});
+
+test('紹介中のカエルを隠す見張り台だけを外し、跳躍後や紹介終了時に選択位置を戻す', () => {
+  const world = createWorld();
+  const grove = createGrove(new THREE.Scene());
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(18.5, 2.5, 21);
+  const site = { kind: 'lookout', x: 18, y: 13, parts: [{}, {}, {}], materialTraits: { branchSpread: .5 }, renovations: [] };
+  world.settlements.push(site, { ...site, x: 21 });
+  world.outings.guest = { kind: 'frog', from: { x: 18, y: 13 }, x: 18, y: 12, moved: 0 };
+  world.tick = 2;
+  const before = structuredClone(world);
+  const mid = guestPosition(world, 1);
+  assert.ok(mid.z > 12.5 && mid.z < 13.5 && mid.y > .4);
+  function draw(watchedGuest, view = camera) {
+    const targets = [];
+    grove.update({ world, camera: view, center: mid, targets, residents: [], range: 16, watchedGuest });
+    return targets.filter(t => t.radius === 1.07).map(t => t.tile.x);
+  }
+  assert.deepEqual(draw(mid), [21]);
+  assert.deepEqual(draw(mid, mapCamera(gardenSceneLayout(world))), [18, 21]);
+  assert.deepEqual(draw({ ...mid, z: 15 }), [21], '階段の途中も遮らない');
+  assert.deepEqual(draw({ ...mid, z: 17 }), [18, 21]);
+  assert.deepEqual(draw(mid), [21]);
+  assert.deepEqual(draw(), [18, 21]);
+  assert.deepEqual(world, before);
+  grove.dispose();
+});
+
+test('種と落ちた実はマス内に散らし、順序を入れ替えても同じ位置を選べる', () => {
+  const world = createWorld(), grove = createGrove(new THREE.Scene());
+  const camera = mapCamera(gardenSceneLayout(world));
+  const seeds = [{ x: 2, y: 3 }, { x: 3, y: 3, heritage: { family: 52 }, fruit: true },
+    { x: 4, y: 3, heritage: { family: 52 } }];
+  function draw(seeds) {
+    const targets = [];
+    grove.update({ world: { ...world, seeds }, camera, center: { x: 24, z: 18 }, targets, range: 36, residents: [] });
+    return targets.filter(t => t.radius === .2);
+  }
+  const samples = draw(seeds);
+  assert.equal(samples.length, 3);
+  assert.equal(new Set(samples.map(p => p.z)).size, 3);
+  for (const p of samples) assert.deepEqual(p.tile, { x: Math.floor(p.x), y: Math.floor(p.z) });
+  assert.deepEqual(draw(seeds.toReversed()), samples.toReversed());
+  assert.deepEqual(draw([]), []);
+  grove.dispose();
+});
+
 test('同じ時刻に視点だけを回すと、手前に隠した木が枝や選択位置ごと戻る', () => {
   const world = createWorld(), scene = new THREE.Scene();
   const tree = world.trees[0];
@@ -217,4 +313,72 @@ test('同じ時刻に視点だけを回すと、手前に隠した木が枝や�
   assert.ok(!from(1));
   assert.ok(from(-1));
   grove.dispose();
+});
+
+// ほかの下草や小枝を除き、各マスの株が占める範囲を測る。
+function undergrowthScene(t, seed) {
+  const world = createWorld({ seed }), scene = new THREE.Scene();
+  const details = createGroundDetails(scene, { value: 0 }, null);
+  t.after(details.dispose);
+  for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', grass: 0, twigs: 0, plume: null });
+  function draw(garden, camera = new THREE.PerspectiveCamera()) {
+    details.update({ world: garden, camera, center: { x: 20, z: 18 } });
+    const plants = new Map();
+    for (const mesh of scene.children) for (let i = 0; i < mesh.count; i++) {
+      const matrix = new THREE.Matrix4();
+      mesh.getMatrixAt(i, matrix);
+      const bounds = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position).applyMatrix4(matrix);
+      const { min, max } = bounds;
+      assert.equal(Math.floor(min.x), Math.floor(max.x));
+      assert.equal(Math.floor(min.z), Math.floor(max.z));
+      const index = Math.floor(min.z) * world.width + Math.floor(min.x);
+      if (!plants.has(index)) plants.set(index, new THREE.Box3());
+      plants.get(index).union(bounds);
+    }
+    return plants;
+  }
+  return { world, draw };
+}
+
+test('並んだキノコと保水草はマス内で姿が異なり、隣の株が消えても位置を保つ', t => {
+  const { world, draw } = undergrowthScene(t);
+  const indices = [17, 18, 19].map(y => y * world.width + 20);
+  const grass = { index: 20 * world.width + 20, kind: 'grass', water: .5 };
+  world.landscape.patches = [...indices.map(index => ({ index, kind: 'mushroom' })), grass];
+  const before = structuredClone(world);
+  const plants = draw(world);
+  assert.equal(plants.size, 4);
+  assert.equal(new Set(indices.map(i => plants.get(i).max.x)).size, 3);
+  assert.equal(new Set(indices.map(i => plants.get(i).max.y)).size, 3);
+  assert.deepEqual(draw(structuredClone(world), new THREE.OrthographicCamera()), plants);
+  assert.deepEqual(world, before);
+  world.landscape.patches.shift();
+  plants.delete(indices[0]);
+  assert.deepEqual(draw(world), plants);
+});
+
+test('寝床や宝物台を突き抜ける株だけを隠し、移転後は同じ場所に戻す', t => {
+  const { world, draw } = undergrowthScene(t, '紅葉');
+  const center = 10 * world.width + 18;
+  const left = center + world.width - 1, right = left + 2, side = center - 2;
+  world.landscape.patches = [...[center, left, right].map(index => ({ index, kind: 'grass', water: .5 })),
+    { index: side, kind: 'mushroom' }];
+  const plants = draw(world);
+  assert.equal(plants.size, 4);
+  Object.assign(world.nest, { x: 18, y: 10 });
+  world.treasures.items.push({ kind: 'leaf', tick: 0 });
+  world.tick++;
+  const before = structuredClone(world);
+  assert.deepEqual(draw(world), new Map([[right, plants.get(right)], [side, plants.get(side)]]));
+  assert.deepEqual(world, before);
+  world.abandonedNests.push(structuredClone(world.nest));
+  world.nest.x -= 2;
+  world.tick++;
+  const moved = draw(world);
+  assert.ok(!moved.has(center) && !moved.has(side), '旧居の敷き葉と新居のキノコも重ねない');
+  assert.deepEqual(moved.get(left), plants.get(left), '旧居の宝物台がなくなると株が戻る');
+  world.abandonedNests.length = 0;
+  world.nest.y += 4;
+  world.tick++;
+  assert.deepEqual(draw(world), plants);
 });

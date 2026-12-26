@@ -8,20 +8,18 @@ import { flowerTip } from './grove.js';
 // 2Dの重なり回避は原画の幅に合わせてある。移動経路はそのままに、回避量だけを立体の幅に合わせる。
 const SHIFT_SCALE = 22;
 
-// 眺める株が変わっても立ち位置は保つ。足元を置ける側を幹の手前から探す。
-function shelterOffset(world, c, figure, size) {
-  if (c.intent !== 'shelter' || !c.target || c.path.length) return;
-  const tree = world.trees.find(t => t.x === c.x && t.y === c.y);
-  if (!tree) return;
+// 雨宿りは幹の手前、実の採取は左右から足場を探す。眺める株が変わっても位置は保つ。
+function treeOffset(world, tree, figure, size, picking) {
   const side = figure.shift < 0 ? -1 : 1;
   const room = size * .46 + .38 * tree.growth;
   const approach = 1 - clamp(Math.hypot(figure.position.x - tree.x, figure.position.y - tree.y));
   let fallback;
-  for (const dz of [1, -1]) for (const dx of [side, -side]) {
-    const x = tree.x + .5 + figure.shift / SHIFT_SCALE + dx * room * .46;
-    const z = tree.y + .5 + dz * room * .89;
+  const angles = picking ? [[.98, -.2], [.46, .89], [.46, -.89]] : [[.46, .89], [.46, -.89]];
+  for (const [across, forward] of angles) for (const dx of [side, -side]) {
+    const x = tree.x + .5 + figure.shift / SHIFT_SCALE + dx * room * across;
+    const z = tree.y + .5 + room * forward;
     if (!isWalkable(world, Math.floor(x), Math.floor(z))) continue;
-    const offset = { x: dx * room * .46 * approach, z: dz * room * .89 * approach };
+    const offset = { x: dx * room * across * approach, z: room * forward * approach };
     fallback ??= offset;
     if (!world.flowers.some(f => Math.hypot(f.x + .5 - x, f.y + .5 - z) < size * .6)) return offset;
   }
@@ -35,8 +33,12 @@ export function residentPositions(world, layout, previous, elapsed) {
     const x = figure.position.x + .5 + figure.shift / SHIFT_SCALE;
     const z = figure.position.y + .5 + figure.shiftY / SHIFT_SCALE;
     const actor = actors.get(figure.id);
-    let offset = shelterOffset(world, actor.character, figure, size);
-    // 雨がやんだ瞬間にも足元と追従先が飛ばないよう、位置補正だけを戻す。
+    const c = actor.character;
+    const picking = c.intent === 'forage' || c.intent === 'stockForage';
+    const tree = (picking || c.intent === 'shelter') && c.target && !c.path.length
+      ? world.trees.find(t => t.x === c.x && t.y === c.y) : undefined;
+    let offset = tree && treeOffset(world, tree, figure, size, picking);
+    // 木から離れるときに足元と追従先が飛ばないよう、位置補正だけを戻す。
     const from = previous?.find(r => r.actor === actor)?.offset;
     if (from && elapsed >= 0) {
       const dx = (offset?.x ?? 0) - from.x, dz = (offset?.z ?? 0) - from.z;
@@ -46,7 +48,7 @@ export function residentPositions(world, layout, previous, elapsed) {
         offset = { x: from.x + dx * t, z: from.z + dz * t };
       }
     }
-    return { figure, actor, size, offset,
+    return { figure, actor, size, offset, fruitTree: picking ? tree : undefined,
       x: clamp(x + (offset?.x ?? 0), 0, world.width), z: clamp(z + (offset?.z ?? 0), 0, world.height) };
   });
 }

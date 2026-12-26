@@ -130,6 +130,53 @@ test('小石を持ち帰る間は背中の脇に見え、眺めるときは体�
   assert.ok(left.x < 0 && right.x > 0 && left.length() < .16 && right.length() < .16);
 });
 
+test('葉と小枝は歩行中は背中の脇に見え、組み込むときに両手の前へ戻る', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  for (const kind of ['leaf', 'twig']) {
+    Object.assign(world.character, { action: 'walk', intent: 'build', carrying: kind });
+    const item = () => part('prop-' + kind);
+    for (const step of [.1, .4]) {
+      draw({ time: 1 + step, pose: { x, y: y - step, moving: true, facing: 'back' } });
+      const palm = part('arm-r').localToWorld(new THREE.Vector3(0, 1, 0));
+      const origin = item().getWorldPosition(new THREE.Vector3());
+      assert.ok(item().visible && item().position.x > part('head').scale.x);
+      assert.ok(palm.distanceTo(origin) < .24);
+    }
+    world.character.action = 'build';
+    draw();
+    assert.equal(item().position.x, 0);
+    assert.ok(item().position.z > part('head').scale.z);
+    assert.equal(item().rotation.y, 0);
+    world.character.carrying = null;
+    draw();
+    assert.ok(!item().visible);
+  }
+});
+
+test('食事用と貯蔵用の実を採る間だけ木を向いて枝を見上げ、両手を伸ばす', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  Object.assign(world.trees[0], { x, y, growth: 1, fruit: 2 });
+  world.flowers.length = 0;
+  draw();
+  const arm = part('arm-l').position.y, tilt = part('head').rotation.x;
+  for (const intent of ['forage', 'stockForage']) {
+    Object.assign(world.character, { intent, action: intent, target: { x, y }, actionTicks: 6 });
+    const before = structuredClone(world);
+    draw({ time: 2 });
+    const tree = part('pikarin-1').worldToLocal(new THREE.Vector3(x + .5, 0, y + .5));
+    assert.ok(Math.abs(tree.x) < .01 && tree.z > 0);
+    assert.ok(part('head').rotation.x < tilt);
+    for (const side of ['l', 'r']) assert.ok(part('arm-' + side).position.y > arm);
+    assert.deepEqual(world, before);
+    Object.assign(world.character, { intent: null, action: 'rest', target: null });
+    draw();
+    assert.equal(part('arm-l').position.y, arm);
+    assert.equal(part('head').rotation.x, tilt);
+  }
+});
+
 test('日光浴では足元を保って両腕を上げ目を細め、移動中や終了後には元に戻る', t => {
   const { world, draw, part } = garden(t);
   const { x, y } = world.character;
@@ -236,4 +283,32 @@ test('体内光の強さで夜の体が明るくなり、手足の陰影と体�
   draw({ day: 0 });
   assert.equal(coat.emissiveIntensity, day);
   assert.deepEqual(coat.color, color);
+});
+
+test('笑顔の縁と舌、食事中や寝顔の口は正面から見えて横顔の丸みに沿う', t => {
+  const { world, draw, part } = garden(t);
+  function surfaceMaterial(x, y) {
+    const head = part('head');
+    const meshes = [];
+    head.traverseVisible(node => { if (node.isMesh) meshes.push(node); });
+    const ray = new THREE.Raycaster(head.localToWorld(new THREE.Vector3(x, y, 2)),
+      head.getWorldDirection(new THREE.Vector3()).negate());
+    const hits = ray.intersectObjects(meshes, false);
+    const skin = hits.find(hit => hit.object === part('coat'));
+    const depth = (skin.distance - hits[0].distance) / head.getWorldScale(new THREE.Vector3()).z;
+    assert.ok(depth > 0 && depth < .01, '口と体表の間隔が顔の半径の1%未満');
+    return hits[0].object.material;
+  }
+  draw();
+  const rim = part('upper-lip').material;
+  assert.equal(surfaceMaterial(.001, .17), rim);
+  assert.equal(surfaceMaterial(.125, .186), rim);
+  assert.equal(surfaceMaterial(.001, -.12), rim);
+  const inside = surfaceMaterial(.001, .07), tongue = surfaceMaterial(.001, -.05);
+  assert.equal(new Set([rim, inside, tongue]).size, 3);
+  for (const [action, hunger, y] of [['eat', 0, .051], ['sleep', 0, .051], ['rest', 80, .119]]) {
+    Object.assign(world.character, { action, hunger });
+    draw();
+    assert.equal(surfaceMaterial(.001, y), rim);
+  }
 });

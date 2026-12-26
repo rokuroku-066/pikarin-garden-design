@@ -25,7 +25,7 @@ function roundBody() {
 }
 
 // 全身の高さを1、顔だけは球の半径を1とした局所座標で作る。
-function onFace(shape, depth = .006) {
+function onFace(shape, depth) {
   const geometry = new THREE.ShapeGeometry(shape, 12);
   const p = geometry.attributes.position;
   // 内側を支える頂点も球にのせ、横から見た唇の縁は輪郭に密着させる。
@@ -53,13 +53,29 @@ function smile() {
   path.quadraticCurveTo(-.048, .095, 0, .167);
   path.quadraticCurveTo(.048, .095, .106, .137);
   path.bezierCurveTo(.102, -.215, -.102, -.215, -.106, .137);
-  return onFace(path, .009);
+  return onFace(path, .002);
 }
 
-// 端が丸い曲線。まぶたや口の線が横顔ではみ出さないよう、球に沿わせる。
-function arc(points, thickness, depth = .014) {
-  const curve = new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, surface(x, y) + depth)));
-  return new THREE.TubeGeometry(curve, 32, thickness, 10, false);
+// 線の両側と丸い端まで顔に沿わせ、横顔に線の太さが突き出さないようにする。
+function arc(points, radius) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)));
+  const count = (points.length - 1) * 4;
+  const cap = 4;
+  const geometry = new THREE.PlaneGeometry(1, 1, 1, count + 2 * cap);
+  let index = 0;
+  for (let i = -cap; i <= count + cap; i++) {
+    const step = THREE.MathUtils.clamp(i, 0, count);
+    const tangent = curve.getTangent(step / count);
+    const angle = (i - step) / cap * Math.PI / 2;
+    const center = curve.getPoint(step / count).addScaledVector(tangent, radius * Math.sin(angle));
+    for (const side of [-1, 1]) {
+      const offset = side * radius * Math.cos(angle);
+      const x = center.x - tangent.y * offset, y = center.y + tangent.x * offset;
+      geometry.attributes.position.setXYZ(index++, x, y, surface(x, y) + .006);
+    }
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function coatFibers() {
@@ -114,6 +130,9 @@ export function modelParts() {
   tongue.moveTo(-.088, .015);
   tongue.quadraticCurveTo(-.019, .065, .088, -.005);
   tongue.bezierCurveTo(.051, -.16, -.066, -.16, -.088, .015);
+  const round = new THREE.Shape();
+  round.absellipse(0, .08, .061, .078, 0, 2 * Math.PI);
+  const grin = [[-.076, .105], [-.049, .063], [0, .051], [.049, .063], [.076, .105]];
   const geometry = {
     sphere: roundBody(),
     cornea: new THREE.SphereGeometry(1, 36, 24),
@@ -124,12 +143,14 @@ export function modelParts() {
     hairs: coatFibers(),
     eyelid: arc([[-.132, 0], [-.072, -.033], [0, -.045], [.072, -.033], [.132, 0]], .019),
     smile: smile(),
-    tongue: onFace(tongue, .018),
+    tongue: onFace(tongue, .004),
     lip: arc([[-.128, .185], [-.107, .144], [-.065, .125], [-.029, .139], [0, .171],
-      [.029, .139], [.065, .125], [.107, .144], [.128, .185]], .024, .029),
+      [.029, .139], [.065, .125], [.107, .144], [.128, .185]], .024),
     lower: arc([[-.108, .146], [-.104, .05], [-.077, -.057], [-.042, -.107], [0, -.12],
-      [.042, -.107], [.077, -.057], [.104, .05], [.108, .146]], .022, .019),
-    grin: arc([[-.076, .105], [-.049, .063], [0, .051], [.049, .063], [.076, .105]], .018),
+      [.042, -.107], [.077, -.057], [.104, .05], [.108, .146]], .022),
+    grin: arc(grin, .018),
+    frown: arc(grin.map(([x, y]) => [x, .17 - y]), .018),
+    round: onFace(round, .004),
     stalk: new THREE.CylinderGeometry(.75, 1, 1, 8),
     blade: new THREE.BoxGeometry(),
   };
@@ -249,16 +270,14 @@ function mouth(parts, head) {
   head.add(open);
   mesh(open, 'smile', materials.mouth);
   mesh(open, 'lip', materials.cocoa).name = 'upper-lip';
-  for (const side of [-1, 1]) mesh(open, 'small', materials.cocoa, side * .128, .185, surface(.128, .185) + .029, .024);
   mesh(open, 'lower', materials.cocoa);
   mesh(open, 'tongue', materials.tongue);
   const closed = mesh(head, 'grin', materials.cocoa);
-  const round = mesh(head, 'oval', materials.cocoa, 0, .08, .996, .061, .078, .018);
+  const round = mesh(head, 'round', materials.cocoa);
   return expression => {
     round.visible = ['surprise', 'sleepy', 'hum'].includes(expression);
     closed.visible = ['sleep', 'chew', 'shy', 'gaze', 'sad', 'proud'].includes(expression);
-    closed.rotation.z = expression === 'sad' ? Math.PI : 0;
-    closed.position.y = expression === 'sad' ? .17 : 0;
+    closed.geometry = expression === 'sad' ? parts.geometry.frown : parts.geometry.grin;
     open.visible = !closed.visible && !round.visible;
   };
 }

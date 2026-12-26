@@ -166,5 +166,18 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
     assert.ok(saved.characters.length > 1);
     assert.equal(await depth.evaluate(canvas => canvas.getContext('webgl2').getError()), 0);
   }
+  // ふたりの夢の長い字幕が、仲間を開いたときも最後まで見える。
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.clock.runFor(32);
+  const caption = page.locator('#observation-panel');
+  const original = await caption.boundingBox();
+  await click('#companions');
+  const panel = await page.locator('#sheet').boundingBox();
+  const label = await caption.boundingBox();
+  assert.ok(label.x >= 0 && label.x + label.width <= panel.x);
+  await click('#close-sheet');
+  assert.deepEqual(await caption.boundingBox(), original);
+  assert.deepEqual(await savedWorld(page), garden);
   assert.deepEqual(errors, []);
 });
