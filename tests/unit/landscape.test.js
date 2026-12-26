@@ -110,18 +110,35 @@ test('保水草は蓄えた水を近くへ返し、キノコは小枝を使っ�
   assert.ok(gardenWind(world).at(...spot).strength < open.strength);
 });
 
-test('自然に来たリスの運搬中に再開しても同じ場所に一粒だけ隠し、次の訪問で回収する', () => {
+// 木立の位置や実の数で、リスが運搬を始める訪問は変わる。
+function squirrelCarryingFruit() {
   const world = createWorld();
-  stepWorld(world, 67);
-  const fruit = world.trees.reduce((sum, t) => sum + t.fruit, 0);
-  stepWorld(world);
+  const fruit = () => world.trees.reduce((sum, t) => sum + t.fruit, 0);
+  while (world.tick < TICKS_PER_DAY) {
+    const before = fruit();
+    stepWorld(world);
+    if (!world.landscape.carry) continue;
+    assert.ok(Math.abs(before - fruit() - 1) < 1e-9);
+    return world;
+  }
+  assert.fail('初日のうちにリスが実を運び始める');
+}
+
+function buryFruit(world) {
+  // ぴかりんが眺めている間、リスも立ち止まる。
+  const deadline = world.tick + 248;
+  while (world.landscape.carry && world.tick < deadline) stepWorld(world);
+  assert.equal(world.landscape.buried.length, 1);
+  return world;
+}
+
+test('自然に来たリスの運搬中に再開しても同じ場所に一粒だけ隠し、次の訪問で回収する', () => {
+  const world = squirrelCarryingFruit();
   const { treeId, heritage } = world.landscape.carry;
-  assert.ok(Math.abs(fruit - world.trees.reduce((sum, t) => sum + t.fruit, 0) - 1) < 1e-9);
   const resumed = restoreWorld(JSON.parse(JSON.stringify(world))).world;
   assert.ok(resumed);
-  for (const w of [world, resumed]) stepWorld(w, 180);
+  for (const w of [world, resumed]) buryFruit(w);
   assert.deepEqual(world, resumed);
-  assert.equal(world.landscape.buried.length, 1);
   const cache = world.landscape.buried[0];
   assert.equal(cache.treeId, treeId);
   assert.deepEqual(cache.heritage, heritage);
@@ -135,8 +152,7 @@ test('自然に来たリスの運搬中に再開しても同じ場所に一粒�
 });
 
 test('隠し実の壊れた形質や土・地区の欠けた配列を復元しない', () => {
-  const world = createWorld();
-  stepWorld(world, 248);
+  const world = buryFruit(squirrelCarryingFruit());
   for (const change of [
     w => { w.landscape.buried[0].heritage.color = 'bad'; },
     w => { w.landscape.buried[0].heritage.bloomTime = 'bad'; },
@@ -151,8 +167,7 @@ test('隠し実の壊れた形質や土・地区の欠けた配列を復元し�
 });
 
 test('往来で掘り返さなかった実は元の親木を保って発芽し、種の上限では土に戻る', () => {
-  const world = createWorld();
-  stepWorld(world, 248);
+  const world = buryFruit(squirrelCarryingFruit());
   const cache = world.landscape.buried[0];
   const cell = tileAt(world, cache.x, cache.y);
   cell.visits += 2;
@@ -177,8 +192,7 @@ test('往来で掘り返さなかった実は元の親木を保って発芽し�
 });
 
 test('隠し場所・運搬・地形の破損を拒否する', () => {
-  const world = createWorld();
-  stepWorld(world, 68);
+  const world = squirrelCarryingFruit();
   function reject(change) {
     const broken = structuredClone(world);
     change(broken.landscape);
@@ -187,7 +201,7 @@ test('隠し場所・運搬・地形の破損を拒否する', () => {
   reject(s => s.carry.path[0].x = -1);
   reject(s => s.carry.treeId = world.nextTreeId);
   reject(s => s.carry.since++);
-  stepWorld(world, 180);
+  buryFruit(world);
   reject(s => s.buried[0].tick = world.tick + 1);
   reject(s => s.buried.push({ ...s.buried[0] }));
   reject(s => s.patches.push({ index: 0, kind: 'grass', water: 2 }));

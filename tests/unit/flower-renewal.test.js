@@ -170,6 +170,9 @@ test('種は種類ごとの土地適性が不足する場所へ定着しない',
   const dryKind = nursery();
   const wetKind = nursery();
   for (const world of [dryKind, wetKind]) {
+    // 風陰で親の足元に落ちないよう、同じ開けた草地で比べる。
+    world.trees = [];
+    world.bushes = [];
     for (const tile of world.tiles) if (tile.terrain === 'land') tile.moisture = 0.9;
     Object.assign(world.flowers[0], { phase: 'seed', progress: 0.99999 });
   }

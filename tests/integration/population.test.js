@@ -32,12 +32,12 @@ function resumeSplit(w, flood = false) {
   const deadline = group.split.started + DAY + 1;
   while (group.split && !carrying() && w.tick < deadline) stepWorld(w);
   assert.ok(carrying());
-  // 浸水を試すときは葉を運ぶ子を少し待たせ、小枝が先に届くようにする。
-  if (flood) w.characters.find(a => a.id === builders[0]).character.moveCooldown = ENVIRONMENT_INTERVAL;
   const restored = resume(w);
   while (group.split && w.tick < deadline) {
-    if (flood && group.split.twig) {
-      for (const garden of [w, restored]) tileAt(garden, x, y).puddle = .5;
+    // 経路が変わっても小枝が先に届くよう、浸水の試験中は葉を運ぶ子を待たせる。
+    if (flood) for (const garden of [w, restored]) {
+      if (garden.groups[0].split.twig) tileAt(garden, x, y).puddle = .5;
+      else garden.characters.find(a => a.id === builders[0]).character.moveCooldown = 1;
     }
     stepWorld(w);
     stepWorld(restored);
@@ -109,7 +109,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 4216007686);
+  assert.equal(world.rngState, 4098445710);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);

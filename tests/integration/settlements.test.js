@@ -84,6 +84,8 @@ test('一日一束ずつ四工程で完成し、移転で敷地の実材料だ�
 function pauseNearSite() {
   const w = finishBuilding(), [{ x, y }] = w.settlements;
   w.tick = 4 * TICKS_PER_DAY + 600;
+  // 翌日に進めたので、完成直後の寄り道も終えてから建物のそばで休む。
+  w.outings.trips = [];
   // 足を止めている間は宝物を拾いに行かない体内光にそろえる。
   Object.assign(w.character, { x, y, previousX: x, previousY: y, target: { x, y }, path: [],
     action: 'explore', intent: 'explore', actionTicks: 0, energy: 80, hunger: 10, light: 44 });
@@ -207,9 +209,15 @@ test('持ち出し前の不足と雨、足場の冠水、存在しない担当�
   assert.equal(w.character.carrying, null);
 });
 
-test('風景ごとに集落の種類が決まる', () => {
+test('着工時に寝床を囲む花、木立、岸に応じて集落の種類が決まる', () => {
   for (const [terrain, kind] of [['meadow', 'arch'], ['grove', 'lodge'], ['waterside', 'lookout']]) {
-    const world = startBuilding(terrain);
+    const world = createWorld({ terrain });
+    if (terrain === 'meadow') {
+      // 草原にも木立ができるので、食料の木を一本残し、花が咲きそろった時に着工する。
+      world.trees = [world.trees[0]];
+      for (const flower of world.flowers) flower.phase = 'bloom';
+    }
+    startBuilding(world);
     assert.equal(world.settlements[0].kind, kind);
   }
 });

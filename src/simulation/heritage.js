@@ -1,6 +1,7 @@
 import { clamp } from '../core/config.js';
 import { hashString, nextRandom, randomInt } from '../core/random.js';
 import { validColor } from './flower-glow.js';
+import { nativeTreeForm, TREE_FORMS } from './vegetation.js';
 
 export const HERITAGE_FIELDS = Object.freeze(['leafWidth', 'branchSpread', 'height', 'flowerCluster']);
 
@@ -40,6 +41,12 @@ export function traitValue(entity, key) {
 export function initialHeritage(world, entity, kind) {
   const source = `${world.config.seed}:heritage:${kind}:${entity.id ?? ''}:${entity.shape ?? ''}:${entity.x}:${entity.y}`;
   const result = { family: hashString(source) || 1, generation: 0 };
+  if (kind === 'tree' || kind === 'wild-tree') {
+    const form = TREE_FORMS.indexOf(nativeTreeForm(world, entity));
+    const n = TREE_FORMS.length;
+    // 家系の違いを残しながら、樹形を表す余りだけを合わせる。0 と32ビットの上限を避ける。
+    result.family = (1 + result.family % (Math.floor(4294967296 / n) - 1)) * n + form;
+  }
   for (const key of HERITAGE_FIELDS) result[key] = 0.15 + hashString(`${source}:${key}`) / 4294967296 * 0.7;
   return result;
 }

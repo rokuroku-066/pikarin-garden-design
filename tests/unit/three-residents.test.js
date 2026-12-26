@@ -134,13 +134,16 @@ test('枕を二度たたく手が小さな枕の上面まで届き、睡眠中�
 
 test('足元をのぞいた顔は下を向いてから戻り、枕作りの後半にも手が動く', t => {
   const { world, draw, part } = garden(t);
-  stepWorld(world, 572);
-  function tilt(ticks) {
-    stepWorld(world, ticks);
+  // 標準のたねで1号が4 tick目に選んだ探索先に着くと、足元をのぞく。
+  const c = world.character;
+  Object.assign(c, { target: { x: c.x, y: c.y }, lastDecisionTick: 4 });
+  function tilt(actionTicks) {
+    c.actionTicks = actionTicks;
+    world.tick = c.lastDecisionTick + actionTicks;
     draw();
     return part('head').rotation.x;
   }
-  const start = tilt(0), down = tilt(4), end = tilt(4);
+  const start = tilt(3), down = tilt(7), end = tilt(11);
   assert.ok(down > .3 && down > start + .35 && down > end + .35);
   world.character.action = 'nestWork';
   function hand(actionTicks, fraction) {

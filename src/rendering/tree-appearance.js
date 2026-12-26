@@ -1,5 +1,6 @@
 import { mixColor } from '../core/color.js';
 import { traitValue } from '../simulation/heritage.js';
+import { treeForm } from '../simulation/vegetation.js';
 import { seasonBlend } from './seasons.js';
 
 // 主枝の先を基準にした房の横幅、上への伸び、外縁の垂れ。各季節は陰と若葉の色の組。
@@ -34,7 +35,8 @@ const crowns = [
   },
 ];
 
-const crownOf = tree => crowns[tree.heritage.family % crowns.length];
+const byForm = Object.fromEntries(crowns.map(crown => [crown.kind, crown]));
+const crownOf = tree => byForm[treeForm(tree)];
 
 export function crownSpread(tree) {
   return crownOf(tree).spread * (.84 + .32 * traitValue(tree, 'branchSpread'));

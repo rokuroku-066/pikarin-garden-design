@@ -125,8 +125,12 @@ test('開花で小虫が増え、カエルの採食で減り、シラサギの�
   const w = createWorld();
   const i = w.tiles.findIndex(t => t.shore);
   const shore = { x: i % w.width, y: Math.floor(i / w.width) };
-  const flower = w.flowers[0];
-  Object.assign(flower, shore, { phase: 'bloom', vitality: 1 });
+  // 隣の開花数に左右されず、カエルが二度食べられるだけの花を岸に用意する。
+  w.flowers = w.flowers.slice(0, 2);
+  for (const [j, flower] of w.flowers.entries()) {
+    Object.assign(flower, { x: shore.x, y: shore.y - j, phase: 'bloom', vitality: 1 });
+    flower.heritage.flowerCluster = 1;
+  }
   const update = () => { w.tick += 20; updateCoevolution(w); };
   for (let j = 0; j < 20; j++) update();
   const full = midgeDensity(w, shore);

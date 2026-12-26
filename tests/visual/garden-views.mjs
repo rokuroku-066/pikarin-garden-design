@@ -19,7 +19,8 @@ export async function captureGardenViews(page, output) {
       return projection;
     }
     const day = createWorld();
-    while (day.tick < 180) stepWorld(day);
+    while (day.tick < 600 && !(day.character.action === 'gather' && day.character.actionTicks === 4)) stepWorld(day);
+    if (day.character.action !== 'gather') throw new Error('朝の採取を確認できません。');
     capture('morning', day, {});
     const dusk = createWorld();
     dusk.tick = 1386;

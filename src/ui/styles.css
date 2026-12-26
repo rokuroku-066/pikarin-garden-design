@@ -232,7 +232,7 @@ canvas[data-icon] { width: 25px; height: 25px; }
   text-wrap: balance;
 }
 #map-layers { display: flex; padding: 2px; }
-#group-key, #flower-key {
+#group-key, #flower-key, #vegetation-key {
   left: var(--edge);
   top: calc(var(--top) + 110px);
   max-width: calc(100% - 2 * var(--edge) - 70px);
@@ -244,6 +244,16 @@ canvas[data-icon] { width: 25px; height: 25px; }
   pointer-events: none;
 }
 #group-key { width: 218px; max-height: 35vh; overflow-y: auto; pointer-events: auto; }
+#vegetation-key { display: grid; gap: 4px; padding-block: 9px; }
+#vegetation-key span { display: flex; align-items: center; gap: 7px; }
+#vegetation-key span::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px #fff6;
+}
 .group-row, .group-row strong, .group-title, .group-faces {
   display: flex;
   align-items: center;

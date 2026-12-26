@@ -12,6 +12,7 @@ import { distanceToHome, residents } from './actors.js';
 import { initializeTreeStructure, prepareTreeCrown, treeShadeAt, growTreeBranches } from './tree-structure.js';
 import { prepareTreeSpace, treeGrowthSpace, seedHasTreeSpace } from './tree-spacing.js';
 import { updateHydrology } from './hydrology.js';
+import { vegetationMap } from './vegetation.js';
 import { forestEdge, rootDeficit, TREE_ROOTS } from './landscape.js';
 
 export function updateShade(world) {
@@ -101,12 +102,12 @@ export function updateEnvironment(world) {
   const light = daylight(world);
   const season = seasonInfo(world);
   const baseline = { mild: 0.42, dry: 0.23, wet: 0.59 }[world.config.climate];
+  const sites = vegetationMap(world);
   const cover = bushCoverMap(world);
   for (let index = 0; index < world.tiles.length; index++) {
     const tile = world.tiles[index];
     if (tile.terrain === 'water') continue;
-    const target = clamp(baseline + (tile.shore ? 0.22 : 0) + (world.weather === 'rain'
-      ? 0.29 : 0)
+    const target = clamp(baseline + sites[index].moisture + (world.weather === 'rain' ? .29 : 0)
       + tile.shallow * 0.2
       + tile.shade * 0.06 + tile.puddle * 0.08 - light * 0.07 - (season.temperature - 17) * 0.002);
     tile.moisture = clamp(tile.moisture + (target - tile.moisture) * 0.035);
@@ -224,5 +225,5 @@ export function updateEnvironment(world) {
   world.seeds = survivors;
   restoreFoodSource(world);
   updateShade(world);
-  updateGarden(world);
+  updateGarden(world, sites);
 }

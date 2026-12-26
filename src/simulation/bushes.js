@@ -5,6 +5,7 @@ import { distance, fixtureAt, tileAt, tileIndex } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEventAt } from './events.js';
 import { BUSH_ROOTS, rootDeficit } from './landscape.js';
+import { plantKind } from './vegetation.js';
 import { inheritHeritage, heritageWater, heritageGrowthFactor, addGroundMaterial, traitValue } from './heritage.js';
 
 const BUSH_STATS = ['bushesBloomed', 'bushesSeeded', 'bushesWithered'];
@@ -51,10 +52,11 @@ function initialBushes(world) {
       if (!hasRoom(world, point, [])) continue;
       const tile = tileAt(world, x, y);
       const shape = hashString(`${world.config.seed}:bush:${x}:${y}`);
-      const kind = (shape >>> 12) % 3;
+      const kind = plantKind(tile.moisture);
       const quality = siteQuality(tile, kind);
       if (tile.wear >= 0.35 || quality <= 0.16) continue;
-      candidates.push({ ...point, shape, kind, score: shape / 4294967296 * 0.7 + quality * 0.8
+      const edge = world.trees.some(tree => distance(point, tree) <= 4);
+      candidates.push({ ...point, shape, kind, score: quality + (edge ? .3 : 0)
         + (distance(point, world.nest) <= 8 ? 0.2 : 0) });
     }
   }

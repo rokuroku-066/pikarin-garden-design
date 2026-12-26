@@ -13,31 +13,43 @@ import { weatherNest } from './nest-furnishing.js';
 import { FLOWER_UPKEEP, flowerRootCounts, releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
 import { fadeFlowerGlow } from './flower-glow.js';
 import { rootDeficit } from './landscape.js';
+import { plantKind, vegetationMap } from './vegetation.js';
 import { autumnLeafCover, fadeSeasonGround, bloomWave, applyBloomWave } from './seasons.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const FLOWER_PHASES = ['sprout', 'bud', 'bloom', 'seed'];
 
 function placeInitialFlowers(world) {
+  const sites = vegetationMap(world);
   const candidates = [];
   for (let index = 0; index < world.tiles.length; index += 1) {
     const tile = world.tiles[index];
     const point = { x: index % world.width, y: Math.floor(index / world.width) };
-    if (tile.terrain !== 'land' || distance(point, world.nest) < 2 || tile.shade > 0.65) continue;
+    const home = distance(point, world.nest);
+    if (tile.terrain !== 'land' || home < 2 || tile.shade > 0.65
+      || world.trees.some(tree => distance(point, tree) === 0)) continue;
     const hash = hashString(`${world.config.seed}:flower:${index}`);
-    // 近所にも花を置き、遠方はシードから決まる分布を保つ。
-    candidates.push({ ...point, hash, score: hash / 4294967296 + (distance(point, world.nest) <= 5 ? 0.5 : 0) });
+    const kind = plantKind(tile.moisture);
+    const dry = sites[index].zone === 'dry' && kind === 0;
+    const score = flowerSiteQuality(tile, kind) + (home <= 5 ? .32 : 0) + (dry ? .35 : 0);
+    candidates.push({ ...point, hash, kind, zone: sites[index].zone, score });
   }
   candidates.sort((a, b) => b.score - a.score || a.y - b.y || a.x - b.x);
   const count = { sparse: 16, balanced: 22, lush: 28 }[world.config.richness] ?? 22;
   const flowers = [];
-  for (const candidate of candidates) {
-    if (flowers.some(flower => distance(flower, candidate) < 2)) continue;
+  // 花原を中心に、岸と乾いた草地にも同じ種類が数株ずつ育つ空き地を探す。
+  while (flowers.length < count) {
     const order = flowers.length;
-    flowers.push({ id: order, x: candidate.x, y: candidate.y, kind: candidate.hash % 3,
+    const preferred = ['meadow', 'shore', 'meadow', 'dry'][Math.floor(order / 3) % 4];
+    const free = point => flowers.every(flower => distance(flower, point) >= 2);
+    const first = flowers[order - order % 3];
+    const nearby = first && candidates.find(c => c.zone === preferred && c.kind === first.kind
+      && distance(first, c) <= 3 && free(c));
+    const candidate = nearby || candidates.find(c => c.zone === preferred && free(c)) || candidates.find(free);
+    if (!candidate) break;
+    flowers.push({ id: order, x: candidate.x, y: candidate.y, kind: candidate.kind,
       phase: FLOWER_PHASES[order % FLOWER_PHASES.length],
       progress: 0.35 + (candidate.hash % 600) / 1000, vitality: 0.75, reserve: 0.65 });
-    if (flowers.length >= count) break;
   }
   return flowers;
 }
@@ -79,7 +91,7 @@ function drainageIndex(x, y) {
   return center + MIDDLE_WIDTH * MIDDLE_HEIGHT + y * WIDTH + x;
 }
 
-function updateGround(world, light, season) {
+function updateGround(world, light, season, sites) {
   const rain = world.weather === 'rain';
   const autumn = season.key === 'autumn';
   const rainfall = 0.015;
@@ -98,7 +110,9 @@ function updateGround(world, light, season) {
       + light * 0.004 * (0.5 + season.temperature / 28) * (1 - 0.7 * shade);
     // 無人で乾いた住みかを失った庭では、踏まれなくなった水はけの良い土から回復する。
     const infiltration = recovering && !tile.shore && tile.wear < 0.1 ? Math.max(0, 0.39 - retention) * 0.2 : 0;
-    tile.puddle = clamp(tile.puddle + added - drainage - infiltration);
+    // 長雨でも乾いた草地まで冠水し続けないよう、土の水持ちと踏圧に応じて雨水を逃がす。
+    const seepage = world.config.climate === 'wet' ? .018 * tile.puddle * (1 - sites[index].soil) * (1 - tile.wear) : 0;
+    tile.puddle = clamp(tile.puddle + added - drainage - infiltration - seepage);
     if (tile.flowerGlow) fadeFlowerGlow(tile, rain);
     tile.footprints = clamp(tile.footprints - (rain ? 0.025 : 0.005 + light * 0.006));
     tile.twigs = clamp(tile.twigs - 0.00004 - tile.moisture * 0.00004);
@@ -262,10 +276,10 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   }
 }
 
-export function updateGarden(world) {
+export function updateGarden(world, sites = vegetationMap(world)) {
   const light = daylight(world);
   const season = seasonInfo(world);
-  updateGround(world, light, season);
+  updateGround(world, light, season, sites);
   updateFlowers(world, light, season);
   updateBushes(world, light, season);
 }

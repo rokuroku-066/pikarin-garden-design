@@ -2,12 +2,14 @@ import { gardenPoint } from '../rendering/scene-layout.js';
 import { daylight } from '../simulation/time.js';
 import { drawGroupMap } from '../rendering/group-map.js';
 import { drawFlowerMap } from '../rendering/flower-map.js';
+import { drawVegetationMap } from '../rendering/vegetation-map.js';
 import { createStoryPicture } from './story-picture.js';
 
 const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f' };
 
 function mapLayer(ctx, world, layer, layout, flowerId) {
   const { tile } = layout;
+  if (layer === 'vegetation') return drawVegetationMap(ctx, world, tile);
   ctx.fillStyle = '#192d29';
   if (layer === 'flowers' || layer === 'groups') {
     ctx.globalAlpha = layer === 'groups' ? 0.35 : 0.46;
