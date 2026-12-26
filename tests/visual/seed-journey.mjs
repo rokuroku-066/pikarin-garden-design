@@ -4,8 +4,9 @@ import { validateWorld } from '../../src/persistence/storage.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
-// 森で1号が運んだ種。花の地図でも同じ開花を追う。
-export const journeyBloomTick = 13260;
+// 雨の多い庭で1号が運んだ種。花の地図でも同じ開花を追う。
+export const journeyConfig = { climate: 'wet' };
+export const journeyBloomTick = 17880;
 
 async function seedPixels(page, world) {
   return page.evaluate(async w => {
@@ -28,7 +29,7 @@ async function seedPixels(page, world) {
 }
 
 export async function seedJourneyCase(isolatedPage, screenshot, width) {
-  const world = stepWorld(createWorld({ terrain: 'grove' }), 8972);
+  const world = stepWorld(createWorld(journeyConfig), 15135);
   const seed = world.characters[0].travellingSeed;
   assert.ok(seed, '歩行中の1号の毛に種がついている');
   const open = (garden = world) => isolatedPage({ width, height: 800 }, { world: garden });
@@ -68,7 +69,7 @@ export async function seedJourneyCase(isolatedPage, screenshot, width) {
     const content = page.locator('#sheet-content');
     const card = content.locator('.seed-journey');
     assert.equal(await card.getAttribute('data-flower'), String(flower.id));
-    assert.match(await card.textContent(), /桃色の花.*4日目.*6日目/);
+    assert.match(await card.textContent(), /桃色の花.*7日目.*8日目/);
     assert(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
     drawing = await illustration(card);
     await screenshot(page, 'journey-family-' + width);

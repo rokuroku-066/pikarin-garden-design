@@ -62,7 +62,7 @@ import { bushGrowthCase } from './bush-growth.mjs';
 import { deadwoodCase } from './deadwood.mjs';
 import { treeDeclineCase } from './tree-decline.mjs';
 import { rainInspectionCase } from './rain-inspection.mjs';
-import { restVarietyCase, nightMealCase, restingTourCase } from './rest-variety.mjs';
+import { restVarietyCase, overnightSleepCase, restingTourCase } from './rest-variety.mjs';
 import { flowerViewCase } from './flower-view.mjs';
 import { flowerFocusCase } from './flower-focus.mjs';
 import { nestEnrichmentCase } from './nest-enrichment.mjs';
@@ -1852,7 +1852,7 @@ try {
   await startServer();
   const width = 1280;
   await check('休息から地図端の水たまりへの寄り道 ' + width, () => restVarietyCase(isolatedPage, screenshot, width));
-  await check('初夜の眠りから等速で採食へ ' + width, () => nightMealCase(isolatedPage, screenshot, width));
+  await check('初夜の夢が朝まで続き、等速で目を覚ます ' + width, () => overnightSleepCase(isolatedPage, screenshot, width));
   await check('自動観察で雨の池から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width));
   await check('自動観察で金の穂から寝床に戻る ' + width, () => restingTourCase(isolatedPage, screenshot, width, 'plumes'));
   await check('庭の見どころと自動観察 ' + width, () => gardenScenesCase(isolatedPage, screenshot, width));

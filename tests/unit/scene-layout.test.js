@@ -237,19 +237,23 @@ test('立ち止まった仲間をよける間も、コマ間隔と歩行速度�
 });
 
 test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
-  // 1号が花に光を分けに着き、2号は隣を北へ歩いてから東へ曲がる。
-  const w = stepWorld(createWorld({ climate: 'dry' }), 3337);
+  // 北へ並んで歩いた後、1号が観察に着き、2号は西へ曲がってから北へ進む。
+  const w = stepWorld(createWorld({ climate: 'dry' }), 10374);
   const control = structuredClone(w);
   const motion = createGardenMotion();
   let scene;
   const elapsed = TICK_MS / 15;
-  while (w.tick < 3365) {
+  while (w.tick < 10402) {
     stepWorld(w);
+    if (w.tick === 10389) {
+      assert.equal(w.character.action, 'inspect');
+      assert.equal(w.characters[1].character.action, 'walk');
+    }
     for (let i = 0; i < 15; i++) {
       const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
       const previous = scene;
       scene = gardenSceneLayout(w, { poses, previous, elapsed });
-      if (w.tick < 3349) continue;
+      if (w.tick < 10386) continue;
       const [a, b] = byId(scene);
       assert(Math.hypot(a.x - b.x, a.y - b.y) >= 22, '曲がり角で二人の姿を残す');
       for (const f of scene.figures) {
@@ -292,12 +296,13 @@ test('仲間の隣で止まる最後の一歩で眠っている子を押さず�
 });
 
 test('寝床へ曲がって到着する間、眠っている子の足元を保ち、歩く子が逆行も足踏みもしない（REQ-58）', () => {
-  // 2号が北へ曲がり、寝床で眠る1号の南隣まで歩く。
-  const w = stepWorld(createWorld({ climate: 'wet' }), 3828);
+  // 2号が東へ曲がり、寝床で眠る1号の北隣まで歩く。
+  const w = stepWorld(createWorld({ seed: 'sleep-7' }), 4014);
+  assert.equal(w.character.action, 'sleep');
   const motion = createGardenMotion();
   let scene;
   const elapsed = TICK_MS / 15;
-  while (w.tick < 3848) {
+  while (w.tick < 4037) {
     stepWorld(w);
     for (let i = 0; i < 15; i++) {
       const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
@@ -307,22 +312,23 @@ test('寝床へ曲がって到着する間、眠っている子の足元を保�
       assert.deepEqual(scene.characterPoint, previous.characterPoint, '寝ている1号を押さない');
       const a = previous.figures.find(f => f.id === 2), b = scene.figures.find(f => f.id === 2);
       assertForward(a, b, scene.tile);
-      if (w.tick >= 3845) assert(Math.abs(b.point.x - scene.characterPoint.x) > scene.tile);
+      if (w.tick >= 4034) assert(Math.abs(b.point.x - scene.characterPoint.x) > scene.tile);
     }
   }
+  assert.equal(w.characters[1].character.action, 'sleep');
 });
 
 test('仲間をよけて西へ歩き、南へ曲がって採集するときに行き過ぎて戻らない', () => {
-  const w = stepWorld(createWorld({ climate: 'wet', speed: 2 }), 5605);
+  const w = stepWorld(createWorld({ climate: 'wet', speed: 2 }), 14749);
   const motion = createGardenMotion();
   const elapsed = TICK_MS / 5 / w.config.speed;
   let scene;
-  while (w.tick < 5626) {
+  while (w.tick < 14770) {
     stepWorld(w);
     for (let i = 0; i < 5; i++) {
       const poses = motion.sample(w, (w.tick * 5 + i) * elapsed);
       const previous = scene;
-      scene = gardenSceneLayout(w, { poses, previous, elapsed, actorId: 2 });
+      scene = gardenSceneLayout(w, { poses, previous, elapsed, actorId: 1 });
       if (!previous) continue;
       const last = previous.figures.find(f => f.focused), next = scene.figures.find(f => f.focused);
       if (last.pose.facing === 'front') assert(next.depth >= last.depth, '南へ曲がった後は引き返さない');

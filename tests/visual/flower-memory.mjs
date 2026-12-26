@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
+import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { findPath } from '../../src/simulation/spatial.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
-// 日付が変わる夜に2輪の間を往復する。観察先を指定し、記憶と足あとは実際の行動から作る。
+// 二日続けて夕方に花を眺める。観察先を指定し、記憶と足あとは実際の行動から作る。
 function reunion() {
   const world = createWorld();
-  world.tick = 1750;
+  world.tick = 1300;
   const [edge, other] = world.flowers;
   Object.assign(edge, { x: world.width - 1, y: 20, phase: 'bloom', progress: 0 });
   Object.assign(other, { x: edge.x - 18, y: edge.y, phase: 'bloom', progress: 0 });
   const c = world.character;
   Object.assign(c, { x: edge.x - 3, y: edge.y, previousX: edge.x - 3, previousY: edge.y, energy: 100 });
   for (const flower of [edge, other, edge]) {
+    if (flower === other) world.tick += TICKS_PER_DAY;
     const target = { x: flower.x + (flower === edge ? -3 : 3), y: flower.y };
     const path = findPath(world, c, target);
     Object.assign(c, { path, target, intent: 'inspect', action: path.length ? 'walk' : 'inspect',

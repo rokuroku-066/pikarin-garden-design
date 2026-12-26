@@ -5,7 +5,7 @@ import { TICK_MS } from '../../src/core/config.js';
 
 export async function greetingCase(isolatedPage, screenshot, width) {
   // 親子が出会う場面。子は小石を持ち帰る途中。
-  const world = stepWorld(createWorld(), 6071);
+  const world = stepWorld(createWorld({ climate: 'dry' }), 5328);
   const scene = gardenSceneLayout(world);
   const pair = scene.figures.filter(f => f.wave);
   assert.equal(pair.length, 2);

@@ -4,7 +4,7 @@ import { savedWorld } from './saved-garden.mjs';
 
 export async function parentApproachCase(isolatedPage, screenshot, width) {
   // 1号のそばに到着した3号。
-  const world = stepWorld(createWorld({ climate: 'dry' }), 5430);
+  const world = stepWorld(createWorld({ seed: 'wet-rain' }), 5783);
   const { page, context } = await isolatedPage({ width, height: 800 }, { world });
   try {
     for (const selector of ['#companions', '[data-actor="3"]', '#close-sheet']) {

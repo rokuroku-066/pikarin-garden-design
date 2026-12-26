@@ -7,7 +7,7 @@ import { GLOWING } from '../../src/simulation/living-light.js';
 import { ripePlume } from '../../src/simulation/plumes.js';
 
 // 具体的な出会いの有無はたねに任せ、前半と後半で起きたことを分けて報告する。
-for (const [climate, seed] of [['mild', undefined], ['dry', 'dry-stone'], ['wet', 'wet-rain']]) {
+for (const [climate, seed] of [['mild', undefined], ['dry', 'dry-stone'], ['wet', undefined]]) {
   test('暮らしの発明と生態の一年 ' + climate, t => {
     const w = createWorld({ climate, seed });
     const kinds = ['invention', 'investigate', 'learn-method', 'twig-mark', 'rendezvous', 'square', 'building-use',
