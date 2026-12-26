@@ -217,7 +217,7 @@ export function createProps(parts, rig) {
     if (!kind) return null;
     if (kind === 'flower' || kind === 'petal') petal.color.set(gift || treasure?.color || '#f5acbe');
     const lift = gesture === 'fruit' ? .138 * amount : eating ? .25 : treasure && view.treasures.viewing ? .093 : 0;
-    const lower = state.moving ? 0 : action === 'build' || action === 'storeFruit' || social.task?.kind === 'plant'
+    const lower = state.moving ? 0 : action === 'build' || action === 'lightFire' || action === 'storeFruit' || social.task?.kind === 'plant'
       ? Math.min(.23, .23 * actionTicks / (action === 'build' ? 24 : 10)) : 0;
     const hand = show(kind, figure.wave ? (figure.wave.right ? -.33 : .33) : 0,
       body.position.y + .296 + lift - lower, .53 + .04 * lift);

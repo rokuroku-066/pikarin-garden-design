@@ -39,6 +39,7 @@ import { lilyPad } from './lily-pads.js';
 import { hash } from './pixels.js';
 import { drawPuddleRipple } from './rain-ripples.js';
 import { drawFirefly } from './fireflies.js';
+import { campfireObject } from './campfire.js';
 import { paintMemoryGround } from './memory-landscape.js';
 import { friendScene } from '../simulation/friends.js';
 import { drawFriends } from './friends.js';
@@ -1576,7 +1577,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
     && Math.abs(character.x - character.gatherTarget.x) + Math.abs(character.y - character.gatherTarget.y) === 1
     && (character.gatherSource === 'tree' ? trees : bushes).some(plant => plant.id === character.gatherTarget.id
       && plant.x === character.gatherTarget.x && plant.y === character.gatherTarget.y);
-  const greeting = (response || world.treasures?.viewing) && !pose?.moving && !sharing && !meal && !cutting && !gatheringPlant
+  const greeting = (response || world.treasures?.viewing) && !pose?.moving && !figure.seated && !sharing && !meal && !cutting && !gatheringPlant
     && !character.carrying && !['sleep', 'nestWork', 'build'].includes(action);
   const gesture = world.personality?.gesture;
   const watching = figure.parentFacing && !greeting && action === 'explore' && !character.carrying
@@ -1589,6 +1590,7 @@ function actorDrawing(world, figure, scene, trees, bushes, time) {
   const front = greeting || onPillow || figure.wave || figure.familySunbath || cheer;
   const characterOptions = {
     hue: figure.traits?.hue, appearance: figure.traits?.appearance,
+    seated: figure.seated,
     facing: front ? 'front' : pose?.moving ? pose.facing ?? character.facing :
       watching ? figure.parentFacing : figure.partnerFacing ?? sharing?.facing ?? shelter?.facing ?? meal?.facing ?? character.facing,
     action: sharing || shelter?.kind === 'look' ? 'inspect' : shelter?.kind === 'shake' ? 'shake' : action === 'relocate' ? 'build' : action,
@@ -1825,6 +1827,11 @@ export function createRenderer(canvas) {
       || bounds.right + offsetX > visibleBounds.left && bounds.left + offsetX < visibleBounds.right
       && bounds.bottom + offsetY > visibleBounds.top && bounds.top + offsetY < visibleBounds.bottom;
     const landmarks = objects.filter(o => (o.kind === 'settlement' || o.kind === 'homeLights') && inView(o.bounds));
+    const fire = world.campfire && campfireObject(world.campfire, tile, time);
+    if (fire) {
+      objects.push(fire);
+      if (inView(fire.bounds)) landmarks.push(fire);
+    }
     const pool = highlight?.key === 'moon' && moonWindow(world, light.moon, tile);
     if (pool) landmarks.push(pool);
     const watchingGuest = highlight?.guestSince != null && highlight.guestSince === source.outings?.guest?.since;
@@ -1853,7 +1860,7 @@ export function createRenderer(canvas) {
       if (inView(bounds)) bodies.push(body);
     }
     for (const [i, figure] of figures.entries()) {
-      shadow(ctx, figure.point.x, figure.point.y - 1, Math.round(15 * figure.scale), 3);
+      shadow(ctx, figure.point.x, figure.point.y - 1, Math.round((figure.seated ? 18 : 15) * figure.scale), 3);
       if (figure.focused) continue;
       const companion = drawings[i];
       addBody(figure.point, figure.depth, companion.drawCharacter);
@@ -2001,7 +2008,7 @@ export function createRenderer(canvas) {
       drawObject(ctx, object);
       if (object.y > lastCover || object.kind === 'tree' || object.kind === 'bush' || object.kind === 'sharedLight') continue;
       const strength = object.kind === 'character' && object.covers ? bodyErase(object.covers)
-        : object.kind === 'settlement' ? .94
+        : object.kind === 'settlement' || object.kind === 'campfire' ? .94
         : object.kind === 'homeLights' ? .75
         : object.kind === 'nest' || object.kind === 'roof' ? nestVisibility * nestErase
         : object.kind === 'flower' && object.item === flower ? flowerErase : 0;
@@ -2027,6 +2034,7 @@ export function createRenderer(canvas) {
     drawBird(ctx, world, tile, time, paintTreeShape);
     drawAtmosphere(ctx, world, worldWidth, worldHeight, seed, time, characterPoint, sunlight, light,
       Math.round(36 * width * height / (32 * 24)), scene.figures, glow);
+    if (fire) fire.illuminate(ctx, light.darkness);
     farewell(ctx, world, tile);
     welcome?.draw(ctx);
     if (watchingGuest) visitor?.reveal(ctx);

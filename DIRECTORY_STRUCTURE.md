@@ -35,7 +35,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | 担当 | 実装 |
 |---|---|
 | 画面と写真 | [カメラ](src/rendering/three/camera.js)が追従・自由視点・全景の座標変換を行う。[レンズ](src/rendering/three/lens.js)で奥行きに応じてぼかしと陰影を加える。[季節写真](src/ui/backup.js)には専用の描画領域で撮った全景を渡す。 |
-| 住人 | [モデル](src/rendering/three/pikarin-model.js)で体・毛・表情を組み立て、[姿勢](src/rendering/three/residents.js)と[持ち物](src/rendering/three/pikarin-props.js)を行動に合わせる。 |
+| 住人 | [モデル](src/rendering/three/pikarin-model.js)で体・手足・表情を組み立て、[姿勢](src/rendering/three/residents.js)と[持ち物](src/rendering/three/pikarin-props.js)を行動に合わせる。 |
 | 地面・水・草原 | [地形と水面](src/rendering/three/ground.js)は起伏、水位と反射を計算する。[草房と細葉](src/rendering/three/meadow-grass.js)は風に合わせてしなり、[地表の細部](src/rendering/three/meadow-details.js)は穂、足跡、浮き葉などを配置する。 |
 | 質感と木漏れ日 | [植物の表面](src/rendering/three/plant-surfaces.js)は樹皮、果皮、花弁や葉の模様を作る。[木漏れ日](src/rendering/three/canopy.js)はレンズで復元した位置に日光と月光を投影する。 |
 | 草木・建物 | [枝葉と木材の形状](src/rendering/three/botany.js)を[果樹・花・資源](src/rendering/three/grove.js)と[寝床・集落](src/rendering/three/homes.js)で共有する。[小動物](src/rendering/three/wildlife.js)の足場には同じ枝先や花の芯を使う。 |
@@ -55,6 +55,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 |---|---|---|
 | 家族と群れ | [誕生と定住](src/simulation/population.js)・[外見の遺伝](src/simulation/appearance.js)・[独立と合流](src/simulation/groups.js)・[同居条件](src/simulation/habitat.js) | [仲間と家系図](src/ui/companions.js)・[群れの印](src/rendering/group-map.js)・[背くらべ](src/ui/family-height.js) |
 | 食事と寝床 | [採食の競合](src/simulation/foraging.js)・[就寝と起床](src/character/sleep.js)・[寝床の移転](src/simulation/homes.js)・[材料の組み込み](src/character/nest-work.js) | [寝姿](src/rendering/sleep-pose.js)・[寝床と土地の調査](src/ui/inspection.js) |
+| 焚火 | [火の場所と燃焼時間](src/simulation/campfire.js)・[小枝集め、点火と合流](src/character/campfire.js) | [立体の炎と火の粉](src/rendering/three/campfire.js)・[平面の焚火](src/rendering/campfire.js) |
 | 親子の行動 | [出産と見守り](src/character/birth.js)・[親のそばへ](src/character/parent-approach.js)・[ひなたぼっこ](src/character/family-sunbath.js)・[手を振る](src/character/greeting.js) | [誕生の光](src/rendering/birth-light.js)・[立体の光](src/rendering/three/light.js)・[背丈](src/rendering/family-height.js)・[ハート](src/rendering/family-hearts.js) |
 | 癖の継承 | [親の模倣](src/character/family-habits.js)・[覚えた日の記録](src/character/habit-moments.js)・[継承の照合](src/records/habit-relay.js) | [しぐさ](src/rendering/habit-portraits.js)・[空模様](src/rendering/habit-landscape.js)・[親を見た日](src/ui/family-habits.js)・[伝わった日](src/ui/habit-relay.js) |
 | 表情と反応 | [なでた時の反応](src/character/petting.js) | [ドット絵](src/rendering/pixels.js)・[本体](src/rendering/pikarin.js)・[体色](src/rendering/coat.js)・[表情](src/rendering/expressions.js)・[頬に寄せる手](src/rendering/petting.js) |

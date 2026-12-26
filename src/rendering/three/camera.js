@@ -69,7 +69,7 @@ export function residentPositions(world, layout, previous, elapsed) {
         offset = { x: from.x + dx * t, z: from.z + dz * t };
       }
     }
-    return { figure, actor, size, offset, fruitTree: picking ? tree : undefined,
+    return { figure, actor, size, offset, seated: figure.seated, fruitTree: picking ? tree : undefined,
       x: clamp(x + (offset?.x ?? 0), 0, world.width), z: clamp(z + (offset?.z ?? 0), 0, world.height) };
   });
 }
@@ -160,7 +160,19 @@ export function createCamera() {
     if (watch && !family && !frame.gift && view.pitch == null) {
       const tip = watchedFlower(frame.world, subject);
       let dx = 0, dz = 0;
-      if (tip) {
+      if (subject.seated) {
+        // 向かい合う二人を横から、四方に広がった輪を斜めから映す。
+        const c = subject.actor.character;
+        const fire = frame.world.campfire;
+        const group = residents.filter(r => r.seated);
+        const across = group.length === 2 && group.every(({ actor: { character } }) =>
+          character.x === c.x || character.y === c.y);
+        const direction = Math.atan2(fire.x - c.x, fire.y - c.y);
+        yaw = direction + (direction >= 0 ? -1 : 1) * (across ? 1.5 : .85);
+        pitch = across ? .29 : .49;
+        dx = (fire.x + .5 - center.x) * .86;
+        dz = (fire.y + .5 - center.z) * .86;
+      } else if (tip) {
         const direction = Math.atan2(tip.x - subject.x, tip.z - subject.z);
         // すぐ手前のつぼみは顔を透かす範囲から外れるまで側面へ回る。
         const close = Math.hypot(tip.x - subject.x, tip.z - subject.z) < 1.6;
@@ -226,12 +238,12 @@ export function projectScene(frame, width, height) {
     point.set(p.x, p.y, p.z).applyMatrix4(camera.matrixWorldInverse);
     return radius * height * camera.projectionMatrix.elements[5] / (-2 * point.z);
   }
-  const figures = residents.map(({ figure, actor, size, x, z }) => {
+  const figures = residents.map(({ figure, actor, size, seated, x, z }) => {
     const sleep = actor.character.action === 'sleep' && !figure.pose?.moving;
-    const y = size * (sleep ? .32 : .5);
+    const y = size * (sleep ? .32 : seated ? .397 : .5);
     const pixel = project(x, y, z);
     const r = radiusAt({ x, y, z }, size * .55);
-    const halfHeight = sleep ? r * .77 : r;
+    const halfHeight = r * (sleep ? .77 : seated ? .86 : 1);
     const bounds = { left: pixel.x - r, top: pixel.y - halfHeight, width: 2 * r, height: 2 * halfHeight };
     const tile = { x: actor.character.x, y: actor.character.y };
     return { ...figure, bounds, tile, screen: pixel };

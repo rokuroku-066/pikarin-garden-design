@@ -67,7 +67,8 @@ function posture(frame, resident, umbrella) {
 
   const glance = c.inspectKind === 'flower' && c.action === 'inspect' && world.flowers.find(f => f.id === c.inspectFlowerId);
   const subject = sharing?.flower || glance || resident.fruitTree || (c.action === 'chop' && c.cutTarget)
-    || (c.action === 'gather' && c.gatherTarget) || shelter?.target;
+    || (c.action === 'gather' && c.gatherTarget) || shelter?.target
+    || (c.action === 'lightFire' && c.fireTarget) || (resident.seated && world.campfire);
   const facing = moving ? figure.pose.facing : outing?.facing || shelter?.facing || mealPose(view)?.facing || c.facing;
   let yaw = directions[facing] ?? 0;
   if (!moving) {
@@ -81,7 +82,8 @@ function posture(frame, resident, umbrella) {
   const shaking = shelter?.kind === 'shake' || c.action === 'shake';
   if (shaking) yaw += Math.sin(time * 14) * .36;
   return { resident, view, time, reduced, moving, asleep, eating, sharing, petting, gesture, amount, company,
-    expression, yaw, outing, umbrella, shaking, basking, inspecting: c.action === 'inspect' || !!sharing || shelter?.kind === 'look' };
+    expression: resident.seated ? null : expression, yaw, outing, umbrella, shaking, basking,
+    inspecting: c.action === 'inspect' || !!sharing || shelter?.kind === 'look' || c.action === 'lightFire' };
 }
 
 // 一歩の途中の位相を補間位置から求め、速さを変えても足の運びを移動に追従させる。
@@ -89,7 +91,7 @@ function animate(rig, frame, state) {
   const { body, root, head } = rig;
   const { resident, time, reduced, moving, asleep, petting, gesture, amount, expression, outing,
     sharing, shaking, inspecting, birth, cheer } = state;
-  const { x, z, actor, figure, size } = resident;
+  const { x, z, actor, figure, size, seated } = resident;
   const c = actor.character;
   const distance = Math.hypot(frame.camera.position.x - x, frame.camera.position.z - z);
   const near = !frame.camera.isOrthographicCamera && distance < 9;
@@ -119,18 +121,19 @@ function animate(rig, frame, state) {
   const bow = gesture === 'bow' ? amount : 0;
   const lift = outing?.kind === 'stretch' ? stretch : 0;
   const tumble = outing?.kind === 'slip' ? .21 * stretch : 0;
-  const jump = reduced ? 0 : cheer ? .085 * cheer * Math.max(0, Math.sin(phase * 2.2))
+  const jump = reduced || seated ? 0 : cheer ? .085 * cheer * Math.max(0, Math.sin(phase * 2.2))
     : expression === 'joy' && !moving ? .065 * Math.max(0, Math.sin(phase * 2.2)) : 0;
   body.position.set(0, bounce + jump, 0);
   body.rotation.z = shaking ? Math.sin(time * 14) * .13 : outing?.kind === 'sway' ? Math.sin(phase) * .138 :
     (bends[outing?.kind] ?? 0) * stretch + slide * .063;
-  const radius = (asleep ? .332 : .445) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
+  const radius = (asleep ? .332 : seated ? .402 : .445) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
   head.scale.set(.447, radius, asleep ? .472 : .441);
-  head.position.set(0, radius + (asleep ? -.04 : .102), (bow + lean) * .058);
+  head.position.set(0, radius + (asleep ? -.04 : seated ? -.01 : .102), seated ? -.038 : (bow + lean) * .058);
   const lookDown = !moving && inspecting;
   const picking = !moving && !!resident.fruitTree;
   const sunward = !moving && (c.action === 'sunbathe' || outing?.kind === 'sky' || picking);
-  head.rotation.x = asleep ? -.09 : sunward ? -.41 : (lookDown ? .08 : -.201) + (bow + lean) * .48 + breath * .022;
+  head.rotation.x = asleep ? -.09 : seated ? -.236 + breath * .018
+    : sunward ? -.41 : (lookDown ? .08 : -.201) + (bow + lean) * .48 + breath * .022;
   head.rotation.y = -(sharing ? .125 : .28) * Math.sin(root.rotation.y);
   head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
   if (birth) {
@@ -149,9 +152,16 @@ function animate(rig, frame, state) {
     const cycle = THREE.MathUtils.euclideanModulo(step + (side > 0 ? .5 : 0), 1);
     const stride = cycle < .5 ? .25 - cycle : .5 * THREE.MathUtils.smoothstep(cycle, .5, 1) - .25;
     const up = moving && cycle > .5 ? Math.sin((cycle - .5) * Math.PI * 2) : 0;
-    foot.scale.set(.112, .12, asleep ? .152 : .139);
-    foot.position.set(.134 * side, .107 + up * .118 + jump + hop, asleep ? -.35 : .056 + (moving ? stride / size : 0));
-    foot.rotation.x = asleep ? -.26 : -up * .53;
+    if (seated) {
+      // 腰は地面に据えたまま、短い足を前に投げ出してつま先を上げる。
+      foot.scale.set(.112, .11, .174);
+      foot.position.set(.17 * side, .111, .398);
+      foot.rotation.x = -.35;
+    } else {
+      foot.scale.set(.112, .12, asleep ? .152 : .139);
+      foot.position.set(.134 * side, .107 + up * .118 + jump + hop, asleep ? -.35 : .056 + (moving ? stride / size : 0));
+      foot.rotation.x = asleep ? -.26 : -up * .53;
+    }
     contact.position.set(foot.position.x, .038, foot.position.z);
     contact.scale.set(.494, .51, 1).multiplyScalar(1 - up * .31);
     let ax = .336, ay = .416, az = .065;
@@ -203,6 +213,10 @@ function animate(rig, frame, state) {
       tx += .097 * spread;
       ty += (.32 + .035 * breath) * spread;
       tz += .097 * spread;
+    } else if (seated) {
+      // 肩は呼吸に合わせ、手先は腰の斜め後ろで地面すれすれまで垂らす。
+      ax = .364; ay = .303 + breath * .007; az = -.069;
+      tx = .447; ty = .067; tz = -.267;
     } else if (picking) {
       const reach = reduced ? 1 : Math.sin(Math.PI * Math.min(1, c.actionTicks / 12));
       ax = .28; ay = .43; az = .23;

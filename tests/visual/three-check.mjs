@@ -7,6 +7,7 @@ import { waitUntil } from '../support/wait-until.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { captureGardenViews } from './garden-views.mjs';
+import { campfireGarden, checkCampfireView } from './campfire.mjs';
 import { openStoragePage, readGarden, savedWorld, seedGarden } from './saved-garden.mjs';
 import { chromium } from '../../test-results/browser/node_modules/playwright/index.mjs';
 
@@ -153,6 +154,12 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   for (const item of report) {
     assert.ok(item.same && item.size && item.colors > 500 && !item.error, JSON.stringify(item));
   }
+  const fire = campfireGarden();
+  await seedGarden(page, origin, fire);
+  await page.goto(origin);
+  await page.waitForSelector('.observing .spatial');
+  await checkCampfireView(page, screenshot, fire);
+  assert.equal(await depth.evaluate(canvas => canvas.getContext('webgl2').getError()), 0);
   // 朝のプレビューを経ない読み込み。光のない日中からも描けることを検証する。
   const garden = createWorld();
   const birth = 2 * TICKS_PER_DAY;

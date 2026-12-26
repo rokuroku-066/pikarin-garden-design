@@ -37,6 +37,8 @@ import { rememberLeisure, repetitionCost, stepFriend } from '../simulation/frien
 import { tryOuting } from './outings.js';
 import { deliverConstruction } from '../simulation/settlements.js';
 import { inventionPlaceScore, stepInvention, tryInvention } from './invention.js';
+import { isWarming } from '../simulation/campfire.js';
+import { carryFirewood, preparingFire, stepFire, tryGatherFirewood, tryJoinFire } from './campfire.js';
 
 const LEISURE_INTERVAL = 120;
 const BUILD_INTERVAL = 120;
@@ -73,6 +75,7 @@ export function observe(world) {
 }
 
 function clearTargets(character) {
+  character.fireTarget = null;
   character.gatherSource = null;
   character.gatherTarget = null;
   character.cutTarget = null;
@@ -84,7 +87,7 @@ function clearTargets(character) {
 
 function finish(character) {
   // 新しい在庫工程は完了/中断の同tickで無効な対象参照を残さない。
-  if (['stockForage', 'storeFruit', 'retrieveFruit', 'social'].includes(character.intent)) {
+  if (['stockForage', 'storeFruit', 'retrieveFruit', 'social', 'lightFire', 'warmByFire'].includes(character.intent)) {
     character.intent = 'explore';
     character.action = 'rest';
   }
@@ -99,7 +102,7 @@ function finish(character) {
 function start(world, intent, target, plannedPath) {
   const character = world.character;
   const path = plannedPath ?? findPath(world, character, target);
-  if (path === null) return false;
+  if (path === null || (world.campfire && path.some(p => !distance(p, world.campfire)))) return false;
   character.intent = intent;
   character.target = { x: target.x, y: target.y };
   character.path = path;
@@ -290,6 +293,7 @@ function materialAvailable(world, point, kind, source = null, plantTarget = null
 
 function gatheringAvailable(world) {
   const c = world.character, source = c.gatherSource ?? null;
+  if (c.fireTarget) return preparingFire(world) && tileAt(world, c.target.x, c.target.y)?.twigs >= MATERIAL_BUNDLE;
   // 迂回で見えなくなった旧居の在庫を先読みしない。近づいてから再確認する。
   if (source === 'abandonedNest' && distance(c, c.target) > 6) return nestHasRoom(world, c.materialKind);
   return materialAvailable(world, c.target, c.materialKind, source, c.gatherTarget);
@@ -670,6 +674,7 @@ function decide(world) {
     for (const tree of shelter) if (start(world, 'shelter', tree)) return;
     if (start(world, 'shelter', world.nest)) return;
   }
+  if (tryJoinFire(world, start)) return;
   // 就寝前は昼の作業を始めず、蛍を追うか近くを歩いて過ごす。
   if (dayInfo(world).phase === '夜') {
     if (character.energy >= 88 && world.tick - character.lastLeisureTick >= LEISURE_INTERVAL) {
@@ -690,6 +695,7 @@ function decide(world) {
   const needsRepairs = world.social && world.nest.comfort < 0.12;
   const gather = () => (stage === 'adult' && beginWoodcutting(world)) || gatherMaterials(world);
   if (needsRepairs && gather()) return;
+  if (stage === 'adult' && tryGatherFirewood(world, start)) return;
   if (tryInvention(world, start)) return;
   if (leisure(world) || followCompanion(world, false) || (!needsRepairs && gather())) return;
   const stockPlan = foodStockPlan(world);
@@ -746,13 +752,14 @@ function updateBody(world) {
   const sleeping = sleepOrBirth(character);
   const sunbathing = character.action === 'sunbathe';
   const sheltering = character.action === 'shelter';
+  const warming = isWarming(world, character);
   const hungry = character.hunger > 90;
   const metabolism = world.actor ? 0.8 + world.actor.traits.metabolism * 0.4 : 1;
-  character.hunger = clamp(character.hunger + (sleeping ? 0.009 : sunbathing || sheltering ? 0.02 : 0.035) * metabolism, 0, 100);
+  character.hunger = clamp(character.hunger + (sleeping ? 0.009 : sunbathing || sheltering || warming ? 0.02 : 0.035) * metabolism, 0, 100);
   const occupants = sleeping && world.actor ? world.characters.filter(a => a.groupId === world.actor.groupId).length : 1;
   const sleepRecovery = (0.22 + (distance(character, world.nest) <= (occupants > 1 ? 1 : 0) ? world.nest.comfort * 0.06 : 0))
     / (1 + Math.max(0, occupants - 3) * 0.15);
-  const energyChange = sleeping ? sleepRecovery : sheltering ? 0.065 : sunbathing ? 0.025 : -0.03;
+  const energyChange = sleeping ? sleepRecovery : sheltering || warming ? 0.065 : sunbathing ? 0.025 : -0.03;
   character.energy = clamp(character.energy + energyChange * (hungry && energyChange > 0 ? 0.6 : 1), 0, 100);
   const sunlight = daylight(world) * (1 - tile.shade);
   const beforeLight = character.light;
@@ -811,6 +818,14 @@ export function stepCharacter(world) {
     && stepInvention(world, { start, move, finish, returnMaterial, repairHome })) return;
   if (stepFriend(world, start, move)) return;
   if (watchBird(world, needsCare)) return;
+  if (character.intent === 'lightFire' || character.intent === 'warmByFire') {
+    if (stepFire(world, start, move)) return;
+    returnMaterial(world);
+    finish(character);
+    decide(world);
+    return;
+  }
+  if ((character.intent === 'explore' || world.social?.task?.kind === 'stroll') && tryJoinFire(world, start)) return;
   if (character.intent === 'social') {
     stepSocialTask(world, { start, move, finish, needsCare });
     if (!character.target) decide(world);
@@ -939,6 +954,10 @@ export function stepCharacter(world) {
       if (source === 'abandonedNest') {
         world.abandonedNests = world.abandonedNests.filter(nest => nest.leaves > 0 || nest.twigs > 0);
         recordEventAt(world, 'nest-reuse', `古い寝床（${character.x + 1}, ${character.y + 1}）から${character.materialKind === 'leaf' ? '葉' : '小枝'}を一束取り出した。`, character);
+      }
+      if (character.fireTarget) {
+        if (carryFirewood(world, start)) return;
+        returnMaterial(world);
       }
       finish(character);
     } else if (character.intent === 'build') {

@@ -137,6 +137,7 @@ export function tickSocial(world) {
   if (c.action !== 'sleep') {
     row.awake += 1;
     if (c.intent === 'inspect' || c.intent === 'shareLight' || c.intent === 'invent'
+      || c.fireTarget || c.intent === 'warmByFire'
       || (c.intent === 'social' && s.task?.kind !== 'pack')) {
       row.leisure += 1;
     }

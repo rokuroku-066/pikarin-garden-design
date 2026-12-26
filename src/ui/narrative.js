@@ -1,4 +1,5 @@
 import { friendScene } from '../simulation/friends.js';
+import { isWarming } from '../simulation/campfire.js';
 import { isSnowing } from '../simulation/seasons.js';
 import { outingScene } from '../simulation/outings.js';
 import { BUILDINGS, completedBuilding, constructionCaption } from '../simulation/settlements.js';
@@ -142,6 +143,20 @@ export function describeAction(world, pose, humming) {
   if (company) return company.caption;
   const idea = inventionCaption(world, actor);
   if (idea) return idea;
+  if (c.fireTarget && c.intent === 'gather') {
+    return walking ? '焚火の小枝を拾いに' : '焚火に使う小枝を集めています';
+  }
+  if (c.fireTarget && c.intent === 'lightFire' && c.carrying === 'twig') {
+    return walking ? '小枝を抱えて、焚火の場所へ' : '小枝を組んで、火をおこしています';
+  }
+  if (world.campfire && c.intent === 'warmByFire') {
+    if (walking) return '暖まりに、焚火のそばへ';
+    if (isWarming(world, c)) {
+      const others = world.characters.filter(a => a.character !== c && isWarming(world, a.character));
+      if (!others.length) return '焚火のそばで座って暖まっています';
+      return (others.length === 1 ? others[0].id + '号と、' : (others.length + 1) + '匹で') + '焚火を囲んでいます';
+    }
+  }
   if (c.target) {
     const refuge = c.intent === 'shelter' && nearbyBuilding(world, c.target, 0);
     if (refuge) return (USES[refuge.usage?.kind] ?? BUILDINGS[refuge.kind]) + (walking ? 'へ雨宿りに' : 'で雨宿り中');

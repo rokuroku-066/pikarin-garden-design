@@ -34,7 +34,7 @@ export function initialBody({ x, y }) {
     target: null, path: [], hunger: 25, energy: 90, light: 65, carrying: null, carryingFrom: null,
     memory: [], actionTicks: 0, moveCooldown: 0, lastDecisionTick: 0,
     experiences: [], sunbathGain: 0, sunbathRecorded: false,
-    gatherSource: null, gatherTarget: null, cutTarget: null,
+    gatherSource: null, gatherTarget: null, cutTarget: null, fireTarget: null,
   };
 }
 

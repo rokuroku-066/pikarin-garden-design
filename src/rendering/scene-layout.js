@@ -1,4 +1,6 @@
 import { PIKARIN_SIZE, PIKARIN_ANCHOR, pikarinScale } from './pikarin.js';
+import { SEATED_DROP } from './seated-pose.js';
+import { isWarming } from '../simulation/campfire.js';
 import { gardenViewport, panHighlight } from './viewport.js';
 import { friendScene } from '../simulation/friends.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
@@ -22,7 +24,9 @@ const STOP_RADIUS = 27;
 // 道具や寝床に届く範囲を守る。通常の立ち位置では地図の外にはみ出す分を内側に回す。
 function horizontalRange(x, action, width) {
   if (action === 'chop') return { min: x, max: x };
-  if (action === 'gather' || action === 'shareLight') return { min: x - 4, max: x + 4 };
+  if (action === 'gather' || action === 'shareLight' || action === 'lightFire' || action === 'warmByFire') {
+    return { min: x - 4, max: x + 4 };
+  }
   if (['sleep', 'build', 'nestWork'].includes(action)) {
     return { min: Math.max(0, x - STOP_RADIUS), max: Math.min(width, x + STOP_RADIUS) };
   }
@@ -308,6 +312,30 @@ function birthPlace(scene, figures, birth) {
   return { x: px, y: py, shift: px - x, shiftY: py - y };
 }
 
+// 平面では背中の高さが火までの距離を超える。立体の座標や歩行の補正量は変えない。
+function makeRoomForFire(figure, fire, goal, from, scene, dt) {
+  const { point, scale, steps } = figure;
+  const { tile, worldWidth, worldHeight } = scene;
+  let x = 0, y = 0;
+  if (fire && goal) {
+    const near = clamp(1 - steps / 2, 0, 1);
+    const south = goal.y > fire.y;
+    const side = Math.sign(goal.x - fire.x);
+    const room = worldHeight - (fire.y + 2.8) * tile;
+    const inward = fire.x < scene.width / 2 ? 1 : -1;
+    // 下端では手前の子とその隣の子を、同じだけ内側へずらす。
+    if (south) y = near * Math.min(room, Math.max(0, (PIKARIN_SIZE - SEATED_DROP) * scale + 4 - 2.3 * tile));
+    if (room >= 0 && room < tile && (south || side === inward)) x = near * inward * 2 * tile;
+    x += near * side * 6;
+  }
+  const ease = (value, start = 0) => from ? clamp(value, start - dt * CAMERA_SPEED, start + dt * CAMERA_SPEED) : value;
+  figure.fireX = ease(x, from?.fireX);
+  figure.fireY = ease(y, from?.fireY);
+  point.x = Math.round(clamp(point.x + figure.fireX, 0, worldWidth));
+  figure.depth = Math.min(scene.height, figure.depth + figure.fireY / tile);
+  point.y = Math.round(figure.depth * tile);
+}
+
 /** 描画と同じ寸法・丸めで、現在のposeから配置用の形だけを求める。 */
 export function gardenSceneLayout(world, { pose = null, poses, actorId, previous, elapsed } = {}) {
   const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
@@ -362,13 +390,14 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
   }
   const walking = figures.filter(f => f.axis);
   if (walking.length) passFigures(walking, figures.filter(f => !f.axis), worldWidth, worldHeight, last);
-  for (const figure of figures) {
+  for (const [index, figure] of figures.entries()) {
     const { point, scale, position } = figure;
+    const character = actors[index].character;
+    const from = last?.get(figure.id);
     const x = (position.x + 0.5) * tile, y = point.y;
     figure.shift = figure.axis === 'x' ? figure.detour : point.x - x;
     figure.shiftY = figure.axis === 'y' ? figure.detour : figure.shiftY ?? 0;
     point.x = x;
-    const from = last?.get(figure.id);
     if (from?.newborn && !figure.pose?.moving && !distance(from.position, position)) {
       // 見守りの終了だけでは足元を動かさない。次に歩き出すときに通常の補間へ戻す。
       figure.newborn = true;
@@ -383,9 +412,15 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
     figure.depth = position.y + 0.8 + figure.shiftY / tile;
     point.x = Math.round(x + figure.shift);
     point.y = Math.round(y + figure.shiftY);
+    const fire = figure.intent === 'warmByFire' ? world.campfire : figure.intent === 'lightFire' ? character.fireTarget : null;
+    if (fire || from?.fireX || from?.fireY) {
+      makeRoomForFire(figure, fire, character.target, from, scene, dt);
+    }
+    const drop = !figure.pose?.moving && isWarming(world, character) ? SEATED_DROP : 0;
+    if (drop) figure.seated = true;
     figure.bounds = { left: point.x + offsetX - PIKARIN_ANCHOR.x * scale,
-      top: point.y + offsetY - (PIKARIN_ANCHOR.y + 1) * scale,
-      width: PIKARIN_SIZE * scale, height: (PIKARIN_SIZE + 2) * scale };
+      top: point.y + offsetY - (PIKARIN_ANCHOR.y + 1 - drop) * scale,
+      width: PIKARIN_SIZE * scale, height: (PIKARIN_SIZE + 2 - drop) * scale };
     if (figure.focused) {
       scene.characterPoint = point;
       scene.characterBounds = figure.bounds;

@@ -14,6 +14,7 @@ import { paintRoof } from '../rendering/renderer.js';
 import { paintSettlement } from '../rendering/settlements.js';
 import { homeLights } from '../rendering/home-lights.js';
 import { USES } from '../simulation/gatherings.js';
+import { isWarming } from '../simulation/campfire.js';
 import { GLOWING } from '../simulation/living-light.js';
 import { coevolutionDetail } from '../simulation/coevolution.js';
 import { landscapeDetail } from '../simulation/landscape.js';
@@ -196,9 +197,12 @@ export function inspect(world, content, actions, point) {
   content.append(details);
   const describe = () => {
     const place = world.squares.find(at);
+    const fire = world.campfire && at(world.campfire);
+    const warming = fire && world.characters.filter(a => isWarming(world, a.character));
     const mark = world.invention.marks.find(at);
     const glow = tile.legacyGlow, p = tile.plume;
     const text = [
+      fire && (warming.length ? warming.map(a => a.id + '号').join('、') + 'が焚火で暖まっています' : '焚火が燃えています'),
       place && place.founders.join('号と') + '号の待ち合わせ場所' + (place.open ? 'から生まれた広場' : ''),
       mark && mark.id + '号が小枝を' + (mark.shape === 'line' ? '並べた' : '組んだ') + '目印',
       glow && glow.id + '号の好きだった' + (flowerColorName(glow.color) ?? '花') + 'の光が残る土',
