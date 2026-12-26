@@ -1,16 +1,17 @@
 import * as THREE from '../../vendor/three.module.js';
-import { dayInfo, seasonInfo } from '../../simulation/time.js';
+import { seasonInfo } from '../../simulation/time.js';
 import { isSnowing } from '../../simulation/seasons.js';
-import { clamp } from '../../core/config.js';
+import { TICKS_PER_DAY, clamp } from '../../core/config.js';
 import { moonPhase } from '../moonlight.js';
 import { hash } from '../hash.js';
 import { createHorizon } from './horizon.js';
 
-// 太陽の高さは季節で変化する。曇天と雨では直射を弱め、空からの散乱光を増やす。
-export function skyState(world) {
-  const { hour, minute } = dayInfo(world);
-  const { dayLength } = seasonInfo(world);
-  const arc = (hour + minute / 60 - 13) / dayLength * Math.PI;
+// 庭は朝6時から始まる。時刻欄の分に丸めず、日の長さと光の向きを同じ表示時刻から求める。
+export function skyState(world, fraction = 0) {
+  const tick = world.tick + fraction;
+  const hour = (tick + TICKS_PER_DAY / 4) % TICKS_PER_DAY * 24 / TICKS_PER_DAY;
+  const { dayLength } = seasonInfo({ tick, config: world.config });
+  const arc = (hour - 13) / dayLength * Math.PI;
   const altitude = Math.cos(arc);
   return { arc, altitude, day: arc > 0 ? THREE.MathUtils.smoothstep(altitude, -.085, .32)
     : THREE.MathUtils.smoothstep(altitude, -.29, .045),
@@ -22,6 +23,12 @@ export function sunDirection(out, arc, altitude) {
   const moon = 1 - THREE.MathUtils.smoothstep(altitude, -.24, -.02);
   return out.set(Math.sin(arc) * .72 * (1 - moon) + moon * .68,
     .68 + Math.max(0, altitude) * 1.25 + .31 * moon, -.82 + .46 * Math.max(0, altitude)).normalize();
+}
+
+// 光源から見た横・縦の軸で、地図の中心からの移動量を影の1画素単位にそろえる。
+function alignShadow(target, axis, step) {
+  const distance = target.dot(axis);
+  target.addScaledVector(axis, Math.round(distance / step) * step - distance);
 }
 
 function precipitation(scene) {
@@ -117,6 +124,9 @@ export function createSky(scene) {
   sun.shadow.normalBias = .018;
   sun.shadow.bias = -.00022;
   sun.shadow.camera.far = 110;
+  // 東を上に取り、太陽が真上に近づいても影の画素の並びが大きく回転しないようにする。
+  sun.shadow.camera.up.set(1, 0, 0);
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), origin = new THREE.Vector3();
   scene.add(ambient, sun, sun.target, heart, hand, rim);
   rim.target = sun.target;
   const weather = precipitation(scene);
@@ -124,8 +134,23 @@ export function createSky(scene) {
   const tint = new THREE.Color();
   const clearSky = new THREE.Color(0xb7d4df), snowSky = new THREE.Color(0xe7effc);
   const twilight = new THREE.Color(0xffdcb1), sunset = new THREE.Color(0xffb758);
+  function positionSun({ world, center, arc, altitude }, radius) {
+    const { camera, mapSize } = sun.shadow;
+    const direction = sunDirection(sun.position, arc, altitude);
+    right.crossVectors(camera.up, direction).normalize();
+    up.crossVectors(direction, right);
+    origin.set(world.width / 2, 0, world.height / 2);
+    const target = sun.target.position.set(center.x, 0, center.z).sub(origin);
+    alignShadow(target, right, 2 * radius / mapSize.x);
+    alignShadow(target, up, 2 * radius / mapSize.y);
+    target.add(origin);
+    sun.position.multiplyScalar(50).add(target);
+    rim.position.set(4.8, 3.1, 3.4).add(target);
+    Object.assign(camera, { left: -radius, right: radius, top: radius, bottom: -radius });
+    camera.updateProjectionMatrix();
+  }
   return function update(frame) {
-    const { camera, world, day, center, residents, arc, altitude, clear } = frame;
+    const { camera, world, day, residents, arc, altitude, clear } = frame;
     const wide = camera.isOrthographicCamera;
     const moon = moonPhase(world.tick);
     const warmth = (1 - clamp(altitude * 1.65)) * clear;
@@ -136,13 +161,7 @@ export function createSky(scene) {
     sun.intensity = (.69 + moon.fraction * .6) * (1 - day) + (4.95 - .64 * warmth) * day * clear;
     rim.color.set(0x7eaafe).lerp(tint.set(0xffebbf), day);
     rim.intensity = .24 + day * .76;
-    const radius = wide ? 34 : Math.max(9, frame.distance * .96);
-    const sx = Math.round(center.x * 8) / 8, sz = Math.round(center.z * 8) / 8;
-    sun.target.position.set(sx, 0, sz);
-    sunDirection(sun.position, arc, altitude).multiplyScalar(50).add(sun.target.position);
-    rim.position.set(4.8, 3.1, 3.4).add(sun.target.position);
-    Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius });
-    sun.shadow.camera.updateProjectionMatrix();
+    positionSun(frame, wide ? 34 : Math.max(9, frame.distance * .96));
     const subject = residents.find(r => r.figure.focused);
     if (subject) {
       const light = subject.actor.character.light / 100;
