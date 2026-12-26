@@ -226,7 +226,22 @@ function clover(parts, origin, h, plant) {
   }
 }
 
-function plume(parts, origin, h, p, reduced) {
+// 来訪者の体の中心へ向かう視線と、株元から穂先までの距離を比べる。
+// 視点に近いほど狭い範囲に絞り、風でしなる穂先には少し余裕を持たせる。
+function guestSight(camera, guest) {
+  const direction = point(guest.x, guest.y + .34, guest.z).sub(camera.position);
+  const distance = direction.length();
+  const ray = new THREE.Ray(camera.position, direction.normalize());
+  const nearest = point(), tip = point();
+  return (root, head) => {
+    tip.copy(head).y += .17;
+    const gap = ray.distanceSqToSegment(root, tip, nearest);
+    const depth = nearest.distanceTo(camera.position);
+    return depth > camera.near && depth < distance && gap < (.45 * depth / distance + .1) ** 2;
+  };
+}
+
+function plume(parts, origin, h, p, reduced, hidden) {
   const ripe = ripePlume(p);
   const color = p.age > 11 ? 0xd8b579 : p.kind === 'gold' ? 0xffc454 : 0xd6d8fa;
   for (let k = 0; k < 5; k++) {
@@ -237,6 +252,7 @@ function plume(parts, origin, h, p, reduced) {
   for (let k = 0; k < (reduced ? 1 : 2); k++) {
     const angle = h + k * 2.5;
     const head = radial(origin, angle, .21, .69 + .32 * fraction(h, 3, 2) - k * .18);
+    if (hidden && hidden(origin, head)) continue;
     const mid = radial(origin, angle, .048, head.y * .64);
     parts.twig(origin, mid, 0x84934c, .013);
     parts.twig(mid, head, 0xaab55c, .01);
@@ -350,12 +366,24 @@ function undergrowth(parts, world, near, seed, nests) {
 
 export function createGroundDetails(scene, clock, grain) {
   const p = parts(scene, clock, grain);
-  let previous, tick, left, top, far;
+  const stems = [];
+  let previous, tick, left, top, far, watching;
   function update(frame) {
     const { world, center, camera } = frame;
     const cx = Math.floor(center.x), cz = Math.floor(center.z);
     const map = camera.isOrthographicCamera;
-    if (world === previous && tick === world.tick && left === cx && top === cz && map === far) return;
+    const guest = !map && frame.watchedGuest;
+    const covers = guest && guestSight(camera, guest);
+    // 紹介中に視点だけが動いたら、遮る穂が変わったときだけ地表の小物を組み直す。
+    if (world === previous && tick === world.tick && left === cx && top === cz && map === far
+      && watching === !!guest && !stems.some(s => covers(s.root, s.head) !== s.hidden)) return;
+    watching = !!guest;
+    stems.length = 0;
+    function hideStem(root, head) {
+      const hidden = covers(root, head);
+      stems.push({ root, head, hidden });
+      return hidden;
+    }
     previous = world;
     left = cx;
     top = cz;
@@ -406,7 +434,7 @@ export function createGroundDetails(scene, clock, grain) {
       if (plant || visiblePlume(cell, i, reserved)) {
         const root = point(x + fraction(h, 1, 7) * .6 - .3, 0, z + fraction(h, 1, 8) * .6 - .3);
         if (plant) clover(p, root, h, plant);
-        else plume(p, root, h, cell.plume, map);
+        else plume(p, root, h, cell.plume, map, guest && hideStem);
       }
     }
     undergrowth(p, world, near, seed, nests);

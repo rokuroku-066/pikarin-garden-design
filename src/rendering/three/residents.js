@@ -187,6 +187,8 @@ function animate(rig, frame, state) {
       tx = .51; ty = .44; tz = .21;
       rig.props.holdUmbrella(tx, ty, tz);
     } else if (held?.palm && side === 1) {
+      ax -= .18 * held.reach;
+      az += .24 * held.reach;
       tx = held.palm.x; ty = held.palm.y; tz = held.palm.z;
     } else if (sharing && side === Math.sign(Math.sin(root.rotation.y))) {
       ax = .208; ay = .384; az = .309;

@@ -8,7 +8,7 @@ import { seasonBlend } from '../seasons.js';
 import { orchardBloom } from '../orchard-bloom.js';
 import { bushFlowerStages } from '../bush-flowers.js';
 import { createPlantParts, fraction, offset, point, radial, tau } from './botany.js';
-import { blocksGuest, drawHomes } from './homes.js';
+import { blocksGuest, crossesFrame, crossesLanterns, drawHomes, drawLanterns, lanternsBlockFace } from './homes.js';
 import { drawHearth } from './campfire.js';
 
 const foliage = [
@@ -29,6 +29,35 @@ function treePoints(tree, branches) {
 
 export function branchTips(tree) {
   return treePoints(tree, branchSegments(tree));
+}
+
+// 寝床の両端や日光浴の仲間は、画面の中心から離れていても顔が見える。
+function watchedHeads(camera, nearby, subject) {
+  const heads = [];
+  const basking = subject?.actor?.character.action === 'sunbathe';
+  for (const r of nearby) {
+    const { x, z, size, actor } = r;
+    const action = actor?.character.action;
+    const asleep = action === 'sleep' && !r.figure.pose?.moving;
+    if (r !== subject && !asleep && !(basking && action === 'sunbathe')) continue;
+    const head = point(x, size * (asleep ? .32 : .55), z).applyMatrix4(camera.matrixWorldInverse);
+    if (head.z >= 0) continue;
+    const screen = head.clone().applyMatrix4(camera.projectionMatrix);
+    if (Math.abs(screen.x) <= 1 && Math.abs(screen.y) <= 1) heads.push({ x, z, size, head });
+  }
+  return heads;
+}
+
+// カメラ座標で枝先の深さに顔を投影し、その位置で二つの半径を比べる。
+function coversHead(camera, tree, scale, { x, z, size, head }) {
+  if (Math.hypot(tree.x + .5 - x, tree.y + .5 - z) > 3 * scale + size) return false;
+  return branchTips(tree).some(tip => {
+    tip.applyMatrix4(camera.matrixWorldInverse);
+    if (tip.z <= head.z || tip.z >= 0) return false;
+    const depth = tip.z / head.z;
+    const gap = Math.hypot(tip.x - head.x * depth, tip.y - head.y * depth);
+    return gap < .46 * size * depth + .88 * scale;
+  });
 }
 
 export function flowerTip(flower) {
@@ -242,6 +271,7 @@ export function createGrove(scene) {
   const parts = createPlantParts(scene);
   const targets = [];
   const hidden = new WeakSet();
+  const hiddenLanterns = new WeakSet(), hiddenFrames = new WeakSet();
   let previous, tick, cx, cz, radius, overview;
   const near = item => Math.abs(item.x - cx) <= radius && Math.abs(item.y - cz) <= radius;
   const visible = item => near(item) && !hidden.has(item);
@@ -258,7 +288,8 @@ export function createGrove(scene) {
     for (const flower of world.flowers) {
       if (visible(flower)) wildflower(parts, world, flower, light, target, dew && !overview);
     }
-    parts.markFlowers();
+    details.lanterns = drawLanterns(parts, world, visible, hiddenLanterns);
+    parts.markWhole();
     const palette = foliage[season.index].map((color, i) =>
       mixColor(color, foliage[(season.index + 1) % 4][i], seasonBlend(season.progress)));
     const beds = [...world.nests, ...world.abandonedNests].filter(n => n.leaves || n.twigs);
@@ -271,13 +302,13 @@ export function createGrove(scene) {
     for (const bush of world.bushes) if (visible(bush)) shrub(parts, bush, palette, season, target);
     fallen(parts, world, near, target);
     if (world.campfire && near(world.campfire)) drawHearth(parts, world.campfire, target);
-    details.lanterns = drawHomes(parts, world, visible, target);
+    drawHomes(parts, world, visible, target, hiddenFrames);
     parts.finish();
   }
-  function setHidden(item, obscures) {
-    if (obscures === hidden.has(item)) return false;
-    if (obscures) hidden.add(item);
-    else hidden.delete(item);
+  function setHidden(item, obscures, items = hidden) {
+    if (obscures === items.has(item)) return false;
+    if (obscures) items.add(item);
+    else items.delete(item);
     return true;
   }
   function update({ world, center, range, targets: hits, camera, residents, watchedGuest }) {
@@ -293,6 +324,7 @@ export function createGrove(scene) {
     }
     const subject = residents.find(r => r.figure.focused);
     parts.reveal(camera, subject, center);
+    const fruit = subject?.rollingFruit?.clone().applyMatrix4(camera.matrixWorldInverse).negate();
     // 火を囲む子を映す間は、石の輪にかかる株を虫や選択位置ごと隠す。
     const fire = !camera.isOrthographicCamera && subject?.seated && world.campfire;
     for (const bush of world.bushes) {
@@ -303,12 +335,20 @@ export function createGrove(scene) {
       const obscures = !camera.isOrthographicCamera && Math.abs(flower.x - x) < distance + 3
         && Math.abs(flower.y - z) < distance + 3
         && (fire && Math.hypot(flower.x - fire.x, flower.y - fire.y) <= 1
-          || parts.coversFace(camera, flowerTip(flower)));
+          || parts.coversSubject(camera, flowerTip(flower), fruit));
       if (setHidden(flower, obscures)) changed = true;
     }
     // 重なりを避けた後の足元で判定する。寝床では仲間も幹と同じ位置になることがある。
     const nearby = camera.isOrthographicCamera ? [] : residents.filter(r =>
       (r.x - center.x) ** 2 + (r.z - center.z) ** 2 < 8 ** 2);
+    const watched = watchedHeads(camera, nearby, subject);
+    for (const nest of world.nests) {
+      const lamps = nest.repairs > 0 && nearby.length > 0 && (nearby.some(r => crossesLanterns(nest, r))
+        || lanternsBlockFace(nest, p => parts.coversSubject(camera, p)));
+      const frame = nest.furnishings?.frame > 0 && nearby.some(r => crossesFrame(nest, r));
+      if (setHidden(nest, lamps, hiddenLanterns)) changed = true;
+      if (setHidden(nest, frame, hiddenFrames)) changed = true;
+    }
     for (const tree of world.trees) {
       const tx = tree.x + .5 - center.x, tz = tree.y + .5 - center.z;
       const depth = (tx * dx + tz * dz) / distance;
@@ -317,10 +357,20 @@ export function createGrove(scene) {
       const obscures = !camera.isOrthographicCamera && depth > .71 && depth < distance + 1.6 * scale
         && (depth > distance * .37 && across < 3.1 + 1.6 * scale || across < .58 + 1.16 * scale)
         && depth / distance * camera.position.y < 4.26 * scale;
+      // 地面の材料を拾うときは、かがんで前へ出る顔の分だけ手元を空ける。
+      const intersects = nearby.some(r => {
+        const c = r.actor?.character;
+        const reach = c?.action === 'gather' && !c.gatherTarget ? .12 : 0;
+        return (tree.x + .5 - r.x) ** 2 + (tree.y + .5 - r.z) ** 2
+          < (Math.min(.97, .45 * r.size + .31 * scale) + reach) ** 2;
+      });
+      const hide = obscures || intersects || watched.some(r => coversHead(camera, tree, scale, r));
       // 隣のマスから手を伸ばしている採取先は残す。
-      const intersects = nearby.some(r => (tree.x + .5 - r.x) ** 2 + (tree.y + .5 - r.z) ** 2
-        < Math.min(.97, .45 * r.size + .31 * scale) ** 2);
-      if (setHidden(tree, (obscures || intersects) && !nearby.some(r => r.fruitTree === tree))) changed = true;
+      const harvesting = hide && nearby.some(r => {
+        const c = r.actor?.character;
+        return r.fruitTree === tree || c?.action === 'gather' && c.gatherSource === 'tree' && c.gatherTarget?.id === tree.id;
+      });
+      if (setHidden(tree, hide && !harvesting)) changed = true;
     }
     if (changed || previous !== world || world.tick !== tick || cx !== x || cz !== z || radius !== span
       || overview !== camera.isOrthographicCamera) {

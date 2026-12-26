@@ -92,6 +92,6 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | [tests/visual/](tests/visual/) | PC版Chromeで[庭の操作・描画・撮影](tests/visual/three-check.mjs)、[保存管理](tests/visual/reset.mjs)と[セッション](tests/visual/session.mjs)を検証 |
 | [tests/support/](tests/support/) | 試験用の庭や[主保存と予備のJSONを比較する保存先](tests/support/memory-storage.js)、[投影とクリック位置の確認](tests/support/projection.js)など、試験間で共有する処理 |
 
-立体表示の単体試験は[カメラとクリック](tests/unit/three-camera.test.js)、[地形・草木・寝床](tests/unit/three-landscape.test.js)、[姿勢・持ち物](tests/unit/three-residents.test.js)に分ける。[セッションの試験](tests/unit/session.test.js)ではIndexedDBの取引を模擬し、書き込み・削除の失敗や予備からの復旧を確認する。
+立体表示の単体試験は[カメラとクリック](tests/unit/three-camera.test.js)、[地面・積雪・水際](tests/unit/three-ground.test.js)、[来訪者の周りの草や穂](tests/unit/three-plumes.test.js)、[遠景・草木・寝床](tests/unit/three-landscape.test.js)、[姿勢・持ち物](tests/unit/three-residents.test.js)に分ける。[セッションの試験](tests/unit/session.test.js)ではIndexedDBの取引を模擬し、書き込み・削除の失敗や予備からの復旧を確認する。
 
 試験用の依存パッケージと生成物はGit管理外の `test-results/` にまとめる。Playwrightは `browser/`、ブラウザ試験の画像は `three-visual/` に置く。

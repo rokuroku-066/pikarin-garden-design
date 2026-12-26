@@ -1,6 +1,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import { hash } from '../hash.js';
 
+export const WOODLAND_DISTANCE = 8;
+
 // 一つの草房に異なる向きの細い葉を重ねる。Rは葉脈と陰、Gは葉ごとの色むら、
 // Bは露がつく葉先。カメラに正対させず、茎の向きと根元を庭に固定する。
 function tuftTexture() {
@@ -70,17 +72,19 @@ export function createMeadow(field, base, clock, sub) {
   const atlas = tuftTexture();
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true });
   const center = new THREE.Vector2();
+  const snail = new THREE.Vector3();
   const dew = { value: 0 };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       groundField: { value: field }, tufts: { value: atlas }, shade: { value: base },
-      eyeCenter: { value: center }, clock, dew,
+      eyeCenter: { value: center }, snail: { value: snail }, clock, dew,
     });
     shader.vertexShader = `
       attribute vec4 blade;
       uniform sampler2D groundField;
       uniform vec3 shade;
       uniform vec2 eyeCenter;
+      uniform vec3 snail;
       uniform float clock;
       varying vec3 grassTint;
       varying vec3 leafUV;
@@ -91,14 +95,21 @@ export function createMeadow(field, base, clock, sub) {
       float span = ${span}. * (1. + farBlade - .36 * single);
       vec2 offset = mod(blade.xy * span - eyeCenter + span * .5, span) - span * .5;
       vec2 root = offset + eyeCenter;
-      vec2 uvGround = (root * ${sub}. + ${sub}.5) / vec2(textureSize(groundField, 0));
+      vec2 fieldSize = vec2(textureSize(groundField, 0));
+      vec2 uvGround = (root * ${sub}. + ${sub}.5) / fieldSize;
       vec4 meadow = texture2D(groundField, uvGround);
+      // テクスチャが終わる外側の1マスから林まで、地面と同じ割合で乾いた草色を薄める。
+      vec2 bounds = (fieldSize - 1.) / ${sub}. - 2.;
+      vec2 outside = max(-root, root - bounds);
+      meadow.g *= 1. - smoothstep(1., ${WOODLAND_DISTANCE}., max(outside.x, outside.y));
       float height = position.y;
       float patchNoise = sin(root.y * 2.74 + root.x * 1.45) * cos(root.x * 2.81 - root.y * 1.64);
       float edge = length(offset) + patchNoise;
       float rim = 1. - smoothstep(.19 * span, .5 * span, edge);
       float size = rim * meadow.r * (.84 + .16 * blade.z) * (1. + .44 * farBlade);
       float lengthY = (.24 + .041 * single) * blade.z * (1. + patchNoise * .46);
+      // 紹介中のカタツムリの足元だけ、株元と葉幅を保ったまま草丈を徐々に低くする。
+      if (snail.z > 0.) lengthY *= mix(.32, 1., smoothstep(.4, 1.45, distance(root, snail.xy)));
       float turn = blade.w * 6.283;
       float breadth = mix(.58, .023 * (1. - .96 * height * height), single);
       vec2 tilt = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * (position.xz * vec2(breadth, lengthY));
@@ -141,6 +152,10 @@ export function createMeadow(field, base, clock, sub) {
     mesh,
     update(frame) {
       center.set(frame.center.x, frame.center.z);
+      const guest = frame.watchedGuest;
+      if (guest && frame.world.outings.guest?.kind === 'snail' && !frame.camera.isOrthographicCamera) {
+        snail.set(guest.x, guest.z, 1);
+      } else snail.set(0, 0, 0);
       dew.value = frame.world.weather === 'rain' ? 1 : .28 + .68 * (1 - Math.max(0, frame.altitude));
       mesh.visible = !frame.camera.isOrthographicCamera;
       geometry.instanceCount = frame.range > 22 ? Math.floor(total / 2) : total;

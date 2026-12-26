@@ -8,7 +8,7 @@ import { hash } from '../hash.js';
 import { seasonBlend } from '../seasons.js';
 import { PATH_WEAR } from '../path-clover.js';
 import { moonlight } from '../moonlight.js';
-import { createMeadow } from './meadow-grass.js';
+import { createMeadow, WOODLAND_DISTANCE } from './meadow-grass.js';
 import { sunDirection } from './sky.js';
 import { branchTips } from './grove.js';
 import { createGroundDetails } from './meadow-details.js';
@@ -128,13 +128,19 @@ function landscape(width, height, grain) {
   }
   const count = width * height, stride = 8;
   const data = new Float32Array((count + 1) * stride);
-  data.set([.52, .48, 0, 0, 0, 0, 0, 0], count * stride);
+  data[count * stride] = .52;
   const bedding = new Float32Array(count);
   const index = (x, z) => (x < 0 || x >= width || z < 0 || z >= height ? count : x + z * width) * stride;
   let previousSeed;
   const variation = new Float32Array(position.count);
   const hollows = new Float32Array(position.count);
-  const dirty = new Uint8Array(count);
+  const dirty = new Uint8Array(count + 1);
+  // 外周のマスから湿りだけを引き継ぐ。四辺では辺に沿って補間し、角では同じマスを読む。
+  function edgeMoisture(x, z) {
+    const u = clamp(x - .5, 0, width - 1), v = clamp(z - .5, 0, height - 1);
+    const a = index(Math.floor(u), Math.floor(v)), b = index(Math.ceil(u), Math.ceil(v));
+    return THREE.MathUtils.lerp(data[a + 1], data[b + 1], u % 1 + v % 1);
+  }
   let previousColor, previousSnow;
   function update(world, seed, season) {
     const cover = world.seasons.snow;
@@ -187,6 +193,7 @@ function landscape(width, height, grain) {
       data[at + 6] = bedding[i];
       data[at + 7] = t.shade;
       dirty[i] = 1;
+      if (i < width || i >= count - width || i % width === 0 || i % width === width - 1) dirty[count] = 1;
       changed = true;
     }
     if (!changed) return;
@@ -194,9 +201,11 @@ function landscape(width, height, grain) {
       const x = position.getX(i), z = position.getZ(i);
       const outside = Math.max(-x, x - width, -z, z - height);
       if (outside > 1) {
-        if (!all) continue;
+        if (!dirty[count]) continue;
+        const fade = 1 - THREE.MathUtils.smoothstep(outside, 1, WOODLAND_DISTANCE);
+        const dryness = clamp((.48 - edgeMoisture(x, z)) * 2.2);
         powder.setX(i, cover);
-        tint.copy(base).multiplyScalar(.81 + variation[i] * .36).lerp(snow, cover);
+        tint.copy(base).lerp(dry, dryness * fade).multiplyScalar(.81 + variation[i] * .36).lerp(snow, cover);
         tint.multiplyScalar(1 - .39 * THREE.MathUtils.smoothstep(outside, 2, 11));
         color.setXYZW(i, tint.r, tint.g, tint.b, .84 * (1 - cover * .92));
         continue;
@@ -208,7 +217,8 @@ function landscape(width, height, grain) {
       const u = x - .5 - left, v = z - .5 - top;
       const sample = k => (data[a + k] * (1 - u) + data[b + k] * u) * (1 - v)
         + (data[c + k] * (1 - u) + data[d + k] * u) * v;
-      const noise = variation[i], grass = sample(0), moisture = sample(1);
+      const noise = variation[i], grass = sample(0);
+      const moisture = outside > -.5 ? edgeMoisture(x, z) : sample(1);
       const cell = index(Math.floor(x), Math.floor(z));
       const channel = data[cell + 5];
       const creek = channel >= CREEK_DEPTH ? clamp((sample(5) / channel - .58) * 4) : 0;
@@ -222,12 +232,15 @@ function landscape(width, height, grain) {
       const wet = Math.max(pond, puddle, data[cell + 4] > .05 ? creek : 0);
       const dirt = Math.max(path, creek, clamp(pond * 3), clamp(wet * .84), clamp(.44 - grass * 1.4));
       const bed = sample(6), shade = sample(7);
-      const growth = clamp((.32 + grass) * (1 - dirt) * (1 - cover * .92) * clamp(1 - bed * 1.8));
+      // くぼみから順に草房を雪の下へ収め、一面に縮んだ葉先だけが残るのを防ぐ。
+      const exposedGrass = 1 - THREE.MathUtils.smoothstep(cover * (1 + .8 * hollows[i]), .14, .46);
+      const growth = clamp((.32 + grass) * (1 - dirt) * exposedGrass * clamp(1 - bed * 1.8));
       const level = -.002 + noise * .022 - pond * .25 - Math.max(0, wet - pond) * .07;
       position.setY(i, level);
       tint.copy(base).lerp(dry, clamp((.48 - moisture) * 2.2)).lerp(soil, dirt)
         .lerp(gravel, pond).multiplyScalar((.81 + noise * .36) * (1 - wet * .26));
-      const blanket = cover * (1 - wet) * (1 - path * .5);
+      // 浅いくぼみには雪の白さが残る。水際の位置は水深と同じ地表の高さで決める。
+      const blanket = cover * (1 - THREE.MathUtils.smoothstep(WATER - level, -.01, .12)) * (1 - path * .5);
       powder.setX(i, blanket);
       tint.lerp(snow, blanket);
       tint.multiplyScalar((1 - .37 * shade) * (1 - bed * .57) * (1 - .23 * damp));
@@ -285,7 +298,7 @@ function waterSurface(width, height, grain, clock, field) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   const moon = new THREE.Vector4(), resident = new THREE.Vector4();
-  const sky = new THREE.Vector3(), sun = new THREE.Vector3();
+  const sky = new THREE.Vector4(), sun = new THREE.Vector3();
   const reflection = treeReflection(width, height);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
@@ -298,7 +311,8 @@ function waterSurface(width, height, grain, clock, field) {
     shader.fragmentShader = `
       varying vec2 waterPos;
       uniform vec4 resident, moon;
-      uniform vec3 sky, sunDirection;
+      uniform vec4 sky;
+      uniform vec3 sunDirection;
       uniform float clock;
       uniform sampler2D grain, groundField, canopy;
       vec4 crown(vec2 pos) {
@@ -362,11 +376,14 @@ function waterSurface(width, height, grain, clock, field) {
       }
       vec2 uvGround = (waterPos * ${SUB}. + ${SUB}.5) / vec2(textureSize(groundField, 0));
       vec4 bottom = texture2D(groundField, uvGround);
-      float depth = smoothstep(.0, .205, .475 - bottom.b);
-      float shore = 1. - smoothstep(.0,.027,.475 - bottom.b);
+      float waterDepth = ${WATER + .5} - bottom.b;
+      float depth = smoothstep(.0, .205, waterDepth);
+      float shore = 1. - smoothstep(.0, .027, waterDepth);
       outgoingLight = mix(outgoingLight * vec3(.44,.38,.49), reflected, .67 + fresnel * .32);
       outgoingLight *= (1. - .51 * bottom.a) * (1. - .49 * shore);
       diffuseColor.a = clamp(.4 + depth * .26 + fresnel * .44 + glint * .46, 0., .96);
+      // 水際は浅いほど地面を透かし、雪の上では広めになじませる。深いところの反射は残す。
+      diffuseColor.a *= smoothstep(0., mix(.036, .064, sky.w), waterDepth);
       #include <opaque_fragment>
     `);
   };
@@ -375,7 +392,7 @@ function waterSurface(width, height, grain, clock, field) {
     moon.set(0, 0, 0, 0);
     if (light?.x != null) moon.set(light.x + .5, light.y + .5,
       light.fraction * (light.waxing ? 1 : -1), light.strength);
-    sky.set(day, Number(world.weather === 'rain' && !isSnowing(world)), clear);
+    sky.set(day, Number(world.weather === 'rain' && !isSnowing(world)), clear, world.seasons.snow);
     sunDirection(sun, arc, altitude);
     const subject = residents.find(r => r.figure.focused);
     if (subject) resident.set(subject.x, subject.size * .52, subject.z, subject.size * .46);

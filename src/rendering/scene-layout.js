@@ -174,9 +174,25 @@ function openPlace(slot, occupied, memories, approach) {
   return best;
 }
 
+// 横に並ぶ到着先へ向かう途中で、同じ道に立つ子を追い越す。相手が歩き出しても
+// 途中で横よけを取り消さず、先へ出てから予定の立ち位置へ戻る。
+function passingLane(f, from, figures, height) {
+  if (from?.passing && !distance(f.goal, from.goal)) return from.passing;
+  if (!from || f.axis !== 'y' || Math.abs(f.goal.x - f.position.x) !== f.steps) return;
+  const direction = Math.sign(f.goal.x - f.position.x);
+  const other = figures.find(b => b !== f && !b.pose?.moving && b.position.y === f.position.y
+    && (b.position.x - from.position.x) * direction > 0 && (f.goal.x - b.position.x) * direction > 0);
+  if (!other) return;
+  const room = 17 * (f.scale + other.scale);
+  // 背の低い子を手前に残す。地図の端では内側を通る。
+  let side = Math.sign(from.shiftY) || (f.scale >= other.scale ? -1 : 1);
+  if (f.point.y + side * room < 0 || f.point.y + side * room > height) side *= -1;
+  return { id: other.id, direction, offset: side * room };
+}
+
 // 近くで止まる子は目的地での空きを先に取る。通過用の弧を描いてから戻ると、
 // 最後に曲がった一歩で進行方向と逆に動いてしまう。
-function planStops(figures, memories, last, tile, width, dt) {
+function planStops(figures, memories, last, tile, width, height, dt) {
   const occupied = [];
   const arriving = [];
   for (const f of figures) {
@@ -185,6 +201,7 @@ function planStops(figures, memories, last, tile, width, dt) {
       if (f.steps * tile <= 2 * AVOIDANCE_SCALE + tile) arriving.push(f);
     } else if (from?.landing != null && !distance(from.position, f.position)) {
       // 回り道の残りを歩く間も、先に決めた立ち位置を取り直さない。
+      f.passing = from.passing;
       f.point.x = clamp(f.point.x + from.landing, f.range.min, f.range.max);
       occupied.push(f);
     } else if (from && !from.pose?.moving && !distance(from.position, f.position)) {
@@ -206,9 +223,10 @@ function planStops(figures, memories, last, tile, width, dt) {
     const x = (f.goal.x + 0.5) * tile;
     const from = last?.get(f.id);
     const range = horizontalRange(x, f.intent, width);
+    f.passing = passingLane(f, from, figures, height);
     // 反対側に広い空きがあっても、残りの歩幅で届かない場所へ向かわせない。
     if (from && (f.pose?.moving || from.pose?.moving)) {
-      const reach = (f.steps + distance(f.position, from.position)) * tile;
+      const reach = f.passing ? Infinity : (f.steps + distance(f.position, from.position)) * tile;
       // 雨宿りで二人が向き合う余地は、休憩に入る前から確保する。
       const pair = f.intent === 'shelter' && figures.filter(other =>
         other.intent === 'shelter' && distance(f.goal, other.goal) <= 1).length === 2;
@@ -232,7 +250,7 @@ function planStops(figures, memories, last, tile, width, dt) {
     const aheadY = from && dy * from.shiftY > 0 && Math.abs(from.shiftY) >= Math.abs(dy) / 2;
     const approaching = from?.arrival != null && !distance(from.goal, f.goal);
     if (!f.pose?.moving) f.point.x = slot.point.x;
-    else if (slot.point.x !== x || f.steps <= 1 || aheadX || aheadY || approaching) {
+    else if (f.passing || slot.point.x !== x || f.steps <= 1 || aheadX || aheadY || approaching) {
       f.axis = null;
       f.arrival = slot.point.x - x;
     }
@@ -253,16 +271,37 @@ function finishWalk(f, from, dx, dy, step) {
   f.shiftY = from.shiftY - dy + y * step / length;
 }
 
-function walkShift(f, from, tile, dt) {
+function walkShift(f, from, tile, dt, last) {
   // 一歩の補間が途切れても、経路が残っていれば横によけた高さを保つ。
   if (!from || !(f.pose?.moving || from.pose?.moving || from.shiftY)) return;
   if (!f.pose?.moving && !Number.isFinite(dt)) return;
+  // 追い越すときは全景のマス幅ではなく、立体の庭で体と足元が使う単位で一歩を測る。
+  if (f.passing) tile = AVOIDANCE_SCALE;
   const dx = (f.position.x - from.position.x) * tile;
   const dy = (f.position.y - from.position.y) * tile;
   const stride = Math.hypot(dx, dy);
   // 補間が終わるコマは端数になるので、直前までの歩調を使う。
   f.pace = from.pace ?? tile / (3 * TICK_MS);
   if (f.pose?.moving && stride && dt > 0 && Number.isFinite(dt)) f.pace = stride / dt;
+  if (f.passing) {
+    const { id, direction, offset } = f.passing;
+    const other = last.get(id);
+    const step = f.pose?.moving ? stride : f.pace * dt;
+    const ahead = other && direction * ((from.position.x - other.position.x) * tile + from.shift - other.shift);
+    const remaining = direction * ((f.goal.x - from.position.x) * tile + (f.arrival ?? f.shift) - from.shift);
+    if (other && ahead < tile / 2 && remaining > step) {
+      if (!f.pose?.moving) {
+        f.landing = f.shift;
+        f.pose = { ...f.position, moving: true, facing: from.pose.facing };
+      }
+      // 近くからよけ始めても、歩幅の半分以上は前へ進む。
+      const limit = step * Math.sqrt(.75);
+      const side = clamp(offset - from.shiftY, -limit, limit);
+      f.shift = from.shift - dx + direction * Math.sqrt(step ** 2 - side ** 2);
+      f.shiftY = from.shiftY + side;
+      return;
+    }
+  }
   if (!f.pose?.moving && (!f.steps || from.landing != null)) {
     return finishWalk(f, from, dx, dy, f.pace * dt);
   }
@@ -344,7 +383,7 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
   const birth = world.population?.birth;
   const child = birth?.childId && figures.find(f => f.id === birth.childId);
   const others = child ? figures.filter(f => f !== child) : figures;
-  planStops(others, memories, last, tile, worldWidth, dt);
+  planStops(others, memories, last, tile, worldWidth, worldHeight, dt);
   if (birth) {
     scene.birthPoint = birthPlace(scene, others, birth);
     if (child) {
@@ -370,7 +409,7 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
       // 見守りの終了だけでは足元を動かさない。次に歩き出すときに通常の補間へ戻す。
       figure.newborn = true;
       figure.shiftY = from.shiftY;
-    } else if (figure !== child) walkShift(figure, from, tile, dt);
+    } else if (figure !== child) walkShift(figure, from, tile, dt, last);
     figure.shift = clamp(figure.shift, -x, worldWidth - x);
     figure.shiftY = clamp(figure.shiftY, -y, worldHeight - y);
     point.x = Math.round(x + figure.shift);

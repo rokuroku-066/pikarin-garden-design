@@ -9,6 +9,33 @@ import { giftLight } from '../../src/rendering/three/light.js';
 import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
 
+test('自動観察で来訪者と見守る子を映すときだけ、手前の別の子の頭を画面下へよける', () => {
+  const focus = { id: 3 }, guest = { x: 12.5, y: 0, z: 9.75 };
+  const child = { figure: focus, actor: { character: { action: 'rest' } }, x: 14.9, z: 12.25, size: 1 };
+  const adult = { figure: { id: 2 }, x: 12.5, z: 15.5, size: 1.53 };
+  const frame = { focus, residents: [child, adult], watchedGuest: guest, reduced: true, layout: {} };
+  const visit = { watch: true, tour: { shot: { key: focus.id } }, elapsed: 16 };
+  const camera = createCamera();
+  const draw = (options = {}, scene = frame) => camera(scene, { ...visit, ...options }, 1366, 768);
+  const normal = draw({}, { ...frame, residents: [child] });
+  const elevated = draw();
+  assert.deepEqual(elevated.center, normal.center);
+  assert.ok(elevated.pitch > normal.pitch);
+  const project = (p, y) => new THREE.Vector3(p.x, y, p.z).project(elevated.camera);
+  assert.ok(project(adult, adult.size).y < -1);
+  for (const p of [child, guest]) for (const y of [0, p.size ?? .6]) {
+    const pixel = project(p, y);
+    assert.ok(Math.abs(pixel.x) < .94 && Math.abs(pixel.y) < .94);
+  }
+  assert.equal(draw({ pitch: .38 }).pitch, .38);
+  assert.equal(draw({ yaw: 0 }).pitch, normal.pitch);
+  assert.equal(draw({ tour: null }).pitch, normal.pitch);
+  assert.equal(draw({}, { ...frame, watchedGuest: null }).pitch, normal.pitch);
+  const moving = draw({}, { ...frame, reduced: false });
+  assert.ok(moving.pitch > normal.pitch && moving.pitch < elevated.pitch);
+  assert.equal(draw({}, { ...frame, residents: [child, { ...adult, x: 20 }] }).pitch, normal.pitch);
+});
+
 test('光分けの左右で手とつぼみが画角に入り、移動中・雨・対象の喪失・終了時は光源を消す', () => {
   for (const side of ['left', 'right']) {
     const world = arriveToShareLight(flowerLightGarden(), side);

@@ -45,8 +45,9 @@ export function createGarden3D(canvas, context) {
     }
     sky(frame);
     ground.update(frame);
-    frame.grove = grove.update(frame);
+    // 転がる実の表示位置を確定してから、手前に重なる小花を判定する。
     residents.update(frame);
+    frame.grove = grove.update(frame);
     wildlife(frame);
     light(frame);
     return frame;
