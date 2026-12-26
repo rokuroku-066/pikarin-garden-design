@@ -1,3 +1,4 @@
+import { Color } from '../../vendor/three.module.js';
 import { mixColor } from '../../core/color.js';
 import { branchSegments } from '../../simulation/tree-structure.js';
 import { traitValue } from '../../simulation/heritage.js';
@@ -17,7 +18,9 @@ const foliage = [
   ['#ad5724', '#d58318', '#ebad22', '#90452a', '#be5021'],
   ['#746947', '#857343', '#bca15b', '#584e36', '#7c6e3b'],
 ];
-const bark = '#876847';
+const bark = new Color('#876847');
+const snowTint = new Color('#e5edf0');
+const shrubStem = new Color('#6a6131');
 const rootAt = item => point(item.x + .5, 0, item.y + .5);
 const treeScale = tree => (.19 + .81 * tree.growth) * (1 + (tree.giant ?? 0));
 
@@ -102,7 +105,7 @@ function orchard(parts, tree, palette, season, snow, target, detail, dew, beds) 
   }
   target(tree, stem(.58), Math.max(.18, trunk * 1.75));
   const bloom = orchardBloom(tree);
-  const density = tree.vitality * season.foliage ** 1.65;
+  const leaves = Math.round(16 * (tree.vitality * season.foliage ** 1.65) * detail);
   const leafSize = .64 + .36 * traitValue(tree, 'leafWidth');
   const fruitStems = [];
   for (const [i, { parent, length }] of branches.entries()) {
@@ -126,7 +129,6 @@ function orchard(parts, tree, palette, season, snow, target, detail, dew, beds) 
       parts.rod(start, joint, .041 * extent, bark);
       parts.rod(joint, end, .026 * extent, bark);
       if (parent < 0 && (j === 1 || j === 3)) fruitStems[(j - 1) + i] = end;
-      const leaves = Math.round(16 * density * detail);
       for (let k = 0; k < leaves; k++) {
         const id = 30 * j + k;
         const leaf = joint.clone().lerp(end, fraction(seed, id, 23));
@@ -134,7 +136,7 @@ function orchard(parts, tree, palette, season, snow, target, detail, dew, beds) 
         const tilt = -.49 + fraction(seed, id, 9) * 1.39;
         const span = (.29 + fraction(seed, id, 2) * .33) * extent * (1.43 - .43 * detail);
         const snowy = snow > 0 && tilt > .1 && fraction(seed, id, 55) < snow;
-        const color = snowy ? '#e5edf0' : palette[Math.floor(fraction(seed, id, 4) * palette.length)];
+        const color = snowy ? snowTint : palette[Math.floor(fraction(seed, id, 4) * palette.length)];
         const drop = dew && detail > .68 && !snowy && tilt < .02 && fraction(seed, id, 16) < .146;
         parts.leaf(leaf, turn, tilt, span, span * leafSize * .89, color,
           fraction(seed, id, 7) - .5, .87 + rise * .39, 1, drop ? .026 * scale : 0);
@@ -165,7 +167,7 @@ function shrub(parts, bush, palette, season, target) {
     const a = tau * i / 12;
     const end = radial(base, a, s * (.23 + .48 * fraction(bush.shape, i, 4)),
       s * (.41 + .54 * fraction(bush.shape, i, 5)));
-    parts.rod(base, end, .032 * s, '#6a6131');
+    parts.rod(base, end, .032 * s, shrubStem);
     for (let j = 0; j < count; j++) {
       const stem = base.clone().lerp(end, .2 + .8 * fraction(bush.shape, i, 13 + j));
       parts.leaf(stem, a + j * 2.4, .18 + .54 * Math.sin(j), s * .44, s * .41,
@@ -290,8 +292,10 @@ export function createGrove(scene) {
     }
     details.lanterns = drawLanterns(parts, world, visible, hiddenLanterns);
     parts.markWhole();
+    // 季節の混色は従来の8bit単位で行い、描画用の色への変換は葉ごとに繰り返さない。
+    const blend = seasonBlend(season.progress);
     const palette = foliage[season.index].map((color, i) =>
-      mixColor(color, foliage[(season.index + 1) % 4][i], seasonBlend(season.progress)));
+      new Color(mixColor(color, foliage[(season.index + 1) % 4][i], blend)));
     const beds = [...world.nests, ...world.abandonedNests].filter(n => n.leaves || n.twigs);
     for (const tree of world.trees) if (visible(tree)) {
       // 遠景では同じ小枝の先に幅広の葉を少数だけ残す。果柄と鳥の足場は不変。

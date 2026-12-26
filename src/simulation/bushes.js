@@ -1,7 +1,7 @@
 import { distanceToHome } from './actors.js';
 import { clamp, MAX_BUSHES } from '../core/config.js';
 import { hashString, randomInt } from '../core/random.js';
-import { distance, fixtureAt, tileAt } from './spatial.js';
+import { distance, fixtureAt, tileAt, tileIndex } from './spatial.js';
 import { daylight, seasonInfo } from './time.js';
 import { recordEventAt } from './events.js';
 import { BUSH_ROOTS, rootDeficit } from './landscape.js';
@@ -80,15 +80,23 @@ export function initializeBushes(world) {
   return world;
 }
 
-/** 下草への競合量。木陰・地形・通行可能性を書き換えない導出値。 */
-export function bushCoverAt(world, x, y) {
-  let cover = 0;
+/** 下草への競合量。株の順に届く範囲だけを足し、今回の環境更新で使い切る。 */
+export function bushCoverMap(world) {
+  const cover = new Float64Array(world.tiles.length);
   for (const bush of world.bushes ?? []) {
     if (bush.reserve <= 0) continue;
     const extent = 1 + bush.growth * 1.5;
-    cover += Math.max(0, 1 - distance(bush, { x, y }) / extent) * bush.growth * bush.vitality;
+    const radius = Math.floor(extent);
+    for (let y = Math.max(0, bush.y - radius); y <= Math.min(world.height - 1, bush.y + radius); y++) {
+      for (let x = Math.max(0, bush.x - radius); x <= Math.min(world.width - 1, bush.x + radius); x++) {
+        const d = distance(bush, { x, y });
+        if (d >= extent) continue;
+        const index = tileIndex(world, x, y);
+        cover[index] = clamp(cover[index] + (1 - d / extent) * bush.growth * bush.vitality);
+      }
+    }
   }
-  return clamp(cover);
+  return cover;
 }
 
 /** 葉塊が衰えると木の発芽余地が戻る。根元の既存植物や道は移動しない。 */

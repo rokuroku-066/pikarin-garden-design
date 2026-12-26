@@ -303,6 +303,30 @@ test('庭の四隅で視点を回し、パネルを開いても表示した子�
   }
 });
 
+test('住人以外を押した時にだけ対象を調べ、表示時に一番手前だった株を選ぶ', () => {
+  const camera = new THREE.PerspectiveCamera(45, 1, .1, 100);
+  camera.position.set(5, 1, 15);
+  camera.updateMatrixWorld();
+  const target = z => ({ x: 5, y: 1, z, radius: .2, tile: { x: 5, y: z } });
+  const near = target(8);
+  let reads = 0;
+  const targets = [target(5), near, { ...near, tile: { x: 6, y: 8 } }, target(12)];
+  Object.defineProperty(near, 'x', { get() { reads++; return 5; } });
+  const residents = [{ figure: { id: 1 }, actor: { character: { x: 3, y: 5 } }, x: 3, z: 5, size: 2 }];
+  const layout = { width: 48, height: 36 };
+  const view = projectScene({ camera, layout, residents, targets, distance: 10 }, 800, 800);
+  const { x, y } = view.figures[0].screen;
+  assert.deepEqual(view.pick(x, y).actorIds, [1]);
+  assert.equal(reads, 0);
+  const ground = view.pick(620, 590);
+  assert.ok(ground.tile);
+  camera.position.x += 3;
+  camera.updateMatrixWorld();
+  assert.deepEqual(view.pick(620, 590), ground);
+  assert.equal(view.pick(400, 400).tile, near.tile);
+  assert.ok(reads > 0);
+});
+
 test('全景と写真は東西南北と余白を合わせ、群れの印の真下を選択できる', () => {
   const world = createWorld();
   const layout = gardenSceneLayout(world);

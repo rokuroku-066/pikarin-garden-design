@@ -146,8 +146,9 @@ function landscape(width, height, grain) {
     const cover = world.seasons.snow;
     const blend = Math.round(seasonBlend(season.progress) * 100) / 100;
     const code = season.index + blend;
-    const all = previousSeed !== seed || previousColor !== code || previousSnow !== cover;
-    if (previousSeed !== seed) {
+    const newSeed = previousSeed !== seed;
+    const all = newSeed || previousColor !== code || previousSnow !== cover;
+    if (newSeed) {
       for (let i = 0; i < variation.length; i++) {
         const col = i % strideX - margin, row = Math.floor(i / strideX) - margin;
         variation[i] = hash(col, row, seed) / 4294967296 - .5;
@@ -197,6 +198,7 @@ function landscape(width, height, grain) {
       changed = true;
     }
     if (!changed) return;
+    let heightsChanged = newSeed;
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), z = position.getZ(i);
       const outside = Math.max(-x, x - width, -z, z - height);
@@ -236,6 +238,8 @@ function landscape(width, height, grain) {
       const exposedGrass = 1 - THREE.MathUtils.smoothstep(cover * (1 + .8 * hollows[i]), .14, .46);
       const growth = clamp((.32 + grass) * (1 - dirt) * exposedGrass * clamp(1 - bed * 1.8));
       const level = -.002 + noise * .022 - pond * .25 - Math.max(0, wet - pond) * .07;
+      // 草や足跡だけの変化で地形全体の法線を作り直さないよう、頂点と同じ精度で比べる。
+      heightsChanged ||= position.getY(i) !== Math.fround(level);
       position.setY(i, level);
       tint.copy(base).lerp(dry, clamp((.48 - moisture) * 2.2)).lerp(soil, dirt)
         .lerp(gravel, pond).multiplyScalar((.81 + noise * .36) * (1 - wet * .26));
@@ -252,8 +256,11 @@ function landscape(width, height, grain) {
       samples[at + 3] = Math.round(shade * 255);
     }
     field.needsUpdate = true;
-    position.needsUpdate = color.needsUpdate = powder.needsUpdate = true;
-    geometry.computeVertexNormals();
+    color.needsUpdate = powder.needsUpdate = true;
+    if (heightsChanged) {
+      position.needsUpdate = true;
+      geometry.computeVertexNormals();
+    }
   }
   return { ground, field, base, update };
 }

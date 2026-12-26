@@ -20,6 +20,42 @@ function groundScene(t, world) {
   return { scene, draw };
 }
 
+test('草・道・湿り・積雪だけでは地形の法線を作り直さず、水深やたねの変化には追従する', t => {
+  const world = createWorld();
+  const { scene, draw } = groundScene(t, world);
+  const { position, normal, color } = draw();
+  const terrain = scene.children.find(mesh => mesh.geometry.attributes.powder).geometry;
+  let lastPosition = 0, lastNormal = 0;
+  function checkRebuilt() {
+    assert.ok(position.version > lastPosition && normal.version > lastNormal);
+    lastPosition = position.version;
+    lastNormal = normal.version;
+    const reference = terrain.clone();
+    reference.computeVertexNormals();
+    assert.deepEqual(normal.array, reference.attributes.normal.array);
+  }
+  checkRebuilt();
+  const tile = world.tiles[world.width + 1];
+  const initialColor = color.version;
+  tile.grass = 0;
+  draw();
+  tile.wear = .8;
+  draw();
+  tile.moisture = .1;
+  draw();
+  draw(.5);
+  assert.equal(color.version, initialColor + 4);
+  assert.equal(position.version, lastPosition);
+  assert.equal(normal.version, lastNormal);
+
+  tile.shallow = 1;
+  draw(.5);
+  checkRebuilt();
+  world.config.seed = '別の庭';
+  draw(.5);
+  checkRebuilt();
+});
+
 test('庭の端が乾くと外の地面と草房も同じ色に変わり、林では元の緑が残る', t => {
   const world = createWorld({ season: 'summer' });
   const { scene, draw } = groundScene(t, world);
