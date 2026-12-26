@@ -118,11 +118,11 @@ function animate(rig, frame, state) {
     (bends[outing?.kind] ?? 0) * stretch + slide * .063;
   const radius = (asleep ? .332 : seated ? .402 : .445) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
   head.scale.set(.447, radius, asleep ? .472 : .441);
-  head.position.set(0, radius + (asleep ? -.04 : seated ? -.01 : .102), (bow + lean) * .058);
+  head.position.set(0, radius + (asleep ? -.04 : seated ? -.01 : .102), seated ? -.038 : (bow + lean) * .058);
   const lookDown = !moving && inspecting;
   const picking = !moving && !!resident.fruitTree;
   const sunward = !moving && (c.action === 'sunbathe' || outing?.kind === 'sky' || picking);
-  head.rotation.x = asleep ? -.09 : seated ? -.12 + breath * .021
+  head.rotation.x = asleep ? -.09 : seated ? -.236 + breath * .018
     : sunward ? -.41 : (lookDown ? .08 : -.201) + (bow + lean) * .48 + breath * .022;
   head.rotation.y = -(sharing ? .125 : .28) * Math.sin(root.rotation.y);
   head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
@@ -186,8 +186,9 @@ function animate(rig, frame, state) {
       ty += (.32 + .035 * breath) * spread;
       tz += .097 * spread;
     } else if (seated) {
-      ax = .269; ay = .295; az = .237;
-      tx = .243; ty = .324 + breath * .021; tz = .524 + breath * .016;
+      // 肩は呼吸に合わせ、手先は腰の斜め後ろで地面すれすれまで垂らす。
+      ax = .364; ay = .303 + breath * .007; az = -.069;
+      tx = .447; ty = .067; tz = -.267;
     } else if (picking) {
       const reach = reduced ? 1 : Math.sin(Math.PI * Math.min(1, c.actionTicks / 12));
       ax = .28; ay = .43; az = .23;

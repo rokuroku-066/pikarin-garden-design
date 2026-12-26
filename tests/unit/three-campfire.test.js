@@ -40,7 +40,7 @@ test('炎と火の粉は表示時刻から描き、動きを減らすと静止�
   assert.equal(sparks.length, 0);
 });
 
-test('地図の隅で四方から焚火を囲むと誰を観察しても炎を選べ、両手が火を向く', t => {
+test('地図の隅で四方から焚火を囲み、どの子も両手を脇から後ろへ垂らしてくつろぐ', t => {
   const world = createWorld(), scene = new THREE.Scene();
   world.tick = 1210;
   const fire = world.campfire = { x: 2, y: 2, litTick: 1200 };
@@ -72,9 +72,12 @@ test('地図の隅で四方から焚火を囲むと誰を観察しても炎を�
     const actor = scene.getObjectByName('pikarin-' + id);
     const face = actor.getWorldDirection(new THREE.Vector3());
     assert.ok(face.dot(frame.camera.position.clone().sub(actor.position)) > 0);
+    assert.ok(face.dot(center.clone().sub(actor.position)) > 0);
     for (const arm of ['arm-l', 'arm-r']) {
-      const hand = actor.getObjectByName(arm).localToWorld(new THREE.Vector3(0, 1, 0));
-      assert.ok(hand.distanceTo(center) < 1.4);
+      const limb = actor.getObjectByName(arm);
+      const hand = actor.worldToLocal(limb.localToWorld(new THREE.Vector3(0, 1, 0)));
+      assert.ok(hand.y >= 0 && hand.y < .1, '手先を地面近くまで下げる');
+      assert.ok(hand.z < -.2 && Math.abs(hand.x) > .4, '足と反対側の脇に両手を出す');
     }
   }
   const map = grove.update({ world, camera: mapCamera(gardenSceneLayout(world)), targets: [],
@@ -100,12 +103,17 @@ test('火に着いたら普段の目と口のまま腰を下ろし、足を前�
   }
   const standing = draw('lightFire');
   const height = part('head').position.y;
+  const hand = part('arm-l').position.clone();
   world.campfire = { x: c.x + 2, y: c.y, litTick: world.tick };
+  draw('walk', true);
+  const swinging = part('arm-l').position.clone();
   draw('warmByFire', true);
   assert.equal(part('head').position.y, height, '歩行の補間中はまだ座らない');
+  assert.deepEqual(part('arm-l').position, swinging);
   const sitting = draw('warmByFire');
   assert.ok(sitting.height < standing.height);
   assert.ok(Math.abs(part('head').position.y - part('head').scale.y) < .02);
+  assert.ok(part('head').position.z < 0 && part('head').rotation.x < -.2);
   assert.ok(part('upper-lip').parent.visible);
   for (const side of ['l', 'r']) {
     assert.ok(part('eye-' + side).visible);
@@ -116,5 +124,7 @@ test('火に着いたら普段の目と口のまま腰を下ろし、足を前�
   world.campfire = null;
   draw('warmByFire');
   assert.equal(part('head').position.y, height);
+  assert.equal(part('head').position.z, 0);
+  assert.deepEqual(part('arm-l').position, hand);
   assert.ok(part('foot-l').position.z < .1);
 });

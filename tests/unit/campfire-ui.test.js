@@ -100,7 +100,7 @@ test('平面の焚火は地図端でも四人の間に見え、同じ時刻の�
   }
 });
 
-test('座った子は普段の正面・横顔・背面をそのまま使い、手足だけを描き替える', () => {
+test('座った子は普段の顔を保ち、足を前へ投げ出して手は後ろに下ろす', () => {
   const faces = [], limbs = [];
   const canvas = {};
   const top = 500;
@@ -114,11 +114,18 @@ test('座った子は普段の正面・横顔・背面をそのまま使い、�
       const row = Math.floor((y - top) / 44);
       const line = y - top - row * 44;
       assert(line >= SEATED_DROP + 26 && line < 42, '目・口・頬に描き足さず足元で止める');
-      if (line === 41) limbs.push([row, x]);
+      limbs.push([row, x, line]);
     },
   }, top);
   assert.deepEqual(faces, [0, 1, 2].map(row => [0, row * 44, 44, 26, 0, top + row * 44 + SEATED_DROP, 44, 26]));
-  assert(limbs.some(([row, x]) => row === 1 && x > 30), '横向きの足が前に出る');
+  const side = limbs.filter(([row]) => row === 1);
+  assert(side.some(([, x, line]) => line === 41 && x > 30), '横向きの足が前に出る');
+  assert(!side.some(([, x, line]) => line < 35 && x >= 39), '口の下で腕を前に出さない');
+  assert(side.some(([, x, line]) => line === 41 && x < 9), '後ろへ垂らした手先が地面に届く');
+  for (const row of [0, 2]) {
+    const tips = limbs.filter(([r, , line]) => r === row && line === 39);
+    assert(tips.some(([, x]) => x < 5) && tips.some(([, x]) => x >= 39), '正面と背面で両脇に手先が見える');
+  }
 });
 
 test('歩いている間や点火中は座らず、到着時だけ選択範囲も座高に合わせる', () => {
