@@ -1,5 +1,4 @@
-import { dayInfo } from '../simulation/world.js';
-import { seasonInfo } from '../simulation/time.js';
+import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { describeAction } from './narrative.js';
 import { actorName } from '../simulation/actors.js';
 import { isSnowing } from '../simulation/seasons.js';

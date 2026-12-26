@@ -3,12 +3,10 @@ import { initializeSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
 import { initializePersonality } from '../character/personality.js';
 import { initializeTreasures } from '../character/treasures.js';
-import { completeTraits, registerFamily } from './lineage.js';
-import { HERITAGE_FIELDS } from '../simulation/heritage.js';
+import { initializeFlowerTraits, registerFamily } from './lineage.js';
+import { validFlowerHeritage, validGeneration } from '../simulation/heritage.js';
 import { validBird } from '../simulation/birds.js';
 import { validQueue } from './operations.js';
-
-export { previewOperation, enqueueOperation } from './operations.js';
 
 export function initializeProgression(world) {
   world.progress = { families: {}, queue: [], nextSeq: 1, lastResult: null, saveTick: world.tick };
@@ -21,7 +19,7 @@ export function initializeProgression(world) {
   for (const entry of world.diary) entry.id = nextId++;
   world.records = { nextId, processed: nextId - 1, pending: [], memories: [], photos: [], colors: {}, visits: {} };
   for (const flower of world.flowers) {
-    completeTraits(flower.heritage);
+    initializeFlowerTraits(flower.heritage);
     const family = registerFamily(world, flower);
     if (flower.phase === 'bloom' || flower.phase === 'seed') {
       flower.bloomed = true;
@@ -32,22 +30,9 @@ export function initializeProgression(world) {
 
 const decimal = input => typeof input === 'string' && /^(0|[1-9]\d*)$/.test(input);
 const count = value => Number.isSafeInteger(value) && value >= 0;
-const fraction = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const parents = list => Array.isArray(list) && list.length <= 2 && list.every(count);
 const color = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 const listOfText = items => Array.isArray(items) && items.every(value => typeof value === 'string');
-const generation = value => count(value) || (decimal(value) && BigInt(value) > Number.MAX_SAFE_INTEGER);
-
-function validOptionalTraits(traits) {
-  return (traits?.color === undefined || color(traits.color))
-    && (traits?.bloomTime === undefined || ['any', 'day', 'night'].includes(traits.bloomTime))
-    && (traits?.retention === undefined || fraction(traits.retention));
-}
-
-export function validHeritage(heritage) {
-  return count(heritage?.family) && heritage.family <= 0xffffffff && generation(heritage.generation)
-    && HERITAGE_FIELDS.every(key => fraction(heritage[key])) && validOptionalTraits(heritage);
-}
 
 function validPlants(world) {
   const travelling = world.characters.map(a => a.travellingSeed).filter(Boolean);
@@ -55,9 +40,8 @@ function validPlants(world) {
     if (plant.parents !== undefined && !parents(plant.parents)) return false;
     if (plant.plantedBy !== undefined && !['wild', 'pikarin'].includes(plant.plantedBy)) return false;
     if (plant.bloomed !== undefined && typeof plant.bloomed !== 'boolean') return false;
-    if (!validOptionalTraits(plant.heritage)) return false;
     if (plant.pollen !== undefined && (!count(plant.pollen?.id) || plant.pollen.id === plant.id
-      || !validHeritage(plant.pollen.heritage))) return false;
+      || !validFlowerHeritage(plant.pollen.heritage))) return false;
     if (plant.lightGifts !== undefined && !count(plant.lightGifts)) return false;
   }
   return true;
@@ -65,7 +49,7 @@ function validPlants(world) {
 
 function validFamily(family, point) {
   return family && count(family.blooms) && typeof family.name === 'string'
-    && generation(family.generation) && listOfText(family.achievements)
+    && validGeneration(family.generation) && listOfText(family.achievements)
     && parents(family.parents) && point(family.first);
 }
 
@@ -106,7 +90,7 @@ function validRecords(world, point) {
 
 export function validateProgression(world) {
   const p = world.progress, records = world.records;
-  if (!p || !records || !validPlants(world) || !validBird(world, validHeritage)
+  if (!p || !records || !validPlants(world) || !validBird(world)
     || !count(p.saveTick) || p.saveTick > world.tick || !validQueue(world)
     || !p.families || typeof p.families !== 'object' || Array.isArray(p.families)) return false;
   const point = item => item && count(item.x) && count(item.y) && !!tileAt(world, item.x, item.y);

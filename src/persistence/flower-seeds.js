@@ -1,10 +1,11 @@
 import { MAX_FLOWER_SEEDS, FLOWER_SEED_LIFETIME, FLOWER_SEED_FLIGHT } from '../simulation/dispersal.js';
 import { validColor } from '../simulation/flower-glow.js';
+import { validFlowerHeritage } from '../simulation/heritage.js';
 
 const samePoint = (a, b) => a.x === b.x && a.y === b.y;
 
 export function validateFlowerSeeds(world, checks, floatingPoint) {
-  const { requireThat, integer, array, point, heritage, isRecord } = checks;
+  const { requireThat, integer, array, point, isRecord } = checks;
   const actors = new Map([...world.characters, ...world.population.history].map(a => [a.id, a]));
   const seedIds = new Set();
   integer(world.nextFlowerSeedId, '次の飛行種ID');
@@ -38,7 +39,7 @@ export function validateFlowerSeeds(world, checks, floatingPoint) {
     integer(seed.flight, '飛行種の残り飛行', FLOWER_SEED_FLIGHT);
     integer(seed.kind, '飛行種の種類', 2);
     if (seed.flight === 0) point(seed, '着地した種');
-    heritage(seed.heritage, '飛行種の形質');
+    requireThat(validFlowerHeritage(seed.heritage), '飛行種の形質');
     if (carrier || seed.journey !== undefined) {
       requireThat(seed.flight === 0 && !seed.plantedBy, '旅をする野生の種');
       journey(seed.journey, seed, carrier);
@@ -82,7 +83,7 @@ export function validateFlowerSeeds(world, checks, floatingPoint) {
     const flower = world.flowers.find(f => f.id === bloom.flowerId);
     if (flower) {
       const trip = flower.journey;
-      requireThat(flower.bloomed && samePoint(flower, bloom) && flower.heritage?.color === bloom.color
+      requireThat(flower.bloomed && samePoint(flower, bloom) && flower.heritage.color === bloom.color
         && trip?.actorId === actor.id && trip.tick === bloom.tick && trip.landedTick === bloom.landedTick
         && samePoint(trip.from, bloom.from), '旅の種の開花記録と株の一致');
     }

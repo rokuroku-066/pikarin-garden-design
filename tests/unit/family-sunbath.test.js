@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { projectGarden } from '../support/projection.js';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
@@ -91,11 +92,11 @@ test('地図端の二人の足元と世界は保ち、歩行の補間中は重�
     assert.deepEqual(figure.familySunbath, other.familySunbath);
     assert.deepEqual(figure.point, other.point);
     assert.deepEqual(figure.point, plain.figures.find(f => f.id === figure.id).point);
-    assert.ok(figure.bounds.left >= 0 && figure.bounds.top >= 0);
+    assert.ok(figure.point.x >= 0 && figure.point.y >= 0);
   }
-  for (const camera of [{ center: { x: 20, y: 20 } }, { overview: true }]) {
-    assert.deepEqual(gardenSceneViewport(one, 1280, 800, camera), gardenSceneViewport(plain, 1280, 800, camera));
-  }
+  const manual = { center: { x: 20, y: 16 } };
+  assert.deepEqual(projectGarden(w, one, manual).center, { x: 20.5, z: 16.5 });
+  assert.deepEqual(gardenSceneViewport(one, 1280, 800), gardenSceneViewport(plain, 1280, 800));
   const poses = new Map([[2, { x: 1, y: 0, moving: true, facing: 'right' }]]);
   assert.ok(!gardenSceneLayout(w, { poses }).figures.some(f => f.familySunbath));
   assert.deepEqual(w, saved);

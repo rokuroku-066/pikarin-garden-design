@@ -2,11 +2,12 @@ import { flowerColorName } from '../core/color.js';
 import { favoriteFlower } from '../character/flower-memory.js';
 import { relation, flowerVisitors } from '../records/kin.js';
 import { paintMemoryLandscape } from '../rendering/memory-landscape.js';
-import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
+import { drawPortrait, portraitScale } from '../rendering/pikarin.js';
+import { illustrationContext } from '../rendering/illustration.js';
 import { actorName } from '../simulation/actors.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, here, pos, row } from './elements.js';
-import { paintFlower } from './icons.js';
+import { paintBlossom } from '../rendering/wildflowers.js';
 
 // 花色と行き先は眺めた当時の記録を使う。同じ場所に別の株が育つこともある。
 export function flowerMemory(world, actor, visit, focus) {
@@ -23,7 +24,7 @@ export function flowerMemory(world, actor, visit, focus) {
   }, 'flower-memory');
   card.dataset.flower = visit.id;
   const icon = el('canvas');
-  paintFlower(icon, visit.color);
+  paintBlossom(icon, visit.color);
   icon.setAttribute('aria-hidden', 'true');
   const text = el('span');
   text.append(el('strong', title + '　' + visit.visits + '回'),
@@ -38,23 +39,14 @@ export function flowerPortrait(config, actor, visit, last, left) {
   const { phase, day } = dayInfo(then);
   const season = seasonInfo(then);
   const canvas = el('canvas');
-  canvas.width = 64;
-  canvas.height = 48;
   canvas.setAttribute('aria-hidden', 'true');
-  const ctx = canvas.getContext('2d');
+  const ctx = illustrationContext(canvas, 64, 48);
   const foot = left ? 22 : 42;
   paintMemoryLandscape(ctx, 0, { phase, index: season.index }, foot);
-  const age = actor.origin === 'birth' ? then.tick - actor.bornTick : undefined;
-  const scale = pikarinScale(age, actor.traits.appearance.size);
-  ctx.save();
-  ctx.translate(foot, 44);
-  ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance,
-    facing: left ? 'right' : 'left' });
-  ctx.restore();
+  drawPortrait(ctx, actor.traits, foot, 44, portraitScale(actor, then.tick), { facing: left ? 'right' : 'left' });
   const flower = el('canvas');
-  paintFlower(flower, visit.color);
-  ctx.drawImage(flower, left ? 42 : 6, 28);
+  paintBlossom(flower, visit.color);
+  ctx.drawImage(flower, left ? 42 : 6, 28, 16, 16);
   const frame = el('div');
   frame.append(canvas, el('strong', actor.id + '号 · ' + visit.visits + '回'),
     el('small', season.label + ' ' + day + '日目の' + phase));

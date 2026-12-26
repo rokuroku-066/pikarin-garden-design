@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { nestStructure } from '../support/garden-traits.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { completeRelocation, updateNestComfort, updateAbandonedNests } from '../../src/simulation/homes.js';
@@ -211,7 +212,7 @@ test('CHECK-85: 移転は家具を旧居へ残し、現地の旧居を再利用�
   for (const reuse of [false, true]) {
     const world = garden(); equipped(world); world.nest.dampExposure = 0.8;
     const original = structuredClone(world.nest.furnishings);
-    const found = { x: 14, y: 10, leaves: 0.8, twigs: 0.8,
+    const found = { ...nestStructure(), x: 14, y: 10, leaves: 0.8, twigs: 0.8,
       furnishings: { pillow: 0.1, mat: 0.1, frame: 0.2, decor: 0, loft: 0.2, order: 0.3 } };
     world.abandonedNests = reuse ? [found] : [];
     Object.assign(world.character, { x: 14, y: 10, intent: 'relocate', target: { x: 14, y: 10 } });

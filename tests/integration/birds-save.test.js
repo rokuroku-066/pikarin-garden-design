@@ -5,7 +5,6 @@ import { stepCharacter } from '../../src/character/behavior.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { updateBird } from '../../src/simulation/birds.js';
 import { distance, tileAt } from '../../src/simulation/spatial.js';
-import { drawBird } from '../../src/rendering/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
@@ -131,10 +130,6 @@ test('飛来・休憩・運搬・退出を途中保存しても世界が一致�
     until(w, phase);
     if (phase === 'carry') stepCharacter(w);
     const before = structuredClone(w);
-    const ctx = { save() {}, translate() {}, scale() {}, fillRect() {}, restore() {} };
-    drawBird(ctx, w, 12, 0);
-    drawBird(ctx, w, 12, 549);
-    assert.deepEqual(w, before);
     const storage = memoryStorage();
     assert.deepEqual(saveWorld(w, storage), { ok: true });
     const resumed = loadWorld(storage).world;

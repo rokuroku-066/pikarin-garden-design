@@ -1,7 +1,30 @@
 import { clamp } from '../core/config.js';
 import { hashString, nextRandom, randomInt } from '../core/random.js';
+import { validColor } from './flower-glow.js';
 
 export const HERITAGE_FIELDS = Object.freeze(['leafWidth', 'branchSpread', 'height', 'flowerCluster']);
+
+const fraction = value => Number.isFinite(value) && value >= 0 && value <= 1;
+
+export function validGeneration(value) {
+  return Number.isSafeInteger(value) && value >= 0
+    || typeof value === 'string' && /^[1-9]\d*$/.test(value) && BigInt(value) > Number.MAX_SAFE_INTEGER;
+}
+
+function validPlantTraits(traits) {
+  return Number.isInteger(traits?.family) && traits.family >= 0 && traits.family <= 0xffffffff
+    && validGeneration(traits.generation) && HERITAGE_FIELDS.every(key => fraction(traits[key]));
+}
+
+export function validHeritage(traits) {
+  return validPlantTraits(traits) && traits.color === undefined && traits.bloomTime === undefined
+    && traits.retention === undefined;
+}
+
+export function validFlowerHeritage(traits) {
+  return validPlantTraits(traits) && validColor(traits.color)
+    && ['any', 'day', 'night'].includes(traits.bloomTime) && fraction(traits.retention);
+}
 
 /** 親不明の個体は中立値。架空の家系・過去の世代を補わない。 */
 export function neutralHeritage() {

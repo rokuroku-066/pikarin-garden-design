@@ -50,7 +50,7 @@ test('片手の宝物を残し、社交的な方が先に手を上げる。地�
     const other = two.figures.find(g => g.id === f.id);
     assert.deepEqual(f.point, other.point);
     assert.deepEqual(f.wave, other.wave);
-    assert.ok(f.bounds.left >= 0 && f.bounds.top >= 0);
+    assert.ok(f.point.x >= 0 && f.point.y >= 0);
     assert.equal(f.wave.right, f.id === 1);
   }
   const poses = new Map([[2, { x: 1, y: 0, moving: true, facing: 'right' }]]);

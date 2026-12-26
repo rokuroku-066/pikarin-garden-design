@@ -1,11 +1,12 @@
 import { validateFlowerSeeds } from './flower-seeds.js';
 import { floodDepths } from '../simulation/hydrology.js';
 import { validColor, validStrength } from '../simulation/flower-glow.js';
+import { validHeritage } from '../simulation/heritage.js';
 import { MAX_BUTTERFLIES, POLLINATION_TICKS, BUTTERFLY_MAX_STAY, BUTTERFLY_MAX_ROAM,
   BUTTERFLY_MAX_GAP, BUTTERFLY_MARGIN } from '../simulation/pollinators.js';
 
 export function validateEmergence(world, checks) {
-  const { requireThat, number, integer, array, point, heritage, isRecord } = checks;
+  const { requireThat, number, integer, array, point, isRecord } = checks;
   requireThat(isRecord(world.hydrology), '水位');
   number(world.hydrology.level, 0, 1, '池の水位');
   const flood = floodDepths(world);
@@ -25,8 +26,7 @@ export function validateEmergence(world, checks) {
   };
   validateFlowerSeeds(world, checks, floatingPoint);
   for (const flower of world.flowers) {
-    // 既存の疎な個体表現は「未受粉」。記録された値の破損は受け入れない。
-    if (flower.pollination !== undefined) number(flower.pollination, 0, 1, '花の受粉');
+    number(flower.pollination, 0, 1, '花の受粉');
   }
   array(world.butterflies, MAX_BUTTERFLIES, '蝶');
   requireThat(isRecord(world.butterflyTraffic), '蝶の出入り');
@@ -86,7 +86,7 @@ export function validateEmergence(world, checks) {
       requireThat(isRecord(fruit), '蓄えた実');
       number(fruit.freshness, 0, 1, '実の鮮度');
       requireThat(fruit.freshness > 0, '傷み切った実の除去');
-      heritage(fruit.heritage, '蓄えた実の形質', false);
+      requireThat(validHeritage(fruit.heritage), '蓄えた実の形質');
     }
   }
   for (const key of ['windSeedsReleased', 'butterflyVisits', 'fruitStored', 'fruitRecovered', 'fruitSpoiled']) {

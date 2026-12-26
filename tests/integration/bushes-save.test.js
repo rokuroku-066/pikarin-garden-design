@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -14,7 +15,7 @@ function nursery() {
   world.trees = []; world.flowers = []; world.seeds = [];
   for (const tile of world.tiles) if (tile.terrain === 'land') Object.assign(tile,
     { moisture: 0.5, fertility: 0.9, shade: 0, wear: 0, puddle: 0 });
-  world.bushes = [{ id: 0, x: 10, y: 10, shape: 0xf1234567, kind: 1,
+  world.bushes = [{ heritage: neutralHeritage(), id: 0, x: 10, y: 10, shape: 0xf1234567, kind: 1,
     growth: 0.7, vitality: 0.85, reserve: 0.7, progress: 0.45, phase: 'bud' }];
   world.nextBushId = 1;
   return world;

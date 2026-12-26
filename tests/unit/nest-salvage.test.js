@@ -1,3 +1,4 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
@@ -21,7 +22,7 @@ function garden(kind = 'leaf', amount = .48) {
   world.trees = []; world.flowers = []; world.bushes = []; world.seeds = []; world.deadwood = [];
   Object.assign(world.nest, { x: 10, y: 10, leaves: kind === 'leaf' ? 0 : NEST_MATERIAL_CAPACITY,
     twigs: kind === 'twig' ? 0 : NEST_MATERIAL_CAPACITY, repairs: 0, dampExposure: 0 });
-  world.abandonedNests = [{ x: 12, y: 10, leaves: kind === 'leaf' ? amount : 0, twigs: kind === 'twig' ? amount : 0 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 12, y: 10, leaves: kind === 'leaf' ? amount : 0, twigs: kind === 'twig' ? amount : 0 }];
   updateNestComfort(world);
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     hunger: 15, energy: 90, light: 90, wetness: 0, action: 'explore', intent: 'explore',
@@ -116,7 +117,7 @@ test('選択後の実風化・消失・満床は地上材へ替えず中断し�
     advance(world);
     assert.equal(world.character.carrying, 'leaf'); assert.equal(world.stats.materialsGathered, 1);
     assert.equal(world.abandonedNests.length, otherAmount ? 1 : 0);
-    if (otherAmount) assert.deepEqual(world.abandonedNests[0], { x: 12, y: 10, leaves: 0, twigs: .08 });
+    if (otherAmount) assert.deepEqual(world.abandonedNests[0], { ...nestStructure(), x: 12, y: 10, leaves: 0, twigs: .08 });
   }
 });
 

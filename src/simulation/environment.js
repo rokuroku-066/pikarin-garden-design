@@ -39,7 +39,7 @@ function dropRemainingFruit(world, tree) {
     if (tile?.terrain !== 'land') continue;
     world.seeds.push({ x: point.x, y: point.y, age: 0,
       fruit: true, parents: [tree.id],
-      ...(tree.heritage ? { heritage: inheritHeritage(world, tree) } : {}) });
+      heritage: inheritHeritage(world, tree) });
     dropped += 1;
   }
   return dropped;
@@ -55,7 +55,7 @@ function dropSurplusFruit(world, tree) {
     && !world.seeds.some(seed => seed.x === point.x && seed.y === point.y);
   if (retained) world.seeds.push({ x: point.x, y: point.y, age: 0,
       fruit: true, parents: [tree.id],
-      ...(tree.heritage ? { heritage: inheritHeritage(world, tree) } : {}) });
+      heritage: inheritHeritage(world, tree) });
   if (retained && point !== fall) recordEventAt(world, 'forest', '熟した実が林の縁まで転がり、種が残った。', point, { treeId: tree.id });
   else if (retained) recordEventAt(world, 'fruit-fall', `熟した実が木から落ちた（${tree.x + 1}, ${tree.y + 1}）。`
     + `種が残った（${point.x + 1}, ${point.y + 1}）。`, point, { treeId: tree.id });
@@ -208,7 +208,7 @@ export function updateEnvironment(world) {
       world.trees.push({ id: world.nextTreeId++, x: seed.x, y: seed.y, growth: 0.06, fruit: 0,
         parents: seed.parents ?? [], plantedBy: 'wild',
         shape: Math.floor(nextRandom(world) * 4294967296) >>> 0, vitality: 0.85, exhaustion: 0,
-        ...(seed.heritage ? { heritage: { ...seed.heritage } } : {}) });
+        heritage: { ...seed.heritage } });
       initializeTreeStructure(world.trees.at(-1));
       seedSpace = prepareTreeSpace(world.trees);
       world.stats.germinations += 1;

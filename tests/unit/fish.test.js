@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { pondFish, drawFish, FISH_WIDTH, FISH_HEIGHT } from '../../src/rendering/fish.js';
-import { drawPondReflections } from '../../src/rendering/pond.js';
+import { pondFish } from '../../src/rendering/fish.js';
 
-const tile = 12, seed = 71;
-const school = (world, time = 0) => pondFish(world, tile, seed, time);
+const seed = 71;
+const school = (world, time = 0) => pondFish(world, seed, time);
 
 function pond() {
   const w = createWorld({ season: 'summer' });
@@ -55,23 +54,13 @@ test('地図端で小魚が折り返しても水面の内側に収まり、描�
   for (const p of w.coevolution.patches) p.midges = 1;
   const before = JSON.stringify(w);
   const facing = new Set();
-  const left = (w.width - 4) * tile, top = (w.height - 3) * tile;
-  const ctx = { globalAlpha: 1, fillRect(x, y, width, height) {
-    assert.ok([x, y, width, height].every(Number.isInteger));
-    assert.ok(x >= left && x + width <= w.width * tile && y >= top && y + height <= w.height * tile);
-  } };
-  const scene = { width: w.width, height: w.height, tile };
   for (let t = 0; t < 20000; t += 200) {
     const fish = school(w, t);
     facing.add(fish[0].left);
     for (const [i, f] of fish.entries()) {
-      assert.ok(!fish.slice(i + 1).some(g => Math.abs(g.x - f.x) < 7 && Math.abs(g.y - f.y) < 5));
-      drawFish({ globalAlpha: 1, fillRect(x, y) {
-        assert.ok(x >= f.x && x < f.x + FISH_WIDTH && y >= f.y && y < f.y + FISH_HEIGHT);
-      } }, f);
+      assert.ok(f.x > w.width - 4 && f.x < w.width && f.z > w.height - 3 && f.z < w.height);
+      assert.ok(!fish.slice(i + 1).some(g => Math.abs(g.x - f.x) < .55 && Math.abs(g.z - f.z) < .4));
     }
-    const bases = drawPondReflections(ctx, w, scene, [], null, t, null, null, seed);
-    assert.ok(bases.size > 0);
   }
   assert.equal(facing.size, 2);
   assert.equal(JSON.stringify(w), before);

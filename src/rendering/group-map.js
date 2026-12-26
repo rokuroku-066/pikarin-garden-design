@@ -36,7 +36,7 @@ export function drawGroupMark(ctx, { color, shape }, x, y) {
   ctx.stroke();
 }
 
-export function drawGroupMap(ctx, world, { tile, figures = [], overhead = false }) {
+export function drawGroupMap(ctx, world, { tile, figures }) {
   const marks = groupMarks(world.groups);
   const actors = new Map(world.characters.map(actor => [actor.id, actor]));
   for (const group of world.groups) {
@@ -44,7 +44,7 @@ export function drawGroupMap(ctx, world, { tile, figures = [], overhead = false 
     const x = Math.round((nest.x + 0.5) * tile), y = Math.round((nest.y + 0.7) * tile);
     const mark = marks.get(group.id);
     const members = figures.filter(f => actors.get(f.id).groupId === group.id).map(f => ({
-      x: Math.round(f.point.x), y: Math.round(f.point.y - (overhead ? 0 : 35 * f.scale)), stress: actors.get(f.id).stress,
+      x: Math.round(f.point.x), y: Math.round(f.point.y), stress: actors.get(f.id).stress,
     }));
     ctx.strokeStyle = mark.color;
     ctx.lineWidth = 1;
@@ -58,17 +58,26 @@ export function drawGroupMap(ctx, world, { tile, figures = [], overhead = false 
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = edge;
-    ctx.fillRect(x - 9, y - 10, 19, 17);
-    for (let i = 0; i < 11; i++) ctx.fillRect(x - 11 + i, y - 10 - i, 23 - 2 * i, 1);
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 10);
+    ctx.lineTo(x, y - 19);
+    ctx.lineTo(x + 10, y - 10);
+    ctx.lineTo(x + 9, y + 6);
+    ctx.lineTo(x - 9, y + 6);
+    ctx.closePath();
     ctx.fillStyle = mark.color;
-    for (let i = 0; i < 8; i++) ctx.fillRect(x - 7 + i, y - 11 - i, 15 - 2 * i, 1);
-    drawGroupMark(ctx, mark, x, y - 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+    drawGroupMark(ctx, mark, x, y - 3);
     for (const member of members) {
       drawGroupMark(ctx, mark, member.x, member.y);
       if (member.stress > 0.55) {
         ctx.fillStyle = '#c13b28';
-        ctx.fillRect(member.x - 2, member.y - 2, 5, 5);
+        ctx.beginPath();
+        ctx.arc(member.x, member.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }

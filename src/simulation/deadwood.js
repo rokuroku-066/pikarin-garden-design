@@ -25,7 +25,7 @@ export function leaveDeadwood(world, tree, harvestedAmount = 0) {
   }
   const { id, x, y, shape, growth } = tree;
   const wood = { id, x, y, shape, growth, remaining: 1 - harvestedAmount / (growth * TWIG_YIELD),
-    ...(tree.heritage ? { heritage: { ...tree.heritage } } : {}) };
+    heritage: { ...tree.heritage } };
   if (Array.isArray(tree.branches)) wood.branches = tree.branches.map(branch => ({ ...branch }));
   else initializeTreeStructure(wood);
   if (wood.remaining > 0) world.deadwood.push(wood);

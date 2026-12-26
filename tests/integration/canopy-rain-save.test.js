@@ -1,3 +1,4 @@
+import { nestStructure } from '../support/garden-traits.js';
 import { initializeFixtureBranches } from '../support/tree-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ function garden(weather = 'sunny') {
   world.flowers = []; world.bushes = []; world.seeds = [];
   world.deadwood = [{ id: 7, x: 5, y: 5, shape: 3, growth: .8, remaining: .4 }];
   Object.assign(world.nest, { x: 10, y: 10, leaves: 2.4, twigs: 0, repairs: 9, dampExposure: .12 });
-  world.abandonedNests = [{ x: 27, y: 20, leaves: 2.1, twigs: 2.3 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 27, y: 20, leaves: 2.1, twigs: 2.3 }];
   Object.assign(world.stats, { nestMoves: 3, treesFelled: 4 });
   Object.assign(world.character, { x: 8, y: 10, previousX: 8, previousY: 10,
     action: 'walk', intent: 'sleep', target: { x: 10, y: 10 },

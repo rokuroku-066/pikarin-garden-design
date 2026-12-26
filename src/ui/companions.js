@@ -3,15 +3,16 @@ import { inventionSummary } from '../character/invention.js';
 import { TICKS_PER_DAY } from '../core/config.js';
 import { flowerColorName } from '../core/color.js';
 import { relation } from '../records/kin.js';
-import { actorName, actorView, stageOf } from '../simulation/actors.js';
+import { ADULT_AGE, actorName, actorView, stageOf } from '../simulation/actors.js';
 import { dayInfo } from '../simulation/time.js';
 import { favoriteFlower } from '../character/flower-memory.js';
-import { drawPikarin, GROWTH_TICKS, pikarinScale } from '../rendering/pikarin.js';
+import { drawPortrait, pikarinScale } from '../rendering/pikarin.js';
+import { illustrationContext } from '../rendering/illustration.js';
 import { coatTone } from '../rendering/coat.js';
 import { drawGroupMark, groupMarks } from '../rendering/group-map.js';
 import { describeAction } from './narrative.js';
 import { button, el, familyName, percent, pos, row } from './elements.js';
-import { paintFlower } from './icons.js';
+import { paintBlossom } from '../rendering/wildflowers.js';
 import { showFamilyHabits } from './family-habits.js';
 import { showFamilyHeight } from './family-height.js';
 import { showFlowerAlbum } from './flower-album.js';
@@ -38,21 +39,18 @@ function groupIcon(mark) {
 
 function portrait(actor, canvas = el('canvas', '', 'member-portrait')) {
   const scale = pikarinScale(actor.ageTicks, actor.traits.appearance.size);
-  canvas.width = 44;
-  canvas.height = scale > 1 ? 46 : 44;
+  const height = scale > 1 ? 46 : 44;
   canvas.setAttribute('aria-hidden', 'true');
-  const ctx = canvas.getContext('2d');
-  ctx.translate(22, canvas.height - 2);
-  ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance });
+  const ctx = illustrationContext(canvas, 44, height);
+  drawPortrait(ctx, actor.traits, 22, height - 2, scale);
   return canvas;
 }
 
 function growingPortrait(actor, updates) {
   const face = portrait(actor);
   let shown = actor.ageTicks;
-  if (shown < GROWTH_TICKS) updates.push(() => {
-    if (shown === actor.ageTicks || shown >= GROWTH_TICKS) return;
+  if (shown < ADULT_AGE) updates.push(() => {
+    if (shown === actor.ageTicks || shown >= ADULT_AGE) return;
     portrait(actor, face);
     shown = actor.ageTicks;
   });
@@ -72,7 +70,7 @@ function groupPicture(actor, updates) {
     if (icon.dataset.color === color) return;
     icon.hidden = !color;
     icon.dataset.color = color;
-    if (color) paintFlower(icon, color);
+    if (color) paintBlossom(icon, color);
     person.title = description + (color ? '、お気に入りは' + (flowerColorName(color) ?? color) + 'の花' : '');
     person.setAttribute('aria-label', person.title);
   });
@@ -196,8 +194,8 @@ function giftPicker(world, content, queue) {
     const selected = flowers.value;
     flowers.replaceChildren(new Option(blooms.length ? '贈る花を選ぶ' : '今は咲いていません', ''));
     for (const flower of blooms) {
-      const color = flowerColorName(flower.heritage?.color);
-      const name = flower.heritage ? familyName(world, flower) : '小花';
+      const color = flowerColorName(flower.heritage.color);
+      const name = familyName(world, flower);
       const label = name + (color ? '・' + color : '') + pos(flower);
       const option = new Option(flower.id === current ? label + '　飾っています' : label, flower.id);
       option.disabled = flower.id === current;
@@ -317,7 +315,7 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
       if (flower) {
         const icon = el('canvas', '', 'kin-flower');
         icon.setAttribute('aria-hidden', 'true');
-        paintFlower(icon, flower.color);
+        paintBlossom(icon, flower.color);
         image.append(icon);
       }
       choice.prepend(image);
@@ -374,7 +372,7 @@ export function familyTree(world, content, { selectActor, open, focus }, id) {
     if (shown !== current.ageTicks) {
       const label = since + age(current);
       if (date.textContent !== label) date.textContent = label;
-      if (shown < GROWTH_TICKS) portrait(current, face);
+      if (shown < ADULT_AGE) portrait(current, face);
       shown = current.ageTicks;
     }
     refreshHeight?.();

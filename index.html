@@ -26,9 +26,11 @@
 
       <div class="notice-stack"><div id="notice" class="notice" role="status" hidden></div><p id="save-warning" class="save-warning" role="status" hidden></p></div>
       <div class="garden-layout">
-        <section class="garden-panel" aria-labelledby="garden-title">
-          <div class="panel-top"><h2 id="garden-title"><span class="live-dot" id="live-dot"></span><span id="garden-heading">はじまりの風景</span></h2></div>
-          <div class="canvas-wrap" id="canvas-wrap"><canvas id="garden" width="384" height="288" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas><canvas id="garden-overlay" hidden aria-hidden="true"></canvas></div>
+        <section class="garden-panel" aria-label="庭の風景">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas id="garden-depth" aria-hidden="true"></canvas>
+            <canvas id="garden" role="img" aria-label="草地と木々、水辺に囲まれたぴかりんの箱庭"></canvas>
+          </div>
           <div class="garden-caption">
             <span id="world-time">1日目 <span class="caption-divider">/</span> 朝 06:00</span>
             <canvas id="moon" width="15" height="15" role="img" hidden></canvas>
@@ -126,6 +128,12 @@
     </main>
 
     <footer class="site-footer"><span id="save-status" role="status">このブラウザに自動保存されます。閉じている間、庭の時間は止まります。</span></footer>
+    <dialog id="display-failure" aria-labelledby="display-title">
+      <h2 id="display-title">庭を表示できません</h2>
+      <p>WebGL 2 が使えることを確認し、ページを再読み込みしてください。</p>
+      <p id="display-save" role="status"></p>
+      <a href="/">再読み込み</a>　<a href="/reset">保存データの管理</a>
+    </dialog>
     <noscript><p class="notice">箱庭を動かすには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
   </div>
 </body>

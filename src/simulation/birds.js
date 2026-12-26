@@ -3,7 +3,7 @@ import { hashString } from '../core/random.js';
 import { canPlant } from '../progression/lineage.js';
 import { bushCrowdsPoint } from './bushes.js';
 import { recordEventAt } from './events.js';
-import { inheritHeritage } from './heritage.js';
+import { inheritHeritage, validHeritage } from './heritage.js';
 import { distance, tileAt } from './spatial.js';
 import { daylight } from './time.js';
 import { prepareTreeSpace, seedHasTreeSpace } from './tree-spacing.js';
@@ -145,7 +145,7 @@ export function watchBird(world, needsCare) {
   return true;
 }
 
-export function validBird(world, validHeritage) {
+export function validBird(world) {
   const b = world.bird;
   if (b === null) return true;
   if (b?.watcherId !== undefined && (b.phase !== 'carry' || !Number.isSafeInteger(b.watcherId)

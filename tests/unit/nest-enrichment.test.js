@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { nestStructure } from '../support/garden-traits.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { updateGarden } from '../../src/simulation/ecology.js';
@@ -180,7 +181,7 @@ test('現役と旧居の1を超える材料は既存の雨/晴れの量だけ風
 
 test('増えた実材料を旧居へ残し、再訪先の材料だけを再利用する', () => {
   const world = clearing(); Object.assign(world.nest, { leaves: 2.4, twigs: 2.2 });
-  world.abandonedNests = [{ ...DESTINATION, leaves: 1.9, twigs: 1.8 }];
+  world.abandonedNests = [{ ...DESTINATION, ...nestStructure(), leaves: 1.9, twigs: 1.8 }];
   relocating(world); const before = [amount(world, 'leaf'), amount(world, 'twig')], rng = world.rngState;
   assert.equal(completeRelocation(world), true);
   assert.deepEqual(world.abandonedNests, [{ ...HOME, leaves: 2.4, twigs: 2.2,

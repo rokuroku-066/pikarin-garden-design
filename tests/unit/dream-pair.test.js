@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DREAM_HEIGHT, DREAM_WIDTH, dreamBeat, dreamPlacement } from '../../src/rendering/dream-pair.js';
-import { PIKARIN_SIZE as size } from '../../src/rendering/pikarin.js';
+const size = 60;
 
 const view = { left: 0.5, top: 0.5, right: size * 5, bottom: size * 6 };
 const sleeper = (id, left, focused = false) => ({
@@ -86,7 +86,7 @@ test('夢に各自の花色・年齢・体色が残り、花色を覚えてい�
   other.traits.hue = 1;
   other.personality.flowerDreamColor = '#ff9588';
   const second = dreamBeat(other, 800, 0);
-  assert.notEqual(second.fur, flower.fur);
+  assert.notEqual(second.traits.hue, flower.traits.hue);
   assert.equal(second.color, other.personality.flowerDreamColor);
   for (const dream of ['flower', 'butterfly', 'fruit', 'play']) {
     const plain = dreamBeat({ ...child, personality: { dream } }, 800, 0);

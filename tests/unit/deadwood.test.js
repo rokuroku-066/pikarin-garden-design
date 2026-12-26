@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import { initializeTreeStructure } from '../../src/simulation/tree-structure.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ function clearing() {
 }
 
 const oldTree = (id = 100, x = 12, y = 10, growth = 1) => {
-  const tree = { id, x, y, growth, shape: 123456789 + id, vitality: 0.001, exhaustion: 1, fruit: 0 };
+  const tree = { heritage: neutralHeritage(), id, x, y, growth, shape: 123456789 + id, vitality: 0.001, exhaustion: 1, fruit: 0 };
   initializeTreeStructure(tree);
   return tree;
 };
@@ -36,7 +37,7 @@ test('倒木は元の形を複製し、生成時の小枝・乱数・履歴を�
   const before = structuredClone(world), originalTree = structuredClone(tree);
   leaveDeadwood(world, tree);
   assert.deepEqual(world.deadwood, [{ id: tree.id, x: tree.x, y: tree.y,
-    shape: tree.shape, growth: tree.growth, remaining: 1, branches: tree.branches }]);
+    shape: tree.shape, growth: tree.growth, remaining: 1, heritage: tree.heritage, branches: tree.branches }]);
   assert.deepEqual({ ...world, deadwood: [] }, before);
   assert.deepEqual(tree, originalTree);
   const once = structuredClone(world);
@@ -176,7 +177,7 @@ test('倒木は同じ根元の発芽・経路・日陰に加わらず、乱数�
   const world = clearing(), tree = oldTree(100);
   leaveDeadwood(world, tree);
   world.nextTreeId = 101;
-  world.seeds = [{ x: tree.x, y: tree.y, age: 240 }];
+  world.seeds = [{ heritage: neutralHeritage(), x: tree.x, y: tree.y, age: 240 }];
   // 成功する既存乱数を選ぶ制御条件。倒木の有無で同じ一回の発芽抽選を使う。
   for (let state = 0; ; state++) if (nextRandom({ rngState: state }) < 0.01) { world.rngState = state; break; }
   const without = structuredClone(world); without.deadwood = [];

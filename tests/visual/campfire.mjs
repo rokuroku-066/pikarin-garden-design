@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { storyGarden } from '../support/story-garden.js';
 import { savedWorld } from './saved-garden.mjs';
 
-// 火の両脇と奥に座った子を立体と平面で見比べる。
+// 火の両脇と奥に座った子を見比べる。
 export function campfireGarden() {
   const { world } = storyGarden();
   world.tick += 1380;
@@ -25,12 +25,4 @@ export async function checkCampfireView(page, screenshot, world) {
   assert.ok(await caption.isVisible());
   await screenshot('campfire');
   assert.deepEqual(await savedWorld(page), world);
-}
-
-export async function campfireCase(isolatedPage, screenshot, width) {
-  const world = campfireGarden();
-  const { page, context } = await isolatedPage({ width, height: 800 }, { world });
-  try {
-    await checkCampfireView(page, name => screenshot(page, name + '-' + width), world);
-  } finally { await context.close(); }
 }

@@ -4,7 +4,7 @@ import { recordEvent } from '../simulation/events.js';
 import { seasonInfo } from '../simulation/time.js';
 import { actorName, actorView, residents } from '../simulation/actors.js';
 import { react, witnessBloom } from '../character/social.js';
-import { completeTraits, registerFamily } from '../progression/lineage.js';
+import { registerFamily } from '../progression/lineage.js';
 
 const seasonTicks = DAYS_PER_SEASON * TICKS_PER_DAY;
 const xy = ({ x, y }) => ({ x, y });
@@ -22,7 +22,7 @@ function rememberJourney(world, flower, color) {
 function celebrateBloom(world, flower) {
   const family = registerFamily(world, flower);
   const ground = tileAt(world, flower.x, flower.y);
-  const heritage = completeTraits(flower.heritage);
+  const { heritage } = flower;
   if (!flower.bloomed) {
     flower.bloomed = true;
     family.blooms++;
@@ -39,7 +39,7 @@ function celebrateBloom(world, flower) {
 
 function recordFlowerEvent(world, event) {
   const flower = world.flowers.find(item => item.id === event.flowerId);
-  if (!flower?.heritage) return;
+  if (!flower) return;
   if (event.type === 'bloom') celebrateBloom(world, flower);
   if (event.type === 'pollination') {
     const family = registerFamily(world, flower);
@@ -90,10 +90,10 @@ function updateResidentRecords(world) {
   noticeGiftChild(world);
   if (c.action === 'inspect' && c.inspectFlowerId != null) {
     const subject = world.flowers.find(f => f.id === c.inspectFlowerId);
-    if (subject?.heritage && subject.phase === 'bloom') {
+    if (subject?.phase === 'bloom') {
       const key = subject.heritage.family;
       records.visits[key] = (records.visits[key] ?? 0) + 1;
-      if (subject.heritage.color) records.colors[key] = subject.heritage.color;
+      records.colors[key] = subject.heritage.color;
     }
   }
 }

@@ -136,7 +136,7 @@ export function createWildlife(scene) {
       const p = plant ? flowerTip(plant) : { x: b.x + .5, z: b.y + .5, y: .83 + .15 * Math.sin(time * 3 + b.id) };
       const v = world.coevolution.visitor;
       const color = v?.id === b.id ? v.color : [0xffbe40, 0xee7297, 0xa999f0][b.id % 3];
-      const hind = b.phase !== 'leave' && world.flowers.find(f => f.id === b.lastFlowerId)?.heritage?.color;
+      const hind = b.phase !== 'leave' && world.flowers.find(f => f.id === b.lastFlowerId)?.heritage.color;
       const a = .73 + .6 * Math.sin(time * (plant ? 5 : 21) + b.id);
       part(0x342628, p.x, p.y + .06, p.z, .026, .03, .14);
       for (const s of [-1, 1]) {
@@ -163,7 +163,7 @@ export function createWildlife(scene) {
     }
   }
   function fish(f) {
-    const x = (f.x + 5) / 12, z = (f.y + 3) / 12, s = f.left ? -1 : 1;
+    const { x, z } = f, s = f.left ? -1 : 1;
     const y = -.11 - .13 * (1 - f.alpha);
     const coat = [0xff612b, 0xfffada, 0xffaf34][f.color];
     const fin = [0xff9a4b, 0x9ecacc, 0xffce63][f.color];
@@ -187,7 +187,7 @@ export function createWildlife(scene) {
     insects(frame);
     visitor(frame);
     birds(frame);
-    for (const f of pondFish(world, 12, hashString(world.config.seed), time * 1000)) fish(f);
+    for (const f of pondFish(world, hashString(world.config.seed), time * 1000)) fish(f);
     for (const m of world.invention.marks) {
       for (const s of [-1, 1]) part(0xb27841, m.x + .5, .105, m.y + .5 + s * .08,
         .03, .33, .027, 0, m.shape === 'cross' ? s * 1.2 : 1.25);

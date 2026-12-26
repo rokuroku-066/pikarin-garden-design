@@ -4,7 +4,7 @@ import { clamp } from '../../core/config.js';
 import { CREEK_DEPTH } from '../../simulation/landscape.js';
 import { seasonInfo } from '../../simulation/time.js';
 import { isSnowing } from '../../simulation/seasons.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 import { seasonBlend } from '../seasons.js';
 import { PATH_WEAR } from '../path-clover.js';
 import { moonlight } from '../moonlight.js';

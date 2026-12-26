@@ -37,7 +37,7 @@ function learnedGarden() {
   for (let x = 8; x < 15; x++) tileAt(w, x, 11).wear = 0.5;
   for (let x = 10; x <= 12; x++) {
     const flower = { x, y: 10, kind: 1, plantedBy: 'wild', id: w.nextFlowerId++, phase: 'bloom',
-      progress: 0.1, vitality: 0.8, lightReserve: 0, reserve: 1, heritage: { ...heritage } };
+      progress: 0.1, vitality: 0.8, pollination: 0, lightReserve: 0, reserve: 1, heritage: { ...heritage } };
     w.flowers.push(flower);
     witnessBloom(w, flower);
     witnessBloom(w, flower);

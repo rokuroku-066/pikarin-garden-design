@@ -18,8 +18,7 @@ export function rememberPractice(world, kind, threshold) {
   if (p.practice[kind] < threshold) return;
   Object.assign(moment, { learnedTick: tick, x: c.x, y: c.y, weather });
   if (kind === 'bow') {
-    const color = world.flowers.find(f => f.id === c.inspectFlowerId)?.heritage?.color;
-    if (validColor(color)) moment.color = color;
+    moment.color = world.flowers.find(f => f.id === c.inspectFlowerId).heritage.color;
   }
 }
 

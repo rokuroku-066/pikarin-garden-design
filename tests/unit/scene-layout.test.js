@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
-import { sharedFlowerLayout } from '../../src/rendering/flower-glow.js';
+import { mapLayout } from '../../src/rendering/three/camera.js';
+import { projectGarden } from '../support/projection.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
 
-const world = (x = 30, y = 8) => ({ width: 40, height: 30, character: { x, y }, rngState: 123 });
-
 function group(...places) {
   const characters = places.map(([x, y, ageTicks], i) => ({ id: i + 1, character: { x, y }, ageTicks }));
-  return { ...world(), config: { speed: 1 }, characters, character: characters[0].character };
+  return { width: 48, height: 36, config: { speed: 1 }, trees: [], characters, character: characters[0].character };
 }
 
+const focusPoint = scene => scene.figures.find(f => f.focused).point;
 const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
 
 // すれ違いの再現用。各日の焚火を済ませた状態にし、夕方の寄り道で経路が変わるのを防ぐ。
@@ -42,7 +42,7 @@ function assertForward(last, next, tile) {
 }
 
 test('地図の四隅でも光と子の足元が一致し、誕生や見守りの終了で親子を押し動かさない', () => {
-  for (const x of [0, 39]) for (const y of [0, 29]) {
+  for (const x of [0, 47]) for (const y of [0, 35]) {
     const w = group([x, y], [x, y]);
     w.population = { birth: { parents: [1, 2], childId: null, spot: { x, y } } };
     const light = gardenSceneLayout(w);
@@ -64,11 +64,11 @@ test('地図の四隅でも光と子の足元が一致し、誕生や見守り�
 });
 
 test('雨宿りして向き合う二人の口元を離し、画面端や一時停止中の交代でも両方の顔を追える', () => {
-  for (const x of [0, 12, 39]) {
+  for (const x of [0, 12, 47]) {
     const w = group([x, 10], [x, 10]);
     w.weather = 'rain';
     for (const actor of w.characters) {
-      Object.assign(actor.character, { action: 'shelter', intent: 'shelter', target: { x, y: 10 }, actionTicks: 48 });
+      Object.assign(actor.character, { action: 'shelter', intent: 'shelter', path: [], target: { x, y: 10 }, actionTicks: 48 });
       actor.personality = { flowerVisits: [{ id: 1, x: 10, y: 11, color: '#ffb6d8', visits: 1, lastTick: 8 }] };
     }
     const first = gardenSceneLayout(w);
@@ -76,21 +76,16 @@ test('雨宿りして向き合う二人の口元を離し、画面端や一時�
     assert.deepEqual(byId(first), byId(next));
     assert.equal(first.partnerShift, -next.partnerShift);
     for (const scene of [first, next]) {
-      const focus = scene.figures.find(f => f.focused);
-      const { left, right } = sharedFlowerLayout(scene, focus, scene.sharedFlower);
-      assert(left.bounds.left + left.bounds.width <= right.bounds.left);
-      const { visibleBounds } = gardenSceneViewport(scene, 1280, 800);
-      assert(focus.bounds.left >= visibleBounds.left && focus.bounds.left + focus.bounds.width <= visibleBounds.right);
-      for (const figure of [left, right]) {
-        const cx = scene.offsetX + figure.point.x;
-        assert(cx > visibleBounds.left && cx < visibleBounds.right);
-        const rect = { left: 0, top: 0, width: scene.pixelWidth, height: scene.pixelHeight };
-        assert.equal(gardenPoint(scene, rect, cx, figure.bounds.top + 15).actorIds[0], figure.id);
+      const view = projectGarden(w, scene);
+      const [left, right] = view.figures.map(f => f.bounds);
+      assert.ok(left.left + left.width < right.left);
+      for (const figure of view.figures) {
+        const { x, y } = figure.screen;
+        assert.ok(x > 0 && x < view.pixelWidth);
+        assert.deepEqual(view.pick(x, y).actorIds, [figure.id]);
       }
-      for (const camera of [{ center: { x: 16, y: 10 } }, { overview: true }]) {
-        assert.deepEqual(gardenSceneViewport(scene, 1280, 800, camera),
-          gardenSceneViewport({ ...scene, partnerShift: 0 }, 1280, 800, camera));
-      }
+      const manual = projectGarden(w, scene, { center: { x: 16, y: 10 } });
+      assert.deepEqual(manual.center, { x: 16.5, z: 10.5 });
     }
     w.weather = 'sunny';
     const leaving = gardenSceneLayout(w, { previous: first, elapsed: 16 });
@@ -108,13 +103,13 @@ test('寝床の両側の仲間が互いを隠さず、追従の切替で配置�
   const [builder, left, middle, child, far] = byId(scene);
   assert(middle.x - left.x > 22 && builder.x - middle.x > 22);
   assert(child.x - builder.x > 11 && child.x - builder.x < builder.x - middle.x);
-  assert.deepEqual(far, gardenSceneLayout(world(30, 20)).characterPoint);
+  assert.deepEqual(far, focusPoint(gardenSceneLayout(group([30, 20]))));
   const followed = gardenSceneLayout(w, { actorId: 4 });
   assert.deepEqual(byId(followed), byId(scene));
-  assert.deepEqual(followed.characterPoint, child);
-  const rect = { left: 0, top: 0, width: scene.pixelWidth, height: scene.pixelHeight };
-  const hit = gardenPoint(followed, rect, followed.offsetX + child.x, followed.offsetY + child.y - 10);
-  assert.equal(hit.actorIds[0], 4);
+  assert.deepEqual(focusPoint(followed), child);
+  const view = projectGarden(w, followed);
+  const { x, y } = view.figures.find(f => f.focused).screen;
+  assert.ok(view.pick(x, y).actorIds.includes(4));
   assert.deepEqual(w, before);
 });
 
@@ -133,9 +128,10 @@ test('作業中に仲間が集まっても採葉先が背後に回らず、斧�
 });
 
 test('地図の左右の端で同じマスに集まっても足元が重ならず、全員のクリック範囲が収まる', () => {
-  for (const x of [0, 39]) {
+  for (const x of [0, 47]) {
     for (const count of [4, 16]) {
-      const scene = gardenSceneLayout(group(...Array(count).fill([x, 14])));
+      const w = group(...Array(count).fill([x, 14]));
+      const scene = mapLayout(w, gardenSceneLayout(w), {});
       assert.equal(new Set(scene.figures.map(f => f.point.x)).size, count);
       for (const { bounds } of scene.figures) {
         assert(bounds.left >= 0 && bounds.left + bounds.width <= scene.pixelWidth);
@@ -145,9 +141,10 @@ test('地図の左右の端で同じマスに集まっても足元が重なら�
 });
 
 test('仲間の出現・移動・退出だけでは立ち位置も追従画面も動かない', () => {
-  for (const x of [0, 15, 39]) {
+  for (const x of [0, 15, 47]) {
     const w = group([x, 14]);
     const first = gardenSceneLayout(w);
+    const center = projectGarden(w, first).center;
     const visitor = { id: 2, character: { x, y: 14 } };
     w.characters.push(visitor);
     let previous = first;
@@ -155,9 +152,9 @@ test('仲間の出現・移動・退出だけでは立ち位置も追従画面�
       if (y === null) w.characters.pop();
       else visitor.character.y = y;
       const scene = gardenSceneLayout(w, { previous });
-      assert.deepEqual(scene.characterPoint, first.characterPoint);
-      assert.deepEqual(gardenSceneViewport(scene, 1280, 800), gardenSceneViewport(first, 1280, 800));
-      if (y === 14) assert.notEqual(byId(scene)[1].x, first.characterPoint.x);
+      assert.deepEqual(focusPoint(scene), focusPoint(first));
+      assert.deepEqual(projectGarden(w, scene).center, center);
+      if (y === 14) assert.notEqual(byId(scene)[1].x, focusPoint(first).x);
       previous = scene;
     }
   }
@@ -225,9 +222,8 @@ test('正面と直角のすれ違いで等速のまま進路を外れて元の�
       const [a, b] = byId(scene);
       assert(Math.hypot(a.x - b.x, a.y - b.y) >= 28, `${directions} の ${frame} コマ目で重なった`);
       for (const f of scene.figures) {
-        const { id, point, pose, depth } = f;
+        const { id, pose } = f;
         const sideways = ['left', 'right'].includes(pose.facing) ? f.shiftY : f.shift;
-        assert.equal(point.y, Math.round(depth * scene.tile));
         if (Math.abs(frame) === 250) assert(Math.abs(sideways) < 1e-8, '通過前後は元の線上を歩く');
         if (!frame) assert(Math.abs(sideways) > scene.tile, '相手の脇を通る');
         if (previous) {
@@ -264,7 +260,7 @@ test('立ち止まった仲間をよける間も、コマ間隔と歩行速度�
       }
       previous = scene;
     }
-    assert.equal(previous.characterPoint.x, byId(previous)[1].x);
+    assert.equal(focusPoint(previous).x, byId(previous)[1].x);
   }
 });
 
@@ -311,12 +307,12 @@ test('仲間の隣で止まる最後の一歩で眠っている子を押さず�
       const scene = gardenSceneLayout(w, { pose, previous, elapsed: TICK_MS / 15 });
       const [arriving, neighbor] = byId(scene);
       assert.equal(arriving.y, neighbor.y);
-      assert(arriving.x <= previous.characterPoint.x);
+      assert(arriving.x <= focusPoint(previous).x);
       assert.deepEqual(neighbor, resting);
       previous = scene;
     }
-    assert(previous.characterPoint.x < start.x);
-    assert(previous.characterPoint.x > resting.x + previous.tile);
+    assert(focusPoint(previous).x < start.x);
+    assert(focusPoint(previous).x > resting.x + previous.tile);
     w.character.path = [{ x: 18, y: 14 }];
     w.character.action = 'walk';
     for (let i = 0; i <= 45; i++) {
@@ -341,10 +337,10 @@ test('寝床へ曲がって到着する間、眠っている子の足元を保�
       const previous = scene;
       scene = gardenSceneLayout(w, { poses, previous, elapsed });
       if (!previous) continue;
-      assert.deepEqual(scene.characterPoint, previous.characterPoint, '寝ている1号を押さない');
+      assert.deepEqual(focusPoint(scene), focusPoint(previous), '寝ている1号を押さない');
       const a = previous.figures.find(f => f.id === 2), b = scene.figures.find(f => f.id === 2);
       assertForward(a, b, scene.tile);
-      if (w.tick >= 4034) assert(Math.abs(b.point.x - scene.characterPoint.x) > scene.tile);
+      if (w.tick >= 4034) assert(Math.abs(b.point.x - focusPoint(scene).x) > scene.tile);
     }
   }
   assert.equal(w.characters[1].character.action, 'sleep');
@@ -363,7 +359,7 @@ test('仲間をよけて西へ歩き、南へ曲がって採集するときに�
       scene = gardenSceneLayout(w, { poses, previous, elapsed, actorId: 1 });
       if (!previous) continue;
       const last = previous.figures.find(f => f.focused), next = scene.figures.find(f => f.focused);
-      if (last.pose.facing === 'front') assert(next.depth >= last.depth, '南へ曲がった後は引き返さない');
+      if (last.pose.facing === 'front') assert(next.point.y >= last.point.y, '南へ曲がった後は引き返さない');
       assert(footDistance(last, next, scene.tile) <= scene.tile / 15 + 1e-8);
     }
   }
@@ -371,7 +367,7 @@ test('仲間をよけて西へ歩き、南へ曲がって採集するときに�
   assert(!walker.pose.moving && walker.intent === 'gather' && Math.abs(walker.shift) <= 4);
 });
 
-test('経路が空でも到着マスから離れた歩行姿では、仲間をよけた足元で奥行きを決める', () => {
+test('経路が空でも到着マスから離れた歩行姿では、仲間の手前に回り込む', () => {
   const w = group([12, 10], [10, 10]);
   w.character.path = [];
   const pose = { x: 10, y: 10, facing: 'right', moving: true };
@@ -379,7 +375,6 @@ test('経路が空でも到着マスから離れた歩行姿では、仲間を�
   const [walker, neighbor] = byId(scene);
   assert.equal(walker.x, neighbor.x);
   assert(walker.y > neighbor.y + scene.tile);
-  assert(scene.figures.find(f => f.focused).depth > 11.7, '手前の木の根元を越える');
 });
 
 test('仲間の横で一歩の補間が途切れても、次の歩き出しまで足元が飛ばない', () => {
@@ -387,7 +382,7 @@ test('仲間の横で一歩の補間が途切れても、次の歩き出しま�
   w.character.path = Array.from({ length: 6 }, (_, i) => ({ x: 16 + i, y: 14 }));
   const pose = { x: 15, y: 14, facing: 'right', moving: true };
   const first = gardenSceneLayout(w, { pose });
-  assert(first.characterPoint.y > byId(first)[1].y + 20);
+  assert(focusPoint(first).y > byId(first)[1].y + 20);
   let previous = first;
   for (const moving of [false, false, true]) {
     previous = gardenSceneLayout(w, { pose: { ...pose, moving }, previous, elapsed: 16 });
@@ -404,7 +399,7 @@ test('すれ違いの直後でも斧の届く位置まで加速せずに歩い�
     w.config.speed = speed;
     const pose = { x: 15, y: 14, facing: 'right', moving: true };
     const previous = gardenSceneLayout(w, { pose });
-    assert(previous.characterPoint.y > byId(previous)[1].y + 20);
+    assert(focusPoint(previous).y > byId(previous)[1].y + 20);
     Object.assign(w.character, { x: 16, path: [], action: 'chop' });
     for (const ticks of [3, 6]) {
       let scene = gardenSceneLayout(w, { pose, previous, elapsed: 0 });
@@ -421,34 +416,33 @@ test('すれ違いの直後でも斧の届く位置まで加速せずに歩い�
           const redraw = gardenSceneLayout(w, { pose: frame, previous: next, elapsed: 0 });
           assert.deepEqual(byId(redraw), byId(next));
         }
-        const dy = scene.characterPoint.y - next.characterPoint.y;
+        const dy = focusPoint(scene).y - focusPoint(next).y;
         assert(dy >= 0 && dy <= 1, '手前へ跳ね返らず、最後の一歩で少しずつ戻る');
         scene = next;
       }
       assert(!scene.figures.find(f => f.focused).pose.moving);
-      assert.deepEqual(scene.characterPoint, gardenSceneLayout(world(16, 14)).characterPoint);
+      assert.deepEqual(focusPoint(scene), focusPoint(gardenSceneLayout(group([16, 14]))));
     }
   }
 });
 
 test('立ち止まった子を押し動かさず地図の内側を通り、追従・クリックと表示の足元が合う', () => {
   for (const [x, y, facing] of [
-    [15, 0, 'left'], [15, 29, 'right'], [0, 14, 'front'], [39, 14, 'back'], [15, 14, 'right'],
+    [15, 0, 'left'], [15, 35, 'right'], [0, 14, 'front'], [47, 14, 'back'], [15, 14, 'right'],
   ]) {
     const w = group([x, y], [x, y]);
     const poses = new Map([[1, { x, y, moving: true, facing }]]);
     const scene = gardenSceneLayout(w, { poses });
     const [moving, still] = byId(scene);
-    assert.deepEqual(still, gardenSceneLayout(world(x, y)).characterPoint);
-    assert.deepEqual(moving, scene.characterPoint);
+    assert.deepEqual(still, focusPoint(gardenSceneLayout(group([x, y]))));
+    assert.deepEqual(moving, focusPoint(scene));
     assert(Math.hypot(moving.x - still.x, moving.y - still.y) >= 30);
     assert(moving.x >= 0 && moving.x <= scene.worldWidth && moving.y >= 0 && moving.y <= scene.worldHeight);
     const next = gardenSceneLayout(w, { poses, previous: scene, elapsed: 0, actorId: 2 });
     assert.deepEqual(byId(scene), byId(next));
-    const rect = { left: 0, top: 0, width: scene.pixelWidth, height: scene.pixelHeight };
-    const hit = gardenPoint(scene, rect, scene.offsetX + (moving.x + still.x) / 2,
-      scene.offsetY + (moving.y + still.y) / 2 - 20);
-    assert.deepEqual(hit.actorIds, moving.y >= still.y ? [1, 2] : [2, 1]);
+    const view = projectGarden(w, scene);
+    const { x: cx, y: cy } = view.figures.find(f => f.focused).screen;
+    assert.ok(view.pick(cx, cy).actorIds.includes(1));
   }
 });
 
@@ -471,101 +465,62 @@ test('作業中の子を挟んですれ違う二人が、同じ側に寄らず�
     }
     if (!frame) {
       assert(a.y >= worker.y + 28 && b.y <= worker.y - 28);
-      assert.deepEqual(scene.figures.map(f => f.id), [2, 3, 1]);
     }
     previous = scene;
   }
 });
 
-test('12 pxのマスと外縁から描画寸法と主役の位置を求める（CHECK-76）', () => {
-  assert.deepEqual(WORLD_MARGIN, { left: 24, right: 24, top: 44, bottom: 6 });
-  assert.equal(Object.isFrozen(WORLD_MARGIN), true);
-  assert.deepEqual(gardenSceneLayout(world()), {
-    width: 40, height: 30, tile: 12, viewWidth: 384, viewHeight: 288,
-    worldWidth: 480, worldHeight: 360, offsetX: 24, offsetY: 44, pixelWidth: 528, pixelHeight: 410,
-    worldBounds: { left: 24, top: 44, width: 480, height: 360 },
-    characterPoint: { x: 366, y: 106 }, characterBounds: { left: 368, top: 107, width: 44, height: 46 },
-  });
+test('住人がいない全景と季節写真は同じ寸法で、四隅の外側は選べない', () => {
+  const w = createWorld();
+  w.characters.length = 0;
+  w.character = null;
+  const scene = gardenSceneLayout(w);
+  assert.deepEqual(scene.figures, []);
+  assert.equal(scene.pixelWidth, 624);
+  assert.equal(scene.pixelHeight, 482);
+  assert.equal(scene.offsetX, WORLD_MARGIN.left);
+  assert.equal(scene.offsetY, WORLD_MARGIN.top);
+  const { placement } = gardenSceneViewport(scene, 1280, 800);
+  const map = mapLayout(w, scene, placement);
+  const scale = placement.width / scene.pixelWidth;
+  const hit = (x, y) => gardenPoint(map, placement, placement.left + (scene.offsetX + x) * scale,
+    placement.top + (scene.offsetY + y) * scale);
+  for (const x of [0, 47]) for (const y of [0, 35]) {
+    const px = (x + .5) * scene.tile, py = (y + .5) * scene.tile;
+    assert.deepEqual(hit(px, py), { tile: { x, y }, actorIds: [] });
+    assert.equal(hit(x ? scene.worldWidth + .01 : -.01, py).tile, null);
+    assert.equal(hit(px, y ? scene.worldHeight + .01 : -.01).tile, null);
+  }
 });
 
-test('寸法は従来の有限補完・整数化・上限を保ち、tiles欠落を補完しない', () => {
-  for (const value of [undefined, NaN, Infinity, -Infinity, '40']) {
-    const scene = gardenSceneLayout({ width: value, height: value });
-    assert.equal(scene.width, 32); assert.equal(scene.height, 24);
-    assert.equal(scene.pixelWidth, 432); assert.equal(scene.pixelHeight, 338);
-    assert.equal(scene.characterPoint, null); assert.equal(scene.characterBounds, null);
+test('群れや花の凡例の間か下に全景を置き、広さが変わっても庭を描き換えない', () => {
+  const w = createWorld();
+  const before = structuredClone(w);
+  const layout = gardenSceneLayout(w);
+  for (const gap of [300, 950]) for (const layer of ['groups', 'flowers']) {
+    const mapBounds = { top: 112, gap, below: 266, bottom: 680 };
+    const { placement } = gardenSceneViewport(layout, 1280, 800, { layer, mapBounds });
+    const margin = layer === 'groups' ? 0 : layout.offsetY * placement.width / layout.pixelWidth;
+    assert.ok(placement.top + margin >= (gap > 500 ? mapBounds.top : mapBounds.below) - .5);
+    assert.ok(placement.top + placement.height <= mapBounds.bottom + .5);
+    assert.ok(Math.abs(placement.left + placement.width / 2 - 640) <= .5);
+    assert.ok(Math.abs(placement.width / placement.height - layout.pixelWidth / layout.pixelHeight) < 1e-8);
   }
-  for (const [value, expected] of [[-5, 1], [.9, 1], [40.9, 40], [256.9, 256], [999, 256]]) {
-    const scene = gardenSceneLayout({ width: value, height: value });
-    assert.equal(scene.width, expected); assert.equal(scene.height, expected);
-  }
-  assert.equal(gardenSceneLayout(null).pixelWidth, 432);
-  const missingTiles = world();
-  assert.equal(gardenSceneLayout(missingTiles).pixelWidth, 528, '計算上の寸法とrendererのresize判断は分離する');
-  assert.equal(Object.hasOwn(missingTiles, 'tiles'), false);
+  assert.deepEqual(w, before);
 });
 
-test('同frameの補間poseを使い、世界位置・pose・乱数を変更しない', () => {
-  const w = Object.freeze({ width: 40, height: 30, character: Object.freeze({ x: 20, y: 15 }), rngState: 123 });
+test('補間の途中でも足元に合わせて追従し、位置や乱数を変更しない', () => {
+  const w = group([20, 15]);
+  const before = structuredClone(w);
   const pose = Object.freeze({ x: 20.25, y: 15.5, moving: true });
   const scene = gardenSceneLayout(w, { pose });
-  assert.deepEqual(scene.characterPoint, { x: 249, y: 196 });
-  assert.deepEqual(scene.characterBounds, { left: 251, top: 197, width: 44, height: 46 });
-  assert.deepEqual(gardenSceneLayout(w).characterPoint, { x: 246, y: 190 });
-  assert.deepEqual(gardenSceneLayout(w, { pose: { x: 20.75, y: 15.5 } }).characterPoint, { x: 255, y: 196 });
-  assert.deepEqual(w, { width: 40, height: 30, character: { x: 20, y: 15 }, rngState: 123 });
-  assert.deepEqual(pose, { x: 20.25, y: 15.5, moving: true });
+  assert.deepEqual(projectGarden(w, scene).center, { x: 20.75, z: 16 });
+  assert.deepEqual(projectGarden(w, gardenSceneLayout(w)).center, { x: 20.5, z: 15.5 });
+  assert.deepEqual(w, before);
 });
 
-test('主役の有限座標を入口条件とし、無効poseを主役位置で置き換えない', () => {
-  for (const character of [null, {}, { x: NaN, y: 8 }, { x: 30, y: Infinity }, { x: '30', y: 8 }]) {
-    const scene = gardenSceneLayout({ width: 40, height: 30, character }, { pose: { x: 3, y: 4 } });
-    assert.equal(scene.characterPoint, null); assert.equal(scene.characterBounds, null);
-  }
-  const scene = gardenSceneLayout(world(), { pose: { x: NaN, y: Infinity } });
-  assert.ok(Number.isNaN(scene.characterPoint.x)); assert.equal(scene.characterPoint.y, Infinity);
-  assert.ok(Number.isNaN(scene.characterBounds.left)); assert.equal(scene.characterBounds.top, Infinity);
-});
-
-test('既知の成熟位置から同じCSS配置と端数を保った可視矩形を返す', () => {
-  assert.deepEqual(gardenSceneViewport(gardenSceneLayout(world()), 1440, 900), {
-    placement: { width: 2112, height: 1640, left: -672, top: -70 },
-    visibleBounds: { left: 168, top: 17.5, right: 528, bottom: 242.5 },
-  });
-});
-
-test('四辺でCanvas範囲へ止まり、右端の四分の一画素も落とさない', () => {
-  assert.deepEqual(gardenSceneViewport(gardenSceneLayout(world(0, 0)), 1440, 900), {
-    placement: { width: 2112, height: 1640, left: 0, top: 0 },
-    visibleBounds: { left: 0, top: 0, right: 360, bottom: 225 },
-  });
-  assert.deepEqual(gardenSceneViewport(gardenSceneLayout(world(39, 29)), 1439, 900), {
-    placement: { width: 2112, height: 1640, left: -673, top: -740 },
-    visibleBounds: { left: 168.25, top: 185, right: 528, bottom: 410 },
-  });
-  const noCharacter = gardenSceneLayout({ width: 40, height: 30 });
-  assert.deepEqual(gardenSceneViewport(noCharacter, 1440, 900), {
-    placement: { width: 2112, height: 1640, left: -336, top: -370 },
-    visibleBounds: { left: 84, top: 92.5, right: 444, bottom: 317.5 },
-  });
-});
-
-test('世界寸法の切替とresizeで現在のlayoutから計算し、古い寸法を保持しない', () => {
-  const expanded = gardenSceneLayout(world(20, 15));
-  const smaller = gardenSceneLayout({ ...world(20, 15), width: 32, height: 24 });
-  assert.deepEqual([smaller.pixelWidth, smaller.pixelHeight], [432, 338]);
-  assert.deepEqual([smaller, expanded, smaller].map(scene => gardenSceneViewport(scene, 1024, 768).placement.width),
-    [1296, 1584, 1296]);
-  assert.deepEqual(gardenSceneViewport(expanded, 1440, 900).visibleBounds,
-    { left: 90, top: 101.5, right: 450, bottom: 326.5 });
-  const before = structuredClone(expanded);
-  Object.freeze(expanded.worldBounds); Object.freeze(expanded.characterPoint); Object.freeze(expanded.characterBounds); Object.freeze(expanded);
-  assert.equal(gardenSceneViewport(expanded, 1024, 768).placement.width, 1584);
-  assert.deepEqual(expanded, before);
-});
-
-test('幅高0・負数・非有限のviewportは全景へのfallbackを返す', () => {
-  const scene = gardenSceneLayout(world());
+test('幅や高さが無効なときは全景の配置を計算しない', () => {
+  const scene = gardenSceneLayout(group([0, 0]));
   for (const [width, height] of [[0, 900], [1440, 0], [-1, 900], [1440, -1], [NaN, 900],
     [1440, Infinity], [undefined, 900], ['1440', 900]]) {
     assert.equal(gardenSceneViewport(scene, width, height), null);

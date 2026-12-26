@@ -13,7 +13,7 @@ export function prepareTreeSpace(trees) {
 }
 
 /** 更新前の同じ占有を全個体へ使う。自己を除き、表示・乱数・世界状態を変更しない。 */
-export function treeSpacePressure(point, prepared, excludedId = null) {
+function treeSpacePressure(point, prepared, excludedId = null) {
   let pressure = 0;
   for (const other of prepared) {
     if (other.id === excludedId) continue;

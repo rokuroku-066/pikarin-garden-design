@@ -42,6 +42,15 @@ test('系統・材料・四辺・輸送形質の破損を拒否し、欠落し�
     w => { w.flowers[0].heritage.generation = -.1; },
     w => { w.bushes[0].heritage.family = 4294967296; },
     w => { delete w.trees[0].heritage.height; },
+    w => { delete w.trees[0].heritage; },
+    w => { delete w.bushes[0].heritage; },
+    w => { delete w.flowers[0].heritage; },
+    w => { delete w.flowers[0].heritage.color; },
+    w => { delete w.flowers[0].heritage.bloomTime; },
+    w => { delete w.flowers[0].heritage.retention; },
+    w => { delete w.flowers[0].pollination; },
+    w => { delete w.tiles[0].materialTraits; },
+    w => { delete w.nest.materialTraits; },
     w => { w.tiles[0].materialTraits.branchSpread = NaN; },
     w => { w.nest.materialTraits = null; },
     w => { w.nest.architecture.rim = [0, 0, 0]; },
@@ -60,10 +69,6 @@ test('系統・材料・四辺・輸送形質の破損を拒否し、欠落し�
     assert.equal(saveWorld(world, store).ok, false, String(mutate));
     assert.equal(store.primary, 'preserve');
   }
-  const world = createWorld({ seed: '中立形の無指定' });
-  delete world.trees[0].heritage; delete world.tiles[0].materialTraits;
-  const before = JSON.stringify(world); resume(world);
-  assert.equal(JSON.stringify(world), before, '無指定は保存形を変えず中立として保持');
 });
 
 test('実材料の採取・運搬・補修・旧居回収を途中再開しても混合と組み方が一致する（CHECK-83/84）', () => {

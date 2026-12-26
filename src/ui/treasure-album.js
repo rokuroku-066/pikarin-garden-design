@@ -1,9 +1,9 @@
 import { TREASURE_NAMES } from '../character/treasures.js';
-import { flowerColorName, mixColor } from '../core/color.js';
+import { flowerColorName } from '../core/color.js';
 import { paintMemoryLandscape } from '../rendering/memory-landscape.js';
-import { paintPixels } from '../rendering/pixels.js';
-import { drawPikarin, pikarinScale } from '../rendering/pikarin.js';
-import { drawTreasure } from '../rendering/treasures.js';
+import { illustrationContext } from '../rendering/illustration.js';
+import { drawPortrait, portraitScale } from '../rendering/pikarin.js';
+import { drawBead, drawTreasure } from '../rendering/treasures.js';
 import { actorName } from '../simulation/actors.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
 import { button, el, here, pos, row } from './elements.js';
@@ -11,52 +11,32 @@ import { button, el, here, pos, row } from './elements.js';
 function picture(actor, item, when, held) {
   const canvas = el('canvas');
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.width = 64;
-  canvas.height = 48;
-  const ctx = canvas.getContext('2d');
+  const ctx = illustrationContext(canvas, 64, 48);
   if (!when) {
     // まだ手に取っていない品には、当時の景色や姿を描かない。
     ctx.scale(2, 2);
     drawTreasure(ctx, item, 16, 12);
     return canvas;
   }
-  const { appearance, hue } = actor.traits;
-  const age = actor.origin === 'birth' ? when.tick - actor.bornTick : undefined;
-  const scale = pikarinScale(age, appearance.size);
+  const scale = portraitScale(actor, when.tick);
   const foot = held ? 32 : 24;
   paintMemoryLandscape(ctx, 0, when, foot);
-  ctx.save();
-  ctx.translate(foot, 44);
-  ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue, appearance, emotion: 'gaze', facing: held ? 'front' : 'right',
-    hands: held ? { kind: 'treasure', lift: 1 } : undefined });
-  ctx.restore();
-  if (held) drawTreasure(ctx, item, foot, 44 - Math.round(12 * scale));
-  else drawTreasure(ctx, item, foot + Math.round(19 * scale) + 5, 40, null);
+  drawPortrait(ctx, actor.traits, foot, 44, scale, { facing: held ? 'front' : 'right', holding: held });
+  if (held) drawTreasure(ctx, item, foot, 44 - 12 * scale);
+  else drawTreasure(ctx, item, foot + 19 * scale + 5, 40, null);
   return canvas;
 }
 
 function beadIcon(color) {
   const icon = el('canvas');
-  icon.width = 35;
-  icon.height = 11;
   icon.setAttribute('aria-hidden', 'true');
-  const ctx = icon.getContext('2d');
-  ctx.fillStyle = '#b27b40';
-  ctx.fillRect(0, 5, icon.width, 1);
-  paintPixels(ctx, [
-    '   ooooo   ',
-    '  ohhhcco  ',
-    ' ohhhcccco ',
-    ' ohhccccco ',
-    'ogccccccsgo',
-    'ogccccccsgo',
-    'ogccccccsgo',
-    ' occccssso ',
-    ' ooccsssoo ',
-    '  oooooso  ',
-    '   ooooo   ',
-  ], { o: '#835335', h: '#ffffe4', c: color, s: mixColor(color, '#763345', 0.35), g: '#ffcf61' }, 12, 0);
+  const ctx = illustrationContext(icon, 35, 11);
+  ctx.strokeStyle = '#b27b40';
+  ctx.beginPath();
+  ctx.moveTo(0, 4);
+  ctx.quadraticCurveTo(17.5, 7, 35, 4);
+  ctx.stroke();
+  drawBead(ctx, color, 17.5, 5.5, 5.5);
   return icon;
 }
 

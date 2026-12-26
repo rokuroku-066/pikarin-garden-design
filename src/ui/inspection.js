@@ -6,12 +6,10 @@ import { surfaceWater } from '../simulation/hydrology.js';
 import { el, button, row, pos, traits, phases, percent, familyName, here } from './elements.js';
 import { showPollen } from './pollen.js';
 import { showTreeFamily } from './tree-family.js';
-import { paintFlower } from './icons.js';
-import { blossomName } from '../rendering/wildflowers.js';
+import { blossomName, paintBlossom } from '../rendering/wildflowers.js';
 import { flowerColorName } from '../core/color.js';
 import { roofFlowers } from '../records/roof-flowers.js';
-import { paintRoof } from '../rendering/renderer.js';
-import { paintSettlement } from '../rendering/settlements.js';
+import { paintRoof, paintSettlement } from '../rendering/settlements.js';
 import { homeLights } from '../rendering/home-lights.js';
 import { USES } from '../simulation/gatherings.js';
 import { isWarming } from '../simulation/campfire.js';
@@ -24,7 +22,7 @@ function colorSample({ color }) {
   const icon = el('canvas', '', 'flower-sample');
   icon.setAttribute('role', 'img');
   icon.setAttribute('aria-label', flowerColorName(color) ?? color);
-  paintFlower(icon, color);
+  paintBlossom(icon, color);
   return icon;
 }
 
@@ -86,7 +84,7 @@ export function home(world, content, { focus, open }) {
   const progress = el('small');
   project.append(visit, progress);
   const updateWorkshop = workshop(world, project, open);
-  const roof = Object.assign(el('canvas'), { width: 56, height: 17 });
+  const roof = el('canvas');
   roof.setAttribute('aria-hidden', 'true');
   const lights = el('div'), order = el('small');
   lights.append(order, el('small', '夜、家に近づくと花やほっぺの色で光ります。'));
@@ -114,7 +112,6 @@ export function home(world, content, { focus, open }) {
     const label = 'おかえりの灯り　' + (lamps.length > 1 ? '左から' : '') + lamps.map(lamp => lamp.id + '号').join('・');
     if (order.textContent !== label) order.textContent = label;
     const entries = roofFlowers(world, nest);
-    if (entries.length) paintRoof(roof, world);
     const former = entries.some(e => !world.characters.some(a => a.id === e.id));
     const key = former + '/' + entries.map(e => e.id + '/' + e.flower.id).join(',');
     if (last === key) return;
@@ -122,6 +119,7 @@ export function home(world, content, { focus, open }) {
     colors.hidden = !entries.length;
     colors.replaceChildren();
     if (!entries.length) return;
+    paintRoof(roof, world, entries);
     const links = row();
     for (const { id, flower } of entries) {
       const link = button(id + '号', () => open('memories', { kin: id }));
@@ -148,13 +146,13 @@ function seedCarrier(content, { open }, { actorId }, sprouted) {
 
 function plantDetails(world, content, actions, plant, kind) {
   const flower = kind === 'flower';
-  const name = flower ? (plant.heritage ? familyName(world, plant) : '小花') : kind === 'tree' ? '果樹' : '花の茂み';
+  const name = flower ? familyName(world, plant) : kind === 'tree' ? '果樹' : '花の茂み';
   const stage = phases[plant.phase];
   const title = stage ? name + '　' + stage : name;
   const item = el('article');
   let refresh;
   item.append(el('h3', title + '　株 ' + plant.id));
-  if (plant.heritage) item.append(el('p', '第' + plant.heritage.generation + '世代'));
+  item.append(el('p', '第' + plant.heritage.generation + '世代'));
   if (plant.parents?.length) item.append(el('small', '親株 ' + plant.parents.join('・')));
   if (flower) {
     if (plant.journey) seedCarrier(item, actions, plant.journey, true);
@@ -176,12 +174,10 @@ function plantDetails(world, content, actions, plant, kind) {
       fruit.textContent = '熟した実 ' + Math.floor(plant.fruit) + '個' + next;
     };
   }
-  if (plant.heritage) {
-    const details = el('details');
-    details.append(el('summary', '特徴を見る'), traits(plant.heritage));
-    if (flower) details.append(el('small', '花の形　' + blossomName(plant.heritage) + '（枝の広がりから）'));
-    item.append(details);
-  }
+  const details = el('details');
+  details.append(el('summary', '特徴を見る'), traits(plant.heritage));
+  if (flower) details.append(el('small', '花の形　' + blossomName(plant.heritage) + '（枝の広がりから）'));
+  item.append(details);
   content.append(item);
   return refresh;
 }

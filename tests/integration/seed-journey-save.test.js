@@ -80,12 +80,19 @@ test('毛についた種と手に持つ種の両方を数え、上限超過、�
   const target = c.path.at(-1), site = c.path.at(-2);
   Object.assign(c, { action: 'walk', intent: 'social', target });
   social.task = { kind: 'plant', target, site };
-  const seed = () => ({ id: world.nextFlowerSeedId++, ...target, age: 80, flight: 0, kind: 1 });
+  const seed = () => ({ id: world.nextFlowerSeedId++, ...target, age: 80, flight: 0, kind: 1,
+    heritage: { ...world.flowers[0].heritage } });
   social.seed = seed();
   while (world.flowerSeeds.length < MAX_FLOWER_SEEDS - 2) world.flowerSeeds.push(seed());
   resume(world);
   checkRecovery(world, [
     w => { w.flowerSeeds.push({ ...w.flowerSeeds[0], id: w.nextFlowerSeedId++ }); },
+    w => { delete w.flowerSeeds[0].heritage; },
+    w => { delete w.social.seed.heritage; },
+    w => { delete w.characters[0].travellingSeed.heritage; },
+    w => { delete w.flowerSeeds[0].heritage.color; },
+    w => { delete w.social.seed.heritage.bloomTime; },
+    w => { delete w.characters[0].travellingSeed.heritage.retention; },
     w => { w.social.seed.id = 0; },
     w => { w.flowerSeeds[0].id = 0; },
     w => { w.social.seed.journey = w.characters[0].travellingSeed.journey; },

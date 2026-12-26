@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { enqueueOperation, previewOperation } from '../../src/progression/garden.js';
+import { enqueueOperation, previewOperation } from '../../src/progression/operations.js';
 import { DAYS_PER_SEASON, TICKS_PER_DAY } from '../../src/core/config.js';
 import { recordFact } from '../../src/simulation/events.js';
 import { settleEvents } from '../../src/records/journal.js';

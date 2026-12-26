@@ -1,93 +1,60 @@
 import { TICK_MS } from '../core/config.js';
-import { drawPikarin, pikarinScale } from './pikarin.js';
-import { drawHeart } from './expressions.js';
-import { blossom } from './flower-glow.js';
+import { drawPortrait, portraitScale } from './pikarin.js';
+import { floret, heart, illustrationContext, oval, sparkle } from './illustration.js';
 import { paintHabitLandscape } from './habit-landscape.js';
 
 const WIDTH = 112, HEIGHT = 52, FRAMES = 12;
-
-function backdrop(ctx, kind) {
-  const rect = (color, x, y, w, h) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  };
-  const evening = kind === 'pillow';
-  rect(evening ? '#586683' : '#e3f0d1', 0, 0, WIDTH, HEIGHT);
-  rect(evening ? '#71857a' : '#b6d28c', 0, 35, WIDTH, HEIGHT - 35);
-  drawHeart(ctx, 56, 10);
-  for (const x of [3, 105]) {
-    rect(evening ? '#fff4bb' : '#fffdf1', x, 10, 3, 1);
-    rect(evening ? '#fff4bb' : '#fffdf1', x + 1, 9, 1, 3);
-    rect(evening ? '#506e65' : '#7da769', x, 42, 3, 1);
-    rect(evening ? '#506e65' : '#7da769', x + 1, 40, 1, 2);
-  }
-  for (const x of [28, 84]) {
-    rect(evening ? '#455d58' : '#8fb26c', x - 14, 43, 28, 4);
-    if (evening) {
-      rect('#a57b4a', x - 20, 42, 40, 7);
-      rect('#e7bf76', x - 19, 42, 38, 4);
-    }
-  }
-}
+const stillFrame = double => double ? 2 : 3;
 
 function portrait(ctx, actor, tick, x, kind, double, frame, moment) {
-  // 当時の大きさ。庭で生まれた子だけが小さな体から育つ。
-  const age = actor.origin === 'birth' ? tick - actor.bornTick : undefined;
-  const scale = pikarinScale(age, actor.traits.appearance.size);
-  ctx.save();
-  ctx.translate(x, 46);
-  ctx.scale(scale, scale);
-  drawPikarin(ctx, 0, 0, { hue: actor.traits.hue, appearance: actor.traits.appearance,
-    habit: kind, doubleHabit: double, habitTicks: frame,
-    habitLight: moment?.lights.at(-1),
-    action: kind === 'pillow' ? 'sleep' : kind === 'fruit' ? 'eat' : 'idle',
-    carrying: kind === 'fruit' ? 'fruit' : null });
-  ctx.restore();
+  const scale = portraitScale(actor, tick);
+  const amount = frame < 8 ? Math.abs(Math.sin(Math.PI * (double ? 2 : 1) * frame / 7)) : 0;
+  oval(ctx, '#334d3f55', x, 45, 15 * scale, 2.1);
   if (kind === 'pillow') {
-    ctx.fillStyle = '#e4ab68';
-    ctx.fillRect(x - 20, 39, 12, 6);
-    ctx.fillStyle = '#fff1bd';
-    ctx.fillRect(x - 19, 38, 10, 5);
-  } else if (kind === 'bow') {
-    x += moment ? 23 : x < WIDTH / 2 ? 14 : -14;
-    ctx.fillStyle = '#577c50';
-    ctx.fillRect(x - 1, 44, 2, 5);
-    ctx.fillRect(x - 3, 46, 3, 2);
-    if (moment?.color) {
-      ctx.fillRect(x + 1, 45, 3, 2);
-      blossom(ctx, x, 40, moment.color);
-      return;
-    }
-    ctx.fillStyle = '#fffef6';
-    ctx.fillRect(x - 4, 40, 8, 4);
-    ctx.fillRect(x - 2, 38, 4, 8);
-    ctx.fillStyle = '#f2b047';
-    ctx.fillRect(x - 1, 41, 2, 2);
+    oval(ctx, '#945e3b', x, 45, 22, 4);
+    oval(ctx, '#e4b36c', x, 44, 21, 3.5);
+    oval(ctx, '#fff1bd', x - 10 * scale, 42, 8, 3.5, -.15);
+  }
+  drawPortrait(ctx, actor.traits, x, 46, scale, { habit: kind, amount });
+  if (kind === 'bow') {
+    const bloom = x + (moment ? 23 : x < WIDTH / 2 ? 17 : -17);
+    oval(ctx, '#496b38', bloom, 45, .78, 4);
+    oval(ctx, '#668d49', bloom - 1.75, 45, 2.55, 1.08, .53);
+    floret(ctx, bloom, 41, moment?.color ?? '#fffef6');
+  }
+  const light = moment?.lights.at(-1);
+  if (light && amount > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.sqrt(light / 100) * amount;
+    for (const side of [-1, 1]) sparkle(ctx, x + side * 22 * scale, 33 - amount * 5 + side, 4);
+    ctx.restore();
   }
 }
 
-// 過去の庭を進めず、実際のしぐさの各コマを横に並べる。
+// 思い出帳では、庭の時計から独立した繰り返し再生用に各コマを並べる。
 function paintStrip(canvas, double, paint) {
-  canvas.width = WIDTH * FRAMES;
-  canvas.height = HEIGHT;
-  const ctx = canvas.getContext('2d');
+  const ctx = illustrationContext(canvas, WIDTH * FRAMES, HEIGHT);
   for (let frame = 0; frame < FRAMES; frame++) {
     ctx.save();
+    ctx.translate(WIDTH * frame, 0);
     ctx.beginPath();
     ctx.rect(0, 0, WIDTH, HEIGHT);
     ctx.clip();
     paint(ctx, frame);
     ctx.restore();
-    ctx.translate(WIDTH, 0);
   }
-  const still = double ? 1 : 3;
   canvas.style.setProperty('--frames', FRAMES);
   canvas.style.setProperty('--duration', FRAMES * TICK_MS + 'ms');
-  canvas.style.setProperty('--still', -still * 100 / FRAMES + '%');
+  canvas.style.setProperty('--still', -stillFrame(double) * 100 / FRAMES + '%');
 }
 
 function drawPair(ctx, frame, parent, child, kind, entry) {
-  backdrop(ctx, kind);
+  const evening = kind === 'pillow';
+  ctx.fillStyle = evening ? '#586683' : '#e3f0d1';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillStyle = evening ? '#71857a' : '#b6d28c';
+  ctx.fillRect(0, 35, WIDTH, HEIGHT - 35);
+  heart(ctx, 56, 10);
   portrait(ctx, parent, entry.seenTick, 28, kind, entry.double, frame);
   portrait(ctx, child, entry.learnedTick, 84, kind, entry.double, frame);
 }
@@ -97,15 +64,14 @@ export function paintHabitPair(canvas, parent, child, kind, entry) {
 }
 
 export function paintHabitFrame(canvas, { parent, learner, habit, entry }, elapsed, reduced) {
-  if (canvas.width !== WIDTH) canvas.width = WIDTH;
-  if (canvas.height !== HEIGHT) canvas.height = HEIGHT;
-  const still = entry.double ? 1 : 3;
-  drawPair(canvas.getContext('2d'), reduced ? still : elapsed % FRAMES, parent, learner, habit, entry);
+  const ctx = illustrationContext(canvas, WIDTH, HEIGHT);
+  const frame = reduced ? stillFrame(entry.double) : elapsed % FRAMES;
+  drawPair(ctx, frame, parent, learner, habit, entry);
 }
 
 export function paintHabitMoment(canvas, actor, kind, item, style, config) {
   paintStrip(canvas, style.double, (ctx, frame) => {
-    paintHabitLandscape(ctx, config, item, kind, frame);
+    paintHabitLandscape(ctx, config, item, frame);
     portrait(ctx, actor, item.learnedTick, WIDTH / 2, kind, style.double, frame, item);
   });
 }

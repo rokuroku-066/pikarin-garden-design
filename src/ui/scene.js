@@ -1,11 +1,9 @@
 import { gardenPoint } from '../rendering/scene-layout.js';
 import { daylight } from '../simulation/time.js';
-import { fireflyPoint } from '../rendering/fireflies.js';
 import { drawGroupMap } from '../rendering/group-map.js';
 import { drawFlowerMap } from '../rendering/flower-map.js';
 import { createStoryPicture } from './story-picture.js';
 
-const clamp = (value, max) => Math.min(max - 1, Math.max(0, value));
 const colors = { water: '#409abd', sun: '#ffd55e', visits: '#96432f' };
 
 function mapLayer(ctx, world, layer, layout, flowerId) {
@@ -33,39 +31,27 @@ function mapLayer(ctx, world, layer, layout, flowerId) {
     ctx.fillStyle = '#19372d';
     ctx.globalAlpha = 0.6;
     for (let j = 0; j < Math.round(strength * 3); j++) {
-      ctx.fillRect(left + tile / 2 - 3 + 2 * j, top + tile / 2, 1, 2);
+      ctx.beginPath();
+      ctx.arc(left + tile / 2 - 2.5 + 2.5 * j, top + tile / 2, .95, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
   ctx.globalAlpha = 1;
 }
 
-function mark(ctx, point, tile, color) {
-  const left = point.x * tile, top = point.y * tile;
-  ctx.fillStyle = '#423b20';
-  ctx.fillRect(left - 1, top - 1, tile + 2, tile + 2);
-  ctx.clearRect(left, top, tile, tile);
-  ctx.fillStyle = color;
-  ctx.fillRect(left, top, tile, tile);
-  ctx.clearRect(left + 1, top + 1, tile - 2, tile - 2);
-}
-
 export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dragStart }) {
   const wrap = canvas.parentElement;
-  const overlay = document.getElementById('garden-overlay');
   const clock = document.querySelector('.garden-caption');
   const status = document.querySelector('.status-controls');
   const cameras = document.querySelector('.camera-controls');
   const caption = document.getElementById('observation-panel');
   const tools = document.getElementById('tools');
-  const ctx = overlay.getContext('2d');
+  const ctx = canvas.getContext('2d');
   const camera = { center: null, overview: false, layer: '', selection: null, flowerId: null };
   const picture = createStoryPicture(wrap, camera);
   let layout;
   let pointer;
-  let trails = [];
-  let lastTrail = -1;
-  let lastMap = '';
-  let overlayUsed = false;
+  let lastMap;
 
   function positionLabels() {
     const { placement, characterBounds, dreamBounds } = layout;
@@ -128,47 +114,20 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     layout = current;
     positionLabels();
     picture(world, layout, time, reduced);
-    if (layout.pick) {
-      overlay.hidden = true;
-      lastMap = '';
+    // 通常時は同じ描画面に夢や選択枠を描く。全景に戻ったら必ず描き直す。
+    if (!layout.overhead) {
+      lastMap = undefined;
       return;
     }
-    overlay.hidden = false;
-    if (overlay.width !== canvas.width || overlay.height !== canvas.height) {
-      overlay.width = canvas.width;
-      overlay.height = canvas.height;
-      lastMap = '';
-    }
-    if (!layout.overhead && world.tick !== lastTrail) {
-      lastTrail = world.tick;
-      trails = trails.filter(point => world.tick >= point.tick && world.tick - point.tick < 8
-        && world.fireflies.some(firefly => firefly.id === point.id));
-      for (const firefly of world.fireflies) {
-        if (firefly.phase === 'glow') {
-          trails.push({ ...fireflyPoint(firefly, layout.tile), id: firefly.id, tick: world.tick });
-        }
-      }
-    }
-    const { selection } = camera;
     const layer = isQuiet() ? '' : camera.layer;
-    const key = layer && layer !== 'groups' && [layer, world.tick, selection?.x, selection?.y, camera.flowerId].join('/');
-    if (key && key === lastMap) return;
+    const key = [layer, world.tick, camera.flowerId].join('/');
+    if (layer !== 'groups' && key === lastMap) return;
     lastMap = key;
-    const used = Boolean(layer || selection || trails.length);
-    if (!used && !overlayUsed) return;
-    overlayUsed = used;
-    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!layer) return;
     ctx.save();
     ctx.translate(layout.offsetX, layout.offsetY);
-    const tile = layout.tile;
-    if (layer) mapLayer(ctx, world, layer, layout, camera.flowerId);
-    ctx.fillStyle = '#fff9a9';
-    for (const point of trails) {
-      ctx.globalAlpha = (8 - (world.tick - point.tick)) / 14;
-      ctx.fillRect(point.x, point.y, 2, 1);
-    }
-    ctx.globalAlpha = 1;
-    if (!isQuiet() && selection) mark(ctx, selection, tile, '#fffdef');
+    mapLayer(ctx, world, layer, layout, camera.flowerId);
     ctx.restore();
   }
 
@@ -184,24 +143,16 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     redraw();
   }, { passive: false });
   wrap.addEventListener('pointerdown', event => {
-    if (!layout || !event.isPrimary || (event.button !== 0 && !(layout.pick && event.button === 2))) return;
+    if (!layout || !event.isPrimary || (event.button !== 0 && !(layout.pan && event.button === 2))) return;
     const rect = canvas.getBoundingClientRect();
-    if (layout.pick) {
-      const point = layout.pick(event.clientX - rect.left, event.clientY - rect.top);
-      pointer = { id: event.pointerId, point, x: event.clientX, y: event.clientY, dragged: false,
-        turn: event.button === 2, pan: layout.pan, pitch: layout.pitch, yaw: layout.yaw };
-      wrap.setPointerCapture(event.pointerId);
-      return;
-    }
-    const point = gardenPoint(layout, rect, event.clientX, event.clientY);
-    const center = gardenPoint(layout, rect, wrap.clientWidth / 2, wrap.clientHeight / 2);
-    const step = layout.tile * rect.width / layout.pixelWidth;
-    pointer = { id: event.pointerId, point, step, dragged: false,
-      x: event.clientX, y: event.clientY, cx: center.px / layout.tile - 0.5, cy: center.py / layout.tile - 0.5 };
+    const point = layout.overhead ? gardenPoint(layout, rect, event.clientX, event.clientY)
+      : layout.pick(event.clientX - rect.left, event.clientY - rect.top);
+    pointer = { id: event.pointerId, point, x: event.clientX, y: event.clientY, dragged: false,
+      turn: event.button === 2, pan: layout.pan, pitch: layout.pitch, yaw: layout.yaw };
     wrap.setPointerCapture(event.pointerId);
   });
   wrap.addEventListener('pointermove', event => {
-    if (pointer?.id !== event.pointerId || isQuiet() || camera.overview || (!pointer.pan && pointer.point.actor)) return;
+    if (pointer?.id !== event.pointerId || isQuiet() || camera.overview || !pointer.pan) return;
     const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
     if (!pointer.dragged && Math.hypot(dx, dy) < 7) return;
     if (!pointer.dragged) dragStart();
@@ -209,9 +160,7 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     if (pointer.turn) {
       camera.yaw = pointer.yaw - dx * .007;
       camera.pitch = Math.max(.22, Math.min(1.35, pointer.pitch + dy * .005));
-    } else if (pointer.pan) camera.center = pointer.pan(dx, dy);
-    else camera.center = { x: clamp(pointer.cx - dx / pointer.step, layout.width),
-      y: clamp(pointer.cy - dy / pointer.step, layout.height) };
+    } else camera.center = pointer.pan(dx, dy);
     redraw();
   });
   wrap.addEventListener('pointercancel', () => { pointer = null; });
@@ -227,14 +176,7 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
   return {
     camera, draw,
     selectionBounds() {
-      if (!layout || !camera.selection) return null;
-      if (layout.tileBox) return layout.tileBox(camera.selection);
-      const rect = canvas.getBoundingClientRect();
-      const scale = rect.width / layout.pixelWidth;
-      const { tile, offsetX, offsetY } = layout;
-      const x = rect.left + (offsetX + camera.selection.x * tile) * scale;
-      const y = rect.top + (offsetY + camera.selection.y * tile) * scale;
-      return new DOMRect(x - scale, y - scale, (tile + 2) * scale, (tile + 2) * scale);
+      return camera.selection && layout?.tileBox?.(camera.selection);
     },
     cancelPointer() { pointer = null; },
   };

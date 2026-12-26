@@ -1,3 +1,4 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepWorld } from '../../src/simulation/world.js';
@@ -39,9 +40,9 @@ test('CHECK-90: 屋根の不足/過量/葉内訳と不正工程を拒否し、�
     w => { w.character.nestTask = 'roofRepair'; },
     w => { w.character.intent = 'explore'; },
     w => { w.character.carrying = 'leaf'; },
-    w => { w.abandonedNests = [{ x: 2, y: 2, leaves: .2, twigs: .2,
+    w => { w.abandonedNests = [{ ...nestStructure(), x: 2, y: 2, leaves: .2, twigs: .2,
       furnishings: { pillow: .1, decor: .05, roof: .1, mat: 0, frame: 0, loft: 0, order: 0 } }]; },
-    w => { w.abandonedNests = [{ x: 2, y: 2, leaves: .2, twigs: .2,
+    w => { w.abandonedNests = [{ ...nestStructure(), x: 2, y: 2, leaves: .2, twigs: .2,
       furnishings: { pillow: .1, decor: 0, mat: 0, frame: 0, loft: 0, order: 0 } }]; },
   ];
   for (const mutate of invalid) {
@@ -52,7 +53,7 @@ test('CHECK-90: 屋根の不足/過量/葉内訳と不正工程を拒否し、�
     assert.equal(storage.primary, 'preserve'); assert.equal(storage.backup, 'backup');
   }
   const unsupported = roofWorld(); unsupported.nest.furnishings.frame = 0;
-  unsupported.abandonedNests = [{ x: 2, y: 2, leaves: .2, twigs: 0,
+  unsupported.abandonedNests = [{ ...nestStructure(), x: 2, y: 2, leaves: .2, twigs: 0,
     furnishings: { pillow: 0, decor: 0, roof: .2, mat: 0, frame: 0, loft: 0, order: 0 } }];
   const result = resume(unsupported, 1);
   assert.notEqual(result.character.nestTask, 'roof', '支持材を失った作業はロード後の再確認で中断');

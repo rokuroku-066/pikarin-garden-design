@@ -2,7 +2,7 @@ import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY, clamp } from '../core/config.j
 import { gardenSceneLayout } from '../rendering/scene-layout.js';
 import { BUILDINGS } from '../simulation/settlements.js';
 import { dayInfo, seasonInfo } from '../simulation/time.js';
-import { gardenPhoto, PHOTO_LABEL_HEIGHT } from './backup.js';
+import { PHOTO_LABEL_HEIGHT } from './backup.js';
 import { button, el, pos, row } from './elements.js';
 
 const seasonTicks = DAYS_PER_SEASON * TICKS_PER_DAY;
@@ -35,7 +35,7 @@ function printPhoto(world, image, tick, title, { x, y, width, height }) {
   return panel;
 }
 
-function comparison(world, entry, photo, card, focus) {
+function comparison(world, entry, photo, card, focus, takePhoto) {
   const root = world.root ?? world;
   const layout = gardenSceneLayout(root);
   if (photo.naturalWidth !== layout.pixelWidth || photo.naturalHeight !== layout.pixelHeight + PHOTO_LABEL_HEIGHT) {
@@ -52,7 +52,14 @@ function comparison(world, entry, photo, card, focus) {
 
   function shoot() {
     tick = world.tick;
-    now = gardenPhoto(root);
+    try {
+      now = takePhoto(root);
+    } catch {
+      pair.textContent = '今の庭を撮影できませんでした。';
+      controls.replaceChildren();
+      visit.hidden = true;
+      return;
+    }
     const site = world.settlements.find(item => item.groupId === world.actor?.groupId);
     const places = new Map([['全景', null]]);
     if (world.nest) places.set('今の寝床', { x: world.nest.x, y: world.nest.y });
@@ -73,7 +80,7 @@ function comparison(world, entry, photo, card, focus) {
   shoot();
 }
 
-export function compareYear(world, content, { session, focus }) {
+export function compareYear(world, content, { session, focus, photo }) {
   const holder = el('div');
   content.append(holder);
   let current;
@@ -92,7 +99,7 @@ export function compareYear(world, content, { session, focus }) {
       if (url) URL.revokeObjectURL(url);
       if (!image.naturalWidth) card.textContent = '去年の写真を読み込めません。';
     }
-    if (card.isConnected) comparison(world, entry, image, card, focus);
+    if (card.isConnected) comparison(world, entry, image, card, focus, photo);
   }
   function refresh() {
     const season = Math.floor(world.tick / seasonTicks);

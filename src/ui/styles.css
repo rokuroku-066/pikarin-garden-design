@@ -1,9 +1,11 @@
 :root {
-  --ink: #354735;
-  --green: #356447;
-  --line: #d5dfc6;
-  --paper: #fffdf1;
-  --shade: 0 3px 0 #43351b3d, 0 7px 18px #2c392420;
+  --ink: #29382f;
+  --green: #21553f;
+  --line: #dddcd0;
+  --paper: #fffcf1;
+  --shade: 0 4px 24px #13211024, 0 1px 3px #13211012;
+  --panel: rgb(255 253 245 / 89%);
+  --glass: blur(20px) saturate(115%);
   --top: 16px;
   --edge: 18px;
   --base: 18px;
@@ -25,17 +27,19 @@ button, select, summary { cursor: pointer; }
 button { border: none; background: none; padding: 0; font-weight: 600; }
 button:disabled { opacity: .53; cursor: default; }
 :focus-visible { outline: 3px solid #bf712a; outline-offset: 2px; }
-canvas { display: block; image-rendering: pixelated; flex: none; }
+canvas { display: block; flex: none; }
 .portrait {
+  background: url('/assets/references/pikarin_volume.jpg') center / cover no-repeat;
+  border-radius: 50%;
+  mix-blend-mode: multiply;
   display: block;
   width: 34px;
   height: 34px;
-  background: url('/assets/pikarin/pikarin_base_views.png') 4.8% 52% / 378% auto no-repeat;
 }
 
 /* 庭を開く前の風景と設定 */
 .page-shell { max-width: 1320px; margin: auto; padding: 0 clamp(16px, 5vw, 64px); }
-.site-header, .intro, .garden-caption, .start-button, #sheet header {
+.site-header, .garden-caption, .start-button, #sheet header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -43,27 +47,11 @@ canvas { display: block; image-rendering: pixelated; flex: none; }
 }
 .site-header { height: 76px; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 11px; font-size: 19px; font-weight: 700; letter-spacing: .08em; text-decoration: none; }
-.header-note, .site-footer, .setup-promise, .panel-description, #speed-description { color: #61705c; font-size: 12px; }
-.intro { padding: 24px 0; }
+.site-footer, .setup-promise, .panel-description, #speed-description { color: #61705c; font-size: 12px; }
 h1, h2 { font-family: 'Yu Mincho', 'Hiragino Mincho ProN', serif; letter-spacing: .06em; }
-h1 { font-size: clamp(22px, 2.6vw, 36px); }
-.intro-description { font-size: 13px; color: #56684e; letter-spacing: .03em; }
-.garden-layout { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 24px; }
-.garden-panel, .side-panel, #manage-panel {
-  background: var(--paper);
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  overflow: hidden;
-  box-shadow: 0 4px 0 #dbe1cc;
-}
-.garden-panel { position: relative; align-self: start; }
-.panel-top { position: absolute; top: 14px; left: 14px; border-radius: 15px; background: var(--paper); padding: 6px 13px; }
-.panel-top h2 { display: flex; align-items: center; gap: 7px; font: 600 12px 'Yu Gothic UI', sans-serif; }
-.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #619b4f; }
-.canvas-wrap { display: flex; align-items: center; justify-content: center; background: #b4c58a; overflow: hidden; }
-.garden-caption { padding: 13px 20px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.side-panel { padding: 22px; }
-.side-panel h2 { font-size: 22px; }
+.garden-panel, .side-panel, .canvas-wrap { overflow: hidden; }
+.canvas-wrap { background: #b4c58a; }
+.garden-caption { font-size: 13px; font-variant-numeric: tabular-nums; }
 .panel-description { margin: 0 0 18px; }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; font-size: 13px; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
@@ -78,7 +66,7 @@ input:not([type=radio]), select {
 input:hover, select:hover { border-color: #a9b99b; }
 .speed-field { border: 0; padding: 0; font-size: 13px; }
 .speed-field legend { margin-bottom: 6px; }
-.speed-options { display: flex; padding: 4px; gap: 4px; border-radius: 10px; background: #edf0dd; }
+.speed-options { display: flex; padding: 4px; gap: 4px; border-radius: 10px; background: #21443112; }
 .speed-options label { flex: 1; position: relative; cursor: pointer; }
 .speed-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .speed-options span { display: block; border-radius: 7px; padding: 5px; text-align: center; }
@@ -88,25 +76,31 @@ input:hover, select:hover { border-color: #a9b99b; }
 .setup-promise { margin: 13px 0 8px; font-size: 11px; }
 .start-button {
   width: 100%;
-  padding: 10px 18px;
-  border-radius: 12px;
+  padding: 10px 23px;
+  border-radius: 24px;
   color: #fffdf1;
   background: var(--green);
-  box-shadow: 0 3px 0 #214b32;
+  box-shadow: 0 4px 12px #213f2926;
   letter-spacing: .04em;
 }
 .start-button span { font-size: 18px; }
 .start-button:hover { background: #42784f; }
-.site-footer { padding: 18px 0; }
 @media (max-width: 1100px) {
   .page-shell { padding: 0 22px; }
-  .garden-layout { grid-template-columns: minmax(0, 1fr) 305px; gap: 18px; }
-  .side-panel { padding: 18px; }
 }
 
 /* 保存データの管理 */
 .managing .garden-layout, .managing .intro, .managing .site-footer, .managing .header-note { display: none; }
-#manage-panel { max-width: 510px; margin: 6vh auto; padding: 26px; }
+#manage-panel {
+  max-width: 510px;
+  margin: 6vh auto;
+  padding: 26px;
+  background: var(--paper);
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 4px 0 #dbe1cc;
+}
 #manage-panel h1 { font-size: 24px; }
 #manage-panel p { margin: 12px 0; }
 .file-field, #cancel-manage { display: block; margin-top: 16px; }
@@ -118,12 +112,10 @@ input:hover, select:hover { border-color: #a9b99b; }
 
 /* 画面いっぱいの庭 */
 body.observing { overflow: hidden; }
-.observing .site-header, .observing .intro, .observing .site-footer, .observing .panel-top, .observing .side-panel { display: none; }
-.observing .garden-panel { position: fixed; inset: 0; align-self: stretch; border: 0; border-radius: 0; box-shadow: none; }
-.observing .canvas-wrap { position: absolute; inset: 0; height: 100%; display: block; cursor: grab; }
+.observing .site-header, .observing .intro, .observing .site-footer, .observing .side-panel { display: none; }
+.observing .garden-panel { position: fixed; inset: 0; }
+.observing .canvas-wrap { cursor: grab; }
 .observing .canvas-wrap:active { cursor: grabbing; }
-.observing .canvas-wrap canvas { position: absolute; }
-#garden-overlay { pointer-events: none; }
 .story-picture {
   position: absolute;
   pointer-events: none;
@@ -136,8 +128,7 @@ body.observing { overflow: hidden; }
   font-size: 12px;
   font-weight: 700;
 }
-.observing .canvas-wrap .story-picture canvas {
-  position: static;
+.story-picture canvas {
   height: 104px;
   width: auto;
   border-radius: 10px;
@@ -166,7 +157,7 @@ body.observing { overflow: hidden; }
   gap: 14px;
 }
 .weather { color: #486344; }
-.observing .canvas-wrap #moon { position: static; width: 18px; height: 18px; }
+#moon { position: static; width: 18px; height: 18px; }
 .status-controls { top: var(--top); right: var(--edge); display: flex; padding: 1px; }
 .status-controls button, #map-layers button { min-height: 40px; min-width: 42px; padding: 0 10px; border-radius: 15px; }
 #speed { min-width: 60px; }
@@ -174,17 +165,16 @@ body.observing { overflow: hidden; }
 #settings { letter-spacing: 2px; }
 .camera-controls { top: calc(var(--top) + 58px); right: var(--edge); display: grid; gap: 10px; }
 .camera-controls button { display: grid; place-items: center; width: 54px; min-height: 54px; font-size: 11px; padding: 4px; }
-.camera-controls canvas { width: 24px; height: 24px; }
-[data-icon] { width: 32px; height: 32px; }
+canvas[data-icon] { width: 25px; height: 25px; }
 #tools {
   display: flex;
   bottom: var(--base);
   left: 50%;
   transform: translateX(-50%);
-  width: 304px;
-  padding: 5px;
-  border-radius: 24px;
-  gap: 3px;
+  width: 332px;
+  padding: 6px;
+  border-radius: 26px;
+  gap: 5px;
 }
 #tools button {
   flex: 1;
@@ -192,9 +182,10 @@ body.observing { overflow: hidden; }
   justify-items: center;
   align-items: center;
   border-radius: 17px;
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: .05em;
-  padding: 7px 0 4px;
+  gap: 3px;
+  padding: 7px 0;
 }
 #tools #hide-ui { min-height: 44px; padding-inline: 0; letter-spacing: 0; white-space: nowrap; }
 #controls button:not(:disabled):hover, #controls button[aria-pressed=true] { background: #eeeacc; }
@@ -209,8 +200,6 @@ body.observing { overflow: hidden; }
   padding: 7px 15px;
   font-size: 13px;
   border-radius: 18px;
-}
-#observation-panel, #message, #readonly {
   bottom: calc(var(--base) + 94px);
   background: #203e2bd9;
   color: #fffef1;
@@ -234,7 +223,6 @@ body.observing { overflow: hidden; }
 #report { padding: 8px 13px; font-size: 13px; min-height: 40px; border-radius: 14px; }
 #close-sheet { width: 40px; height: 40px; border-radius: 50%; font-size: 20px; }
 .overview .canvas-wrap { background: radial-gradient(ellipse, #567a56, #263b30); }
-.overview #garden { box-shadow: 0 0 0 3px #fffde9, 0 8px 40px #17221c; }
 .overview #tools { width: 66px; left: auto; right: var(--edge); transform: none; }
 .overview #tools button:not(#hide-ui), .overview #follow { display: none; }
 .overview #observation-panel {
@@ -394,7 +382,7 @@ body.observing { overflow: hidden; }
 #sheet summary { font-size: 13px; font-weight: 600; padding: 8px 0; }
 #sheet .flower-sample { display: inline-block; width: 28px; height: 28px; vertical-align: middle; margin-right: 5px; }
 #sheet .row > .flower-sample { flex: none; margin-right: 0; }
-#sheet .roof-flowers > canvas { display: block; width: min(224px, 100%); margin: 0 auto 8px; image-rendering: pixelated; }
+#sheet .roof-flowers > canvas { display: block; width: min(224px, 100%); margin: 0 auto 8px; }
 #sheet .roof-flowers .row { margin-top: 8px; }
 #sheet-content button, #manage-panel button {
   min-height: 40px;
@@ -529,7 +517,7 @@ body.observing { overflow: hidden; }
 .habit-dates { display: grid; grid-template-columns: 1fr 1fr; margin: 3px auto 7px; max-width: 224px; font-weight: 700; }
 #sheet-content .habit-dates small { display: block; color: #4c603b; font-size: 12px; font-weight: 400; }
 #sheet-content .family-habit button { padding: 5px; font-size: 12px; }
-#sheet img { width: 100%; display: block; image-rendering: pixelated; }
+#sheet img { width: 100%; display: block; }
 #sheet table { width: 100%; text-align: right; font-size: 12px; border-collapse: collapse; }
 #sheet td, #sheet th { border-bottom: 1px solid var(--line); padding: 6px 2px; }
 #sheet td:first-child, #sheet th:first-child { text-align: left; }
@@ -553,7 +541,8 @@ body.observing { overflow: hidden; }
 #sheet .group-row::after { content: '›'; grid-area: 1 / 3; font-size: 18px; }
 .group-picture { position: relative; width: min(44px, 25%); }
 .group-picture .member-portrait { width: 100%; }
-.group-picture canvas:last-child { position: absolute; right: 0; bottom: 0; }
+.member-portrait { width: 44px; }
+.group-picture canvas:last-child { width: 16px; position: absolute; right: 0; bottom: 0; }
 .group-traits { grid-column: 1 / -1; display: flex; gap: 12px; font-size: 12px; font-weight: 400; }
 .group-traits span {
   flex: 1;
@@ -586,7 +575,7 @@ body.observing { overflow: hidden; }
 #sheet .kin-links button { margin: 0; padding: 5px 3px; }
 .kin-links button:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 3px); }
 .kin-portrait { display: block; position: relative; width: 44px; margin-inline: auto; }
-.kin-flower { position: absolute; bottom: 2px; left: 100%; }
+.kin-flower { width: 16px; position: absolute; bottom: 2px; left: 100%; }
 .kin-tree article { padding: 10px; border: 1px solid #e2c774; border-radius: 16px; background: #fff5cf; }
 .kin-tree canvas { margin: auto; }
 .kin-name { display: flex; align-items: center; justify-content: center; gap: 10px; }
@@ -618,11 +607,6 @@ body.observing { overflow: hidden; }
 .relay-picture { display: block; aspect-ratio: 68 / 52; overflow: hidden; border-radius: 9px; margin-bottom: 2px; }
 .relay-picture .habit-frames { display: block; margin: 0 0 0 calc(-22 / 68 * 100%); width: calc(112 / 68 * 100%); }
 
-/* 地図下端に寄った寝床では、雲の上の空きに字幕とメニューを置く。 */
-@media (min-height: 670px) {
-  .low-dream:not(.quiet) #tools { bottom: auto; top: calc(var(--top) + 190px); }
-  .low-dream:not(.quiet) #observation-panel { bottom: auto; top: calc(var(--top) + 278px); }
-}
 .quiet .weather { display: none; }
 .quiet .garden-caption, .quiet #observation-panel {
   left: var(--edge);
@@ -661,3 +645,14 @@ body.observing { overflow: hidden; }
 #sheet-content .friendship button { background: #fffcf2; padding: 5px; }
 #sheet-content .friendship .friend-visit { background: #f6d2ae; color: #5c3922; }
 #sheet-content .companion .friend-label { color: #884354; background: #ffebe4; }
+
+#display-failure {
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-radius: 18px;
+  padding: 24px 32px;
+  box-shadow: var(--shade);
+}
+#display-failure::backdrop { background: #102b21a6; }
+#display-failure p { margin: 12px 0; }

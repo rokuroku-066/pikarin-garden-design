@@ -1,6 +1,6 @@
 import { SAVE_VERSION } from '../core/config.js';
 
-export const DATABASE_NAME = 'pikarin-garden.v' + SAVE_VERSION;
+const DATABASE_NAME = 'pikarin-garden.v' + SAVE_VERSION;
 
 export function openGardenDatabase() {
   return new Promise((resolve, reject) => {

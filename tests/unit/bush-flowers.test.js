@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bushFlowerStages } from '../../src/rendering/bush-flowers.js';
@@ -12,7 +13,7 @@ const phases = ['sprout', 'bud', 'bloom', 'seed', 'dormant'];
 
 function bush(overrides = {}) {
   return { id: 0, x: 10, y: 10, kind: 0, shape: 0xf2345678,
-    growth: 1, vitality: 1, reserve: 0.65, phase: 'bud', progress: 0.5, ...overrides };
+    heritage: neutralHeritage(), growth: 1, vitality: 1, reserve: 0.65, phase: 'bud', progress: 0.5, ...overrides };
 }
 
 function nursery(overrides = {}) {

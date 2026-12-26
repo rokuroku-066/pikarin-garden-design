@@ -1,4 +1,4 @@
-import { flowerColorName, petalColor } from '../core/color.js';
+import { flowerColorName } from '../core/color.js';
 import { cloverExclusions } from '../rendering/path-clover.js';
 import { moonPool } from '../rendering/moonlight.js';
 import { visiblePlume } from '../rendering/plumes.js';
@@ -74,7 +74,7 @@ export function restScenery(world, tour, shot) {
         : snow ? '池の上にも雪がひらひら' : '池の水面がゆらゆら');
     } else if (kind === 'flower') {
       for (const flower of world.flowers) if (flower.phase === 'bloom') {
-        const color = flowerColorName(petalColor(flower));
+        const color = flowerColorName(flower.heritage.color);
         consider(flower, (color ? color + 'の花' : '小さな花') + 'が咲いています');
       }
     } else if (kind === 'tree') {

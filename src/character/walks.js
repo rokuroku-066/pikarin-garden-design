@@ -5,7 +5,7 @@ import { distance, findPath, isWalkable, tileAt } from '../simulation/spatial.js
 import { dayInfo, daylight } from '../simulation/time.js';
 import { flowerViewingPoints } from './flower-memory.js';
 
-export const STROLL_WATER_PENALTY = 8;
+const STROLL_WATER_PENALTY = 8;
 const RANGE = 6;
 
 export function initializeWalks(world) {

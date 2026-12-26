@@ -1,8 +1,9 @@
 import test from 'node:test';
+import { projectGarden } from '../support/projection.js';
 import assert from 'node:assert/strict';
 import { TICKS_PER_DAY as DAY } from '../../src/core/config.js';
 import { pikarinScale } from '../../src/rendering/pikarin.js';
-import { gardenPoint, gardenSceneLayout, gardenSceneViewport } from '../../src/rendering/scene-layout.js';
+import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 
 const sizes = { small: 0.925, medium: 1, large: 1.075 };
 
@@ -10,10 +11,10 @@ function garden(x, y, ...builds) {
   const characters = builds.map((size, i) => ({
     id: i + 2, character: { x, y }, ageTicks: 2 * DAY, traits: { appearance: { size } },
   }));
-  return { width: 40, height: 30, characters, character: characters[0].character };
+  return { width: 48, height: 36, characters, character: characters[0].character };
 }
 
-test('生まれた時から成体まで同じ体格差を保ち、標準は従来の倍率で育つ（REQ-82）', () => {
+test('生まれた時から成体まで同じ体格差を保ち、日齢に合わせて育つ（REQ-82）', () => {
   for (const [age, growth] of [[0, 0.55], [DAY, 0.775], [2 * DAY, 1], [10 * DAY, 1]]) {
     assert.equal(pikarinScale(age), growth);
     for (const [size, ratio] of Object.entries(sizes)) {
@@ -23,23 +24,21 @@ test('生まれた時から成体まで同じ体格差を保ち、標準は従�
 });
 
 test('地図の四隅でも足元を動かさず、体格に合う範囲を追従してクリックできる', () => {
-  for (const x of [0, 39]) for (const y of [0, 29]) {
-    const foot = gardenSceneLayout(garden(x, y, 'medium')).characterPoint;
+  for (const x of [0, 47]) for (const y of [0, 35]) {
+    let previous = 0;
     for (const [size, ratio] of Object.entries(sizes)) {
-      const scene = gardenSceneLayout(garden(x, y, size));
-      const { placement, visibleBounds } = gardenSceneViewport(scene, 1280, 800);
-      const { left, top, width, height } = scene.characterBounds;
-      assert.deepEqual(scene.characterPoint, foot);
-      assert.equal(width, 44 * ratio);
-      assert.equal(height, 46 * ratio);
-      assert(left >= visibleBounds.left && left + width <= visibleBounds.right);
-      assert(top >= visibleBounds.top && top + height <= visibleBounds.bottom);
-      const zoom = placement.width / scene.pixelWidth;
-      const hit = dx => gardenPoint(scene, placement,
-        placement.left + (scene.offsetX + foot.x + dx) * zoom,
-        placement.top + (scene.offsetY + foot.y - 20 * ratio) * zoom);
-      assert.deepEqual(hit(22 * ratio - 0.1).actorIds, [2]);
-      assert.equal(hit(22 * ratio + 0.1).actor, false);
+      const world = garden(x, y, size);
+      const scene = gardenSceneLayout(world);
+      const view = projectGarden(world, scene);
+      const { left, top, width, height } = view.characterBounds;
+      assert.deepEqual(view.center, { x: x + .5, z: y + .5 });
+      assert.equal(scene.figures[0].scale, ratio);
+      assert.ok(width > previous);
+      previous = width;
+      assert.ok(left >= 0 && left + width <= view.pixelWidth);
+      assert.ok(top >= 0 && top + height <= view.pixelHeight);
+      assert.deepEqual(view.pick(left + width / 2, top + height / 2).actorIds, [2]);
+      assert.equal(view.pick(left + 1.1 * width, top + height / 2).actorIds, undefined);
     }
   }
 });
@@ -50,13 +49,12 @@ test('同じ日齢でも、初期配置とすれ違いで二人の体格に応�
   for (const moving of [false, true]) {
     function gap(a, b) {
       const scene = gardenSceneLayout(garden(15, 14, a, b), { poses: moving ? poses : null });
-      const [p, q] = scene.figures.map(({ bounds }) => ({
-        x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2,
-      }));
+      // 足元からの高さが異なるので、すれ違うふたりの体の中心で比べる。
+      const [p, q] = scene.figures.map(f => ({ x: f.point.x, y: f.point.y - 20 * f.scale }));
       return Math.hypot(p.x - q.x, p.y - q.y);
     }
     const mixed = gap('small', 'large');
     assert(gap('small', 'small') < mixed && mixed < gap('large', 'large'));
-    assert(Math.abs(mixed - gap('medium', 'medium')) <= 1, '体格の合計が同じなら差は画素の丸めだけ');
+    assert(Math.abs(mixed - gap('medium', 'medium')) <= 1, '体格の合計が同じなら差は丸めだけ');
   }
 });

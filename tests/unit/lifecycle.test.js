@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -8,7 +9,7 @@ import { validateWorld } from '../../src/persistence/storage.js';
 
 function isolatedTree({ climate = 'mild', fertility = 0.8, vitality = 1, exhaustion = 0.1 } = {}) {
   const world = createWorld({ seed: '植物の循環', climate });
-  world.trees = [{ id: 0, x: 5, y: 5, growth: 0.9, fruit: 2.9, shape: 54321, vitality, exhaustion }];
+  world.trees = [{ heritage: neutralHeritage(), id: 0, x: 5, y: 5, growth: 0.9, fruit: 2.9, shape: 54321, vitality, exhaustion }];
   world.nextTreeId = 1;
   world.seeds = [];
   for (const tile of world.tiles) Object.assign(tile, { fertility, shade: 0 });

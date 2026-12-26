@@ -7,7 +7,7 @@ import { ripePlume } from '../../simulation/plumes.js';
 import { cloverExclusions, pathClover } from '../path-clover.js';
 import { visiblePlume } from '../plumes.js';
 import { lilyPad } from '../lily-pads.js';
-import { hash } from '../pixels.js';
+import { hash } from '../hash.js';
 import { batch, fraction, point, radial, tau } from './botany.js';
 import { nestFootprint } from './homes.js';
 

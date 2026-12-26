@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -35,7 +36,7 @@ test('追加領域の端にある植物・経路・記憶を欠損なく保存�
   world.trees.push({ ...structuredClone(world.trees[0]), id: world.nextTreeId++, x: WIDTH - 1, y: HEIGHT - 3 });
   world.flowers.push({ ...world.flowers[0], id: world.nextFlowerId++, x: WIDTH - 2, y: HEIGHT - 3 });
   world.bushes.push({ ...world.bushes[0], id: world.nextBushId++, x: WIDTH - 4, y: HEIGHT - 2 });
-  world.seeds.push({ x: WIDTH - 2, y: HEIGHT - 2, age: 1 });
+  world.seeds.push({ heritage: neutralHeritage(), x: WIDTH - 2, y: HEIGHT - 2, age: 1 });
   Object.assign(world.character, { x: WIDTH - 2, y: HEIGHT - 1,
     previousX: WIDTH - 3, previousY: HEIGHT - 1, action: 'walk', intent: 'forage',
     target: { x: WIDTH - 1, y: HEIGHT - 3 },

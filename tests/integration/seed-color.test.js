@@ -80,12 +80,20 @@ test('花粉がなくても根元の水分・隣の花あかりが伝わる。�
   assert.equal(foot.flowerGlow.strength, 1);
 });
 
-test('花粉親に色がない保存は再開でき、壊れた花色や開花時間を使って種を作らない', () => {
-  const w = garden(), pollen = w.flowers[0].pollen.heritage;
-  delete pollen.color;
+test('受粉した花の形質を保って再開し、花粉の色・開花時間帯・光の保持力が欠けた保存を拒む', () => {
+  const w = garden();
   const copy = resume(w);
   releaseFlowerSeeds(copy, copy.flowers[0]);
   assert.deepEqual(validateWorld(copy), { ok: true });
+  for (const key of ['color', 'bloomTime', 'retention']) {
+    const bad = structuredClone(w);
+    delete bad.flowers[0].pollen.heritage[key];
+    const store = memoryStorage({ primary: JSON.stringify(bad), backup: JSON.stringify(w) });
+    assert.equal(saveWorld(bad, store).ok, false);
+    const restored = loadWorld(store);
+    assert.equal(restored.source, 'backup');
+    assert.deepEqual(restored.world, w);
+  }
   for (const invalid of [{ color: 1 }, { color: '#03f' }, { bloomTime: 'evening' }, { retention: -0.5 }]) {
     const bad = structuredClone(w);
     Object.assign(bad.flowers[0].pollen.heritage, invalid);

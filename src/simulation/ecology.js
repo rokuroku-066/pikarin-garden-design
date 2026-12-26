@@ -7,14 +7,13 @@ import { structureBlend, treeLitterCoefficients } from './tree-structure.js';
 import { recordEventAt, recordFact } from './events.js';
 import { homes } from './actors.js';
 import { initializeBushes, updateBushes } from './bushes.js';
-import { updateNestComfort, updateAbandonedNests } from './homes.js';
+import { neutralArchitecture, updateNestComfort, updateAbandonedNests } from './homes.js';
 import { flowerMoistureGap, heritageGrowthFactor, addGroundMaterial } from './heritage.js';
 import { weatherNest } from './nest-furnishing.js';
 import { FLOWER_UPKEEP, flowerRootCounts, releaseFlowerSeeds, updateFlowerSeeds } from './dispersal.js';
 import { fadeFlowerGlow } from './flower-glow.js';
 import { rootDeficit } from './landscape.js';
 import { autumnLeafCover, fadeSeasonGround, bloomWave, applyBloomWave } from './seasons.js';
-export { updateNestComfort } from './homes.js';
 
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'flowersWithered', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const FLOWER_PHASES = ['sprout', 'bud', 'bloom', 'seed'];
@@ -59,6 +58,7 @@ export function initializeGarden(world) {
   world.nest.leaves = 0.16;
   world.nest.twigs = 0.12;
   world.nest.repairs = 0;
+  world.nest.architecture = neutralArchitecture();
   updateNestComfort(world);
   for (const key of GARDEN_STATS) world.stats[key] = 0;
   world.character.materialKind = null;
@@ -170,7 +170,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
   const growing = [];
   const withered = [];
   for (const flower of world.flowers) {
-    const decay = FLOWER_LIGHT_DECAY * (1.5 - (flower.heritage?.retention ?? 0.5));
+    const decay = FLOWER_LIGHT_DECAY * (1.5 - flower.heritage.retention);
     flower.lightReserve = Math.max(0, flower.lightReserve - decay);
     const tile = tileAt(world, flower.x, flower.y);
     const quality = flowerSiteQuality(tile, flower.kind, flower.heritage) * (1 - rootDeficit(world, flower, flower.kind) * .46);
@@ -236,7 +236,7 @@ export function updateFlowers(world, light = daylight(world), season = seasonInf
     if (wave && flower.phase === 'bud' && applyBloomWave(wave, world.tick, current, light)) continue;
     if (flower.progress < 1) continue;
     if (flower.phase === 'bud') {
-      const period = flower.heritage?.bloomTime;
+      const period = flower.heritage.bloomTime;
       if ((period === 'night' && light > 0) || (period === 'day' && !light)) continue;
     }
     flower.progress = 0;

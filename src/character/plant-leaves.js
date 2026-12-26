@@ -4,7 +4,7 @@ import { distance, isWalkable, neighbors } from '../simulation/spatial.js';
 import { materialProfile } from '../simulation/heritage.js';
 
 export const LEAF_BUNDLE = 0.16;
-export const MIN_LEAF_VITALITY = 0.45;
+const MIN_LEAF_VITALITY = 0.45;
 const EPSILON = 1e-12;
 
 /** 採葉後にも残す葉を除いた実量。木部と根の蓄えを材料へ換算しない。 */

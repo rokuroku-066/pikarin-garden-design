@@ -1,10 +1,11 @@
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { stepCharacter } from '../../src/character/behavior.js';
 import { findPath, tileAt } from '../../src/simulation/spatial.js';
-import { updateNestComfort } from '../../src/simulation/ecology.js';
+import { updateNestComfort } from '../../src/simulation/homes.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
@@ -48,7 +49,7 @@ function resume(world) {
 }
 
 function inspecting(world, kind = 'flower') {
-  world.flowers = [{ lightReserve: 0, id: 0, x: 13, y: 10, kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 }];
+  world.flowers = [{ ...flowerTraits(), id: 0, x: 13, y: 10, kind: 0, phase: 'bloom', progress: 0.4, vitality: 1, reserve: 0.65 }];
   world.nextFlowerId = Math.max(1, world.nextFlowerId);
   Object.assign(world.character, { action: 'inspect', intent: 'inspect', inspectKind: kind, inspectFlowerId: kind === 'flower' ? 0 : null,
     target: { x: 10, y: 10 }, path: [], actionTicks: 0, lastLeisureTick: world.tick });

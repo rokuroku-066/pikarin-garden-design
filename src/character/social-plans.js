@@ -4,7 +4,6 @@ import { canPlant } from '../progression/lineage.js';
 import { flowerSiteQuality } from '../simulation/ecology.js';
 import { flowerPreference } from '../simulation/coevolution.js';
 import { recordEvent } from '../simulation/events.js';
-import { neutralHeritage } from '../simulation/heritage.js';
 import { canRelocateTo } from '../simulation/homes.js';
 import { distance, findPath, isWalkable, neighbors, tileAt } from '../simulation/spatial.js';
 import { dayInfo, daylight } from '../simulation/time.js';
@@ -271,7 +270,7 @@ export function stepSocialTask(world, { start, move, finish, needsCare }) {
     if (tree && startSocial(world, { kind: 'deliver', target: point(world.nest) }, start)) {
       tree.fruit -= 1;
       world.stats.fruitHarvested += 1;
-      s.fruit = { ...point(tree), id: tree.id, heritage: { ...(tree.heritage ?? neutralHeritage()) } };
+      s.fruit = { ...point(tree), id: tree.id, heritage: { ...tree.heritage } };
       rememberChoice(world, 'tree', tree);
       return;
     }

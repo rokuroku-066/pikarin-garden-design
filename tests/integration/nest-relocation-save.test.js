@@ -1,3 +1,4 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
@@ -36,10 +37,10 @@ function resume(world) {
 
 function remnants(world, reuse = false) {
   world.abandonedNests = [
-    { x: reuse ? 14 : 4, y: reuse ? 10 : 4, leaves: 0.3, twigs: 0.4 },
-    { x: 5, y: 4, leaves: 0.2, twigs: 0.1 },
-    { x: 6, y: 4, leaves: 0.4, twigs: 0.2 },
-    { x: 7, y: 4, leaves: 0.1, twigs: 0.3 },
+    { ...nestStructure(), x: reuse ? 14 : 4, y: reuse ? 10 : 4, leaves: 0.3, twigs: 0.4 },
+    { ...nestStructure(), x: 5, y: 4, leaves: 0.2, twigs: 0.1 },
+    { ...nestStructure(), x: 6, y: 4, leaves: 0.4, twigs: 0.2 },
+    { ...nestStructure(), x: 7, y: 4, leaves: 0.1, twigs: 0.3 },
   ];
 }
 
@@ -63,6 +64,8 @@ test('旧寝床・経験・回数・移動と定着の不整合を拒否して�
     world => { delete world.abandonedNests; },
     world => { world.abandonedNests = null; },
     world => { world.abandonedNests[0] = null; },
+    world => { delete world.abandonedNests[0].architecture; },
+    world => { delete world.abandonedNests[0].materialTraits; },
     world => { world.abandonedNests.push({ x: 8, y: 4, leaves: 0.1, twigs: 0.1 }); },
     world => { world.abandonedNests[1] = { ...world.abandonedNests[0] }; },
     world => { Object.assign(world.abandonedNests[0], { x: world.nest.x, y: world.nest.y }); },
@@ -161,7 +164,7 @@ test('濡れ経験と旧居の風化途中を保存しても更新と土への�
   Object.assign(world.character, { x: 10, y: 10, previousX: 10, previousY: 10,
     action: 'sleep', intent: 'sleep', target: { x: 10, y: 10 }, path: [], energy: 20 });
   world.nest.dampExposure = 0.3;
-  world.abandonedNests = [{ x: 4, y: 4, leaves: 0.001, twigs: 0.001 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 4, y: 4, leaves: 0.001, twigs: 0.001 }];
   const control = structuredClone(world);
   stepWorld(control, 160);
   stepWorld(world, 39);

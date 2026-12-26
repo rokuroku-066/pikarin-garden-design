@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { cloverExclusions, pathClover, PATH_WEAR } from '../../src/rendering/path-clover.js';
-import { hash, seedNumber } from '../../src/rendering/renderer.js';
+import { hashString } from '../../src/core/random.js';
+import { hash } from '../../src/rendering/hash.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
 const days = DAYS_PER_SEASON * SEASONS.length;
 
 function cloverMap(world) {
-  const seed = seedNumber(world.config.seed);
+  const seed = hashString(world.config.seed);
   const reserved = cloverExclusions(world);
   return world.tiles.map((tile, i) => reserved.has(i) ? null : pathClover(tile,
     hash(i % world.width, Math.floor(i / world.width), seed)));

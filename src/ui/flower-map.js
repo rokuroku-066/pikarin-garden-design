@@ -1,4 +1,4 @@
-import { flowerColorName, flowerHue, petalColor } from '../core/color.js';
+import { flowerColorName, flowerHue } from '../core/color.js';
 import { flowerMap } from '../records/flower-map.js';
 import { byId, here, phases } from './elements.js';
 import { blossomName, paintBlossom } from '../rendering/wildflowers.js';
@@ -16,11 +16,11 @@ function flowerPalette(select) {
     const blooms = order.filter(f => f.phase === 'bloom');
     label.hidden = blooms.length < 2;
     if (label.hidden) return;
-    const key = blooms.map(f => f.id + petalColor(f)).join('/');
+    const key = blooms.map(f => f.id + f.heritage.color).join('/');
     if (signature !== key) {
       signature = key;
       const colors = blooms.map(plant => {
-        const color = petalColor(plant);
+        const color = plant.heritage.color;
         return { plant, color, hue: flowerHue(color) };
       });
       colors.sort((a, b) => a.hue - b.hue || a.plant.id - b.plant.id);
@@ -36,7 +36,7 @@ function flowerPalette(select) {
     band.toggleAttribute('data-empty', index < 0);
     band.style.setProperty('--mark', (index + 0.5) * 100 / plants.length + '%');
     slider.setAttribute('aria-valuetext', index < 0 ? '開花株が未選択'
-      : (flowerColorName(petalColor(selected)) ?? '小花') + '　株 ' + selected.id);
+      : (flowerColorName(selected.heritage.color) ?? '小花') + '　株 ' + selected.id);
   };
 }
 
@@ -95,16 +95,16 @@ export function createFlowerMap(camera, getWorld, refresh, inspect) {
       return order.length ? describe('この株は地図を離れました', 'ほかの株を選んでね')
         : describe('今は印のつく株がありません', '次の芽吹きや開花を待ってね');
     }
-    const color = petalColor(selected);
+    const color = selected.heritage.color;
     if (!icon.hidden && (sample !== selected || icon.dataset.color !== color)) {
       sample = selected;
       paintBlossom(icon, color, selected.heritage);
       icon.dataset.color = color;
     }
     const name = flowerColorName(color);
-    const shape = selected.heritage ? '・' + blossomName(selected.heritage) : '';
+    const shape = '・' + blossomName(selected.heritage);
     const bloom = (name ? name + 'の花' : '小花') + shape;
-    const generation = selected.heritage ? '　第' + selected.heritage.generation + '世代' : '';
+    const generation = '　第' + selected.heritage.generation + '世代';
     const note = visitor ? '　' + visitor.actorId + '号が' + visitor.visits + '回眺めた' : generation;
     describe(carrier ? carrier + '号の種' + (icon.hidden ? ' · ' + phases[selected.phase] : 'から' + bloom) : bloom,
       '株 ' + selected.id + note);

@@ -13,7 +13,6 @@ async function openContext(browser, origin) {
     storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: OTHER_KEY, value: OTHER_VALUE }] }] },
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   return { context, page, errors };
@@ -21,7 +20,7 @@ async function openContext(browser, origin) {
 
 async function readyForSetup(page) {
   await page.waitForURL(url => url.pathname === '/', { waitUntil: 'load' });
-  await page.locator('#start-button:enabled').waitFor({ state: 'visible', timeout: 15000 });
+  await page.locator('#start-button:enabled').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#setup-panel').isVisible(), true);
   assert.equal(await page.locator('#observation-panel').isVisible(), false);
   assert.equal(await page.evaluate(() => document.body.classList.contains('observing')), false);

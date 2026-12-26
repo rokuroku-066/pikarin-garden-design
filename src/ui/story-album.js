@@ -22,8 +22,6 @@ function storyCard(world, actor, story, { open, focus }) {
   if (child) {
     const figures = familyFigures(child, parents, tick - child.bornTick);
     const canvas = el('canvas', '', 'story-height');
-    canvas.width = 144;
-    canvas.height = 59;
     canvas.setAttribute('aria-hidden', 'true');
     paintFamilyHeight(canvas, world.config, figures);
     const names = el('div', '', 'height-names');

@@ -3,43 +3,6 @@ import { finishBuilding } from '../support/building.js';
 import { storyGarden } from '../support/story-garden.js';
 import { savedWorld } from './saved-garden.mjs';
 
-// 自動観察で紹介していない建物にも、重なる木の画素だけに透過が効くか。
-async function checkFoliage(page, world) {
-  const result = await page.evaluate(async ({ world }) => {
-    const { createRenderer } = await import('/src/rendering/renderer.js');
-    const { gardenSceneLayout } = await import('/src/rendering/scene-layout.js');
-    const { paintSettlement } = await import('/src/rendering/settlements.js');
-    const canvas = document.createElement('canvas');
-    const renderer = createRenderer(canvas);
-    const site = world.settlements[0];
-    Object.assign(site, { x: world.width - 8, y: world.height - 8 });
-    const tree = { ...world.trees[0], x: site.x, y: site.y + 2, growth: 1 };
-    const sample = document.createElement('canvas');
-    paintSettlement(sample, world, site);
-    const mask = sample.getContext('2d').getImageData(0, 0, 56, 52).data;
-    const frame = (trees, settlements) => {
-      const garden = { ...world, trees, bushes: [], flowers: [], settlements };
-      const { offsetX, offsetY, tile } = gardenSceneLayout(garden);
-      renderer.render(garden, 0);
-      const x = offsetX + Math.round((site.x + .5) * tile) - 28;
-      const y = offsetY + Math.round((site.y + .7) * tile) - 45;
-      return canvas.getContext('2d').getImageData(x, y, 56, 52).data;
-    };
-    const open = frame([], [site]), actual = frame([tree], [site]);
-    const bare = frame([], []), leaves = frame([tree], []);
-    let overlap = 0, visible = 0;
-    for (let i = 0; i < mask.length; i += 4) {
-      const delta = (a, b) => Math.max(...[0, 1, 2].map(k => Math.abs(a[i + k] - b[i + k])));
-      if (mask[i + 3] < 255 || delta(bare, leaves) < 45 || delta(open, leaves) < 45) continue;
-      overlap++;
-      if (delta(open, actual) < 24) visible++;
-    }
-    return { overlap, visible };
-  }, { world });
-  assert.ok(result.overlap > 30, JSON.stringify(result));
-  assert.ok(result.visible >= .9 * result.overlap, JSON.stringify(result));
-}
-
 export async function storyPictureCase(isolatedPage, screenshot, width) {
   const pictures = [];
   for (const [kind, world] of [['completion', finishBuilding()], ['inherit', storyGarden().world]]) {
@@ -61,7 +24,6 @@ export async function storyPictureCase(isolatedPage, screenshot, width) {
       if (kind === 'completion') {
         await check();
         await screenshot(page, 'building-follow-' + width);
-        await checkFoliage(page, world);
       }
       await page.locator('#settings').click();
       assert.ok(await card.isHidden());

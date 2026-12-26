@@ -32,7 +32,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   richness: 'balanced', personality: 'balanced', season: 'spring', speed: 1,
 });
 
-export const CONFIG_OPTIONS = Object.freeze({
+const CONFIG_OPTIONS = Object.freeze({
   terrain: ['meadow', 'grove', 'waterside'],
   climate: ['mild', 'dry', 'wet'],
   richness: ['sparse', 'balanced', 'lush'],

@@ -1,3 +1,5 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NEST_MATERIAL_CAPACITY } from '../../src/core/config.js';
@@ -16,7 +18,7 @@ function garden() {
     grass: 0.8, moisture: 0.5, fertility: 0.4, shade: 0, wear: 0, visits: 0,
     puddle: 0, footprints: 0, twigs: 0 });
   Object.assign(world.nest, { x: 14, y: 10, leaves: 0.7, twigs: 0.8, repairs: 7, dampExposure: 0.3 });
-  world.abandonedNests = [{ x: 5, y: 5, leaves: 0.9, twigs: 0.6 }, { x: 4, y: 5, leaves: 0.4, twigs: 0.8 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 5, y: 5, leaves: 0.9, twigs: 0.6 }, { ...nestStructure(), x: 4, y: 5, leaves: 0.4, twigs: 0.8 }];
   Object.assign(world.stats, { nestBuilds: 11, nestMoves: 2 });
   Object.assign(world.character, { x: 12, y: 10, previousX: 11, previousY: 10, facing: 'right',
     action: 'gather', intent: 'gather', target: { x: 12, y: 10 }, path: [], actionTicks: 7, moveCooldown: 0,
@@ -42,7 +44,7 @@ test('1を越えた寝床への実採取・運搬・組込みを途中再開し�
     const world = garden(), field = kind === 'leaf' ? 'leaves' : 'twigs';
     world.nest.leaves = 1.7; world.nest.twigs = 1.8; world.character.materialKind = kind;
     if (kind === 'leaf') {
-      const tree = { id: 0, x: 13, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
+      const tree = { heritage: neutralHeritage(), id: 0, x: 13, y: 10, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
       initializeTreeStructure(tree); world.trees = [tree]; world.nextTreeId = 1;
       world.character.gatherSource = 'tree'; world.character.gatherTarget = { id: 0, x: 13, y: 10 };
     }
@@ -107,7 +109,7 @@ test('大きい寝床の移転前後と旧居再利用・風化途中を保存�
     const world = garden();
     Object.assign(world.nest, { leaves: 2.2, twigs: 2.4, dampExposure: 0.8 });
     tileAt(world, 14, 10).puddle = 1;
-    world.abandonedNests = [{ x: reuse ? 18 : 5, y: reuse ? 10 : 5, leaves: 1.8, twigs: 2.1 }];
+    world.abandonedNests = [{ ...nestStructure(), x: reuse ? 18 : 5, y: reuse ? 10 : 5, leaves: 1.8, twigs: 2.1 }];
     Object.assign(world.character, { x: 18, previousX: 18, action: 'relocate', intent: 'relocate',
       target: { x: 18, y: 10 }, path: [], actionTicks: 31, materialKind: null });
     updateNestComfort(world);

@@ -1,3 +1,4 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -21,12 +22,12 @@ function garden({ growth = 1, children = true } = {}) {
   world.tick = 601; world.weather = 'sunny';
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', shore: false, moisture: .58, fertility: .9,
     grass: .6, shade: 0, wear: 0, visits: 0, puddle: .2, footprints: 0, twigs: 0 });
-  world.trees = [{ id: 0, x: 14, y: 10, shape: 5, growth, fruit: 0, vitality: .95, exhaustion: .05 }];
+  world.trees = [{ heritage: neutralHeritage(), id: 0, x: 14, y: 10, shape: 5, growth, fruit: 0, vitality: .95, exhaustion: .05 }];
   world.nextTreeId = 8; world.flowers = []; world.bushes = []; world.seeds = [];
   initializeTreeStructure(world.trees[0]);
   if (children) world.trees[0].branches.push({ parent: 1, direction: 1, length: .3, extra: ['保持'] },
     { parent: 0, direction: 3, length: .2 });
-  world.deadwood = [{ id: 7, x: 5, y: 5, shape: 3, growth: 1, remaining: .4 }];
+  world.deadwood = [{ heritage: neutralHeritage(), id: 7, x: 5, y: 5, shape: 3, growth: 1, remaining: .4 }];
   initializeTreeStructure(world.deadwood[0]);
   world.deadwood[0].branches.push({ parent: 0, direction: 5, length: .7 }, { parent: 1, direction: 7, length: .4 });
   Object.assign(world.nest, { x: 10, y: 10, leaves: 2.4, twigs: 2.4, repairs: 9, dampExposure: .12 });
@@ -44,7 +45,7 @@ function cutting() {
   const world = garden();
   // 伐採を継続できる実条件として、足場近くの食料木を残す。
   for (const [id, y] of [[1, 8], [2, 12]]) {
-    const food = { id, x: 12, y, shape: id + 7, growth: 1, fruit: 4, vitality: 1, exhaustion: .1 };
+    const food = { heritage: neutralHeritage(), id, x: 12, y, shape: id + 7, growth: 1, fruit: 4, vitality: 1, exhaustion: .1 };
     initializeTreeStructure(food); world.trees.push(food);
   }
   world.nest.twigs = 0; updateNestComfort(world); updateShade(world);

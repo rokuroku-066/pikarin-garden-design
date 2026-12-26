@@ -111,7 +111,7 @@ function spreadBush(world, bush, survivors, newborn) {
     newborn.push({ id, ...point, kind: bush.kind,
       shape: hashString(`${world.config.seed}:bush-child:${id}:${point.x}:${point.y}`),
       growth: 0.12, vitality: 0.55, reserve: 0.45, phase: 'sprout', progress: 0,
-      ...(bush.heritage ? { heritage: inheritHeritage(world, bush) } : {}) });
+      heritage: inheritHeritage(world, bush) });
     world.stats.bushesSeeded += 1;
     return;
   }

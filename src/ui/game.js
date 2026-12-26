@@ -1,11 +1,12 @@
-import { enqueueOperation } from '../progression/garden.js';
+import { enqueueOperation } from '../progression/operations.js';
 import { createScene } from './scene.js';
 import { createFlowerMap } from './flower-map.js';
 import { byId, button, el, row, here, pos } from './elements.js';
 import { home, inspect } from './inspection.js';
 import { memories } from './records.js';
 import { exportGarden } from './backup.js';
-import { paintFlower, paintIcons } from './icons.js';
+import { paintIcons } from './icons.js';
+import { paintBlossom } from '../rendering/wildflowers.js';
 import { actorName, actorView } from '../simulation/actors.js';
 import { companions, friend, createGroupKey } from './companions.js';
 import { startHighlights, chooseHighlight, stopHighlights } from './highlights.js';
@@ -20,7 +21,7 @@ const notices = { play: '光遊びに誘いました', call: 'ぴかりんを呼
   pin: '思い出帳を更新しました', name: '系統に名前を付けました' };
 const xy = ({ x, y }) => ({ x, y });
 
-export function createGameUI(canvas, { session, getWorld, persist, resetClock, redraw }) {
+export function createGameUI(canvas, { session, photo, getWorld, persist, resetClock, redraw }) {
   const sheet = byId('sheet'), content = byId('sheet-content');
   const controls = byId('controls');
   const message = byId('message');
@@ -44,7 +45,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
   const surface = canvas.closest('.garden-panel');
   const flowers = createFlowerMap(camera, getWorld, fit, plant => open('inspect', xy(plant)));
   const groupKey = createGroupKey(byId('group-key'));
-  const actions = { session, open, queue, focus, selectActor };
+  const actions = { session, photo, open, queue, focus, selectActor };
   paintIcons();
 
   function view() {
@@ -96,7 +97,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
     for (let i = world.diary.length - 1; i >= 0 && world.diary[i].tick > since; i--) {
       const entry = world.diary[i];
       if (entry.type !== 'seed-bloom') continue;
-      paintFlower(bloomNotice.querySelector('canvas'), entry.color);
+      paintBlossom(bloomNotice.querySelector('canvas'), entry.color);
       bloomNotice.querySelector('span').textContent = entry.actorId + '号が運んだ種から、花が咲いたよ';
       bloomNotice.onclick = () => {
         open('memories', { kin: entry.actorId });
@@ -299,9 +300,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
         button('自動観察', () => follow('tour')),
         el('p', '遊んでいる仲間や庭のお客さんを順に追います。庭をクリックすると元の子に戻ります。'),
         button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
-        manage, el('p', canvas.parentElement.classList.contains('spatial')
-          ? '左ドラッグで移動、右ドラッグで回転、ホイールで拡大・縮小できます。顔を押すと元の視点で追いかけます。'
-          : '3D表示を利用できないため平面表示で開いています。地面をドラッグすると庭を見渡せます。顔を押すとぴかりんを追いかけます。'),
+        manage, el('p', '左ドラッグで移動、右ドラッグで回転、ホイールで拡大・縮小できます。顔を押すと元の視点で追いかけます。'),
         el('p', '「UIを隠す」で庭だけを表示し、庭をクリックすると元に戻ります。H キーでも切り替えられます。'));
       if (document.fullscreenEnabled) {
         content.append(button('全画面を切り替える', () => {
@@ -362,6 +361,7 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
     };
   }
   document.addEventListener('keydown', event => {
+    if (byId('display-failure').open) return;
     if (event.isComposing || event.repeat || event.defaultPrevented) return;
     if (event.key === 'Escape') return controls.hidden ? setDisplay('normal') : close();
     if (event.key.toLowerCase() !== 'h' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;

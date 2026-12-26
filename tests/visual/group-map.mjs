@@ -73,7 +73,7 @@ export async function groupMapCase(isolatedPage, screenshot, width) {
     const map = await page.locator('#garden').boundingBox();
     assert(key.x + key.width <= map.x || key.y + key.height <= map.y, '地図端で凡例と仲間が重ならない');
     await screenshot(page, 'groups-overview-' + width);
-    const overlay = () => page.locator('#garden-overlay').evaluate(el => el.toDataURL());
+    const overlay = () => page.locator('#garden').evaluate(el => el.toDataURL());
     const original = await overlay();
     await page.keyboard.press('h');
     assert(await page.locator('#group-key').isHidden());

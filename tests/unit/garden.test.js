@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
-import { initializeGarden, updateFlowers as updateFlowersRaw, updateGarden, updateNestComfort } from '../../src/simulation/ecology.js';
+import { initializeGarden, updateFlowers as updateFlowersRaw, updateGarden } from '../../src/simulation/ecology.js';
+import { updateNestComfort } from '../../src/simulation/homes.js';
 import { seasonInfo, daylight } from '../../src/simulation/time.js';
 import { updateEnvironment } from '../../src/simulation/environment.js';
 import { DAYS_PER_SEASON, FLOWER_LIGHT_CAPACITY, SEASONS, TICKS_PER_DAY } from '../../src/core/config.js';

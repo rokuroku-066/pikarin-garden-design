@@ -1,3 +1,5 @@
+import { neutralHeritage } from '../../src/simulation/heritage.js';
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -22,20 +24,20 @@ function garden(kind = 'leaf') {
     moisture: .58, fertility: .6, grass: .6, shade: .12, wear: 0, visits: 0,
     puddle: .1, footprints: 0, twigs: 0 });
   world.trees = [
-    { id: 5, x: 25, y: 21, shape: 0xffffffff, growth: 1, fruit: 3.25, vitality: .8,
+    { heritage: neutralHeritage(), id: 5, x: 25, y: 21, shape: 0xffffffff, growth: 1, fruit: 3.25, vitality: .8,
       exhaustion: .2, branches: branches(2, 6) },
-    { id: 0, x: 23, y: 17, shape: 0, growth: 1, fruit: 2.5, vitality: .9,
+    { heritage: neutralHeritage(), id: 0, x: 23, y: 17, shape: 0, growth: 1, fruit: 2.5, vitality: .9,
       exhaustion: .3, branches: branches(1, 5) },
   ];
   world.nextTreeId = 9;
   world.deadwood = [
-    { id: 8, x: 5, y: 5, shape: 20, growth: 1, remaining: .42, branches: branches(7, 3) },
-    { id: 7, x: 5, y: 5, shape: 30, growth: 1, remaining: .79, branches: branches(6, 2) },
+    { heritage: neutralHeritage(), id: 8, x: 5, y: 5, shape: 20, growth: 1, remaining: .42, branches: branches(7, 3) },
+    { heritage: neutralHeritage(), id: 7, x: 5, y: 5, shape: 30, growth: 1, remaining: .79, branches: branches(6, 2) },
   ];
   world.flowers = []; world.bushes = []; world.seeds = [];
   Object.assign(world.nest, HOME, { leaves: kind === 'leaf' ? 0 : 2.4,
     twigs: kind === 'twig' ? 0 : 2.4, repairs: 7, dampExposure: .13 });
-  world.abandonedNests = [{ x: 28, y: 20, leaves: 1.6, twigs: 2.2 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 28, y: 20, leaves: 1.6, twigs: 2.2 }];
   Object.assign(world.stats, { nestMoves: 3, nestBuilds: 7, inspections: 11, treesFelled: 2 });
   Object.assign(world.character, HOME, { previousX: 10, previousY: 10, facing: 'left',
     action: 'explore', intent: 'explore', target: null, path: [], actionTicks: 0,
@@ -76,7 +78,7 @@ test('実採取から北1セルへ運び、到着・組込み直前/完了の再
   for (const kind of ['leaf', 'twig']) {
     const initial = garden(kind);
     if (kind === 'leaf') {
-      const tree = { id: initial.nextTreeId++, x: SOURCE.x + 1, y: SOURCE.y, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
+      const tree = { heritage: neutralHeritage(), id: initial.nextTreeId++, x: SOURCE.x + 1, y: SOURCE.y, growth: 1, vitality: 1, exhaustion: 0, fruit: 0, shape: 0 };
       initializeTreeStructure(tree); initial.trees.push(tree);
     } else tileAt(initial, SOURCE.x, SOURCE.y).twigs = .8;
     const world = structuredClone(initial), checkpoints = new Map();

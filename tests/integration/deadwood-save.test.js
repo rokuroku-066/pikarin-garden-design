@@ -64,6 +64,7 @@ test('欠落・不正量・ID重複・水上等の倒木を保存せず、正常
   const valid = withDeadwood(), backup = JSON.stringify(valid);
   const mutations = [
     world => { delete world.deadwood; },
+    world => { delete world.deadwood[0].heritage; },
     world => { world.deadwood = {}; },
     world => { world.deadwood.push({ ...world.deadwood[0] }); },
     world => { world.deadwood[0].id = world.trees[0].id; },

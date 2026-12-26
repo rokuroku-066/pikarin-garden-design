@@ -1,3 +1,4 @@
+import { flowerTraits } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/simulation/world.js';
@@ -10,7 +11,7 @@ function garden() {
   world.weather = 'sunny'; world.tick = 600;
   for (const tile of world.tiles) Object.assign(tile, { terrain: 'land' });
   world.flowers = [{ id: 0, x: 10, y: 10, kind: 1, phase: 'bloom', progress: .1,
-    vitality: .8, reserve: .7, pollination: 0, lightReserve: 0 }];
+    vitality: .8, reserve: .7, ...flowerTraits() }];
   world.nextFlowerId = 1;
   initializePollinators(world);
   return world;

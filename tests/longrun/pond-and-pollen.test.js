@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY, DEFAULT_CONFIG, ENVIRONMENT_INTERVAL } from '../../src/core/config.js';
 import { FLOWER_COLORS, flowerColorName } from '../../src/core/color.js';
-import { createWorld, stepWorld, seasonInfo } from '../../src/simulation/world.js';
-import { daylight } from '../../src/simulation/time.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+import { daylight, seasonInfo } from '../../src/simulation/time.js';
 import { chooseFlower, visitable } from '../../src/simulation/pollinators.js';
-import { hash, seedNumber } from '../../src/rendering/renderer.js';
+import { hashString } from '../../src/core/random.js';
+import { hash } from '../../src/rendering/hash.js';
 import { lilyPad } from '../../src/rendering/lily-pads.js';
 import { reflectedPetals } from '../../src/rendering/fireflies.js';
 
@@ -45,13 +46,14 @@ test('一年の浮き葉、蝶の行き先、蛍が通る花あかり、開花�
   for (const seed of [DEFAULT_CONFIG.seed, '花粉と水鏡']) for (const climate of ['mild', 'dry', 'wet']) {
     const world = createWorld({ seed, climate });
     const water = [], days = new Set();
+    const gardenSeed = hashString(seed);
     const blooms = new Set(), colors = new Set(), inherited = new Set();
     const fireflies = new Set();
     const effect = () => ({ changed: 0, completed: 0, crossed: 0 });
     const stats = { seed, climate, choices: 0, glow: effect(), opening: effect(), preference: effect(), pads: 0, open: 0 };
     for (const [i, tile] of world.tiles.entries()) if (tile.terrain === 'water') {
       const x = i % world.width, y = Math.floor(i / world.width);
-      water.push({ x, y, h: hash(x, y, seedNumber(seed)) });
+      water.push({ x, y, h: hash(x, y, gardenSeed) });
     }
     let redirected = [];
     for (let tick = 1; tick <= TICKS_PER_DAY * DAYS_PER_SEASON * SEASONS.length; tick++) {

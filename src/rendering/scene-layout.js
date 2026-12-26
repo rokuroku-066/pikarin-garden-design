@@ -1,7 +1,5 @@
-import { PIKARIN_SIZE, PIKARIN_ANCHOR, pikarinScale } from './pikarin.js';
-import { SEATED_DROP } from './seated-pose.js';
+import { pikarinScale } from './pikarin.js';
 import { isWarming } from '../simulation/campfire.js';
-import { gardenViewport, panHighlight } from './viewport.js';
 import { friendScene } from '../simulation/friends.js';
 import { sharedFlowers } from '../character/shelter-pose.js';
 import { greetings } from '../character/greeting.js';
@@ -11,12 +9,12 @@ import { dreamNeighbor } from '../character/dreams.js';
 import { actorView } from '../simulation/actors.js';
 import { distance } from '../simulation/spatial.js';
 import { TICK_MS } from '../core/config.js';
-import { DREAM_HEIGHT, DREAM_WIDTH, dreamPlacement } from './dream-pair.js';
 import { placeHumming } from './humming.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
-const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
+// 全景上で算出した回避量を、立体の庭での移動量へ換算する。
+export const AVOIDANCE_SCALE = 22;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const CAMERA_SPEED = 0.08;
 const STOP_RADIUS = 27;
@@ -59,7 +57,7 @@ function horizontalGap(a, b, pairsOfFriends) {
   // 横顔は口が輪郭まで来る。向き合う二人には本体の幅を確保する。
   const facing = pairsOfFriends?.get(a.id)?.partnerId === b.id
     || (a.intent === 'shelter' && b.intent === 'shelter');
-  const distance = (facing ? PIKARIN_SIZE / 2 : 16) * (a.scale + b.scale);
+  const distance = (facing ? AVOIDANCE_SCALE : 16) * (a.scale + b.scale);
   return Math.sqrt(Math.max(0, distance ** 2 - dy ** 2));
 }
 
@@ -184,7 +182,7 @@ function planStops(figures, memories, last, tile, width, dt) {
   for (const f of figures) {
     const from = last?.get(f.id);
     if (f.pose?.moving) {
-      if (f.steps * tile <= PIKARIN_SIZE + tile) arriving.push(f);
+      if (f.steps * tile <= 2 * AVOIDANCE_SCALE + tile) arriving.push(f);
     } else if (from?.landing != null && !distance(from.position, f.position)) {
       // 回り道の残りを歩く間も、先に決めた立ち位置を取り直さない。
       f.point.x = clamp(f.point.x + from.landing, f.range.min, f.range.max);
@@ -214,7 +212,7 @@ function planStops(figures, memories, last, tile, width, dt) {
       // 雨宿りで二人が向き合う余地は、休憩に入る前から確保する。
       const pair = f.intent === 'shelter' && figures.filter(other =>
         other.intent === 'shelter' && distance(f.goal, other.goal) <= 1).length === 2;
-      const radius = pair ? PIKARIN_SIZE : STOP_RADIUS;
+      const radius = pair ? 2 * AVOIDANCE_SCALE : STOP_RADIUS;
       range.min = Math.max(range.min, x - radius);
       range.max = Math.min(range.max, x + radius);
       const center = clamp(x + from.shift, range.min, range.max);
@@ -312,52 +310,22 @@ function birthPlace(scene, figures, birth) {
   return { x: px, y: py, shift: px - x, shiftY: py - y };
 }
 
-// 平面では背中の高さが火までの距離を超える。立体の座標や歩行の補正量は変えない。
-function makeRoomForFire(figure, fire, goal, from, scene, dt) {
-  const { point, scale, steps } = figure;
-  const { tile, worldWidth, worldHeight } = scene;
-  let x = 0, y = 0;
-  if (fire && goal) {
-    const near = clamp(1 - steps / 2, 0, 1);
-    const south = goal.y > fire.y;
-    const side = Math.sign(goal.x - fire.x);
-    const room = worldHeight - (fire.y + 2.8) * tile;
-    const inward = fire.x < scene.width / 2 ? 1 : -1;
-    // 下端では手前の子とその隣の子を、同じだけ内側へずらす。
-    if (south) y = near * Math.min(room, Math.max(0, (PIKARIN_SIZE - SEATED_DROP) * scale + 4 - 2.3 * tile));
-    if (room >= 0 && room < tile && (south || side === inward)) x = near * inward * 2 * tile;
-    x += near * side * 6;
-  }
-  const ease = (value, start = 0) => from ? clamp(value, start - dt * CAMERA_SPEED, start + dt * CAMERA_SPEED) : value;
-  figure.fireX = ease(x, from?.fireX);
-  figure.fireY = ease(y, from?.fireY);
-  point.x = Math.round(clamp(point.x + figure.fireX, 0, worldWidth));
-  figure.depth = Math.min(scene.height, figure.depth + figure.fireY / tile);
-  point.y = Math.round(figure.depth * tile);
-}
-
-/** 描画と同じ寸法・丸めで、現在のposeから配置用の形だけを求める。 */
+// 全景と写真の寸法を共有し、住人同士の間隔とその場のしぐさを求める。
 export function gardenSceneLayout(world, { pose = null, poses, actorId, previous, elapsed } = {}) {
-  const width = clamp(Math.floor(finite(world?.width, 32)), 1, 256);
-  const height = clamp(Math.floor(finite(world?.height, 24)), 1, 256);
+  const { width, height, characters: actors } = world;
   const tile = 12;
-  const viewWidth = 32 * tile, viewHeight = 24 * tile;
   const worldWidth = width * tile, worldHeight = height * tile;
   const offsetX = WORLD_MARGIN.left, offsetY = WORLD_MARGIN.top;
   const pixelWidth = worldWidth + offsetX + WORLD_MARGIN.right;
   const pixelHeight = worldHeight + offsetY + WORLD_MARGIN.bottom;
-  const worldBounds = { left: offsetX, top: offsetY, width: worldWidth, height: worldHeight };
-  const scene = { width, height, tile, viewWidth, viewHeight, worldWidth, worldHeight,
-    offsetX, offsetY, pixelWidth, pixelHeight, worldBounds, characterPoint: null, characterBounds: null };
-  const c = world?.character;
-  if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return scene;
-  const actors = world.characters ?? [{ character: c }];
+  const scene = { width, height, tile, worldWidth, worldHeight, offsetX, offsetY, pixelWidth, pixelHeight };
+  if (!actors.length) return { ...scene, figures: [] };
   const selected = actors.find(a => a.id === actorId) ?? actors[0];
   const figures = actors.map(actor => {
     const focused = actor === selected;
     const frame = poses?.get(actor.id) ?? (focused ? pose : null);
     const character = actor.character;
-    const { x, y } = actors.length === 1 ? c : character;
+    const { x, y } = character;
     const position = frame ?? { x, y };
     const scale = pikarinScale(actor.ageTicks, actor.traits?.appearance?.size);
     const point = { x: (position.x + 0.5) * tile, y: (position.y + 0.8) * tile };
@@ -391,7 +359,7 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
   const walking = figures.filter(f => f.axis);
   if (walking.length) passFigures(walking, figures.filter(f => !f.axis), worldWidth, worldHeight, last);
   for (const [index, figure] of figures.entries()) {
-    const { point, scale, position } = figure;
+    const { point, position } = figure;
     const character = actors[index].character;
     const from = last?.get(figure.id);
     const x = (position.x + 0.5) * tile, y = point.y;
@@ -404,27 +372,10 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
       figure.shiftY = from.shiftY;
     } else if (figure !== child) walkShift(figure, from, tile, dt);
     figure.shift = clamp(figure.shift, -x, worldWidth - x);
-    if (figure.shiftY) {
-      // 上端を歩く大柄な子が、すれ違いで頭を余白の外に出さないようにする。
-      const top = Math.max(0, Math.ceil((PIKARIN_ANCHOR.y + 1) * scale - offsetY));
-      figure.shiftY = clamp(figure.shiftY, top - y, worldHeight - y);
-    }
-    figure.depth = position.y + 0.8 + figure.shiftY / tile;
+    figure.shiftY = clamp(figure.shiftY, -y, worldHeight - y);
     point.x = Math.round(x + figure.shift);
     point.y = Math.round(y + figure.shiftY);
-    const fire = figure.intent === 'warmByFire' ? world.campfire : figure.intent === 'lightFire' ? character.fireTarget : null;
-    if (fire || from?.fireX || from?.fireY) {
-      makeRoomForFire(figure, fire, character.target, from, scene, dt);
-    }
-    const drop = !figure.pose?.moving && isWarming(world, character) ? SEATED_DROP : 0;
-    if (drop) figure.seated = true;
-    figure.bounds = { left: point.x + offsetX - PIKARIN_ANCHOR.x * scale,
-      top: point.y + offsetY - (PIKARIN_ANCHOR.y + 1 - drop) * scale,
-      width: PIKARIN_SIZE * scale, height: (PIKARIN_SIZE + 2 - drop) * scale };
-    if (figure.focused) {
-      scene.characterPoint = point;
-      scene.characterBounds = figure.bounds;
-    }
+    if (!figure.pose?.moving && isWarming(world, character)) figure.seated = true;
   }
   const waves = figures.length > 1 && greetings(world);
   const sunbaths = figures.length > 1 && familySunbaths(world);
@@ -452,90 +403,56 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
   const partner = partnerId != null && figures.find(f => f.id === partnerId);
   let pairCenter;
   if (partner && !partner.pose?.moving && !focus.pose?.moving) {
-    if (neighbor) {
-      scene.dreamNeighborId = neighbor.id;
-      scene.pairWidth = Math.max(DREAM_WIDTH + PIKARIN_SIZE / 2, Math.abs(partner.point.x - focus.point.x)
-        + Math.max(partner.bounds.width, focus.bounds.width)) + 2;
-    }
+    if (neighbor) scene.dreamNeighborId = neighbor.id;
     if (flower) scene.sharedFlower = flower;
   }
   if (partner && (focus.familySunbath || focus.approach)) {
-    // 両端を二人の実寸で囲む。近づく間は見切れる分だけ寄せ、到着してから倍率を合わせる。
-    const a = focus.bounds, b = partner.bounds;
-    const left = Math.min(a.left, b.left), right = Math.max(a.left + a.width, b.left + b.width);
-    if (focus.familySunbath || focus.approach.lift) scene.pairWidth = right - left + 2;
-    pairCenter = (left + right) / 2 - offsetX;
+    const a = focus.point.x, b = partner.point.x;
+    const ra = AVOIDANCE_SCALE * focus.scale, rb = AVOIDANCE_SCALE * partner.scale;
+    pairCenter = (Math.min(a - ra, b - rb) + Math.max(a + ra, b + rb)) / 2;
   }
   // すれ違いの歩幅とは独立に、二人の中間に寄り、休憩後は元の追従に戻る。
   const together = partner && (scene.sharedFlower || scene.dreamNeighborId || meeting);
-  if (together || previous?.partnerShift || previous?.dreamLift) {
+  if (together || previous?.partnerShift) {
     const slide = dt * CAMERA_SPEED;
     const goal = together ? (pairCenter ?? (partner.point.x + focus.point.x) / 2) - focus.point.x : 0;
     const following = previous?.figures?.some(f => f.focused && f.id === selected.id);
     const ease = (target, last = 0) => following && elapsed >= 0 ? clamp(target, last - slide, last + slide) : target;
     scene.partnerShift = ease(goal, previous?.partnerShift);
-    if (scene.dreamNeighborId || previous?.dreamLift) {
-      const cloud = scene.dreamNeighborId && dreamPlacement(figures, scene.dreamNeighborId,
-        { left: 0, top: 0, right: pixelWidth, bottom: pixelHeight });
-      const lift = cloud && cloud.y < focus.bounds.top ? DREAM_HEIGHT / 2 : -DREAM_HEIGHT / 2;
-      scene.dreamLift = ease(cloud ? lift : 0, previous?.dreamLift);
-    }
   }
-  if (world.characters) scene.figures = figures.sort((a, b) => a.depth - b.depth
-    || Number(a.focused) - Number(b.focused) || a.id - b.id);
+  scene.figures = figures;
   return scene;
 }
 
-/** CSS配置を同じframeのCanvas座標へ戻す。端の部分画素は丸めない。 */
+// 北を上にした全景を、操作パネルと凡例の間に収める。
 export function gardenSceneViewport(layout, viewportWidth, viewportHeight, camera = {}) {
   if (!Number.isFinite(viewportWidth) || !Number.isFinite(viewportHeight)
     || viewportWidth <= 0 || viewportHeight <= 0) return null;
   const width = Math.max(1, viewportWidth - (camera.right ?? 0));
   const height = Math.max(1, viewportHeight);
-  const target = camera.center ? {
-    left: layout.offsetX + (camera.center.x + 0.5) * layout.tile,
-    top: layout.offsetY + (camera.center.y + 0.5) * layout.tile,
-    width: 0, height: 0,
-  } : layout.characterBounds;
-  const lift = !camera.center && layout.dreamLift;
-  const placement = gardenViewport(layout.pixelWidth, layout.pixelHeight, width, height,
-    lift && target ? { ...target, top: target.top - lift } : target,
-    { width: camera.watch ? layout.pixelWidth : layout.viewWidth,
-      height: camera.watch ? layout.pixelHeight : layout.viewHeight, pairWidth: !camera.center && layout.pairWidth,
-      pairHeight: 2 * (PIKARIN_SIZE + DREAM_HEIGHT) },
-    camera.center ? 0 : layout.partnerShift);
-  if (camera.overview) {
-    const space = Math.max(1, height - 200);
-    const bounds = camera.mapBounds;
-    // 群れは上端の子の頭にも印が付く。花の地図だけ樹冠用余白を案内に使える。
-    const margin = camera.layer === 'groups' ? 0 : layout.offsetY;
-    let fit = Math.min((width - 12) / layout.pixelWidth, space / layout.pixelHeight);
-    let top = 0;
-    if (bounds) {
-      // 左右の案内の間とその下のうち、庭を広く置ける方を使う。
-      const fitHeight = y => (bounds.bottom - y) / (layout.pixelHeight - margin);
-      const between = Math.min(bounds.gap / layout.pixelWidth, fitHeight(bounds.top));
-      const below = fitHeight(bounds.below);
-      top = between >= below ? bounds.top : bounds.below;
-      fit = Math.min(fit, Math.max(between, below));
-    }
-    const scale = Math.max(0.1, fit);
-    placement.width = layout.pixelWidth * scale;
-    placement.height = layout.pixelHeight * scale;
-    placement.left = Math.round((width - placement.width) / 2);
-    const centered = (height - placement.height) / 2;
-    placement.top = Math.round(bounds
-      ? clamp(centered, top - margin * scale, bounds.bottom - placement.height) : centered);
+  const placement = {};
+  const space = Math.max(1, height - 200);
+  const bounds = camera.mapBounds;
+  // 群れの地図では印のために上端の余白も残す。
+  const margin = camera.layer === 'groups' ? 0 : layout.offsetY;
+  let fit = Math.min((width - 12) / layout.pixelWidth, space / layout.pixelHeight);
+  let top = 0;
+  if (bounds) {
+    // 左右の案内の間とその下のうち、庭を広く置ける方を使う。
+    const fitHeight = y => (bounds.bottom - y) / (layout.pixelHeight - margin);
+    const between = Math.min(bounds.gap / layout.pixelWidth, fitHeight(bounds.top));
+    const below = fitHeight(bounds.below);
+    top = between >= below ? bounds.top : bounds.below;
+    fit = Math.min(fit, Math.max(between, below));
   }
-  if (camera.tour) panHighlight(camera.tour, placement, camera.elapsed ?? 0, camera.reduced);
-  const scale = placement.width / layout.pixelWidth;
-  const visibleBounds = {
-    left: clamp(-placement.left / scale, 0, layout.pixelWidth),
-    top: clamp(-placement.top / scale, 0, layout.pixelHeight),
-    right: clamp((viewportWidth - placement.left) / scale, 0, layout.pixelWidth),
-    bottom: clamp((viewportHeight - placement.top) / scale, 0, layout.pixelHeight),
-  };
-  return { placement, visibleBounds };
+  const scale = Math.max(0.1, fit);
+  placement.width = layout.pixelWidth * scale;
+  placement.height = layout.pixelHeight * scale;
+  placement.left = Math.round((width - placement.width) / 2);
+  const centered = (height - placement.height) / 2;
+  placement.top = Math.round(bounds
+    ? clamp(centered, top - margin * scale, bounds.bottom - placement.height) : centered);
+  return { placement };
 }
 
 /** CSSの実寸から描画中の庭へ戻す。地図外の余白は最寄りのマスへ丸めない。 */
@@ -546,9 +463,7 @@ export function gardenPoint(layout, rect, clientX, clientY) {
   const y = Math.floor((py - layout.offsetY) / layout.tile);
   const contains = bounds => bounds && px >= bounds.left && px < bounds.left + bounds.width
     && py >= bounds.top && py < bounds.top + bounds.height;
-  const hits = layout.figures?.filter(figure => contains(figure.bounds)).reverse();
-  const actor = hits ? hits.length > 0 : contains(layout.characterBounds);
+  const hits = layout.figures.filter(figure => contains(figure.bounds)).reverse();
   const tile = x >= 0 && x < layout.width && y >= 0 && y < layout.height ? { x, y } : null;
-  return { px: px - layout.offsetX, py: py - layout.offsetY, tile, actor,
-    ...(hits?.length ? { actorIds: hits.map(figure => figure.id) } : {}) };
+  return { tile, actorIds: hits.map(figure => figure.id) };
 }

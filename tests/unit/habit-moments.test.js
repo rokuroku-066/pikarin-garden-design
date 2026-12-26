@@ -52,18 +52,15 @@ for (const kind of HABIT_KINDS) {
   });
 }
 
-test('おじぎを覚えた花の色を保つ。色の情報がない株では色を作らない', () => {
-  for (const hasColor of [true, false]) {
-    const world = createWorld(), [actor] = world.characters;
-    const flower = world.flowers[0];
-    if (hasColor) flower.heritage.color = '#ff9588';
-    else delete flower.heritage;
-    const { threshold } = habitStyle(world, 'bow');
-    for (let i = 0; i < threshold; i++) practice(world, 'bow', 50);
-    const moment = learnedMoments(actor).bow;
-    world.flowers[0] = { ...flower, id: world.nextFlowerId++, heritage: { color: '#9ddfff' } };
-    assert.equal(moment.color, hasColor ? '#ff9588' : undefined);
-    assert.ok(validHabitMoment(world, actor, 'bow', moment, threshold));
-    assert.equal(validHabitMoment(world, actor, 'bow', { ...moment, color: 'pink' }, threshold), false);
-  }
+test('おじぎを覚えた花の色を株が入れ替わっても保つ', () => {
+  const world = createWorld(), [actor] = world.characters;
+  const flower = world.flowers[0];
+  flower.heritage.color = '#ff9588';
+  const { threshold } = habitStyle(world, 'bow');
+  for (let i = 0; i < threshold; i++) practice(world, 'bow', 50);
+  const moment = learnedMoments(actor).bow;
+  world.flowers[0] = { ...flower, id: world.nextFlowerId++, heritage: { ...flower.heritage, color: '#9ddfff' } };
+  assert.equal(moment.color, '#ff9588');
+  assert.ok(validHabitMoment(world, actor, 'bow', moment, threshold));
+  assert.equal(validHabitMoment(world, actor, 'bow', { ...moment, color: 'pink' }, threshold), false);
 });

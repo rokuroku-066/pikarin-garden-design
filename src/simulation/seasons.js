@@ -69,7 +69,7 @@ export function growLandmark(world, tree, tile, assimilation, room) {
 }
 
 function canJoinWave({ flower, quality, warmth }, light) {
-  const period = flower.heritage?.bloomTime;
+  const period = flower.heritage.bloomTime;
   if (flower.phase !== 'bud' || flower.progress < .65 || flower.vitality < .2
     || flower.reserve <= 0 || quality < .2 || warmth <= .35) return false;
   return period === 'night' ? !light : light > .2;

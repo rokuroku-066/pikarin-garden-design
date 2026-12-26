@@ -277,7 +277,7 @@ test('紹介中のカエルを隠す見張り台だけを外し、跳躍後や�
 test('種と落ちた実はマス内に散らし、順序を入れ替えても同じ位置を選べる', () => {
   const world = createWorld(), grove = createGrove(new THREE.Scene());
   const camera = mapCamera(gardenSceneLayout(world));
-  const seeds = [{ x: 2, y: 3 }, { x: 3, y: 3, heritage: { family: 52 }, fruit: true },
+  const seeds = [{ x: 2, y: 3, heritage: { family: 0 } }, { x: 3, y: 3, heritage: { family: 52 }, fruit: true },
     { x: 4, y: 3, heritage: { family: 52 } }];
   function draw(seeds) {
     const targets = [];

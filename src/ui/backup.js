@@ -1,5 +1,4 @@
 import { HEIGHT, SAVE_VERSION, SIMULATION_VERSION, WIDTH } from '../core/config.js';
-import { createRenderer } from '../rendering/renderer.js';
 
 export function download(blob, name) {
   const link = document.createElement('a');
@@ -59,28 +58,17 @@ export function manageGarden(session, loaded) {
 
 export const PHOTO_LABEL_HEIGHT = 26;
 
-let photoRenderer;
-export function setPhotoRenderer(render) {
-  photoRenderer = render;
-}
-
-// 季節の一枚と見比べ用の現在の庭を、カメラや操作パネルに関係なく同じ倍率で描く。
-export function gardenPhoto(world) {
-  if (photoRenderer) {
-    try { return photoRenderer(world); }
-    catch (error) { console.warn('立体の写真を撮れないため平面で記録します。', error); }
-  }
-  const canvas = document.createElement('canvas');
-  createRenderer(canvas).render(world, 0);
-  return canvas;
-}
-
-export function createPhotographer(session, notify) {
+export function createPhotographer(session, notify, photo) {
   let stopped = false;
   return function capture(world, entry) {
     if (!entry.photoId || stopped || session.readOnly) return;
-    // 写真を撮らない時間に、全景と合成用Canvas、地形データを保持しない。
-    let canvas = gardenPhoto(world);
+    let canvas;
+    try {
+      canvas = photo(world);
+    } catch {
+      notify('庭を撮影できませんでした。庭の保存は続けます。');
+      return;
+    }
     if (entry.type === 'season') {
       const garden = canvas;
       canvas = document.createElement('canvas');
@@ -96,7 +84,8 @@ export function createPhotographer(session, notify) {
       ctx.fillText(entry.text, 10, canvas.height - 9);
     }
     canvas.toBlob(async blob => {
-      if (stopped || !blob) return;
+      if (stopped) return;
+      if (!blob) return notify('庭の写真を作成できませんでした。');
       try {
         const result = await session.savePhoto(entry.photoId, blob);
         if (result.ok) return;

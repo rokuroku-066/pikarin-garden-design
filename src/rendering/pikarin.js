@@ -1,446 +1,111 @@
-import { EXPRESSIONS, drawExpressionLight, drawFace } from './expressions.js';
-import { COAT_TONES, coatTone, drawCheeks, paintCheeks } from './coat.js';
-import { drawFlowerLight } from './flower-glow.js';
-import { drawSleepPose, paintSleepPoses, paintSleepCheeks, SLEEP_SHEET_HEIGHT } from './sleep-pose.js';
-import { drawPettingBody, drawPettingHands, paintPettingParts, PETTING_SHEET_HEIGHT } from './petting.js';
-import { paintSeatedPoses, SEATED_DROP, SEATED_SHEET_HEIGHT } from './seated-pose.js';
-import { TICKS_PER_DAY } from '../core/config.js';
+import { ADULT_AGE } from '../simulation/actors.js';
+import { mixColor } from '../core/color.js';
+import { coatTone, CHEEK_COLORS } from './coat.js';
+import { oval } from './illustration.js';
 
 export const BODY_HEIGHT = 40;
-export const GROWTH_TICKS = 2 * TICKS_PER_DAY;
-export function pikarinScale(ageTicks = GROWTH_TICKS, size = 'medium') {
+
+export function pikarinScale(ageTicks = ADULT_AGE, size = 'medium') {
   const height = size === 'small' ? 37 : size === 'large' ? 43 : BODY_HEIGHT;
-  const growth = Math.min(1, 0.55 + ageTicks / GROWTH_TICKS * 0.45);
+  const growth = Math.min(1, 0.55 + ageTicks / ADULT_AGE * 0.45);
   return growth * (height / BODY_HEIGHT);
 }
 
-// 指定された基本三面原稿の実測範囲。画像幅の等分ではなく、不透明な輪郭から測定。
-export const PIKARIN_SIZE = 44;
-export const PIKARIN_ANCHOR = Object.freeze({ x: 22, y: 42 });
-export const PIKARIN_SOURCE_URL = new URL('../../assets/pikarin/pikarin_base_views.png', import.meta.url).href;
-export const PIKARIN_VIEWS = Object.freeze({
-  front: Object.freeze({ x: 80, y: 85, width: 570, height: 563 }),
-  right: Object.freeze({ x: 830, y: 85, width: 500, height: 563 }),
-  back: Object.freeze({ x: 1521, y: 85, width: 569, height: 563 }),
-});
-
-const WORK_LEAN = Object.freeze([0, 1, 2, 2, 1, 0]);
-const BUILD_BUNDLE_Y = Object.freeze([28, 30, 33, 35, 37, 39]);
-const NEST_SWEEP = Object.freeze([0, -1, -2, 2, 1, 0]);
-const CHOP_BOB = Object.freeze([0, 0, 1, 1, 0, 0]);
-const VIEW_ROW = { front: 0, right: 1, back: 2 };
-const SLEEP_BASE_Y = PIKARIN_SIZE * 3;
-const PETTING_BASE_Y = SLEEP_BASE_Y + SLEEP_SHEET_HEIGHT;
-const SEATED_BASE_Y = PETTING_BASE_Y + PETTING_SHEET_HEIGHT;
-const FACE = { x: 5, y: 12, width: 34, height: 14 };
-const CHEEKS_Y = FACE.height * 2;
-let bodies, faces, loading;
-
-function sheet(width, height) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.imageSmoothingEnabled = false;
-  return ctx;
+export function portraitScale(actor, tick) {
+  const age = actor.origin === 'birth' ? tick - actor.bornTick : undefined;
+  return pikarinScale(age, actor.traits.appearance.size);
 }
 
-// 普段の顔も含めて原稿を向きごとに一度だけ縮小する。
-function prepareBody(ctx, source, crop, facing, row) {
-  const size = PIKARIN_SIZE;
-  const bounds = PIKARIN_VIEWS[facing];
-  const width = Math.round(bounds.width * BODY_HEIGHT / bounds.height);
-  const top = row * size;
-  // 原稿の端数を含む縮小で目や輪郭の参照画素がずれないよう、原点を切り出し位置にそろえる。
-  crop.clearRect(0, 0, bounds.width, bounds.height);
-  crop.drawImage(source, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
-  ctx.drawImage(crop.canvas, 0, 0, bounds.width, bounds.height,
-    Math.floor((size - width) / 2), top + 2, width, BODY_HEIGHT);
-}
-
-// 左端の一列に並べた立ち姿と寝姿の透明度を確定し、同じ配色で9色に展開する。
-function prepareColors(ctx) {
-  const image = ctx.getImageData(0, 0, PIKARIN_SIZE, ctx.canvas.height);
-  const pixels = image.data;
-  for (let p = 3; p < pixels.length; p += 4) pixels[p] = pixels[p] < 128 ? 0 : 255;
-  const base = pixels.slice();
-  const original = coatTone();
-  for (const tone of COAT_TONES) {
-    for (let p = 0; p < base.length; p += 4) {
-      // 頬の橙や目の白を除き、原稿の陰影を残して黄色だけをずらす。
-      if (base[p] < 210 || base[p + 1] < 211 || base[p + 2] > 220) continue;
-      pixels[p] = base[p] + tone.r - original.r;
-      pixels[p + 1] = base[p + 1] + tone.g - original.g;
-      pixels[p + 2] = base[p + 2] + tone.b - original.b;
-    }
-    ctx.putImageData(image, tone.index * PIKARIN_SIZE, 0);
-  }
-}
-
-// 体色と表情の全組み合わせを持たず、どの子にも同じ2枚を使う。
-function prepareSheets(source) {
-  const body = sheet(PIKARIN_SIZE * COAT_TONES.length, SEATED_BASE_Y + SEATED_SHEET_HEIGHT);
-  const face = sheet(FACE.width * EXPRESSIONS.length, CHEEKS_Y + 7);
-  paintCheeks(face, CHEEKS_Y);
-  const crop = sheet(PIKARIN_VIEWS.front.width, PIKARIN_VIEWS.front.height);
-  for (const [facing, row] of Object.entries(VIEW_ROW)) {
-    prepareBody(body, source, crop, facing, row);
-    if (facing === 'back') continue;
-    EXPRESSIONS.forEach((name, column) => {
-      face.setTransform(1, 0, 0, 1, column * FACE.width - FACE.x, row * FACE.height - FACE.y);
-      drawFace(face, facing, name);
-    });
-  }
-  crop.canvas.width = 0;
-  paintSleepPoses(body, SLEEP_BASE_Y);
-  paintPettingParts(body, PETTING_BASE_Y);
-  paintSeatedPoses(body, SEATED_BASE_Y);
-  prepareColors(body);
-  paintSleepCheeks(body, SLEEP_BASE_Y);
-  bodies = body.canvas;
-  faces = face.canvas;
-}
-
-function drawSprite(ctx, facing, expression, { hue = 0.5, appearance, petting, wave, familySunbath, hands, seated }, sleep) {
-  const row = VIEW_ROW[facing === 'left' ? 'right' : facing];
-  const color = coatTone(hue).index;
-  const size = PIKARIN_SIZE;
-  if (seated) {
-    ctx.drawImage(bodies, color * size, SEATED_BASE_Y + row * size, size, size, 0, 0, size, size);
-    ctx.translate(0, SEATED_DROP);
-    if (appearance) drawCheeks(ctx, faces, CHEEKS_Y, row, appearance.cheek);
-    return;
-  }
-  const arms = petting ?? wave ?? familySunbath ?? hands;
-  if (sleep) {
-    drawSleepPose(ctx, bodies, color * size, SLEEP_BASE_Y, row, sleep, appearance?.cheek);
-  } else if (arms?.lift || wave || familySunbath) drawPettingBody(ctx, bodies, color * size, PETTING_BASE_Y, wave);
-  else ctx.drawImage(bodies, color * size, row * size, size, size, 0, 0, size, size);
-  if (!sleep && appearance) drawCheeks(ctx, faces, CHEEKS_Y, row, appearance.cheek);
-  if (sleep || facing === 'back' || expression === 'normal') return;
-  const column = EXPRESSIONS.indexOf(expression);
-  if (column < 0) return;
-  // 差し替える部分だけを同じ体色で覆う。まばたきの口、咀嚼の目、得意顔の片目は原稿のまま。
-  const cover = (x, y, w, h) => ctx.drawImage(bodies, color * size + 20, row * size + 11, 1, 1, x, y, w, h);
-  if (facing === 'front') {
-    if (expression !== 'chew') {
-      if (expression !== 'proud') cover(11, 12, 7, 7);
-      cover(26, 12, 7, 7);
-    }
-    if (expression !== 'blink') cover(19, 16, 6, 8);
-  } else {
-    if (expression !== 'chew') cover(27, 12, 7, 7);
-    if (expression !== 'blink') {
-      cover(34, 18, 5, 5);
-      cover(34, 23, 4, 2);
-    }
-  }
-  const { x, y, width, height } = FACE;
-  ctx.drawImage(faces, column * width, row * height, width, height, x, y, width, height);
-  if (arms) drawPettingHands(ctx, bodies, color * size, PETTING_BASE_Y, arms, !!familySunbath);
-}
-
-/** 原稿を一度だけ読み、描画専用の小さなキャッシュを作る。保存データには入れない。 */
-export function loadPikarinSprites() {
-  if (loading) return loading;
-  loading = new Promise((resolve, reject) => {
-    const source = new Image();
-    source.onload = () => {
-      try {
-        if (source.naturalWidth !== 2172 || source.naturalHeight !== 724) {
-          throw new Error('ぴかりんの素材画像の寸法が変更されています。');
-        }
-        prepareSheets(source);
-        resolve();
-      } catch (error) { reject(error); }
-    };
-    source.onerror = () => reject(new Error('ぴかりんの素材画像を読み込めませんでした。'));
-    source.src = PIKARIN_SOURCE_URL;
-  });
-  return loading;
-}
-
-// 原稿の短い手の手元を支点に、同じ長さの柄を回す。表示用距離は世界へ保存しない。
-function drawAxe(ctx, ox, oy, facing, stage, targetReach) {
-  const reach = Math.round(targetReach);
-  const impactAngle = Math.atan2(6, reach);
-  const angle = [-65 * Math.PI / 180, -88 * Math.PI / 180, -16 * Math.PI / 180,
-    impactAngle, impactAngle + 2 * Math.PI / 180, -8 * Math.PI / 180][stage];
-  const ux = Math.cos(angle), uy = Math.sin(angle);
-  const gripX = 18, gripY = 31;
-  const handleLength = Math.hypot(reach, 6);
-  const headX = gripX + Math.round(ux * handleLength), headY = gripY + Math.round(uy * handleLength);
-  const pixel = (x, y, width = 1, height = 1) => ctx.fillRect(
-    ox + (facing === 'left' ? PIKARIN_SIZE - x - width : x), oy + y, width, height);
-  const steps = Math.max(Math.abs(headX - gripX), Math.abs(headY - gripY));
-  ctx.fillStyle = '#74543b';
-  for (let i = 0; i <= steps; i++) {
-    pixel(Math.round(gripX + (headX - gripX) * i / steps), Math.round(gripY + (headY - gripY) * i / steps), 2, 2);
-  }
-  ctx.fillStyle = '#c49b62';
-  for (let i = 0; i < steps; i++) {
-    pixel(Math.round(gripX + (headX - gripX) * i / steps), Math.round(gripY + (headY - gripY) * i / steps));
-  }
-  // 柄とともに刃も回す。逆変換した小さな格子を塗り、Canvasの回転・補間を使わない。
-  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
-    const u = x * ux + y * uy, v = -x * uy + y * ux;
-    if (u < -1.5 || u > 2.5 || Math.abs(v) > (u > 0.5 ? 2.5 : 1.5)) continue;
-    ctx.fillStyle = u > 1.5 ? '#e4e8d8' : u > -0.5 && Math.abs(v) < 1.5 ? '#a9b9ae' : '#4f5951';
-    pixel(headX + x, headY + y);
-  }
-}
-
-// 保存した開始tickから一度だけ動かす。枕は寝床の左、実は既存の手元が基準。
-function habitPose({ habit, habitTicks: tick, doubleHabit }, facing) {
-  if (!habit || !Number.isInteger(tick) || tick < 0 || tick >= 8) return null;
-  const depth = (doubleHabit ? [0, 3, 2, 0, 0, 3, 2, 0] : [0, 1, 2, 3, 3, 2, 1, 0])[tick];
-  if (habit === 'fruit') return { bob: 0, lift: depth, face: 'gaze' };
-  if (habit === 'pillow') {
-    const handLift = (doubleHabit ? [2, 0, 1, 2, 2, 0, 1, 0] : [0, 1, 2, 0, 0, 1, 1, 0])[tick];
-    return { bob: 0, handLift, press: depth, pat: depth === 3 };
-  }
-  if (habit === 'bow') return {
-    bob: depth, lean: (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * depth,
-    face: depth >= 2 ? 'sleep' : 'normal',
-  };
-  return null;
-}
-
-// 姿勢と同じ山で光る。光の量や道具の位置は変えない。
-function habitSpark(ctx, gesture, { habit, habitLight }) {
-  if (!(habitLight > 0)) return;
-  const strength = (gesture.press ?? gesture.lift ?? gesture.bob) / 3;
-  if (!strength) return;
+function face(ctx, cheek, turn, closed, gaze) {
   ctx.save();
-  ctx.globalAlpha *= Math.sqrt(habitLight / 100) * strength;
+  ctx.translate(turn * 7.2, gaze ? 1.9 : 0);
+  ctx.scale(turn ? .79 : 1, 1);
   for (const side of [-1, 1]) {
-    const x = 22 + side * 20;
-    const y = (habit === 'pillow' ? 33 : 27) - Math.round(strength * 4) + side;
-    ctx.fillStyle = '#e59338';
-    ctx.fillRect(x - 2, y - 1, 5, 3);
-    ctx.fillRect(x - 1, y - 2, 3, 5);
-    ctx.fillStyle = '#fff5a5';
-    ctx.fillRect(x - 2, y, 5, 1);
-    ctx.fillRect(x, y - 3, 1, 7);
-    ctx.fillStyle = '#fffef4';
-    ctx.fillRect(x - 1, y, 3, 1);
-    ctx.fillRect(x, y - 1, 1, 3);
-  }
-  ctx.restore();
-}
-
-function emotionBob(emotion, time) {
-  switch (emotion) {
-    case 'shy': return Math.round(1 + Math.sin(time / 240));
-    case 'joy': return [0, -1, -2, -1][Math.floor(time / 180) % 4];
-    case 'sad': case 'sleepy': return 1;
-    case 'proud': case 'surprise': return -1;
-    default: return 0;
-  }
-}
-
-// 茶色の粒は毛の輪郭に留め、綿毛の先だけが歩調に合わせて揺れる。
-function drawTravellingSeed(ctx, time) {
-  const x = Math.floor(time / 220) % 2 ? 5 : 6;
-  ctx.save();
-  ctx.translate(2, -3);
-  ctx.fillStyle = '#664636';
-  ctx.fillRect(7, 11, 4, 3);
-  ctx.fillRect(8, 10, 2, 5);
-  ctx.fillStyle = '#e0a54f';
-  ctx.fillRect(8, 11, 2, 2);
-  ctx.fillStyle = '#937441';
-  ctx.fillRect(x, 8, 2, 2);
-  ctx.fillRect(7, 10, 1, 1);
-  ctx.fillStyle = '#f5dba5';
-  ctx.fillRect(x - 3, 7, 7, 2);
-  ctx.fillStyle = '#fffce3';
-  ctx.fillRect(x - 4, 5, 2, 3);
-  ctx.fillRect(x - 1, 4, 2, 4);
-  ctx.fillRect(x + 2, 5, 2, 3);
-  ctx.fillRect(x - 1, 8, 3, 1);
-  ctx.restore();
-}
-
-/** x,yは足元。向きに専用の輪郭を使い、全方向の足元・縮尺をそろえる。 */
-export function drawPikarin(ctx, x, y, options = {}) {
-  if (!ctx || !bodies) return;
-  const requestedAction = String(options.action ?? 'idle');
-  const moving = options.moving ?? ['walk', 'carry'].includes(requestedAction);
-  const action = moving && ['gather', 'build', 'chop', 'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit'].includes(requestedAction)
-    ? (options.carrying ? 'carry' : 'walk') : requestedAction;
-  const time = Number.isFinite(options.visualTime) ? options.visualTime : 0;
-  const sleeping = action === 'sleep' && !moving;
-  const facing = ['back', 'left', 'right'].includes(options.facing) ? options.facing : 'front';
-  const sunlight = !moving && action === 'sunbathe' ? options.sunbath : null;
-  const receiving = sunlight && !options.familySunbath && Math.floor(time / 1100) % 6 < 2;
-  const stroked = options.interaction === 'pet';
-  const petting = options.petting;
-  const material = ['leaf', 'twig'].includes(options.carrying) ? options.carrying : null;
-  const collecting = action === 'gather'
-    || (!moving && ['pick', 'plant', 'pack', 'return'].includes(options.socialTask));
-  const picking = !moving && action === 'gather' && options.gatheringPlant === true;
-  // 移転先を手ぶらで整える姿勢もbuildを共用する。実材料の組み込みだけを24tickへ合わせる。
-  const building = (action === 'build' || action === 'lightFire') && material !== null;
-  const tending = action === 'nestWork';
-  const caching = action === 'storeFruit' || action === 'retrieveFruit' || action === 'stockForage';
-  const sweeping = tending && ['align', 'decor', 'reclaim', 'mat'].includes(options.nestTask);
-  const chopping = action === 'chop' && ['left', 'right'].includes(facing) && Number.isFinite(options.cutReach);
-  const progressing = collecting || building || chopping || tending || caching;
-  const gesture = progressing || moving ? null : habitPose(options, facing);
-  const emotion = sleeping || options.seated || progressing || action === 'eat' || action === 'shake' ? null : options.emotion;
-  const familyFace = options.familySunbath && (options.familySunbath.lift > 0.5 ? 'grin' : 'gaze');
-  const expression = sleeping ? 'sleep' : petting?.smile || options.wave || options.hands?.kind === 'cheer'
-    ? 'grin' : familyFace ?? gesture?.face ?? emotion ?? (
-    stroked || receiving || action === 'shake' || time % 4700 > 4520 ? 'blink'
-      : action === 'eat' && Math.floor(time / 300) % 2 === 0 ? 'chew' : 'normal');
-  // 作業の進み方は保存済みtickだけから導き、描画時刻では繰り返さない。
-  const actionTicks = Number.isInteger(options.actionTicks) && options.actionTicks >= 0 ? options.actionTicks : 0;
-  const workStage = chopping ? Math.floor(actionTicks % 12 / 2)
-    : Math.min(5, Math.floor(actionTicks / (collecting || caching ? 2 : 4)));
-  // 植物の採葉では地面へかがまず、既存の全身を対象へ寄せて少し持ち上げる。
-  const workLean = chopping ? CHOP_BOB[workStage] : WORK_LEAN[workStage];
-  const workBob = picking ? -workLean : workLean;
-  const working = action === 'gather' || action === 'build';
-  const inspecting = action === 'inspect';
-  const hop = !sleeping && !moving && !progressing && emotion !== 'shy'
-    && ['pet', 'call', 'gift', 'sprout'].includes(options.interaction);
-  const stride = options.bounce ?? (Math.floor(time / 220) % 2 === 0 ? 1 : 0);
-  const bob = petting || options.seated ? 0 : gesture ? gesture.bob : moving ? -stride
-    : hop ? -Math.round(4 * Math.sin(Math.PI * Math.min(4, options.responseTicks ?? 0) / 4))
-    : progressing ? workBob
-    : emotion ? emotionBob(emotion, time)
-    : working ? [0, 1, 2, 1][Math.floor(time / 240) % 4]
-    : inspecting ? (Math.floor(time / 900) % 2 ? 2 : 1) : receiving ? -1 : 0;
-  const lean = petting ? 0 : action === 'shake' ? Math.round(Math.sin(time / 65))
-    : sweeping ? NEST_SWEEP[workStage] * (facing === 'left' ? -1 : 1)
-    : progressing ? (facing === 'left' ? -1 : facing === 'right' ? 1 : 0) * workLean
-    : inspecting && options.inspectKind !== 'nest' ? Math.round(Math.sin(time / 1200)) : 0;
-  const ox = Math.round(x) - PIKARIN_ANCHOR.x + (gesture?.lean ?? lean);
-  const oy = Math.round(y) - PIKARIN_ANCHOR.y + bob;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.translate(ox + (facing === 'left' ? PIKARIN_SIZE : 0), oy);
-  if (facing === 'left') ctx.scale(-1, 1);
-  drawSprite(ctx, facing, expression, options, sleeping ? {
-    anchorY: PIKARIN_ANCHOR.y, time,
-    lift: gesture?.handLift, flipped: facing === 'left', stroked,
-  } : null);
-  if (gesture) habitSpark(ctx, gesture, options);
-  if (options.travellingSeed) drawTravellingSeed(ctx, time);
-  if (emotion && !petting) drawExpressionLight(ctx, emotion, time);
-  if (options.flowerGlow && !sleeping && !progressing && action !== 'eat') {
-    drawFlowerLight(ctx, options.flowerColor, options.flowerGlow, time, options.reunion);
-  }
-  if (gesture?.pat) {
-    ctx.fillStyle = '#fffab4';
-    ctx.fillRect(-2, 34, 2, 1);
-    ctx.fillRect(-3, 37, 2, 1);
-    ctx.fillRect(-1, 40, 1, 2);
-  }
-  ctx.restore();
-
-  if (chopping) drawAxe(ctx, ox, oy, facing, workStage, options.cutReach);
-
-  // 曇雨の光は水平に寄せ、最後は芯だけにする。雨の落下と暖色の縁で見分ける。
-  if (sunlight && sunlight.weather !== 'sunny') {
-    const weak = sunlight.strength < 0.25;
-    for (let i = 0; i < 2; i++) {
-      const phase = Math.floor((time + i * 1400) / 700) % 4;
-      const px = ox + (i ? 41 - phase : 2 + phase), py = oy + 5 + i * 2;
-      if (phase < 3) {
-        ctx.fillStyle = weak ? '#ae8748' : '#c89c50';
-        ctx.fillRect(px - 1, py, 3, 1);
-        ctx.fillRect(px, py - 1, 1, 3);
-      }
-      ctx.fillStyle = weak ? '#f2df92' : '#fff0b0';
-      ctx.fillRect(px, py, 1, 1);
+    if (!turn || side !== turn) {
+      const flush = ctx.createRadialGradient(side * 11, 1, 1, side * 11, 1, 4.6);
+      flush.addColorStop(0, cheek);
+      flush.addColorStop(1, cheek + '00');
+      oval(ctx, flush, side * 11, 1, 5, 4.6);
     }
-  }
-
-  if (options.seed || options.decoration) {
-    const fx = ox + (facing === 'left' ? 5 : facing === 'front' ? 22 : 36);
-    const fy = oy + 29 + (options.socialTask === 'plant' && !moving ? Math.min(actionTicks, 9) : 0);
-    if (options.seed) {
-      ctx.fillStyle = '#89683e';
-      ctx.fillRect(fx - 2, fy - 1, 5, 4);
-      ctx.fillStyle = '#f4d497';
-      ctx.fillRect(fx - 1, fy - 1, 3, 2);
+    const x = side * 6.4;
+    if (closed) {
+      ctx.beginPath();
+      ctx.moveTo(x - 2.4, -3);
+      ctx.quadraticCurveTo(x, -1.3, x + 2.4, -3);
+      ctx.strokeStyle = '#5f3923';
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
     } else {
-      ctx.fillStyle = '#58813a';
-      ctx.fillRect(fx, fy - 1, 1, 5);
-      ctx.fillStyle = options.decoration.color;
-      ctx.fillRect(fx - 3, fy - 4, 7, 3);
-      ctx.fillRect(fx - 1, fy - 6, 3, 7);
-      ctx.fillStyle = '#fff3a8';
-      ctx.fillRect(fx, fy - 3, 2, 2);
+      const y = gaze ? -2 : -3.3;
+      oval(ctx, '#291b1a', x, y, 2.5, 3.1);
+      oval(ctx, '#fff', x - .75, y - 1.1, .96);
+      oval(ctx, '#926748', x + .38, y + 1.65, 1, .6);
     }
   }
-  if (['play', 'invite'].includes(options.socialTask) || options.interaction === 'invite') {
-    const phase = time / 550;
-    const px = Math.round(ox + 22 + Math.sin(phase) * 22);
-    const py = Math.round(oy + 38 - Math.abs(Math.cos(phase)) * 6);
-    ctx.fillStyle = '#dfa949';
-    ctx.fillRect(px - 3, py - 1, 7, 3);
-    ctx.fillRect(px - 1, py - 3, 3, 7);
-    ctx.fillStyle = '#fff298';
-    ctx.fillRect(px - 2, py - 2, 5, 5);
-    ctx.fillStyle = '#fffdeb';
-    ctx.fillRect(px - 1, py - 1, 3, 3);
-  }
-  if (options.carrying === 'fruit' && facing !== 'back') {
-    const fx = ox + (facing === 'left' ? 5 : facing === 'right' ? 34 : 20);
-    const fy = oy + 28 + (action === 'storeFruit' ? Math.min(8, actionTicks) : 0) - (gesture?.lift ?? 0);
-    ctx.fillStyle = '#934c35';
-    ctx.fillRect(fx, fy + 1, 5, 3);
-    ctx.fillRect(fx + 1, fy, 3, 5);
-    ctx.fillStyle = '#ee7a43'; ctx.fillRect(fx + 1, fy + 1, 3, 3);
-    ctx.fillStyle = '#ffba58'; ctx.fillRect(fx + 1, fy + 1, 2, 2);
-    ctx.fillStyle = '#fff6c4'; ctx.fillRect(fx + 1, fy + 1, 1, 1);
-    ctx.fillStyle = '#46683e';
-    ctx.fillRect(fx + 2, fy - 1, 2, 1);
-    ctx.fillRect(fx + 3, fy - 2, 2, 1);
-  }
+  ctx.beginPath();
+  ctx.moveTo(-2.2, -1.15);
+  ctx.quadraticCurveTo(-.75, -.58, 0, -1.45);
+  ctx.quadraticCurveTo(.75, -.58, 2.2, -1.15);
+  ctx.bezierCurveTo(2.12, closed ? 1 : 5, -2.12, closed ? 1 : 5, -2.2, -1.15);
+  ctx.fillStyle = '#743b30';
+  ctx.fill();
+  if (!closed) oval(ctx, '#f6887c', 0, 1.83, 1.42, 1);
+  ctx.restore();
+}
 
-  // 手足は本体のまま。採集・組み込みは全身の小さな上下動と実際の材料で表す。
-  if (material === 'leaf' || material === 'twig') {
-    const fx = ox + (facing === 'left' ? 4 : facing === 'right' || facing === 'back' ? 34 : 20);
-    const fy = oy + (building ? BUILD_BUNDLE_Y[workStage] : action === 'gather' ? 31 : 28);
-    if (material === 'leaf') {
-      // 重なった葉の面を分け、軸の下端は従来のfy+4にそろえる。
-      ctx.fillStyle = '#66834d';
-      ctx.fillRect(fx - 1, fy + 1, 8, 2); ctx.fillRect(fx, fy + 3, 6, 1);
-      ctx.fillRect(fx + 4, fy, 2, 1);
-      ctx.fillStyle = '#a8b76b';
-      ctx.fillRect(fx + 1, fy - 1, 3, 1); ctx.fillRect(fx, fy, 4, 2);
-      ctx.fillRect(fx + 4, fy + 1, 2, 2); ctx.fillRect(fx + 3, fy + 2, 2, 2);
-      ctx.fillStyle = '#d0ca87';
-      ctx.fillRect(fx + 1, fy, 2, 1); ctx.fillRect(fx + 4, fy + 2, 1, 1);
-      ctx.fillStyle = '#776a43'; ctx.fillRect(fx + 1, fy + 3, 1, 2);
-    } else {
-      // 高さの違う短い軸を束ねる。下端は従来のfy+2を越えない。
-      ctx.fillStyle = '#785b3f';
-      ctx.fillRect(fx - 2, fy + 1, 10, 1); ctx.fillRect(fx - 1, fy + 2, 8, 1);
-      ctx.fillRect(fx, fy - 1, 6, 1); ctx.fillRect(fx + 4, fy, 3, 1);
-      ctx.fillRect(fx + 2, fy - 2, 1, 2); ctx.fillRect(fx + 6, fy - 2, 1, 2);
-      ctx.fillStyle = '#b89762';
-      ctx.fillRect(fx - 1, fy + 1, 6, 1); ctx.fillRect(fx + 1, fy - 1, 3, 1);
-      ctx.fillRect(fx + 5, fy, 2, 1);
+// 足元を固定し、日齢と体格を身長に反映する。しぐさの大きさは庭の姿勢と同じく0～1。
+export function drawPortrait(ctx, traits, x, y, scale = 1, options = {}) {
+  const { facing, habit, amount = 0, holding, seed } = options;
+  const turn = facing === 'right' ? 1 : facing === 'left' ? -1 : 0;
+  const asleep = habit === 'pillow';
+  const fruit = habit === 'fruit';
+  const bow = habit === 'bow' ? amount : 0;
+  const color = coatTone(traits.hue).color;
+  const shadow = mixColor(color, '#bb681e', .48);
+  const light = mixColor(color, '#fffffa', .48);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  for (const side of [-1, 1]) {
+    const foot = side * 7 - turn * 1.8;
+    oval(ctx, shadow, foot, -4.2, 4.55, 4.2);
+    oval(ctx, color, foot, -5.1, 4.25, 4);
+  }
+  const radius = asleep ? 13.1 : 18 - 2.1 * bow;
+  ctx.translate(turn * bow * 1.8, -radius - (asleep ? 1 : 4));
+  ctx.scale(1, radius / 18);
+  const coat = ctx.createRadialGradient(-6, -9, 1, 0, 0, 19);
+  coat.addColorStop(0, light);
+  coat.addColorStop(.64, color);
+  coat.addColorStop(1, shadow);
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.bezierCurveTo(-20, -18, -28, 18, 0, 18);
+  ctx.bezierCurveTo(28, 18, 20, -18, 0, -18);
+  ctx.fillStyle = coat;
+  ctx.fill();
+  face(ctx, CHEEK_COLORS[traits.appearance.cheek] ?? '#ffb870', turn, asleep || bow > .5,
+    fruit || holding || bow > 0);
+  if (seed) {
+    oval(ctx, '#86522b', -10, -10, 1.6, 2, -.58);
+    for (const angle of [-1.3, -.7, -.1]) {
+      oval(ctx, '#fffefa', -11 + Math.sin(angle) * 2, -11 - Math.cos(angle) * 2, .79, 2.7, angle);
     }
   }
-
-  if (action === 'shake' && Number.isFinite(options.wetness) && options.wetness > 0) {
-    const phase = (time % 720) / 720;
-    for (let i = 0; i < 4; i += 1) {
-      const side = i % 2 ? -1 : 1;
-      const dx = Math.round(x) + side * (19 + Math.floor(phase * 7));
-      const dy = Math.round(y) - 13 - Math.floor(i / 2) * 13 - Math.round(Math.sin(phase * Math.PI) * 4);
-      const sx = Math.max(0, Math.min(ctx.canvas.width - 2, dx));
-      const sy = Math.max(0, Math.min(ctx.canvas.height - 2, dy));
-      ctx.fillStyle = i % 2 ? '#c7e0de' : '#91bcc2';
-      ctx.fillRect(sx, sy, 1, 2);
-    }
+  const lift = fruit ? 2.8 * amount : 0;
+  for (const side of [-1, 1]) {
+    if (turn === side && !holding && !fruit && !asleep) continue;
+    const armX = holding || fruit ? 6 : asleep || turn ? 10 : 16;
+    const armY = asleep ? 10 - (side < 0 ? amount * 5 : 0) : holding || fruit ? 10 - lift : 7;
+    oval(ctx, shadow, armX * side, armY, 3.45, 4.8, side * -.55);
+    oval(ctx, color, armX * side, armY - .86, 3.25, 4.18, side * -.55);
   }
-  // 宝物を両手で包む間は、体の弾みと傾きを含む基準点を手元の描画にも使う。
-  if (options.hands?.kind === 'treasure') return { x: ox + PIKARIN_ANCHOR.x, y: oy + PIKARIN_ANCHOR.y };
+  if (fruit) {
+    oval(ctx, '#bd4325', 0, 10.4 - lift, 4.82);
+    oval(ctx, '#f87743', -.4, 9.8 - lift, 4.25);
+    oval(ctx, '#fff7b2', -2, 8.5 - lift, .98);
+    oval(ctx, '#649445', 2.9, 6.75 - lift, 2.4, 1.05, -.43);
+  }
+  ctx.restore();
 }

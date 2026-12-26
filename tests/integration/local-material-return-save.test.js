@@ -1,8 +1,9 @@
+import { nestStructure } from '../support/garden-traits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { tileAt } from '../../src/simulation/spatial.js';
-import { updateNestComfort } from '../../src/simulation/ecology.js';
+import { updateNestComfort } from '../../src/simulation/homes.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 import { memoryStorage, loadWorld, saveWorld } from '../support/memory-storage.js';
 
@@ -17,7 +18,7 @@ function gathering(kind = 'leaf') {
     twigs: 0, fertility: 0.3 });
   Object.assign(world.nest, { x: 10, y: 10, dampExposure: 0.71,
     leaves: kind === 'leaf' ? 0 : 1, twigs: kind === 'twig' ? 0 : 1, repairs: 0 });
-  world.abandonedNests = [{ x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
+  world.abandonedNests = [{ ...nestStructure(), x: 2, y: 2, leaves: 0.25, twigs: 0.43 }];
   world.stats.nestMoves = 1;
   if (kind !== 'leaf') {
     tileAt(world, 12, 10).twigs = 0.48;
