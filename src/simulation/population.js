@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY as DAY, ENVIRONMENT_INTERVAL, clamp } from '../core/config.js';
 import { hashString, nextRandom } from '../core/random.js';
-import { beginBirthAction, endBirthAction, observe, returnMaterial } from '../character/behavior.js';
+import { beginBirthAction, endBirthAction, observe, recordWake, returnMaterial } from '../character/behavior.js';
 import { BIRTH_TICKS, WATCH_TICKS, sleepOrBirth, validBirth } from '../character/birth.js';
 import { initializeSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
@@ -256,14 +256,18 @@ function advanceBirth(world, sources) {
       const members = world.characters.filter(actor => actor.groupId === group.id);
       const home = nursery(world, nest, members, foragingGrounds(world, sources), { reserved: birth.spot });
       if (home?.support) {
+        parents.forEach((parent, i) => {
+          if (birth.sleepTicks[i] !== null) recordWake(actorView(world, parent));
+        });
         birth.childId = join(world, group, parents, birth.spot).id;
         for (const parent of parents) beginBirthAction(actorView(world, parent), 'watchNewborn');
         return;
       }
     }
   }
+  // 誕生前に中断したときだけ、光を集める前の眠りを続ける。
   parents.forEach((parent, i) => {
-    if (parent) endBirthAction(actorView(world, parent), birth.sleepTicks[i]);
+    if (parent) endBirthAction(actorView(world, parent), watching ? null : birth.sleepTicks[i]);
   });
   delete world.population.birth;
 }

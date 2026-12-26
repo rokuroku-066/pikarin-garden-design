@@ -118,6 +118,10 @@ function start(world, intent, target, plannedPath) {
   return true;
 }
 
+export function recordWake(world) {
+  recordEventAt(world, 'wake', '眠りから目を覚ました。', world.character);
+}
+
 // 夜明けの短い親子の行動はその場で行い、進行は両親の更新後に一度だけ判定する。
 export function beginBirthAction(world, action) {
   const { character: c, personality, social, treasures } = world;
@@ -1010,7 +1014,7 @@ export function stepCharacter(world) {
       if (character.actionTicks === 1) recordEventAt(world, 'sleep', distance(character, world.nest) === 0
         ? '寝床で眠りはじめた。' : 'その場で眠りはじめた。', character);
       if (!readyToWake(world)) return;
-      recordEventAt(world, 'wake', '眠りから目を覚ました。', character);
+      recordWake(world);
       finish(character);
     } else if (character.intent === 'sunbathe') {
       const recharged = character.actionTicks >= 100

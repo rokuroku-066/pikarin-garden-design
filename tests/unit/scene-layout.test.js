@@ -4,6 +4,7 @@ import { WORLD_MARGIN, gardenPoint, gardenSceneLayout, gardenSceneViewport } fro
 import { mapLayout } from '../../src/rendering/three/camera.js';
 import { projectGarden } from '../support/projection.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
+import { tileAt } from '../../src/simulation/spatial.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
 
@@ -23,6 +24,19 @@ function walkingScene(config, tick) {
     stepWorld(w, Math.min(TICKS_PER_DAY, tick - w.tick));
   }
   return w;
+}
+
+// 前日までの行動に左右されないよう、すれ違う二人の経路を決めてから庭を進める。
+function walkingPair(config) {
+  const w = createWorld(config);
+  w.characters.push({ ...structuredClone(w.characters[0]), id: w.population.nextId++, origin: 'visitor' });
+  w.population.arrivals++;
+  return w;
+}
+
+function walk(c, intent, [x, y], steps) {
+  const path = steps.map(([x, y]) => ({ x, y }));
+  Object.assign(c, { x, y, action: 'walk', intent, path, target: path.at(-1), actionTicks: 0, moveCooldown: 2 });
 }
 
 function footDistance(last, next, tile) {
@@ -265,23 +279,32 @@ test('立ち止まった仲間をよける間も、コマ間隔と歩行速度�
 });
 
 test('並んで歩く途中で片方が曲がり、もう片方が止まっても弾かれない（REQ-58）', () => {
-  // 北へ並んで歩いた後、1号が観察に着き、2号は西へ曲がってから北へ進む。
-  const w = walkingScene({ climate: 'dry' }, 10374);
+  // 二人で西へ進み、1号が小花の観察に着いてから大柄な2号が北へ曲がる。
+  const w = walkingPair({ climate: 'dry' });
+  const [first, second] = w.characters;
+  second.traits.appearance.size = 'large';
+  Object.assign(w.flowers[0], { x: 10, y: 9, phase: 'bud' });
+  Object.assign(first.character, { inspectKind: 'flower', inspectFlowerId: w.flowers[0].id });
+  walk(first.character, 'inspect', [14, 9], [[13, 9]]);
+  walk(second.character, 'explore', [14, 10], [[13, 10], [12, 10], [12, 9], [12, 8],
+    [12, 7], [12, 6], [12, 5], [12, 4], [12, 3], [12, 2], [12, 1]]);
   const control = structuredClone(w);
   const motion = createGardenMotion();
   let scene;
   const elapsed = TICK_MS / 15;
-  while (w.tick < 10402) {
+  while (w.tick < 16) {
     stepWorld(w);
-    if (w.tick === 10389) {
+    if (w.tick === 3) {
       assert.equal(w.character.action, 'inspect');
       assert.equal(w.characters[1].character.action, 'walk');
+      assert.equal(second.character.facing, 'left');
     }
+    if (w.tick === 9) assert.equal(second.character.facing, 'back');
     for (let i = 0; i < 15; i++) {
       const poses = motion.sample(w, w.tick * TICK_MS + i * elapsed);
       const previous = scene;
       scene = gardenSceneLayout(w, { poses, previous, elapsed });
-      if (w.tick < 10386) continue;
+      if (!previous) continue;
       const [a, b] = byId(scene);
       assert(Math.hypot(a.x - b.x, a.y - b.y) >= 22, '曲がり角で二人の姿を残す');
       for (const f of scene.figures) {
@@ -347,12 +370,24 @@ test('寝床へ曲がって到着する間、眠っている子の足元を保�
 });
 
 test('仲間をよけて西へ歩き、南へ曲がって採集するときに行き過ぎて戻らない', () => {
-  const w = walkingScene({ climate: 'wet', speed: 2 }, 14749);
+  const w = walkingPair({ climate: 'wet', speed: 2 });
+  const child = w.characters[1];
+  child.ageTicks = 349;
+  Object.assign(child.character, { x: 9, y: 7, facing: 'left', target: { x: 9, y: 7 } });
+  tileAt(w, 7, 9).twigs = 1;
+  Object.assign(w.character, { materialKind: 'twig', facing: 'left' });
+  walk(w.character, 'gather', [10, 7], [[9, 7], [8, 7], [7, 7], [7, 8], [7, 9]]);
   const motion = createGardenMotion();
   const elapsed = TICK_MS / 5 / w.config.speed;
   let scene;
-  while (w.tick < 14770) {
+  while (w.tick < 21) {
     stepWorld(w);
+    // 1号が南に曲がったら、通り道にいた子も隣のマスまで追いかける。
+    if (w.tick === 12) {
+      assert.equal(w.character.facing, 'front');
+      assert.notEqual(scene.figures.find(f => f.focused).shiftY, 0, '西へ進む間に仲間をよけた');
+      walk(child.character, 'explore', [9, 7], [[8, 7], [8, 8], [8, 9]]);
+    }
     for (let i = 0; i < 5; i++) {
       const poses = motion.sample(w, (w.tick * 5 + i) * elapsed);
       const previous = scene;

@@ -30,7 +30,7 @@ export function readyToWake(world) {
   const sinceMorning = world.tick % TICKS_PER_DAY;
   const sleptBeforeMorning = c.actionTicks - sinceMorning;
   if (sleptBeforeMorning <= 0) return c.energy >= 96; // 今朝以降に始めた昼寝
-  // 朝に子へ体力を分けた親も、動けるだけ回復したらそれぞれの時刻に起きる。
+  // 通常の夜の眠りは、動けるだけ回復したらそれぞれの時刻に起きる。
   if (c.energy < 80) return false;
   const actor = world.actor ?? world.characters[0];
   // 朝の成長で、昨夜の眠りに必要な時間が変わらないようにする。

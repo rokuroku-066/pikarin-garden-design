@@ -6,7 +6,7 @@ import { distance } from '../../src/simulation/spatial.js';
 import { MAX_RESIDENTS } from '../../src/simulation/population.js';
 import { validateWorld } from '../../src/persistence/storage.js';
 
-// 目安は観察結果だけに使う。序盤の二年と、さらに世代を重ねた二年を分ける。
+// 序盤の二年と、その後の三年を分ける。旅の仲間が定住し直した庭でも次の家系の成長を追う。
 const year = DAYS_PER_SEASON * SEASONS.length;
 const outside = p => p.x >= INITIAL_WIDTH || p.y >= INITIAL_HEIGHT;
 const scenarios = [
@@ -30,7 +30,7 @@ for (const [climate, seed] of scenarios) {
     const picked = new Map();
     let peak = 0, firstSplit = null, firstGap = null;
     const lineages = new Map();
-    for (let day = 1; day <= 4 * year; day++) {
+    for (let day = 1; day <= 5 * year; day++) {
       const { births, arrivals } = w.population;
       const meals = w.stats.meals;
       const steps = w.stats.steps, outerSteps = visits();
