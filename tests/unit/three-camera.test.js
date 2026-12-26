@@ -223,8 +223,9 @@ test('実を採るときは幹の脇の陸に立ち、採取終了や木の消�
   }
 });
 
-test('採果の観察では成木も大樹も足元と主枝を映し、移動中と手動の視点では引かない', () => {
+test('採果の観察では距離を保ち、普通の成木は枝を見上げ、大樹はぴかりんを中心に映す', () => {
   const world = createWorld(), tree = world.trees[0];
+  tree.growth = 1;
   const { x, y } = tree;
   Object.assign(world.character, { x, y, previousX: x + 1, previousY: y,
     action: 'forage', intent: 'forage', target: { x, y }, path: [] });
@@ -233,32 +234,39 @@ test('採果の観察では成木も大樹も足元と主枝を映し、移動�
   const frame = { world, layout, residents, focus: subject.figure, reduced: true, time: 1 };
   const camera = createCamera();
   const watch = options => camera(frame, { watch: true, ...options }, 1280, 720);
-  const normal = watch({ yaw: 0 }).distance;
-  for (const giant of [0, 1]) {
-    Object.assign(tree, { growth: 1, giant });
+  frame.focus.pose = { moving: true };
+  const normal = watch();
+  const position = normal.camera.position.clone();
+  frame.focus.pose = null;
+  const heights = [];
+  for (const giant of [0, .5, 1]) {
+    tree.giant = giant;
     const before = structuredClone(world);
     const view = watch();
+    assert.equal(view.distance, normal.distance);
+    assert.equal(view.yaw, normal.yaw);
+    assert.equal(view.pitch, normal.pitch);
+    heights.push(view.camera.position.y);
     const foot = new THREE.Vector3(subject.x, 0, subject.z);
-    for (const p of [foot, ...branchTips(tree)]) {
+    for (const p of giant === 0 ? [foot, ...branchTips(tree)] : [foot]) {
       const pixel = p.project(view.camera);
       assert.ok(Math.abs(pixel.x) < .95 && Math.abs(pixel.y) < .95);
     }
-    assert.equal(view.distance > normal, giant > 0);
+    if (giant === 1) assert.deepEqual(view.camera.position, position);
     assert.deepEqual(world, before);
   }
-  assert.equal(watch({ yaw: .5 }).distance, normal);
-  frame.focus.pose = { moving: true };
-  assert.equal(watch().distance, normal);
-  frame.focus.pose = null;
+  assert.ok(heights[0] > heights[1] && heights[1] > heights[2]);
+  tree.giant = 0;
+  assert.equal(watch({ yaw: .5 }).camera.position.y, position.y);
   frame.reduced = false;
   frame.time++;
-  const picking = watch().distance;
+  const picking = watch().camera.position.y;
   subject.fruitTree = undefined;
   frame.time += .1;
-  const leaving = watch().distance;
-  assert.ok(normal < leaving && leaving < picking);
+  const leaving = watch().camera.position.y;
+  assert.ok(position.y < leaving && leaving < picking);
   frame.reduced = true;
-  assert.equal(watch().distance, normal);
+  assert.equal(watch().camera.position.y, position.y);
 });
 
 test('採果は入ってきた側に立ち、実を持って出発するまで足元と木を保つ', () => {

@@ -253,10 +253,8 @@ export function createCamera() {
       const tip = watchedFlower(frame.world, subject);
       let dx = 0, dz = 0;
       if (subject.fruitTree && !subject.figure.pose?.moving) {
-        // 実を見上げ、大樹では足元と主枝が一緒に収まる距離まで引く。
-        const factor = 1 + (subject.fruitTree.giant ?? 0);
-        aim = aim * factor + trunkLift(subject.fruitTree);
-        distance *= factor;
+        // 大樹に育つほど枝を追う量を減らし、幹のそばの顔と手元に寄ったまま映す。
+        aim += trunkLift(subject.fruitTree) * (1 - (subject.fruitTree.giant ?? 0));
       } else if (subject.seated) {
         // 向かい合う二人を横から、四方に広がった輪を斜めから映す。
         const c = subject.actor.character;
@@ -285,11 +283,10 @@ export function createCamera() {
         dx = THREE.MathUtils.lerp(glance.dx, dx, t);
         dz = THREE.MathUtils.lerp(glance.dz, dz, t);
         aim = THREE.MathUtils.lerp(glance.aim, aim, t);
-        distance = THREE.MathUtils.lerp(glance.distance, distance, t);
       }
       center.x += dx;
       center.z += dz;
-      glance = { actor: subject.actor, time: frame.time, yaw, pitch, dx, dz, aim, distance };
+      glance = { actor: subject.actor, time: frame.time, yaw, pitch, dx, dz, aim };
     } else glance = null;
     // 3マス先の株と手を同じ画角に入れ、顔も横から見える方向に回り込む。
     // 中断時は発光をすぐに止め、カメラの寄りだけを短く残す。
