@@ -355,6 +355,42 @@ test('寝床への直線上で子が歩き出しても、材料を運ぶ子が�
   }
 });
 
+test('横によけて立っていた子が同じ道を歩き出しても、追い越しから到着後まで間隔を残す', () => {
+  // 水辺で1号が2号の脇を通り、2号も同じ方へ歩き出す。隣の列には3号も来る。
+  for (const direction of [-1, 1]) {
+    const w = group([15, 12], [15 + direction, 12], [15, 11, 690]);
+    const motion = createGardenMotion(), elapsed = TICK_MS / 15;
+    const actors = w.characters.map(a => a.character);
+    const starts = [15, 180, 60];
+    const lengths = [6, 4, 4];
+    let scene = gardenSceneLayout(w), last;
+    for (const [i, f] of scene.figures.entries()) f.shift = [-13, 25, 13][i] * direction;
+    for (let i = 0; i <= 480; i++) {
+      w.tick = Math.floor(i / 15);
+      actors.forEach((c, j) => {
+        if (i === starts[j]) {
+          const steps = Array.from({ length: lengths[j] }, (_, n) => [c.x + direction * (n + 1), c.y]);
+          walk(c, 'explore', [c.x, c.y], steps);
+        }
+        if (c.path?.length && (i - starts[j]) % 45 === 0) c.x = c.path.shift().x;
+      });
+      const poses = motion.sample(w, i * elapsed);
+      scene = gardenSceneLayout(w, { poses, previous: scene, elapsed });
+      const residents = residentPositions(w, scene);
+      const [a, b] = residents;
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > .44 * (a.size + b.size));
+      if (last) for (const [j, r] of [a, b].entries()) {
+        const step = Math.hypot(r.x - last[j].x, r.z - last[j].z);
+        assert.ok(step <= 1 / 45 + 1e-8);
+        if (!r.figure.pose.moving && !last[j].figure.pose.moving) assert.equal(step, 0);
+      }
+      last = residents;
+    }
+    assert.ok(!last[0].figure.pose.moving && !last[1].figure.pose.moving);
+    assert.ok((last[0].x - last[1].x) * direction > 1);
+  }
+});
+
 test('仲間の隣で止まる最後の一歩で眠っている子を押さず、離れても引きずらない', () => {
   for (const action of ['sleep', 'inspect']) {
     const w = group([17, 14], [15, 14]);

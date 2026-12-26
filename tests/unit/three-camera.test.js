@@ -4,7 +4,7 @@ import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenPoint, gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, mapLayout, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
-import { flowerTip } from '../../src/rendering/three/grove.js';
+import { createGrove, flowerTip } from '../../src/rendering/three/grove.js';
 import { giftLight } from '../../src/rendering/three/light.js';
 import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
@@ -33,7 +33,39 @@ test('自動観察で来訪者と見守る子を映すときだけ、手前の�
   assert.equal(draw({}, { ...frame, watchedGuest: null }).pitch, normal.pitch);
   const moving = draw({}, { ...frame, reduced: false });
   assert.ok(moving.pitch > normal.pitch && moving.pitch < elevated.pitch);
+  const leaving = draw({}, { ...frame, reduced: false, watchedGuest: null });
+  assert.ok(leaving.pitch > normal.pitch && leaving.pitch < moving.pitch);
+  assert.equal(draw({ elapsed: 0 }, { ...frame, reduced: false, watchedGuest: null }).pitch, leaving.pitch);
   assert.equal(draw({}, { ...frame, residents: [child, { ...adult, x: 20 }] }).pitch, normal.pitch);
+});
+
+test('光分けを中断したときは光を消し、カメラだけ短く補間して戻す', () => {
+  const world = arriveToShareLight(flowerLightGarden(), 'left');
+  world.character.actionTicks = 12;
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0] };
+  const camera = createCamera();
+  const draw = (time, options) => camera({ ...frame, time, gift: giftLight(frame) },
+    { watch: true, ...options }, 1280, 720);
+  const close = draw(1);
+  world.weather = 'rain';
+  assert.equal(giftLight(frame), undefined);
+  const leaving = draw(1.016);
+  assert.equal(draw(1.016).distance, leaving.distance);
+  const settled = draw(2);
+  assert.ok(close.distance < leaving.distance && leaving.distance < settled.distance);
+  assert.ok(close.yaw > leaving.yaw && leaving.yaw > settled.yaw);
+  assert.ok(close.pitch < leaving.pitch && leaving.pitch < settled.pitch);
+  assert.ok(Math.abs(settled.distance - 7.7) < .001 && Math.abs(settled.yaw + .18) < .001);
+  for (const reduced of [false, true]) {
+    world.weather = 'sunny';
+    draw(3);
+    world.weather = 'rain';
+    frame.reduced = reduced;
+    const immediate = draw(3.016, reduced ? {} : { yaw: .5 });
+    assert.equal(immediate.distance, 7.7);
+    assert.equal(immediate.yaw, reduced ? -.18 : .5);
+  }
 });
 
 test('光分けの左右で手とつぼみが画角に入り、移動中・雨・対象の喪失・終了時は光源を消す', () => {
@@ -188,6 +220,54 @@ test('実を採るときは幹の脇の陸に立ち、採取終了や木の消�
     assert.ok(gap(returning[0]) > 0 && gap(returning[0]) < gap(picking[0]));
     const [rest] = residentPositions(world, layout, returning, 500);
     assert.deepEqual([rest.x, rest.z], [x + .5, y + .5]);
+  }
+});
+
+test('採果は入ってきた側に立ち、実を持って出発するまで足元と木を保つ', () => {
+  for (const [intent, dx, dz] of [['forage', -1, 0], ['stockForage', 1, 0], ['forage', 0, -1], ['stockForage', 0, 1]]) {
+    const world = createWorld(), c = world.character, { x, y } = c;
+    const tree = Object.assign(world.trees[0], { x, y, growth: 1, fruit: 2 });
+    Object.assign(c, { previousX: x + dx, previousY: y + dz, action: intent, intent, target: { x, y }, path: [] });
+    const grove = createGrove(new THREE.Scene()), camera = createCamera();
+    let layout, residents;
+    function draw(t, moving) {
+      const pose = { x: x + t * dx, y: y + t * dz, moving };
+      layout = gardenSceneLayout(world, { pose, previous: layout, elapsed: 16 });
+      residents = residentPositions(world, layout, residents, 16);
+      const [r] = residents;
+      assert.ok(Math.hypot(r.x - x - .5, r.z - y - .5) > .9, '足元が幹を横切らない');
+      const map = mapLayout(world, layout, {}).figures[0];
+      assert.equal(map.point.x, r.x * layout.tile);
+      assert.equal(map.point.y, r.z * layout.tile);
+      return new THREE.Vector2(r.x, r.z);
+    }
+    let last = draw(1, true);
+    for (let i = 1; i <= 45; i++) {
+      const next = draw(1 - i / 45, i < 45);
+      assert.ok(next.distanceTo(last) < .025);
+      last = next;
+    }
+    assert.equal(residents[0].fruitTree, tree);
+    assert.ok((last.x - x - .5) * dx + (last.y - y - .5) * dz > .7);
+    const next = { x: x - dx, y: y - dz };
+    Object.assign(c, { carrying: 'fruit', carryingFrom: { x, y }, action: 'walk',
+      intent: intent === 'forage' ? 'carry' : 'storeFruit', path: [next], target: next });
+    assert.deepEqual(draw(0, false), last);
+    assert.equal(residents[0].fruitTree, undefined);
+    const frame = { world, layout, residents, focus: layout.figures[0], targets: [] };
+    Object.assign(frame, camera(frame, { watch: true, yaw: Math.atan2(x + .5 - last.x, y + .5 - last.y) }, 1280, 720));
+    grove.update(frame);
+    assert.ok(frame.targets.some(t => t.tile.x === x && t.tile.y === y), '実を持っても木を消さない');
+    Object.assign(c, { ...next, previousX: x, previousY: y, path: [] });
+    const before = structuredClone(world);
+    for (let i = 0; i <= 45; i++) {
+      const leaving = draw(-i / 45, i < 45);
+      assert.ok(leaving.distanceTo(last) < .08);
+      last = leaving;
+    }
+    assert.deepEqual(last, new THREE.Vector2(next.x + .5, next.y + .5));
+    assert.deepEqual(world, before);
+    grove.dispose();
   }
 });
 

@@ -368,7 +368,8 @@ export function createGrove(scene) {
       // 隣のマスから手を伸ばしている採取先は残す。
       const harvesting = hide && nearby.some(r => {
         const c = r.actor?.character;
-        return r.fruitTree === tree || c?.action === 'gather' && c.gatherSource === 'tree' && c.gatherTarget?.id === tree.id;
+        return r.fruitTree === tree || r.departureTree === tree
+          || c?.action === 'gather' && c.gatherSource === 'tree' && c.gatherTarget?.id === tree.id;
       });
       if (setHidden(tree, hide && !harvesting)) changed = true;
     }

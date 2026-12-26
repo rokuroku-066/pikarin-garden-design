@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import { clamp, TICK_MS } from '../../core/config.js';
+import { clamp } from '../../core/config.js';
 import { AVOIDANCE_SCALE } from '../scene-layout.js';
 import { actorView } from '../../simulation/actors.js';
 import { isWalkable } from '../../simulation/spatial.js';
@@ -8,7 +8,7 @@ import { birthScene } from '../../character/birth.js';
 import { flowerTip } from './grove.js';
 
 // 光の玉には、生まれた子と同じ立ち位置の補正を使う。誕生後は歩く子の補間位置を追う。
-export function birthView({ world, residents, layout, reduced, time }, previous) {
+export function birthView({ world, residents, layout, reduced, fraction = 0 }) {
   const scene = world.population?.birth && birthScene(world, world.population.birth.parents[0]);
   if (!scene) return;
   const { parents, spot, elapsed, duration, childId } = scene;
@@ -21,28 +21,47 @@ export function birthView({ world, residents, layout, reduced, time }, previous)
   };
   if (!target || !adults.every(Boolean)) return;
   // 手の上げ下げと視点が同時に動くよう、tickの間を描画用の時計で補間する。
-  const since = previous?.tick === world.tick ? previous.since : time;
-  const fraction = clamp((time - since) * 1000 * world.config.speed / TICK_MS);
   const progress = reduced ? (gathering ? .8 : .26) : clamp((elapsed + fraction) / (duration - 1));
-  return { adults, target, gathering, progress, hands: [], tick: world.tick, since };
+  return { adults, target, gathering, progress, hands: [] };
 }
 
-// 雨宿りは幹の手前、実の採取は左右から足場を探す。眺める株が変わっても位置は保つ。
-function treeOffset(world, tree, figure, size, picking) {
-  const side = figure.shift < 0 ? -1 : 1;
+// 進入側の斜め前か後ろへ踏み出す。水辺で余地がなければ来た道側に立つ。
+function treeDirections(tree, entry, side) {
+  if (entry) {
+    const x = entry.x - tree.x, z = entry.y - tree.y;
+    if (Math.abs(x) + Math.abs(z) === 1) {
+      return x ? [[.75 * x, .66], [.75 * x, -.66], [x, 0]]
+        : [[side * .66, .75 * z], [-side * .66, .75 * z], [0, z]];
+    }
+  }
+  const angles = entry ? [[.98, -.2], [.46, .89], [.46, -.89]] : [[.46, .89], [.46, -.89]];
+  return angles.flatMap(([x, z]) => [[side * x, z], [-side * x, z]]);
+}
+
+function treeOffset(world, tree, figure, size, entry) {
   const room = size * .46 + .38 * tree.growth;
-  const approach = 1 - clamp(Math.hypot(figure.position.x - tree.x, figure.position.y - tree.y));
   let fallback;
-  const angles = picking ? [[.98, -.2], [.46, .89], [.46, -.89]] : [[.46, .89], [.46, -.89]];
-  for (const [across, forward] of angles) for (const dx of [side, -side]) {
-    const x = tree.x + .5 + figure.shift / AVOIDANCE_SCALE + dx * room * across;
+  for (const [across, forward] of treeDirections(tree, entry, figure.shift < 0 ? -1 : 1)) {
+    const x = tree.x + .5 + figure.shift / AVOIDANCE_SCALE + room * across;
     const z = tree.y + .5 + room * forward;
     if (!isWalkable(world, Math.floor(x), Math.floor(z))) continue;
-    const offset = { x: dx * room * across * approach, z: room * forward * approach };
+    const offset = { x: room * across, z: room * forward };
     fallback ??= offset;
     if (!world.flowers.some(f => Math.hypot(f.x + .5 - x, f.y + .5 - z) < size * .6)) return offset;
   }
   return fallback;
+}
+
+// 採取後も足を運ぶまではその場に残す。反対側へ出る一歩でも幹を横切らないよう弧を描く。
+function treeStep(tree, position, stance, leaving) {
+  const dx = position.x - tree.x, dz = position.y - tree.y;
+  const t = clamp(Math.hypot(dx, dz));
+  if (!leaving) return { x: stance.x * (1 - t), z: stance.z * (1 - t) };
+  const start = Math.atan2(stance.x, stance.z);
+  const turn = Math.atan2(dx, dz) - start;
+  const angle = start + Math.atan2(Math.sin(turn), Math.cos(turn)) * t;
+  const radius = THREE.MathUtils.lerp(Math.hypot(stance.x, stance.z), 1, t);
+  return { x: radius * Math.sin(angle) - dx, z: radius * Math.cos(angle) - dz };
 }
 
 export function residentPositions(world, layout, previous, elapsed) {
@@ -54,12 +73,17 @@ export function residentPositions(world, layout, previous, elapsed) {
     const actor = actors.get(figure.id);
     const c = actor.character;
     const picking = c.intent === 'forage' || c.intent === 'stockForage';
-    const tree = (picking || c.intent === 'shelter') && c.target && !c.path.length
-      ? world.trees.find(t => t.x === c.x && t.y === c.y) : undefined;
-    let offset = tree && treeOffset(world, tree, figure, size, picking);
+    const source = figure.fruitEntry && c.carryingFrom;
+    const atTree = (picking || c.intent === 'shelter') && c.target && !c.path.length;
+    const target = source || (atTree && c);
+    const tree = target ? world.trees.find(t => t.x === target.x && t.y === target.y) : undefined;
+    const entry = figure.fruitEntry ?? (picking && { x: c.previousX, y: c.previousY });
+    const stance = tree && treeOffset(world, tree, figure, size, entry);
+    let offset = stance && treeStep(tree, figure.position, stance, source && (c.x !== tree.x || c.y !== tree.y));
     // 木から離れるときに足元と追従先が飛ばないよう、位置補正だけを戻す。
-    const from = previous?.find(r => r.actor === actor)?.offset;
-    if (from && elapsed >= 0) {
+    const last = previous?.find(r => r.actor === actor);
+    const from = last?.offset;
+    if (from && elapsed >= 0 && !(stance && entry) && !last.departureTree) {
       const dx = (offset?.x ?? 0) - from.x, dz = (offset?.z ?? 0) - from.z;
       const distance = Math.hypot(dx, dz);
       if (distance > elapsed / 360) {
@@ -68,6 +92,7 @@ export function residentPositions(world, layout, previous, elapsed) {
       }
     }
     return { figure, actor, size, offset, seated: figure.seated, fruitTree: picking ? tree : undefined,
+      departureTree: source ? tree : undefined,
       x: clamp(x + (offset?.x ?? 0), 0, world.width), z: clamp(z + (offset?.z ?? 0), 0, world.height) };
   });
 }
@@ -172,8 +197,7 @@ function visitPitch(residents, subject, center, yaw, pitch, aim, distance, halfA
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 100);
-  let tourCenter;
-  let tourPitch;
+  let tourView;
   let closeUp;
   let glance;
   return (frame, view, width, height) => {
@@ -213,16 +237,18 @@ export function createCamera() {
     const visit = frame.watchedGuest && target && shot?.key === focus.id
       && !view.center && !view.zoom && view.yaw == null && view.pitch == null;
     if (visit) pitch = visitPitch(residents, subject, center, yaw, pitch, aim, distance, halfAngle, width / height);
-    if (view.tour && tourCenter && !reduced) {
-      const blend = 1 - Math.exp(-Math.max(0, view.elapsed) / 340);
-      center.x = THREE.MathUtils.lerp(tourCenter.x, center.x, blend);
-      center.z = THREE.MathUtils.lerp(tourCenter.z, center.z, blend);
-      if (visit && tourPitch != null) pitch = THREE.MathUtils.lerp(tourPitch, pitch, blend);
+    const automatic = !view.center && !view.zoom && view.yaw == null && view.pitch == null;
+    if (view.tour && tourView && !reduced && automatic) {
+      const blend = 1 - Math.exp(-Math.max(0, view.elapsed ?? 0) / 340);
+      center.x = THREE.MathUtils.lerp(tourView.x, center.x, blend);
+      center.z = THREE.MathUtils.lerp(tourView.z, center.z, blend);
+      // 来訪者を紹介し終えた後も、見下ろす角度と注視点の高さを一緒に戻す。
+      pitch = THREE.MathUtils.lerp(tourView.pitch, pitch, blend);
+      aim = THREE.MathUtils.lerp(tourView.aim, aim, blend);
     }
-    tourCenter = view.tour ? center : null;
-    tourPitch = view.tour ? pitch : null;
-    const watch = view.watch && !view.tour && !target && !view.zoom && view.yaw == null;
-    if (watch && !family && !frame.gift && view.pitch == null) {
+    tourView = view.tour && automatic ? { ...center, pitch, aim } : null;
+    const watch = view.watch && !view.tour && automatic && !family;
+    if (watch && !frame.gift) {
       const tip = watchedFlower(frame.world, subject);
       let dx = 0, dz = 0;
       if (subject.seated) {
@@ -258,15 +284,16 @@ export function createCamera() {
       glance = { actor: subject.actor, time: frame.time, yaw, pitch, dx, dz };
     } else glance = null;
     // 3マス先の株と手を同じ画角に入れ、顔も横から見える方向に回り込む。
-    if (frame.gift && watch) {
-      const { flower, side } = frame.gift;
-      // 行動の進みはtick単位なので、フレームの間は視点だけをなめらかにする。
-      let strength = frame.gift.strength;
-      if (!reduced && closeUp?.actor === subject.actor && frame.time >= closeUp.time) {
+    // 中断時は発光をすぐに止め、カメラの寄りだけを短く残す。
+    const returning = !reduced && closeUp?.actor === subject.actor && frame.time >= closeUp.time;
+    if (watch && (frame.gift || returning)) {
+      const { flower, side } = frame.gift ?? closeUp;
+      let strength = frame.gift?.strength ?? 0;
+      if (returning) {
         const t = 1 - Math.exp(-(frame.time - closeUp.time) * 9);
         strength = THREE.MathUtils.lerp(closeUp.strength, strength, t);
       }
-      closeUp = { actor: subject.actor, time: frame.time, strength };
+      closeUp = frame.gift || strength > .001 ? { actor: subject.actor, time: frame.time, strength, flower, side } : null;
       center.x += (flower.x - center.x) * .5 * strength;
       center.z += (flower.z - center.z) * .5 * strength;
       aim = THREE.MathUtils.lerp(aim, (aim + flower.y) / 2, strength);

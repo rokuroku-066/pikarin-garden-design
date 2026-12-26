@@ -135,6 +135,24 @@ function nestRoof(parts, world, nest, origin, f) {
   });
 }
 
+// 枕をたたく手にも、敷き葉の上で実際に使う中心と半径を渡す。
+export function nestPillow(nest, f = furnishingsOf(nest)) {
+  if (!f.pillow) return;
+  const size = f.pillow / FURNISHING_CAPACITY.pillow;
+  // 両端で眠る子も使えるよう、手前に細く敷いて、材料が増えると厚みを持たせる。
+  return { center: point(nest.x + .5, .16, nest.y + .5 + .69),
+    width: .82 + .25 * size, height: .08 + .095 * size + .08 * f.loft, depth: .08 + size * .19 };
+}
+
+export function pillowContact(nest, x, size) {
+  const pillow = nestPillow(nest);
+  if (!pillow) return;
+  const { center, width, height } = pillow;
+  const hand = x + (x < center.x ? 1 : -1) * size * .24;
+  const u = THREE.MathUtils.clamp((hand - center.x) / width, -.86, .86);
+  return offset(center, u * width, height * Math.sqrt(1 - u * u), 0);
+}
+
 function nestShape(parts, world, nest, target, abandoned, hideFrame) {
   const { origin, leaves, twigs, radius, spread, depth, actor, shelves } = nestFootprint(world, nest, abandoned);
   const f = furnishingsOf(nest);
@@ -192,10 +210,8 @@ function nestShape(parts, world, nest, target, abandoned, hideFrame) {
     }
   }
   if (abandoned) return;
-  if (f.pillow) {
-    const size = f.pillow / FURNISHING_CAPACITY.pillow;
-    parts.oval(offset(origin, -.73, .19, .19), '#acb761', size * .42, .16 + .12 * f.loft, size * .31);
-  }
+  const pillow = nestPillow(nest, f);
+  if (pillow) parts.oval(pillow.center, '#acb761', pillow.width, pillow.height, pillow.depth);
   for (let i = 0; i < Math.ceil(f.mat * 40); i++) {
     const p = offset(origin, 0, .087, radius * .89 + i * .069);
     parts.rod(offset(p, -.47, 0, 0), offset(p, .47, 0, 0), .043, wood[i % 3]);

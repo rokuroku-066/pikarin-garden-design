@@ -19,9 +19,12 @@ test('長い中断・非表示からの再開でオフライン時間を進め�
   const clock = new FixedClock();
   clock.advance(0);
   assert.equal(clock.advance(250), 1);
+  assert.equal(clock.advance(300), 0);
   assert.equal(clock.advance(3600000), 0);
-  assert.equal(clock.advance(3600250), 1);
+  assert.equal(clock.visualTime, 300);
+  assert.equal(clock.advance(3600200), 1);
   clock.reset();
   assert.equal(clock.advance(7200000), 0);
+  assert.equal(clock.visualTime, 0);
   assert.equal(clock.advance(7200250), 1);
 });

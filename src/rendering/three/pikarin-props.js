@@ -1,8 +1,13 @@
 import * as THREE from '../../vendor/three.module.js';
+import { LOOK_AROUND_TICKS } from '../../core/config.js';
+import { GESTURE_TICKS } from '../../character/personality.js';
 import { heldTreasure } from '../../character/treasures.js';
 import { currentVisit } from '../../character/flower-memory.js';
 import { flowerTip } from './grove.js';
 import { span } from './pikarin-model.js';
+
+const { smoothstep, lerp } = THREE.MathUtils;
+const upright = new THREE.Quaternion();
 
 function propGroup(parts, key, petal) {
   const { mesh, tint, materials } = parts;
@@ -102,6 +107,7 @@ function propGroup(parts, key, petal) {
 export function createProps(parts, rig) {
   const props = new Map();
   const petal = new THREE.MeshStandardMaterial({ color: 0xf5acbe });
+  const blownFlower = petal.clone();
   const memento = new THREE.MeshBasicMaterial();
   const beads = [];
   const stalk = new THREE.Group();
@@ -110,6 +116,7 @@ export function createProps(parts, rig) {
   const stem = Array.from({ length: 3 }, () => parts.mesh(stalk, 'stalk', parts.tint('#779139')));
   const grip = new THREE.Vector3();
   const palm = new THREE.Vector3();
+  const sharedTilt = new THREE.Quaternion();
   function holdUmbrella(x, y, z) {
     const top = props.get('umbrella').position;
     grip.set(x, y, z).applyQuaternion(rig.body.quaternion).add(rig.body.position);
@@ -121,6 +128,7 @@ export function createProps(parts, rig) {
   }
   const target = new THREE.Vector3();
   const flower = new THREE.Vector3();
+  const local = (x, y, z) => rig.root.worldToLocal(target.set(x, y, z));
   // 小物は最初に登場したときだけ作り、持ち物・行動が終われば消す。
   function show(key, x, y, z, slot = key, material = petal) {
     if (!props.has(slot)) {
@@ -139,13 +147,83 @@ export function createProps(parts, rig) {
     sphere.scale.setScalar(size);
     sphere.children[1].scale.setScalar(.52);
   }
-  function update(state) {
+  // 追いつくまでは庭の中を飛び、最後の一歩に合わせて手の中へ降りる。
+  // 宝物と同じ種類の葉でも、手持ちの品とは別の一枚を使う。
+  function flyingLeaf(state, fraction, occupied) {
+    const { outing, resident, reduced, view } = state;
+    const { from, to, color, arrived, willCatch } = outing;
+    const { x, z, size, figure } = resident;
+    const dx = Math.sign(to.x - from.x), dz = Math.sign(to.y - from.y);
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const along = (x - from.x - .5) * dx + (z - from.y - .5) * dz;
+    const elapsed = arrived == null ? 0 : view.tick - arrived + fraction;
+    const escape = willCatch ? 0 : reduced ? Number(arrived != null) : elapsed / LOOK_AROUND_TICKS;
+    const ahead = Math.min(distance + .54 * size, along + .99 * size) + 4.2 * escape;
+    const phase = reduced ? 0 : (outing.age + fraction) * .91;
+    const drift = .16 * Math.sin(phase);
+    const falling = willCatch && arrived != null;
+    const remaining = Math.hypot(figure.position.x - to.x, figure.position.y - to.y);
+    const caught = falling ? smoothstep(1 - remaining, 0, 1) : 0;
+    if (color) blownFlower.color.set(color);
+    const leaf = show(color ? 'flower' : 'leaf', 0, 0, 0, color ? 'wind-flower' : 'wind-leaf', blownFlower);
+    leaf.position.copy(local(from.x + .5 + dx * ahead - dz * drift, size * (.78 + .11 * Math.cos(phase) + escape),
+      from.y + .5 + dz * ahead + dx * drift));
+    const catchPoint = new THREE.Vector3(occupied ? -.35 : 0, .37, .52);
+    leaf.position.lerp(catchPoint.clone().applyQuaternion(rig.body.quaternion).add(rig.body.position), caught);
+    leaf.rotation.z = .85 * Math.sin(phase) * (1 - caught);
+    leaf.scale.setScalar(reduced ? 1 : 1 - smoothstep(escape, .46, .97));
+    if (!falling) return;
+    const grips = {};
+    for (const side of occupied ? [-1] : [-1, 1]) {
+      grips[side] = { x: catchPoint.x + (occupied ? 0 : .104 * side), y: catchPoint.y - .02,
+        z: catchPoint.z - .027, weight: caught };
+    }
+    return grips;
+  }
+
+  // 世界では次の一歩を踏み出した tick で転倒が終わる。画面ではその一歩の間、
+  // 同じ実を地面に残し、かがんだ両手が届いてから持ち上げる。
+  let lastRoll;
+  function rollingFruit(state, frame, fruit, fraction) {
+    const { resident, outing, view, reduced } = state;
+    const { figure, size } = resident;
+    const c = view.character;
+    const dropping = outing?.kind === 'roll';
+    const roll = dropping ? outing : lastRoll;
+    const catching = roll && !reduced && state.moving && c.x === roll.to.x && c.y === roll.to.y
+      && c.previousX === roll.from.x && c.previousY === roll.from.y;
+    if (!frame.camera.isOrthographicCamera) lastRoll = dropping || catching ? roll : undefined;
+    if (!dropping && !catching) return;
+    const { from, to } = roll;
+    const advance = dropping ? 0 : 1 - Math.hypot(figure.position.x - to.x, figure.position.y - to.y);
+    const release = reduced ? 1 : smoothstep(view.tick - roll.since + fraction, .7, 5);
+    const lift = smoothstep(advance, .55, 1);
+    const reach = smoothstep(advance, .1, .58);
+    const dx = to.x - from.x, dz = to.y - from.y;
+    const ground = local(to.x + .5 + dx * .43 * size, .102 * size, to.y + .5 + dz * .43 * size);
+    fruit.position.lerp(ground, release * (1 - lift));
+    fruit.rotation.z = (1 - lift) * release * Math.PI * 2;
+    const point = fruit.getWorldPosition(new THREE.Vector3());
+    resident.rollingFruit = point.clone();
+    rig.body.worldToLocal(point);
+    const grips = {};
+    for (const side of [-1, 1]) {
+      grips[side] = { x: point.x + side * .104, y: point.y - .01, z: point.z - .027,
+        weight: 1 - smoothstep(release, 0, .4) + reach };
+    }
+    return { grips, stoop: reach * (1 - lift) };
+  }
+
+  function update(state, frame) {
     const { view, resident, time, reduced, outing, gesture, amount, eating, umbrella, sharing, company, asleep } = state;
     const { social, character: c, actor } = view;
     const { figure, size, x, z } = resident;
     const { action, actionTicks } = c;
     const { root, body } = rig;
+    const fraction = reduced ? 0 : frame.fraction ?? 0;
+    const progress = actionTicks + fraction;
     resident.rollingFruit = null;
+    if (c.carrying !== 'fruit' && !frame.camera.isOrthographicCamera) lastRoll = undefined;
     for (const object of props.values()) object.visible = false;
     stalk.visible = false;
     if (actor.travellingSeed) show('tuft', 0, body.position.y + rig.head.position.y + rig.head.scale.y - 1, 0);
@@ -157,7 +235,13 @@ export function createProps(parts, rig) {
       }
       return null;
     }
-    if (asleep) return null;
+    if (asleep) {
+      if (state.pillow && amount > 0 && c.light > 0) {
+        const p = state.pillow;
+        spark('habit', p.x, p.y + .12, p.z, amount * c.light / 100);
+      }
+      return null;
+    }
     const color = actor.personality.flowerVisits?.at(-1)?.color;
     const strength = actor.personality.flowerGlow;
     if (color && strength && !eating && !['chop', 'nestWork', 'build', 'gather'].includes(action)) {
@@ -173,9 +257,16 @@ export function createProps(parts, rig) {
     }
 
     if (umbrella) {
-      const leaf = show('umbrella', umbrella.shift / 40, 1.33 - umbrella.rise / 40 + .017 * Math.sin(time * 3), -.19);
-      leaf.scale.set(umbrella.radius / 40, 1, .65);
-      leaf.rotation.x = -.24;
+      const leaf = show('umbrella', 0, 1.33, -.19);
+      leaf.rotation.set(-.24, 0, 0);
+      leaf.scale.set(.675, 1, .65).multiplyScalar(umbrella.opening ?? 1);
+      if (umbrella.depth) {
+        const share = 1 - smoothstep(umbrella.split, 0, 1);
+        leaf.position.lerp(local(umbrella.x, umbrella.y, umbrella.z), share);
+        leaf.quaternion.slerp(sharedTilt.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, umbrella.yaw - root.rotation.y), share);
+        leaf.scale.lerp(target.set(umbrella.radius / size, 1, umbrella.depth / size), share);
+      }
+      leaf.position.y += .017 * Math.sin(time * 3);
     }
     if (state.petting || state.expression === 'shy' || company?.kind === 'reunion') {
       show('heart', .386, 1.078 + .05 * Math.sin(time * 2), .142).rotation.y = time ? Math.sin(time * 3) : 0;
@@ -186,7 +277,13 @@ export function createProps(parts, rig) {
         spark(i, Math.sin(i * 2.39 + phase) * phase, .97 + phase, Math.cos(i * 2.39) * phase, 1.4 - phase);
       }
     }
-    if (['invite', 'play'].includes(social.task?.kind) || social.response?.kind === 'invite') {
+    if (social.task?.kind === 'play' && social.task.previous && social.task.target) {
+      const { previous, target } = social.task;
+      const t = reduced ? 1 : smoothstep(view.tick - c.lastDecisionTick + fraction, 0, 1.5);
+      const p = local(lerp(previous.x, target.x, t) + .5, .2 + .31 * Math.sin(t * Math.PI),
+        lerp(previous.y, target.y, t) + .5);
+      spark('play', p.x, p.y, p.z, 1.6);
+    } else if (social.task?.kind === 'invite' || social.response?.kind === 'invite') {
       spark('play', .64 * Math.sin(time * 2), .19 + Math.abs(Math.sin(time * 2.4)) * .22, .52, 1.6);
     }
     if (sharing) {
@@ -194,17 +291,16 @@ export function createProps(parts, rig) {
       target.set(tip.x - x, tip.y - root.position.y, tip.z - z)
         .applyAxisAngle(THREE.Object3D.DEFAULT_UP, -root.rotation.y).divideScalar(size);
       for (let i = 0; i < 3; i++) {
-        const t = reduced ? (i + 1) / 4 : (actionTicks / 8 + i / 3) % 1;
+        const t = reduced ? (i + 1) / 4 : (progress / 8 + i / 3) % 1;
         flower.set(.082 * Math.sin(root.rotation.y), .376, .556).lerp(target, t);
         spark('gift' + i, flower.x, flower.y + .066 * Math.sin(t * Math.PI), flower.z, .42 - t * .26);
       }
     }
-    if (figure.familySunbath || amount > 0 && c.light > 0) {
-      spark('habit', 0, .35 + amount * .07, .515, (figure.familySunbath ? 1.45 : amount) * c.light / 100);
-    }
+    if (figure.familySunbath) spark('habit', 0, state.sunbathY, .42 + .09 * state.sunbath, 1.45 * c.light / 100);
+    else if (amount > 0 && c.light > 0) spark('habit', 0, .35 + amount * .07, .515, amount * c.light / 100);
     if (!state.moving && c.action === 'chop' && c.cutTarget && !c.path.length && !c.carrying) {
       const reach = Math.hypot(c.cutTarget.x - c.x, c.cutTarget.y - c.y) / size - .46;
-      const swing = reduced ? 0 : .5 - .5 * Math.cos(actionTicks * Math.PI / 6);
+      const swing = reduced ? 0 : .5 - .5 * Math.cos(progress * Math.PI / 6);
       const axe = show('axe', 0, .31, .466);
       axe.scale.z = reach;
       axe.rotation.x = swing * 1.17 - .96;
@@ -212,23 +308,32 @@ export function createProps(parts, rig) {
     }
 
     const treasure = heldTreasure(view);
-    const wind = outing?.kind === 'wind';
-    const gift = wind ? outing.color : social.packed && social.decoration?.color;
-    const kind = treasure?.kind ?? (gift ? 'flower' : wind ? 'leaf' : social.seed ? 'seed' : social.fruit ? 'fruit' : c.carrying);
-    if (!kind) return null;
+    const grips = outing?.kind === 'wind' && flyingLeaf(state, fraction, !!treasure);
+    const gift = social.packed && social.decoration?.color;
+    const kind = treasure?.kind ?? (gift ? 'flower' : social.seed ? 'seed' : social.fruit ? 'fruit' : c.carrying);
+    if (!kind) return grips ? { grips } : null;
     if (kind === 'flower' || kind === 'petal') petal.color.set(gift || treasure?.color || '#f5acbe');
-    const lift = gesture === 'fruit' ? .138 * amount : eating ? .25 : treasure && view.treasures.viewing ? .093 : 0;
-    const lower = state.moving ? 0 : action === 'build' || action === 'lightFire' || action === 'storeFruit' || social.task?.kind === 'plant'
-      ? Math.min(.23, .23 * actionTicks / (action === 'build' ? 24 : 10)) : 0;
-    const hand = show(kind, figure.wave ? (figure.wave.right ? -.33 : .33) : 0,
-      body.position.y + .296 + lift - lower, .53 + .04 * lift);
+    let lift = eating ? .25 : treasure && view.treasures.viewing ? .093 : 0;
+    if (gesture === 'fruit') {
+      const bite = reduced ? 0 : smoothstep(state.age, GESTURE_TICKS - 2, GESTURE_TICKS);
+      lift = lerp(.138 * amount, lift, bite);
+    }
+    if (eating) lift *= state.mealLift ?? 1;
+    const lower = action === 'build' || action === 'lightFire' || !state.moving && (action === 'storeFruit' || social.task?.kind === 'plant')
+      ? Math.min(.23, .23 * progress / (action === 'build' ? 24 : 10)) : 0;
+    const hand = show(kind, 0, body.position.y + .296 + lift - lower, .53 + .04 * lift);
     hand.rotation.set(0, 0, 0);
-    // 材料と宝物は体の脇で支える。歩幅の合間も持つ手を変えず、作業に入ったら両手に戻す。
-    const material = c.carrying === kind && (kind === 'leaf' || kind === 'twig') && !wind &&
-      (action === 'walk' || state.moving);
-    if ((material || treasure && !view.treasures.viewing) && !figure.wave && outing?.kind !== 'roll') {
+    if (c.carrying === 'fruit') {
+      const rolling = rollingFruit(state, frame, hand, fraction);
+      if (rolling) return rolling;
+    }
+    // 最後の一歩で材料を脇から正面へ運び、反対の手を添える。宝物は挨拶中も持ち替えない。
+    const material = c.carrying === kind && (kind === 'leaf' || kind === 'twig');
+    const transfer = material && action !== 'walk' ? state.moving
+      ? smoothstep(1 - Math.hypot(figure.position.x - c.x, figure.position.y - c.y), 0, 1) : 1 : 0;
+    if (material && transfer < 1 || treasure && !view.treasures.viewing) {
       // 右へ向くと持ち手が体の奥に回るので、肩から材料までを一緒に前へ差し出す。
-      const reach = material ? THREE.MathUtils.smoothstep(Math.sin(root.rotation.y), .4, 1) : 0;
+      const reach = material ? smoothstep(Math.sin(root.rotation.y), .4, 1) : 0;
       palm.set(.51, .33, .21);
       hand.position.copy(palm);
       if (material) hand.position.x += .066;
@@ -242,8 +347,15 @@ export function createProps(parts, rig) {
       if (material) {
         hand.rotateY(-.68 - .81 * reach);
         hand.rotateZ(kind === 'leaf' ? .46 : .78);
+        if (transfer) {
+          hand.position.lerp(target.set(0, .296 - lower + body.position.y, .53), transfer);
+          hand.quaternion.slerp(upright, transfer);
+          palm.lerp(target.set(.104, .286 - lower, .503), transfer);
+          return { palm, reach: lerp(reach, .5, transfer),
+            grips: { '-1': { x: -.104, y: .286 - lower, z: .503, weight: transfer } } };
+        }
       }
-      return { palm, reach };
+      return { palm, reach, grips };
     }
     treasure?.beads?.forEach(({ color }, i, all) => {
       beads[i] ??= new THREE.MeshStandardMaterial({ roughness: .36 });
@@ -252,18 +364,10 @@ export function createProps(parts, rig) {
       show('bead', hand.position.x + .066 * side, hand.position.y - .092 + Math.abs(side) * .016,
         hand.position.z + .094, 'bead' + i, beads[i]);
     });
-    if (outing?.kind === 'roll' || wind && !outing.caught) {
-      const phase = Math.min(1, (outing.age + 1) / 5);
-      const y = wind ? .76 + .08 * Math.sin(time * 6) : .3 - .2 * phase + .055 * Math.sin(phase * Math.PI * 2);
-      hand.position.set(0, y, .56 + .39 * phase);
-      hand.rotation.z = time * 2;
-      if (kind === 'fruit') resident.rollingFruit = hand.getWorldPosition(new THREE.Vector3());
-      return null;
-    }
     return hand.position;
   }
   function dispose() {
-    for (const material of [petal, memento, ...beads]) material.dispose();
+    for (const material of [petal, blownFlower, memento, ...beads]) material.dispose();
   }
   return { update, holdUmbrella, dispose };
 }

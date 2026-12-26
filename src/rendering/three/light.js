@@ -1,7 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
 import { GLOWING } from '../../simulation/living-light.js';
-import { FIREFLY_FADE_TICKS } from '../../simulation/fireflies.js';
-import { fireflyPulse, reflectedPetals } from '../fireflies.js';
+import { fireflyPulse, fireflyVisibility, reflectedPetals } from '../fireflies.js';
 import { nightPaths } from '../living-light.js';
 import { clamp } from '../../core/config.js';
 import { actorView } from '../../simulation/actors.js';
@@ -130,9 +129,8 @@ export function createLight(scene) {
       spark(flower.x, flower.y, flower.z, .69, 0xffc15e, strength * .32);
     }
     for (const f of world.fireflies) {
-      const fade = clamp(f.age / FIREFLY_FADE_TICKS) * (f.phase === 'fade' ? f.fadeTicks / FIREFLY_FADE_TICKS : 1);
       const { pulse, company } = fireflyPulse(f, world);
-      const glow = (.14 + pulse * .86) * fade;
+      const glow = (.14 + (frame.reduced ? .5 : pulse) * .86) * fireflyVisibility(f);
       const reflection = reflectedPetals(world, f);
       spark(f.x + .5, .75, f.y + .5, .91, reflection?.color ?? 0xddff62, glow * (.36 + .12 * company));
       spark(f.x + .5, .75, f.y + .5, .36, 0xffffb0, glow * 2);

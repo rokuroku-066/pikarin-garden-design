@@ -30,7 +30,7 @@ const reactions = {
   sprout: 'proud', 'return-gift': 'proud',
 };
 const feelingTicks = 12;
-const gestureTicks = 8;
+export const GESTURE_TICKS = 8;
 
 export function initializePersonality(world) {
   world.personality = {
@@ -83,7 +83,7 @@ function remember(p, subject) {
 export function updatePersonality(world, moved) {
   const { personality: p, character: c, tick, diary } = world;
   const g = p.gesture;
-  if (g && (tick - g.tick >= gestureTicks || !inScene(world, g.kind))) p.gesture = null;
+  if (g && (tick - g.tick >= GESTURE_TICKS || !inScene(world, g.kind))) p.gesture = null;
   if (p.feeling?.until <= tick) p.feeling = null;
   if (moved) leaveFlowerGlow(world);
   // 到着時の歩行補間を待ち、同じ行動については一度だけ数える。
@@ -155,7 +155,7 @@ export function validPersonality(world) {
   const { gesture: g, feeling, dream, impression } = p;
   if (g !== null) {
     if (!HABIT_KINDS.includes(g?.kind) || !Number.isSafeInteger(g.tick) || g.tick < 0 || g.tick > world.tick
-      || world.tick - g.tick >= gestureTicks || !inScene(world, g.kind)) return false;
+      || world.tick - g.tick >= GESTURE_TICKS || !inScene(world, g.kind)) return false;
     const style = habitStyle(world, g.kind);
     if (g.double !== style.double || p.practice[g.kind] !== style.threshold) return false;
   }
