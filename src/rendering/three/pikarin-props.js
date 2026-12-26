@@ -62,11 +62,15 @@ function propGroup(parts, key, petal) {
       // 縁の切れ込みと葉脈をもつ一枚の大葉。柄と葉の角度は別々に調整する。
       for (let i = 0; i < 12; i++) {
         const a = i * Math.PI / 6;
-        const lobe = mesh(group, 'oval', tint(i % 2 ? '#779e38' : '#6d9534'),
+        const lobe = mesh(group, 'oval', tint(i % 2 ? '#85ae3a' : '#729e34'),
           Math.sin(a) * .46, -.056, Math.cos(a) * .46, .331, .051, .545);
         lobe.rotation.order = 'YXZ';
         lobe.rotation.set(.19, a, 0);
-        span(mesh(group, 'stalk', tint('#adbf4a')), 0, .075, 0, Math.sin(a) * .96, -.14, Math.cos(a) * .96, .012);
+        span(mesh(group, 'stalk', tint('#bfd957')), 0, .091, 0, Math.sin(a) * .88, -.093, Math.cos(a) * .88, .012);
+        if (i % 3 === 1) {
+          const r = .44 + .21 * Math.sin(i * 4);
+          mesh(group, 'small', tint('#c1e8cf'), Math.sin(a) * r, .107 - r * .19, Math.cos(a) * r, .034, .022, .034);
+        }
       }
       break;
     case 'axe':
@@ -94,7 +98,21 @@ export function createProps(parts, rig) {
   const petal = new THREE.MeshStandardMaterial({ color: 0xf5acbe });
   const memento = new THREE.MeshBasicMaterial();
   const beads = [];
-  const stem = parts.mesh(rig.root, 'stalk', parts.tint('#69842d'));
+  const stalk = new THREE.Group();
+  stalk.name = 'umbrella-stalk';
+  rig.root.add(stalk);
+  const stem = Array.from({ length: 3 }, () => parts.mesh(stalk, 'stalk', parts.tint('#779139')));
+  const grip = new THREE.Vector3();
+  const palm = new THREE.Vector3(.51, .33, .21);
+  function holdUmbrella(x, y, z) {
+    const top = props.get('umbrella').position;
+    grip.set(x, y, z).applyQuaternion(rig.body.quaternion).add(rig.body.position);
+    // 柄を顔の外側から葉の裏へ曲げる。歩行で手が傾いても握った位置を保つ。
+    stalk.visible = true;
+    span(stem[0], grip.x, grip.y, grip.z, .54, .91, .05, .022);
+    span(stem[1], .54, .91, .05, .39, 1.14, -.09, .021);
+    span(stem[2], .39, 1.14, -.09, top.x, top.y, top.z, .019);
+  }
   const target = new THREE.Vector3();
   const flower = new THREE.Vector3();
   // 小物は最初に登場したときだけ作り、持ち物・行動が終われば消す。
@@ -122,7 +140,7 @@ export function createProps(parts, rig) {
     const { action, actionTicks } = c;
     const { root, body } = rig;
     for (const object of props.values()) object.visible = false;
-    stem.visible = false;
+    stalk.visible = false;
     if (actor.travellingSeed) show('tuft', 0, body.position.y + rig.head.position.y + rig.head.scale.y - 1, 0);
     if (asleep) return null;
     const color = actor.personality.flowerVisits?.at(-1)?.color;
@@ -140,11 +158,9 @@ export function createProps(parts, rig) {
     }
 
     if (umbrella) {
-      const leaf = show('umbrella', umbrella.shift / 40, 1.28 - umbrella.rise / 40 + .017 * Math.sin(time * 3), -.24);
+      const leaf = show('umbrella', umbrella.shift / 40, 1.33 - umbrella.rise / 40 + .017 * Math.sin(time * 3), -.19);
       leaf.scale.set(umbrella.radius / 40, 1, .65);
-      leaf.rotation.x = -.57;
-      stem.visible = true;
-      span(stem, .45, .28, .17, leaf.position.x, leaf.position.y, leaf.position.z, .018);
+      leaf.rotation.x = -.24;
     }
     if (state.petting || state.expression === 'shy' || company?.kind === 'reunion') {
       show('heart', .386, 1.078 + .05 * Math.sin(time * 2), .142).rotation.y = time ? Math.sin(time * 3) : 0;
@@ -191,6 +207,14 @@ export function createProps(parts, rig) {
       ? Math.min(.23, .23 * actionTicks / (action === 'build' ? 24 : 10)) : 0;
     const hand = show(kind, figure.wave ? (figure.wave.right ? -.33 : .33) : 0,
       body.position.y + .296 + lift - lower, .53 + .04 * lift);
+    // 持ち帰る途中は掌も拾い物も体と同じように傾け、後ろ姿でも脇から見せる。
+    if (treasure && !view.treasures.viewing && !figure.wave && outing?.kind !== 'roll') {
+      hand.position.copy(palm);
+      hand.position.y += kind === 'stone' ? .106 : .073;
+      hand.position.applyQuaternion(body.quaternion).add(body.position);
+      hand.rotation.z = body.rotation.z;
+      return { palm };
+    }
     treasure?.beads?.forEach(({ color }, i, all) => {
       beads[i] ??= new THREE.MeshStandardMaterial({ roughness: .36 });
       beads[i].color.set(color);
@@ -211,5 +235,5 @@ export function createProps(parts, rig) {
   function dispose() {
     for (const material of [petal, memento, ...beads]) material.dispose();
   }
-  return { update, dispose };
+  return { update, holdUmbrella, dispose };
 }

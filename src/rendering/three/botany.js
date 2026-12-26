@@ -115,6 +115,9 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
       mesh.setColorAt(mesh.count++, tint.set(color).multiplyScalar(intensity));
     },
     clear() { mesh.count = 0; },
+    markFlowers() {
+      if (material.userData.flowerCount) material.userData.flowerCount.value = mesh.count;
+    },
     finish() {
       mesh.visible = mesh.count > 0;
       mesh.boundingSphere = null;
@@ -135,13 +138,18 @@ export function batch(scene, geometry, material, capacity, shadow = true) {
 
 // レンズ直前の樹木は株単位で除外済み。残った枝が顔を横切る部分だけ小さく抜く。
 function openView(material, mask, sheen = '') {
+  const flowerCount = material.userData.flowerCount = { value: 0 };
   material.customProgramCacheKey = () => sheen;
   material.onBeforeCompile = shader => {
     shader.uniforms.watchPoint = mask;
-    shader.fragmentShader = 'uniform vec4 watchPoint;\n' + shader.fragmentShader.replace(
+    shader.uniforms.flowerCount = flowerCount;
+    // 先頭の小花は株単位で判定済み。茎・葉・花弁・露の一部だけを切らない。
+    shader.vertexShader = 'uniform int flowerCount; flat out int wildflower;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n wildflower = int(gl_InstanceID < flowerCount);');
+    shader.fragmentShader = 'uniform vec4 watchPoint; flat in int wildflower;\n' + shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
        float heightAboveGround = cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz);
-       if (watchPoint.w > 0. && heightAboveGround > .42 && vViewPosition.z < watchPoint.z - .52 * watchPoint.w) {
+       if (wildflower == 0 && watchPoint.w > 0. && heightAboveGround > .42 && vViewPosition.z < watchPoint.z - .52 * watchPoint.w) {
          float depth = vViewPosition.z / max(.01,watchPoint.z);
          vec2 delta = vViewPosition.xy * watchPoint.z / max(.001,vViewPosition.z) - watchPoint.xy;
          if (length(delta) < .84 * watchPoint.w + (1.-depth) * .84) discard;
@@ -207,6 +215,7 @@ export function createPlantParts(scene) {
   const orient = (yaw, rise, roll) => rotation.setFromEuler(angles.set(-rise, yaw, roll, 'YXZ'));
   return {
     clear() { for (const b of batches) b.clear(); },
+    markFlowers() { for (const b of batches) b.markFlowers(); },
     finish() { for (const b of batches) b.finish(); },
     dispose() {
       for (const b of batches) b.dispose();
@@ -217,12 +226,22 @@ export function createPlantParts(scene) {
       shade.dispose();
     },
     reveal(camera, resident, center) {
-      if (camera.isOrthographicCamera || !resident) { mask.value.w = 0; return; }
-      const near = Math.hypot(resident.x - center.x, resident.z - center.z) < 2.1;
-      if (!near) { mask.value.w = 0; return; }
+      if (camera.isOrthographicCamera || !resident ||
+        Math.hypot(resident.x - center.x, resident.z - center.z) >= 2.1) {
+        mask.value.w = 0;
+        return;
+      }
       const { x, z, size } = resident;
       middle.set(x, size * .53, z).applyMatrix4(camera.matrixWorldInverse).negate();
       mask.value.set(middle.x, middle.y, middle.z, size * .63);
+    },
+    coversFace(camera, tip) {
+      const face = mask.value;
+      if (!face.w) return false;
+      tip.applyMatrix4(camera.matrixWorldInverse).negate();
+      if (tip.z <= 0 || tip.z >= face.z - .52 * face.w) return false;
+      const depth = tip.z / face.z;
+      return Math.hypot(tip.x - face.x * depth, tip.y - face.y * depth) < .62 * face.w * depth;
     },
     shade(origin, rx, rz = rx) {
       parts.shade.add(offset(origin, 0, .012, 0), identity, scale.set(rx, 1, rz), '#251808');

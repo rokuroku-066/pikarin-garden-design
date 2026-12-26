@@ -142,10 +142,15 @@ function animate(rig, frame, state) {
     if (asleep) {
       ax = .296; ay = .173; az = .233;
       tx = .157; ty = .154 + (side === -1 && gesture === 'pillow' ? amount * .078 : 0); tz = .409;
+    } else if (state.umbrella && side === 1) {
+      tx = .51; ty = .44; tz = .21;
+      rig.props.holdUmbrella(tx, ty, tz);
+    } else if (held?.palm && side === 1) {
+      tx = held.palm.x; ty = held.palm.y; tz = held.palm.z;
     } else if (sharing && side === Math.sign(Math.sin(root.rotation.y))) {
       ax = .208; ay = .384; az = .309;
       tx = .119; ty = .375; tz = .533;
-    } else if (held && !wave || figure.familySunbath) {
+    } else if (held && !held.palm && !wave || figure.familySunbath) {
       ax = .272; az = .239;
       tx = .104 + (held?.x ?? 0) * side;
       ty = (held?.y ?? .35) - bounce - jump - .01;
@@ -170,6 +175,9 @@ function animate(rig, frame, state) {
     } else if (lean) {
       ax = .248; az = .19;
       tx = .278; ty += lean * (c.gatherSource === 'tree' ? .35 : -.143); tz = .48;
+    } else if (moving) {
+      tx = .497;
+      tz = .026 + swing * .158;
     }
     span(arm, side * ax, ay, az, side * tx, ty, tz, .084, .049);
   }

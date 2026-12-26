@@ -43,6 +43,48 @@ test('光分けの左右で手とつぼみが画角に入り、移動中・雨�
   }
 });
 
+function assertFlowerBesideResident(frame, view, flower, width, height) {
+  const box = projectScene({ ...frame, ...view }, width, height).characterBounds;
+  const tip = flowerTip(flower).project(view.camera);
+  const px = (tip.x + 1) * width / 2;
+  assert.ok(Math.abs(tip.x) < 1 && Math.abs(tip.y) < 1 && Math.abs(tip.z) < 1);
+  assert.ok(box.left > 0 && box.left + box.width < width && box.top > 0 && box.top + box.height < height);
+  assert.ok(px < box.left || px > box.left + box.width, '花の芯を体の横に見せる');
+  assert.ok((px - width / 2) * (box.left + box.width / 2 - width / 2) < 0, '本人と対象の間に画面中央を置く');
+}
+
+test('観察では手前や左右の見ている株を体の横に映し、移動・終了・株の消失で視点を戻す', () => {
+  const world = flowerLightGarden();
+  const c = world.character, { x, y } = c;
+  const flower = world.flowers[0];
+  world.flowers.unshift({ ...flower, id: world.nextFlowerId++, x: x - 1, y: y + 2 });
+  Object.assign(c, { action: 'inspect', intent: 'inspect', target: { x, y }, actionTicks: 10,
+    inspectKind: 'flower', inspectFlowerId: flower.id });
+  const width = 1280, height = 720;
+  const follow = createCamera();
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0],
+    targets: [], time: 1, reduced: true };
+  const watch = (options = {}) => follow(frame, { watch: true, ...options }, width, height);
+  const baseline = watch({ tour: true });
+  // 同じ表示時刻で切り替え、動きを減らす設定で前の構図が残らないことも確かめる。
+  for (const [dx, dy] of [[0, 1], [-3, 0], [3, 0]]) {
+    Object.assign(flower, { x: x + dx, y: y + dy });
+    const before = structuredClone(world);
+    assertFlowerBesideResident(frame, watch(), flower, width, height);
+    assert.deepEqual(world, before);
+  }
+  assert.equal(watch({ yaw: .4 }).yaw, .4);
+  frame.focus.pose = { moving: true };
+  assert.deepEqual(watch().center, baseline.center);
+  frame.focus.pose = null;
+  c.action = 'rest';
+  assert.deepEqual(watch().center, baseline.center);
+  c.action = 'inspect';
+  world.flowers.pop();
+  assert.deepEqual(watch().center, baseline.center);
+});
+
 test('雨宿りで真後ろの花を見る間だけ観察で横に回り、通常視点と手動の角度を保つ', () => {
   const world = flowerLightGarden({ phase: 'bloom' });
   const { x, y } = world.character;
@@ -59,12 +101,7 @@ test('雨宿りで真後ろの花を見る間だけ観察で横に回り、通�
   const before = structuredClone(world);
   const follow = createCamera();
   const view = follow(frame, { watch: true }, width, height);
-  const box = projectScene({ ...frame, ...view }, width, height).characterBounds;
-  const tip = flowerTip(world.flowers[0]).project(view.camera);
-  const px = (tip.x + 1) * width / 2;
-  assert.ok(Math.abs(tip.x) < 1 && Math.abs(tip.y) < 1 && Math.abs(tip.z) < 1);
-  assert.ok(box.left > 0 && box.left + box.width < width && box.top > 0 && box.top + box.height < height);
-  assert.ok(px < box.left || px > box.left + box.width, '花の芯を体の横に見せる');
+  assertFlowerBesideResident(frame, view, world.flowers[0], width, height);
   assert.equal(baseline(frame, { watch: true, yaw: .4 }, width, height).yaw, .4);
   assert.equal(baseline(frame, {}, width, height).yaw, normal.yaw);
   assert.deepEqual(world, before);

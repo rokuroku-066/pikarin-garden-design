@@ -35,7 +35,8 @@ function precipitation(scene) {
   const rain = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
     color: 0xe0f5ff, transparent: true, opacity: .26, depthWrite: false,
   }));
-  // レンズ直前の大粒だけを弱め、奥には大気の霧をそのまま使う。
+  const face = new THREE.Vector4();
+  // レンズ直前の大粒を弱め、奥には大気の霧をそのまま使う。
   for (const { material } of [rain, snow]) {
     material.onBeforeCompile = shader => {
       shader.vertexShader = 'varying float visibility;\n' + shader.vertexShader.replace('#include <project_vertex>', `
@@ -51,6 +52,16 @@ function precipitation(scene) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', `
           float radius = length(gl_PointCoord - .5);
           diffuseColor.a *= 1. - smoothstep(.14,.5,radius);`);
+      } else {
+        shader.uniforms.face = { value: face };
+        shader.vertexShader = 'uniform vec4 face;\n' + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+          if (face.w > 0. && mvPosition.z > face.z) {
+            vec2 delta = mvPosition.xy * face.z / min(-.01, mvPosition.z) - face.xy;
+            visibility *= mix(.08, 1., smoothstep(.42, .77, length(delta) / face.w));
+          }
+          // 雨筋の上端は薄くして、明るい一本線を残さない。
+          visibility *= (gl_VertexID % 2 == 0) ? 1. : .12;
+          #include <logdepthbuf_vertex>`);
       }
     };
   }
@@ -58,10 +69,19 @@ function precipitation(scene) {
   scene.add(snow, rain);
   const seeds = Array.from({ length: count }, (_, i) =>
     [0, 1, 2, 3].map(k => hash(i, k, 173) / 4294967296));
-  return ({ world, center, time, camera }) => {
+  return ({ world, center, time, camera, residents, day }) => {
     snow.visible = isSnowing(world);
     rain.visible = !snow.visible && world.weather === 'rain';
     if (!snow.visible && !rain.visible) return;
+    if (rain.visible) {
+      rain.material.opacity = .16 + day * .18;
+      const subject = residents.find(r => r.figure.focused);
+      if (subject && !camera.isOrthographicCamera) {
+        const { x, z, size, actor } = subject;
+        face.set(x, size * (actor.character.action === 'sleep' ? .34 : .55), z, 1).applyMatrix4(camera.matrixWorldInverse);
+        face.w = size;
+      } else face.w = 0;
+    }
     const span = camera.isOrthographicCamera ? 54 : 24;
     const wrap = (x, c) => x - span * Math.floor((x - c) / span + .5);
     const fall = snow.visible ? 1.1 : 10;
@@ -74,7 +94,8 @@ function precipitation(scene) {
       if (snow.visible) positions.setXYZ(i, x, y, z);
       else {
         positions.setXYZ(2 * i, x, y, z);
-        positions.setXYZ(2 * i + 1, x - .018, y + .2, z);
+        const length = .112 + .102 * phase;
+        positions.setXYZ(2 * i + 1, x - .09 * length, y + length, z);
       }
     }
     geometry.setDrawRange(0, snow.visible ? count : count * 2);

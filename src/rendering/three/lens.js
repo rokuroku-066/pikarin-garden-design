@@ -54,7 +54,8 @@ export function createLens(renderer) {
         float blur = abs(focus/dist-1.);
         float radius = smoothstep(.14+.055*close,.78,blur) * mix(4.2,11.,close);
         if (flower.w > 0.) radius *= mix(1.,smoothstep(.29,.7,distance(world,flower.xyz)),flower.w);
-        float lod = max(0.,log2(max(1.,radius)) - 1.98);
+        // 雨天の遠景では細い雨筋が複数の点に分離しないよう、縮小した像を使う。
+        float lod = max(0.,log2(max(1.,radius)) - (air.y < .2 ? 1.23 : 1.98));
         // 細葉や産毛の一画素だけが強く光るのを避ける。
         vec3 base = textureLod(picture,coords,.26).rgb;
         vec3 color = base;

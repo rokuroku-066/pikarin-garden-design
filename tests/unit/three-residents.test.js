@@ -80,6 +80,56 @@ test('なでられると両手を上げ、実を運ぶ間は手元の実を残�
   assert.equal(part('prop-fruit').visible, false);
 });
 
+test('歩いても葉傘の柄が右手と葉をつなぎ、雨がやむか荷物を持つと葉も柄も消える', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  const walk = step => draw({ time: 1 + step, pose: { x: x + step, y, moving: true, facing: 'right' } });
+  world.weather = 'rain';
+  for (const step of [.1, .4, .7]) {
+    walk(step);
+    const leaf = part('prop-umbrella'), stalk = part('umbrella-stalk');
+    assert.ok(leaf.visible && stalk.visible);
+    const grip = stalk.children[0].localToWorld(new THREE.Vector3(0, -.5, 0));
+    const top = stalk.children.at(-1).localToWorld(new THREE.Vector3(0, .5, 0));
+    const palm = part('arm-r').worldToLocal(grip);
+    assert.ok(palm.y > .5 && palm.length() < 1, '柄の下端が手の中にある');
+    assert.ok(top.distanceTo(leaf.getWorldPosition(new THREE.Vector3())) < 1e-8);
+  }
+  for (const [weather, carrying] of [['sunny', null], ['rain', 'fruit']]) {
+    world.weather = weather;
+    world.character.carrying = carrying;
+    walk(.8);
+    assert.ok(!part('prop-umbrella').visible && !part('umbrella-stalk').visible);
+  }
+});
+
+test('小石を持ち帰る間は背中の脇に見え、眺めるときは体の前で両手に収まる', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  world.character.action = 'walk';
+  world.treasures.carrying = { kind: 'stone' };
+  function palm(side) {
+    const tip = part('arm-' + side).localToWorld(new THREE.Vector3(0, 1, 0));
+    return part('prop-stone').worldToLocal(tip);
+  }
+  for (const step of [.1, .4]) {
+    draw({ time: 1 + step, pose: { x, y: y - step, moving: true, facing: 'back' } });
+    const stone = part('prop-stone');
+    assert.ok(stone.visible && stone.position.x > part('head').scale.x);
+    const right = palm('r');
+    assert.ok(right.y < 0 && right.length() < .16);
+  }
+  world.character.action = 'rest';
+  world.treasures.items.push(world.treasures.carrying);
+  world.treasures.carrying = null;
+  world.treasures.viewing = { kind: 'stone', until: 12 };
+  draw({ time: 2 });
+  const stone = part('prop-stone');
+  assert.ok(stone.visible && stone.position.x === 0 && stone.position.z > part('head').scale.z);
+  const left = palm('l'), right = palm('r');
+  assert.ok(left.x < 0 && right.x > 0 && left.length() < .16 && right.length() < .16);
+});
+
 test('日光浴では足元を保って両腕を上げ目を細め、移動中や終了後には元に戻る', t => {
   const { world, draw, part } = garden(t);
   const { x, y } = world.character;
