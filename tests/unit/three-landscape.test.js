@@ -9,7 +9,7 @@ import { createCamera, mapCamera, projectScene, residentPositions } from '../../
 import { createGround } from '../../src/rendering/three/ground.js';
 import { createGroundDetails } from '../../src/rendering/three/meadow-details.js';
 import { createHorizon } from '../../src/rendering/three/horizon.js';
-import { createSky, skyState } from '../../src/rendering/three/sky.js';
+import { createSky, skyState, sunDirection } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
 import { createPlantParts } from '../../src/rendering/three/botany.js';
 import { orchard } from '../../src/rendering/three/orchard.js';
@@ -96,6 +96,56 @@ test('遠景は同じ構図で再転送せず、影の範囲が変われば画�
   assert.ok(scene.children.some(m => m.castShadow));
   draw(95);
   assert.deepEqual(describeScene(scene), original);
+});
+
+test('朝昼夕の影は分や tick の境目も同じ歩幅で動き、深夜の時刻の折り返しで飛ばない', () => {
+  const world = createWorld();
+  function shadow(fraction) {
+    const { arc, altitude } = skyState(world, fraction);
+    const light = sunDirection(new THREE.Vector3(), arc, altitude);
+    return new THREE.Vector2(-light.x / light.y, -light.z / light.y);
+  }
+  for (const tick of [31, 701, 1311]) {
+    world.tick = tick;
+    const start = shadow();
+    const end = shadow(1);
+    const step = start.distanceTo(end) / 4;
+    assert.ok(step > 0);
+    let previous = start;
+    for (const fraction of [.25, .5, .75, 1]) {
+      const next = shadow(fraction);
+      assert.ok(Math.abs(previous.distanceTo(next) / step - 1) < .02);
+      previous = next;
+    }
+    assert.deepEqual(shadow(), start);
+    world.tick++;
+    assert.deepEqual(shadow(), end);
+  }
+  world.tick = 1799;
+  assert.deepEqual(shadow(.99), shadow(1));
+});
+
+test('視点の平行移動で同じ地点の影が画素の端数だけずれない', () => {
+  const world = createWorld(), scene = new THREE.Scene();
+  const sky = createSky(scene);
+  const sun = scene.children.find(light => light.isDirectionalLight && light.castShadow);
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, time: 0, residents: residentPositions(world, layout), focus: layout.figures[0] };
+  const camera = createCamera();
+  function sample(x, y) {
+    const view = camera(frame, { center: { x, y } }, 1280, 720);
+    sky({ ...frame, ...view, ...skyState(world, .5) });
+    const uv = new THREE.Vector3(15, 0, 14).applyMatrix4(sun.shadow.matrix);
+    return new THREE.Vector2(uv.x, uv.y).multiply(sun.shadow.mapSize);
+  }
+  for (const tick of [30, 700, 1660]) {
+    world.tick = tick;
+    const before = structuredClone(world);
+    const shift = sample(15.24, 14.37).sub(sample(15, 14));
+    assert.ok(shift.length() > 1);
+    assert.ok(shift.distanceTo(shift.clone().round()) < 1e-8);
+    assert.deepEqual(world, before);
+  }
 });
 
 test('奥の林の霧が空とつながり、天気と積雪に応じて色や見通しが変わる', () => {
