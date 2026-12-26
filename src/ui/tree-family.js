@@ -1,6 +1,8 @@
+import { mixColor } from '../core/color.js';
 import { branchSegments } from '../simulation/tree-structure.js';
 import { seasonInfo } from '../simulation/time.js';
 import { orchardBloom } from '../rendering/orchard-bloom.js';
+import { treeAppearance } from '../rendering/tree-appearance.js';
 import { floret, illustrationContext, oval } from '../rendering/illustration.js';
 import { button, el } from './elements.js';
 
@@ -71,15 +73,17 @@ export function showTreeFamily(world, container, selected, open) {
 // 共通の縮尺で枝先を斜め上から見た位置へ投影する。
 function paintTree(canvas, tree, season) {
   const ctx = illustrationContext(canvas, 96, 96);
-  const scale = Math.min(22, 18 * (.19 + .81 * tree.growth) * (1 + (tree.giant ?? 0)));
+  const scale = Math.min(17, 16 * (.19 + .81 * tree.growth) * (1 + (tree.giant ?? 0)));
   const project = ({ x, y, z }) => [48 + scale * (x * .83 - y * .38), 85 - scale * (z - .24 * y)];
   const branches = branchSegments(tree);
   const bloom = orchardBloom(tree);
+  const form = treeAppearance(tree, season);
+  const leaf = mixColor(form.shade, form.light, .56);
   ctx.fillStyle = '#e6f3ec';
   ctx.fillRect(0, 0, 96, 96);
   oval(ctx, '#b9d390', 48, 95, 70, 18);
   oval(ctx, '#406a4c48', 48, 85, scale, scale * .26);
-  ctx.strokeStyle = '#92623e';
+  ctx.strokeStyle = form.bark;
   ctx.lineCap = 'round';
   const branch = (from, to, width) => {
     ctx.lineWidth = scale * width;
@@ -88,22 +92,38 @@ function paintTree(canvas, tree, season) {
     ctx.lineTo(...to);
     ctx.stroke();
   };
-  branch([48, 85], project(branches[0].from), .32);
-  for (const { from, to, depth } of branches) branch(project(from), project(to), .2 / depth);
-  const leaf = ['#88ad46', '#529046', '#d78831', '#969051'][season.index];
+  const fork = project({ x: 0, y: 0, z: branches[0].from.z * .68 });
+  branch([48, 85], fork, .32);
+  for (const { from, to, depth } of branches) branch(depth === 1 ? fork : project(from), project(to), .2 / depth);
+  const fruits = [];
+  for (let i = 0; i < Math.ceil(tree.fruit); i++) {
+    const tip = project(branches[i % 2].to);
+    const x = tip[0] + (i < 2 ? -1 : 1) * scale * .34;
+    const y = tip[1] + scale * (.62 + .34 * form.drop - .18 * (i % 2));
+    branch(tip, [x, y], .078);
+    fruits.push([x, y]);
+  }
   for (const { to, length, depth } of branches) {
     if (!length) continue;
     const [x, y] = project(to);
-    const r = scale * tree.vitality * season.foliage / Math.sqrt(depth);
-    oval(ctx, '#43653c', x, y, r * .85, r * .8);
-    oval(ctx, leaf, x, y - .16 * r, r * .85, r * .75);
+    const r = scale * tree.vitality * season.foliage * (depth === 1 ? 1 : .74 * Math.sqrt(length));
+    const width = r * (form.spread + .2), height = r * (.36 + .56 * form.rise);
+    const top = y - height * .63;
+    oval(ctx, form.shade, x, top + .18 * r, width, height);
+    for (const side of [-1, 1]) {
+      oval(ctx, leaf, x + side * width * .56, top + r * .42 * form.drop, width * .55,
+        height * .68 + r * form.drop * .55, -side * .24 * form.drop);
+    }
+    const peak = x + (48 - x) * .42 * r / scale;
+    oval(ctx, leaf, peak, top - height * .28, width * .78, height * .89);
+    oval(ctx, form.light, peak - width * .14, top - height * .73, width * .56, height * .4, -.16);
     if (bloom && bloom.progress < .52) {
-      for (let i = 0; i < bloom.count; i++) floret(ctx, x + (i - 1) * 6, y - 4, bloom.color);
+      for (let i = 0; i < bloom.count; i++) floret(ctx, x + (i - (bloom.count - 1) / 2) * 6, top, bloom.color);
     }
   }
-  for (let i = 0; i < Math.ceil(tree.fruit); i++) {
-    const [x, y] = project(branches[i % 2].to);
-    oval(ctx, i < Math.floor(tree.fruit) ? '#ec633a' : '#bacb51',
-      x + (Math.floor(i / 2) - .5) * 10, y + 7, 4, 4.6);
+  for (const [i, [x, y]] of fruits.entries()) {
+    const ripe = i < Math.floor(tree.fruit);
+    oval(ctx, ripe ? '#da4828' : '#93b53c', x, y, ripe ? 4 : 3);
+    oval(ctx, '#fff5be', x - 1, y - 1.3, .98);
   }
 }

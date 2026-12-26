@@ -9,10 +9,19 @@ const foliage = [
 const snow = new THREE.Color(0xdfedf7);
 const up = point(0, 1, 0);
 
+// 丸い木、傘のように開く木、細く立ち上がる木。高さごとの枝の張り出しを変える。
+const crowns = [
+  { seed: 716, fork: .32, top: .74, reach: .34, taper: .67, rise: .085, spray: .183 },
+  { seed: 719, fork: .48, top: .7, reach: .41, taper: .75, rise: .1, spray: .17 },
+  { seed: 718, fork: .23, top: .96, reach: .16, taper: .79, rise: .18, spray: .145 },
+];
+const shrub = { seed: 391, reach: .52, taper: .67, spray: .41 };
+
 // 株元を原点にして幹・枝と葉の房を一度だけ組み立てる。遠景の葉は折り目を残して面数を抑える。
-function plant(scene, tall) {
+function plant(scene, crown) {
+  const tall = !!crown.fork;
   const wood = [], bark = [], leaves = [], colors = [], faces = [];
-  const random = (i, k) => fraction(tall ? 716 : 391, i, k);
+  const random = (i, k) => fraction(crown.seed, i, k);
   function limb(a, b, radius) {
     const direction = b.clone().sub(a).normalize();
     const rotation = new THREE.Quaternion().setFromUnitVectors(up, direction);
@@ -47,8 +56,8 @@ function plant(scene, tall) {
     }
   }
   const root = point(0, -.035, 0);
-  const fork = tall ? point(.042, .32, -.013) : root;
-  const top = tall ? point(-.031, .74, -.03) : root;
+  const fork = tall ? point(.042, crown.fork, -.013) : root;
+  const top = tall ? point(-.031, crown.top, -.03) : root;
   if (tall) {
     limb(root, fork, .045);
     limb(fork, top, .031);
@@ -57,8 +66,8 @@ function plant(scene, tall) {
   for (let i = 0; i < limbs; i++) {
     const angle = i * 2.4, level = i / limbs;
     const start = fork.clone().lerp(top, level);
-    const reach = (tall ? .34 : .52) * (.63 + .67 * random(i, 5)) * (1 - level * .67);
-    const end = radial(start, angle, reach, (tall ? .085 : .24 + level * .49) + .16 * random(i, 6));
+    const reach = crown.reach * (.63 + .67 * random(i, 5)) * (1 - level * crown.taper);
+    const end = radial(start, angle, reach, (tall ? crown.rise : .24 + level * .49) + .16 * random(i, 6));
     const joint = radial(start, angle + .28, reach * .61, (end.y - start.y) * .4);
     limb(start, joint, tall ? .023 : .017);
     limb(joint, end, .012);
@@ -66,7 +75,7 @@ function plant(scene, tall) {
       const turn = angle + j * 2.4;
       const tip = radial(end, turn, tall ? .115 : .18, random(i, j) * .128);
       limb(end, tip, .008);
-      spray(tip, turn, tall ? .183 : .41, i * 4 + j);
+      spray(tip, turn, crown.spray, i * 4 + j);
     }
   }
   const stems = new THREE.BufferGeometry();
@@ -78,8 +87,9 @@ function plant(scene, tall) {
   canopy.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   canopy.setIndex(faces);
   canopy.computeVertexNormals();
-  const branches = batch(scene, stems, new THREE.MeshLambertMaterial(), 256);
-  const leaf = batch(scene, canopy, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 256);
+  const capacity = tall ? 96 : 256;
+  const branches = batch(scene, stems, new THREE.MeshLambertMaterial(), capacity);
+  const leaf = batch(scene, canopy, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), capacity);
   stems.computeBoundingSphere();
   canopy.computeBoundingSphere();
   const bounds = stems.boundingSphere.clone().union(canopy.boundingSphere);
@@ -97,12 +107,12 @@ function woodland(width, height, trees, bushes) {
   for (const tall of [false, true]) {
     const step = tall ? 4.6 : 1.84;
     const reach = tall ? 21 : 10;
-    const group = tall ? trees : bushes;
     for (let i = -reach; i < width + reach; i += step) for (let j = -reach; j < height + reach; j += step) {
       const random = k => fraction(k, Math.round(i * 20), Math.round(j * 20));
       const x = i + random(1) * step, z = j + random(2) * step;
       const gap = Math.hypot(Math.max(0, -x, x - width), Math.max(0, -z, z - height));
       if (gap < (tall ? 8.5 : 1.6) || gap > reach) continue;
+      const group = tall ? trees[Math.floor(random(8) * trees.length)] : bushes;
       const growth = THREE.MathUtils.smoothstep(gap, 1, reach);
       const size = (tall ? 3.9 + growth * 3.6 : .64 + growth * 1.34) * (.57 + random(3) * .76);
       const breadth = size * (.72 + .62 * random(4));
@@ -116,8 +126,8 @@ function woodland(width, height, trees, bushes) {
 }
 
 export function createHorizon(scene, sun) {
-  const trees = plant(scene, true), bushes = plant(scene, false);
-  const groups = [trees, bushes];
+  const trees = crowns.map(crown => plant(scene, crown)), bushes = plant(scene, shrub);
+  const groups = [...trees, bushes];
   const palette = [new THREE.Color(), new THREE.Color()], color = new THREE.Color(), scale = point();
   const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), bounds = new THREE.Sphere();
   const lastView = new THREE.Matrix4(), lastShadow = new THREE.Matrix4();

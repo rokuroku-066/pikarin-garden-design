@@ -15,13 +15,13 @@ export const trunkLift = tree => .7 * tree.growth * treeScale(tree);
 
 // 幹のうねりと小枝を挿す座標に同じ中心線を使う。両端は保存済みの節に一致する。
 function axis(t) {
-  return point(Math.sin(t * Math.PI) * .68 + Math.sin(t * tau) * .34,
-    t - .5, .36 * Math.sin(t * Math.PI * 3));
+  return point(Math.sin(t * Math.PI) * .66 + Math.sin(t * tau) * .28,
+    t - .5, .23 * Math.sin(t * Math.PI * 3));
 }
 
 function bough(root = false, branch = false) {
   const geometry = root ? new THREE.CylinderGeometry(.12, 1, 1, 8, 5)
-    : new THREE.CylinderGeometry(.53, 1, 1, 18, 15);
+    : new THREE.CylinderGeometry(branch ? .31 : .56, 1, 1, 18, 15);
   const { position } = geometry.attributes;
   const colors = [];
   for (let i = 0; i < position.count; i++) {
@@ -29,8 +29,9 @@ function bough(root = false, branch = false) {
     const p = axis(t);
     const theta = Math.atan2(x, z);
     const ridge = .11 * Math.sin(5 * theta + 2 * t) + .06 * Math.sin(t * 13 + theta);
-    const taper = branch ? -.77 : root ? .05 : .41;
-    const radius = 1 + taper * (1 - t) ** (branch ? 14 : 6) + ridge;
+    // 枝の付け根には丸みを残し、幹の裾は根に向かってゆるく広げる。
+    const flare = branch ? .06 : root ? .05 : .46;
+    const radius = (1 + flare * (1 - t) ** 5 + ridge) * (1 - .69 * t ** 21);
     const moss = branch ? 0 : root ? t : Math.max(0, .5 - t) * 1.8;
     const value = .95 + ridge * 1.4 + .13 * Math.sin(t * 31 + theta * 11);
     colors.push(value * (1 - moss * .58), value, value * (1 - moss * .2));
