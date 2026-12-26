@@ -18,8 +18,14 @@ function propGroup(parts, key, petal) {
       leaf(.062, .119, 0, .052, .34);
       break;
     case 'leaf':
-      stem(-.14, -.072, 0, .135, .076, 0, .009);
+      stem(-.18, -.092, 0, -.077, -.034, 0, .011);
       leaf(.01, .014, 0, .16, .51);
+      for (const side of [-1, 1]) {
+        const vein = parts.tint('#bbce64');
+        const z = side * .029;
+        span(mesh(group, 'stalk', vein), -.122, -.06, z * .56, .01, .014, z, .007);
+        span(mesh(group, 'stalk', vein), .01, .014, z, .128, .08, z * .67, .006);
+      }
       break;
     case 'twig':
       stem(-.258, -.04, 0, .266, .052, 0, .03);
@@ -207,12 +213,20 @@ export function createProps(parts, rig) {
       ? Math.min(.23, .23 * actionTicks / (action === 'build' ? 24 : 10)) : 0;
     const hand = show(kind, figure.wave ? (figure.wave.right ? -.33 : .33) : 0,
       body.position.y + .296 + lift - lower, .53 + .04 * lift);
-    // 持ち帰る途中は掌も拾い物も体と同じように傾け、後ろ姿でも脇から見せる。
-    if (treasure && !view.treasures.viewing && !figure.wave && outing?.kind !== 'roll') {
+    hand.rotation.set(0, 0, 0);
+    // 材料と宝物は体の脇で支える。歩幅の合間も持つ手を変えず、作業に入ったら両手に戻す。
+    const material = c.carrying === kind && (kind === 'leaf' || kind === 'twig') && !wind &&
+      (action === 'walk' || state.moving);
+    if ((material || treasure && !view.treasures.viewing) && !figure.wave && outing?.kind !== 'roll') {
       hand.position.copy(palm);
-      hand.position.y += kind === 'stone' ? .106 : .073;
+      if (material) hand.position.x += .066;
+      hand.position.y += material ? .114 : kind === 'stone' ? .106 : .073;
       hand.position.applyQuaternion(body.quaternion).add(body.position);
-      hand.rotation.z = body.rotation.z;
+      hand.quaternion.copy(body.quaternion);
+      if (material) {
+        hand.rotateY(-.68);
+        hand.rotateZ(kind === 'leaf' ? .46 : .78);
+      }
       return { palm };
     }
     treasure?.beads?.forEach(({ color }, i, all) => {
@@ -229,7 +243,6 @@ export function createProps(parts, rig) {
       hand.rotation.z = time * 2;
       return null;
     }
-    hand.rotation.z = 0;
     return hand.position;
   }
   function dispose() {

@@ -151,7 +151,6 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
     // 地図の下端ではカメラがそれ以上下がれない。選択枠にかかる分だけメニューと字幕をよける。
     surface.classList.remove('inspect-edge');
     surface.style.removeProperty('--inspect-lift');
-    surface.style.removeProperty('--inspect-width');
     if ((visible && page === 'inspect') || (!page && !camera.overview && camera.selection)) {
       const target = scene.selectionBounds();
       if (!target) return;
@@ -165,7 +164,6 @@ export function createGameUI(canvas, { session, getWorld, persist, resetClock, r
       if (lift) {
         surface.classList.add('inspect-edge');
         surface.style.setProperty('--inspect-lift', Math.ceil(lift) + 'px');
-        if (visible) surface.style.setProperty('--inspect-width', box.left + 'px');
       }
     }
   }

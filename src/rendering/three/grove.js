@@ -8,7 +8,7 @@ import { seasonBlend } from '../seasons.js';
 import { orchardBloom } from '../orchard-bloom.js';
 import { bushFlowerStages } from '../bush-flowers.js';
 import { createPlantParts, fraction, offset, point, radial, tau } from './botany.js';
-import { drawHomes } from './homes.js';
+import { blocksGuest, drawHomes } from './homes.js';
 
 const foliage = [
   ['#5b7936', '#779442', '#94ac46', '#476633', '#678637'],
@@ -46,20 +46,25 @@ function fruit(parts, p, radius, color) {
   return stem;
 }
 
-function orchard(parts, tree, palette, season, snow, target, detail, dew) {
-  const base = rootAt(tree), scale = treeScale(tree);
+function orchard(parts, tree, palette, season, snow, target, detail, dew, beds) {
+  const center = rootAt(tree), scale = treeScale(tree);
+  // 寝床が隣り合う側は伸びた根を土に潜らせる。枝の分かれ目はマスの中心から測る。
+  const bed = beds.find(n => Math.abs(n.x - tree.x) + Math.abs(n.y - tree.y) === 1);
+  const base = bed ? offset(center, (tree.x - bed.x) * .46, 0, (tree.y - bed.y) * .46) : center;
   const branches = branchSegments(tree), tips = treePoints(tree, branches);
   const size = tree.growth;
   const bend = fraction(tree.shape, 93, 6) - .5;
-  const fork = offset(base, -.65 * bend * scale, branches[0].from.z * .78 * scale, .08 * scale);
+  const fork = offset(center, -.65 * bend * scale, branches[0].from.z * .78 * scale, .08 * scale);
   const trunk = scale * (.08 + .127 * size);
   parts.shade(base, scale * .98);
   const stem = parts.bough(base, fork, trunk, bend * tau, bark);
   for (let i = 0; i < 8; i++) {
     const angle = i * tau / 8 + bend + .28 * fraction(tree.shape, i, 18);
-    const foot = radial(base, angle, (.36 + .42 * fraction(tree.shape, i, 9)) * scale, -.1);
+    const length = (.36 + .42 * fraction(tree.shape, i, 9)) * scale;
+    const towardBed = bed && (bed.x - tree.x) * Math.sin(angle) + (bed.y - tree.y) * Math.cos(angle) > .2;
+    const foot = radial(base, angle, towardBed ? .2 * length : length, -.1);
     parts.root(stem(.088 + .12 * fraction(tree.shape, i, 10)), foot, trunk * .74, '#80613d');
-    if (detail > .5) {
+    if (detail > .5 && !towardBed) {
       const p = radial(base, angle, trunk * 1.24, .04);
       for (let j = 0; j < 3; j++) parts.leaf(p, angle + j * 1.55, .46 + .17 * j,
         .16 * scale, .09 * scale, palette[(i + j) % palette.length]);
@@ -149,7 +154,14 @@ function wildflower(parts, world, item, light, target, dew) {
   const head = flowerTip(item), { x, y, h } = flowerLayout(item, 12);
   const base = point(x / 12, 0, y / 12), stem = '#53752a';
   if (item.phase === 'dormant') {
-    parts.oval(head, '#9b7042', .055);
+    const snow = world.seasons.snow;
+    const root = offset(base, 0, .01 - snow * .032, 0);
+    const tint = mixColor('#847539', '#d2dce2', snow * .78);
+    for (let j = 0; j < 6; j++) {
+      const length = .12 + .105 * fraction(h, j, 5);
+      parts.leaf(root, h + j * 2.4, .17 + j * .064, length, .117, tint, 0, 1, .68);
+    }
+    parts.shade(base, .152);
     target(item, head, .14);
     return;
   }
@@ -205,9 +217,13 @@ function fallen(parts, world, near, target) {
   }
   for (const seed of world.seeds) {
     if (!near(seed)) continue;
-    const p = offset(rootAt(seed), 0, seed.fruit ? .16 : .045, 0);
+    const index = seed.x + seed.y * world.width;
+    const variation = i => fraction(seed.heritage?.family ?? 0, index, i);
+    const base = offset(rootAt(seed), (variation(0) - .5) * .52, 0, (variation(1) - .5) * .52);
+    const p = offset(base, 0, seed.fruit ? .14 : .036, 0);
+    parts.shade(base, seed.fruit ? .24 : .11, seed.fruit ? .24 : .15);
     if (seed.fruit) fruit(parts, p, .15, '#e55326');
-    else parts.oval(p, '#a16630', .062, .056, .093);
+    else parts.oval(p, mixColor('#724326', '#b8793d', variation(2)), .058, .043, .093);
     target(seed, p, .2);
   }
   for (const item of world.foodCaches) {
@@ -245,15 +261,16 @@ export function createGrove(scene) {
     parts.markFlowers();
     const palette = foliage[season.index].map((color, i) =>
       mixColor(color, foliage[(season.index + 1) % 4][i], seasonBlend(season.progress)));
+    const beds = [...world.nests, ...world.abandonedNests].filter(n => n.leaves || n.twigs);
     for (const tree of world.trees) if (visible(tree)) {
       // 遠景では同じ小枝の先に幅広の葉を少数だけ残す。果柄と鳥の足場は不変。
       const distance = Math.hypot(tree.x - cx, tree.y - cz);
       const detail = overview ? .21 : Math.max(.19, Math.min(1, (14 - distance) / 8));
-      orchard(parts, tree, palette, season, world.seasons.snow, target, detail, dew && !overview);
+      orchard(parts, tree, palette, season, world.seasons.snow, target, detail, dew && !overview, beds);
     }
     for (const bush of world.bushes) if (near(bush)) shrub(parts, bush, palette, season, target);
     fallen(parts, world, near, target);
-    details.lanterns = drawHomes(parts, world, near, target);
+    details.lanterns = drawHomes(parts, world, visible, target);
     parts.finish();
   }
   function setHidden(item, obscures) {
@@ -262,13 +279,17 @@ export function createGrove(scene) {
     else hidden.delete(item);
     return true;
   }
-  function update({ world, center, range, targets: hits, camera, residents }) {
+  function update({ world, center, range, targets: hits, camera, residents, watchedGuest }) {
     const x = Math.round(center.x), z = Math.round(center.z);
     const span = Math.ceil(range / 4) * 4 + 6;
     // 木と小花は株単位で隠す。視点を変えても遮る株が同じ間は再構築しない。
     const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
     const distance = Math.max(.01, Math.hypot(dx, dz));
     let changed = false;
+    for (const site of world.settlements) {
+      const obscures = !!watchedGuest && !camera.isOrthographicCamera && blocksGuest(site, camera, watchedGuest);
+      if (setHidden(site, obscures)) changed = true;
+    }
     parts.reveal(camera, residents.find(r => r.figure.focused), center);
     for (const flower of world.flowers) {
       const obscures = !camera.isOrthographicCamera && Math.abs(flower.x - x) < distance + 3
@@ -276,6 +297,9 @@ export function createGrove(scene) {
         && parts.coversFace(camera, flowerTip(flower));
       if (setHidden(flower, obscures)) changed = true;
     }
+    // 重なりを避けた後の足元で判定する。寝床では仲間も幹と同じ位置になることがある。
+    const nearby = camera.isOrthographicCamera ? [] : residents.filter(r =>
+      (r.x - center.x) ** 2 + (r.z - center.z) ** 2 < 8 ** 2);
     for (const tree of world.trees) {
       const tx = tree.x + .5 - center.x, tz = tree.y + .5 - center.z;
       const depth = (tx * dx + tz * dz) / distance;
@@ -284,7 +308,10 @@ export function createGrove(scene) {
       const obscures = !camera.isOrthographicCamera && depth > .71 && depth < distance + 1.6 * scale
         && (depth > distance * .37 && across < 3.1 + 1.6 * scale || across < .58 + 1.16 * scale)
         && depth / distance * camera.position.y < 4.26 * scale;
-      if (setHidden(tree, obscures)) changed = true;
+      // 隣のマスから手を伸ばしている採取先は残す。
+      const intersects = nearby.some(r => (tree.x + .5 - r.x) ** 2 + (tree.y + .5 - r.z) ** 2
+        < Math.min(.97, .45 * r.size + .31 * scale) ** 2);
+      if (setHidden(tree, (obscures || intersects) && !nearby.some(r => r.fruitTree === tree))) changed = true;
     }
     if (changed || previous !== world || world.tick !== tick || cx !== x || cz !== z || radius !== span
       || overview !== camera.isOrthographicCamera) {

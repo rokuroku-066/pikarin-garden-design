@@ -1,3 +1,4 @@
+import * as THREE from '../../vendor/three.module.js';
 import { mixColor } from '../../core/color.js';
 import { actorView } from '../../simulation/actors.js';
 import { baseNestMaterials, furnishingsOf, FURNISHING_CAPACITY } from '../../simulation/nest-furnishing.js';
@@ -16,10 +17,23 @@ const greens = ['#57752b', '#879934', '#75882d', '#9aa646'];
 const willow = ['#664028', '#af794c', '#844f2c', '#724626', '#bd8954', '#8e613c'];
 const bedding = ['#6d9737', '#86ab41', '#959f38', '#639036'];
 
-function treasures(parts, owner, origin) {
-  shelfContents(owner).forEach((stack, i) => {
-    const foot = offset(origin, [-1.31, 1.31, 0][i], .12, i === 2 ? 1.31 : .9);
-    parts.rod(offset(foot, 0, -.12, 0), foot, .39, wood[0]);
+// 寝床を編むときと、下草が敷き葉や宝物台を突き抜けるか調べるときの共通の配置。
+export function nestFootprint(world, nest, abandoned) {
+  const origin = point(nest.x + .5, 0, nest.y + .5);
+  const { leaves, twigs } = baseNestMaterials(nest);
+  const radius = .93 + Math.min(2, twigs + leaves) * .216;
+  const spread = .93 + .23 * nest.architecture.aspect;
+  const group = !abandoned && world.groups.find(g => g.nestId === nest.id);
+  const actor = group && world.characters.find(a => a.groupId === group.id);
+  const shelves = actor ? shelfContents(actorView(world, actor)).map((stack, i) => ({
+    stack, foot: offset(origin, [-1.31, 1.31, 0][i], .12, i === 2 ? 1.31 : .9), radius: .39,
+  })) : [];
+  return { origin, leaves, twigs, radius, spread, depth: .86, actor, shelves };
+}
+
+function treasures(parts, shelves) {
+  for (const { foot, stack, radius } of shelves) {
+    parts.rod(offset(foot, 0, -.12, 0), foot, radius, wood[0]);
     parts.oval(foot, wood[1], .303, .045, .303);
     stack.forEach((item, j) => {
       const p = offset(foot, [0, -.11, .11][j], .105 + j * .058, j ? -.04 : .09);
@@ -33,7 +47,7 @@ function treasures(parts, owner, origin) {
         parts.oval(end, bead.color, .034);
       });
     });
-  });
+  }
 }
 
 const cord = (nest, u) => point(nest.x + .5 + u * 1.55, .69 + u * u * .48, nest.y - .47);
@@ -97,19 +111,18 @@ function nestRoof(parts, world, nest, origin, f) {
 }
 
 function nestShape(parts, world, nest, target, abandoned) {
-  const origin = point(nest.x + .5, 0, nest.y + .5);
-  const { leaves, twigs } = baseNestMaterials(nest);
+  const { origin, leaves, twigs, radius, spread, depth, actor, shelves } = nestFootprint(world, nest, abandoned);
   const f = furnishingsOf(nest);
-  const { aspect, weave, rim } = nest.architecture;
-  const radius = .93 + Math.min(2, twigs + leaves) * .216;
-  const spread = .93 + .23 * aspect;
+  const { weave, rim } = nest.architecture;
   const wet = world.tiles[nest.y * world.width + nest.x].puddle;
   const tint = color => mixColor(color, '#61543e', abandoned ? .69 : wet * .54);
   target(nest, offset(origin, 0, .17, 0), radius);
   if (leaves + twigs > .02) parts.shade(origin, radius * spread * 1.5, radius * 1.33);
   // 交互に内外へ曲がる輪を少しずつずらして編む。縁の手入れと材料の量を別々に反映する。
   const loops = twigs > 0 ? Math.min(15, Math.ceil(Math.sqrt(twigs) * 10) + 3) : 0;
-  const edgePoint = (a, r, height) => offset(origin, Math.sin(a) * r * spread, height, Math.cos(a) * r * .86);
+  // 寝床の両脇を低く編み、端で眠る子の頬に枝や葉先をかけない。
+  const rise = a => abandoned ? 1 : 1 - .76 * Math.sin(a) ** 2;
+  const edgePoint = (a, r, height) => offset(origin, Math.sin(a) * r * spread, height * rise(a), Math.cos(a) * r * depth);
   if (!abandoned && loops) for (let j = 0; j < 18; j++) {
     const a = tau * j / 18;
     parts.rod(edgePoint(a - .06, radius - .018, .002), edgePoint(a + .07, radius + loops * .015,
@@ -148,7 +161,7 @@ function nestShape(parts, world, nest, target, abandoned) {
       radius * (1 + .096 * fraction(nest.y, i, 18)), .82 + nest.materialTraits.leafWidth * .51,
       tint(bedding[i % 4]), .036 * Math.sin(i), 1.2, .21);
     if (!abandoned) {
-      const incline = .18 + .043 * loops + .12 * Math.sin(i);
+      const incline = (.18 + .043 * loops + .12 * Math.sin(i)) * rise(angle);
       parts.leaf(edgePoint(angle, .58 * radius, .07), angle + .45 * Math.sin(i), incline,
         radius * (.57 + .094 * Math.cos(i)), .52, tint(bedding[(i + 1) % 4]), .26 * Math.sin(i), 1.23, .74);
     }
@@ -163,16 +176,38 @@ function nestShape(parts, world, nest, target, abandoned) {
     parts.rod(offset(p, -.47, 0, 0), offset(p, .47, 0, 0), .043, wood[i % 3]);
   }
   for (let i = 0; i < Math.ceil(f.decor * 80); i++) {
-    parts.leaf(radial(origin, i * 2.4, radius, loops * .036), i * 2.4, .24, .38, .34, greens[i % 4]);
+    parts.leaf(radial(origin, i * 2.4, radius, loops * .036 * rise(i * 2.4)), i * 2.4, .24, .38, .34, greens[i % 4]);
   }
   nestRoof(parts, world, nest, origin, f);
-  const group = world.groups.find(g => g.nestId === nest.id);
-  const actor = world.characters.find(a => a.groupId === group?.id);
   if (actor) {
-    treasures(parts, actorView(world, actor), origin);
+    treasures(parts, shelves);
     const gift = nestDecoration(world, actor);
     if (gift) parts.bloom(offset(origin, .74, .36, .73), gift.color, .29, 5, 1, .76);
   }
+}
+
+// 来訪者の胴からカメラまでを調べる。見張り台の階段は本体より手前まで張り出す。
+export function blocksGuest(site, camera, guest) {
+  if (!site.parts.length) return false;
+  const origin = point(guest.x, guest.y + .32, guest.z);
+  const ray = new THREE.Ray(origin, point().subVectors(camera.position, origin).normalize());
+  const x = site.x + .5, z = site.y + .5;
+  const box = new THREE.Box3(), hit = point();
+  function crosses(left, right, bottom, top, back, front) {
+    box.min.set(x + left, bottom, z + back);
+    box.max.set(x + right, top, z + front);
+    return box.containsPoint(origin) || ray.intersectBox(box, hit) !== null &&
+      hit.distanceToSquared(origin) < camera.position.distanceToSquared(origin);
+  }
+  const complete = site.parts.length >= 3;
+  const arch = site.kind === 'arch', tower = site.kind === 'lookout';
+  if (arch || !complete) {
+    const height = complete ? 1.8 : .68;
+    const depth = arch ? .25 : .85;
+    return crosses(-1.18, -.68, 0, height, -depth, depth) || crosses(.68, 1.18, 0, height, -depth, depth)
+      || complete && crosses(-1, 1, height, 2.5, -depth, depth);
+  }
+  return crosses(-1.18, 1.18, 0, 2.56, -.94, .94) || tower && crosses(-.56, .56, 0, 1.55, .85, 2.22);
 }
 
 function building(parts, site, flag, target) {

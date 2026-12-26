@@ -6,7 +6,7 @@ import { createGrove } from './grove.js';
 import { createResidents } from './residents.js';
 import { createSky, skyState } from './sky.js';
 import { createLight, giftLight } from './light.js';
-import { createWildlife } from './wildlife.js';
+import { createWildlife, guestPosition } from './wildlife.js';
 import { createLens } from './lens.js';
 
 export function createGarden3D(canvas, context) {
@@ -31,11 +31,15 @@ export function createGarden3D(canvas, context) {
       focus: layout.figures?.find(f => f.focused),
       residents: residentPositions(world, layout, previous?.residents, previous && time - previous.time),
       time: view.reduced ? 0 : time / 1000 };
+    frame.guest = guestPosition(world, frame.time);
     if (view.overview || !frame.focus) {
       overhead ??= mapCamera(layout);
       Object.assign(frame, { camera: overhead, center: { x: world.width / 2, z: world.height / 2 }, range: 36 });
     } else {
       frame.gift = giftLight(frame);
+      if (frame.guest && view.tour?.shot?.guestSince === world.outings.guest.since) {
+        frame.watchedGuest = frame.guest;
+      }
       Object.assign(frame, follow(frame, view, width, height));
     }
     sky(frame);
