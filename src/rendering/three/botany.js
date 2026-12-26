@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { hash } from '../hash.js';
-import { barkMap, blade, peelMap, veinMap } from './plant-surfaces.js';
+import { barkMap, birchMap, blade, peelMap, veinMap } from './plant-surfaces.js';
+import { leafSprays } from './leaf-sprays.js';
 
 export const tau = 2 * Math.PI;
 export const point = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -19,9 +20,9 @@ function axis(t) {
     t - .5, .23 * Math.sin(t * Math.PI * 3));
 }
 
-function bough(root = false, branch = false) {
+function bough(root = false, branch = false, leader = false) {
   const geometry = root ? new THREE.CylinderGeometry(.12, 1, 1, 8, 5)
-    : new THREE.CylinderGeometry(branch ? .31 : .56, 1, 1, 18, 15);
+    : new THREE.CylinderGeometry(leader ? .035 : branch ? .35 : .68, 1, 1, branch ? 10 : 18, branch ? 8 : 15);
   const { position } = geometry.attributes;
   const colors = [];
   for (let i = 0; i < position.count; i++) {
@@ -31,7 +32,7 @@ function bough(root = false, branch = false) {
     const ridge = .11 * Math.sin(5 * theta + 2 * t) + .06 * Math.sin(t * 13 + theta);
     // 枝の付け根には丸みを残し、幹の裾は根に向かってゆるく広げる。
     const flare = branch ? .06 : root ? .05 : .46;
-    const radius = (1 + flare * (1 - t) ** 5 + ridge) * (1 - .69 * t ** 21);
+    const radius = (1 + flare * (1 - t) ** 5 + ridge) * (1 - (branch ? .26 : .69) * t ** 21);
     const moss = branch ? 0 : root ? t : Math.max(0, .5 - t) * 1.8;
     const value = .95 + ridge * 1.4 + .13 * Math.sin(t * 31 + theta * 11);
     colors.push(value * (1 - moss * .58), value, value * (1 - moss * .2));
@@ -166,6 +167,7 @@ function openView(material, mask, sheen = '') {
 
 export function createPlantParts(scene) {
   const vein = veinMap(false), petal = veinMap(true), bark = barkMap(), peel = peelMap(), shade = contactShadow();
+  const birch = birchMap();
   const mask = { value: new THREE.Vector4() };
   const lit = (options, sheen) => openView(new THREE.MeshStandardMaterial(options), mask, sheen);
   const wood = { map: bark, bumpMap: bark, bumpScale: .052, roughness: .86 };
@@ -194,6 +196,8 @@ export function createPlantParts(scene) {
   const parts = {
     bough: batch(scene, bough(), lit({ ...wood, vertexColors: true }), 64),
     arm: batch(scene, bough(false, true), lit({ ...wood, vertexColors: true }), 128),
+    whiteBark: batch(scene, bough(), lit({ ...wood, map: birch, bumpMap: birch, vertexColors: true }), 32),
+    leader: batch(scene, bough(false, false, true), lit({ ...wood, vertexColors: true }), 16),
     root: batch(scene, bough(true), lit({ ...wood, vertexColors: true }), 96),
     shade: batch(scene, new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }), 64, false),
@@ -215,7 +219,10 @@ export function createPlantParts(scene) {
     bead: batch(scene, new THREE.SphereGeometry(1, 7, 5), lit({ roughness: .62 }), 256, false),
     lantern: batch(scene, new THREE.SphereGeometry(1, 9, 7), new THREE.MeshBasicMaterial(), 16, false),
   };
-  const batches = Object.values(parts);
+  const sprays = distant => Object.fromEntries(leafSprays(distant).map(([kind, geometry]) =>
+    [kind, batch(scene, geometry, lit(leaves, transmit), 512)]));
+  const near = sprays(false), far = sprays(true);
+  const batches = [...Object.values(parts), ...Object.values(near), ...Object.values(far)];
   const rotation = new THREE.Quaternion(), angles = new THREE.Euler(), scale = point(), middle = point();
   const identity = new THREE.Quaternion(), up = point(0, 1, 0), direction = point();
   const orient = (yaw, rise, roll) => rotation.setFromEuler(angles.set(-rise, yaw, roll, 'YXZ'));
@@ -226,6 +233,7 @@ export function createPlantParts(scene) {
     dispose() {
       for (const b of batches) b.dispose();
       bark.dispose();
+      birch.dispose();
       vein.dispose();
       petal.dispose();
       peel.dispose();
@@ -265,13 +273,13 @@ export function createPlantParts(scene) {
       parts.root.add(middle, rotation.setFromUnitVectors(up, direction.normalize()),
         scale.set(radius, length, radius), color);
     },
-    bough(start, end, radius, twist, color, branch = false) {
+    bough(start, end, radius, twist, color, part = 'bough') {
       const length = direction.subVectors(end, start).length();
       const q = new THREE.Quaternion().setFromUnitVectors(up, direction.normalize());
       q.multiply(rotation.setFromAxisAngle(up, twist));
       const size = point(radius, length, radius);
       const center = start.clone().lerp(end, .5);
-      (branch ? parts.arm : parts.bough).add(center, q, size, color);
+      parts[part].add(center, q, size, color);
       return t => axis(t).multiply(size).applyQuaternion(q).add(center);
     },
     rod(start, end, radius, color) {
@@ -287,6 +295,14 @@ export function createPlantParts(scene) {
     },
     oval(position, color, rx, ry = rx, rz = rx, name = 'bead') {
       parts[name].add(position, identity, scale.set(rx, ry, rz), color);
+    },
+    shoot(kind, position, angle, rise, roll, length, width, color, shade, dew, distant) {
+      const shoots = distant ? far : near;
+      shoots[kind].add(position, orient(angle, rise, roll), scale.set(width * length, length, length), color, shade);
+      if (dew) {
+        const tip = point(0, -.08 * length, length).applyQuaternion(rotation).add(position);
+        parts.dew.add(offset(tip, 0, -dew * .69, 0), identity, scale.set(dew, dew * 1.28, dew), '#a3ccd1');
+      }
     },
     leaf(position, angle, rise, length, width, color, roll = 0, shade = 1, fold = 1, dew = 0) {
       const blade = length > .91 || dew ? parts.broad : parts.leaf;

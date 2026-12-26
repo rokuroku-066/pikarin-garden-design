@@ -1,13 +1,12 @@
 import { Color } from '../../vendor/three.module.js';
 import { mixColor } from '../../core/color.js';
-import { branchSegments } from '../../simulation/tree-structure.js';
 import { traitValue } from '../../simulation/heritage.js';
 import { daylight, dayInfo, seasonInfo } from '../../simulation/time.js';
 import { petalOpening } from '../../simulation/petals.js';
 import { blossomName, flowerLayout, petalCount } from '../wildflowers.js';
 import { seasonBlend } from '../seasons.js';
-import { orchardBloom } from '../orchard-bloom.js';
-import { crownSpread, treeAppearance } from '../tree-appearance.js';
+import { branchTips, fruit, orchard } from './orchard.js';
+import { crownSpread, lowerCrown } from '../tree-appearance.js';
 import { bushFlowerStages } from '../bush-flowers.js';
 import { createPlantParts, fraction, offset, point, radial, tau, treeScale, trunkLift } from './botany.js';
 import { blocksGuest, crossesFrame, crossesLanterns, drawHomes, drawLanterns, lanternsBlockFace } from './homes.js';
@@ -20,20 +19,11 @@ const shrubFoliage = [
   ['#746947', '#857343', '#bca15b', '#584e36', '#7c6e3b'],
 ];
 const deadBark = new Color('#876847');
-const snowTint = new Color('#e5edf0');
 const shrubStem = new Color('#6a6131');
 const rootAt = item => point(item.x + .5, 0, item.y + .5);
 const FLOWER_SCALE = .75;
 
-// 枝の東・南・高さをワールド座標に直す。小鳥がとまる足場も同じ座標を使う。
-function treePoints(tree, branches) {
-  const scale = treeScale(tree), lift = trunkLift(tree);
-  return branches.map(({ to }) => offset(rootAt(tree), to.x * scale, to.z * scale * 1.14 + lift, to.y * scale));
-}
-
-export function branchTips(tree) {
-  return treePoints(tree, branchSegments(tree));
-}
+export { branchTips };
 
 // 寝床の両端や日光浴の仲間は、画面の中心から離れていても顔が見える。
 function watchedHeads(camera, nearby, subject) {
@@ -56,7 +46,9 @@ function watchedHeads(camera, nearby, subject) {
 function coversHead(camera, tree, scale, { x, z, size, head }) {
   if (Math.hypot(tree.x + .5 - x, tree.y + .5 - z) > 3 * scale + size) return false;
   const radius = Math.max(.88, crownSpread(tree)) * scale;
-  return branchTips(tree).some(tip => {
+  const tips = branchTips(tree), drop = lowerCrown(tree) * scale;
+  if (drop) tips.push(...tips.map(p => offset(p, 0, -drop, 0)));
+  return tips.some(tip => {
     tip.applyMatrix4(camera.matrixWorldInverse);
     if (tip.z <= head.z || tip.z >= 0) return false;
     const depth = tip.z / head.z;
@@ -77,124 +69,6 @@ function flowerRadius(item) {
   if (item.phase !== 'bloom' && item.phase !== 'bud') return 0;
   const size = (.186 + item.vitality * .102) * FLOWER_SCALE;
   return item.phase === 'bud' ? size * (.6 + .29 * item.progress) : size;
-}
-
-function fruit(parts, p, radius, color) {
-  const angle = 2.4 * Math.sin(p.x + p.z);
-  const stem = radial(p, angle, .046, radius * 1.73);
-  parts.oval(p, color, radius, radius * .999, radius, 'berry');
-  parts.rod(offset(p, 0, .78 * radius, 0), stem, .012, '#76583c');
-  parts.leaf(stem, angle, -.13, radius * 1.65, radius * .96, '#80a547');
-  return stem;
-}
-
-// 小枝を取り巻くように葉を開く。遠景や落葉時にも先と途中の両方に葉を残す。
-function spray(parts, crown, extent, { joint, end, yaw, level, seed, bearing }) {
-  const { form, palette, leaves, detail, snow, dew } = crown;
-  const light = .28 * level + .2 * fraction(seed, 0, 4);
-  for (let k = 0; k < leaves; k++) {
-    const t = 1 - (k * .382 + .12 * fraction(seed, k, 23)) % 1;
-    const leaf = joint.clone().lerp(end, t * (level >= .66 ? .8 : 1));
-    const turn = yaw + k * 2.4 + fraction(seed, k, 1) - .5;
-    const tilt = (bearing ? .12 : .37 * level - .32) - form.drop * (1 - level) * t + fraction(seed, k, 9) * .87;
-    const span = (.38 + fraction(seed, k, 2) * .25) * (1.11 - .21 * t) * extent * (1.36 - .36 * detail);
-    const snowy = snow > 0 && tilt > .1 && fraction(seed, k, 55) < snow;
-    const tone = light + .32 * t + .2 * fraction(seed, k, 14);
-    const color = snowy ? snowTint : palette[Math.floor(tone * palette.length)];
-    const drop = dew && detail > .68 && !snowy && tilt < .02 && fraction(seed, k, 16) < .146;
-    parts.leaf(leaf, turn, tilt, span, span * form.leafWidth, color,
-      fraction(seed, k, 7) - .5, .66 + .5 * tone, 1 + form.drop * .6, drop ? .026 * extent : 0);
-  }
-}
-
-// 主枝の両脇に実を支える小枝を一本ずつ置き、残りは房の外縁から梢へ巻き上げる。
-function drawSprigs(parts, crown, branch, arm, tip, extent, seed) {
-  const { form, bark, bend, bloom, tree, target, fruitStems } = crown;
-  const main = branch.parent < 0;
-  const supports = main ? 2 : 0, count = main ? 13 : 7;
-  const outward = (2 - branch.direction) * Math.PI / 4;
-  for (let j = 0; j < count; j++) {
-    const bearing = j < supports;
-    const level = bearing ? 0 : (j - supports) / (count - supports - 1);
-    const turn = bearing ? (branch.index === j ? 1 : -1) * (.65 + 1.3 * fraction(seed, j, 1))
-      : j * 2.4 + bend * 2 + .72 * fraction(seed, j, 1);
-    const yaw = outward + turn;
-    const start = arm(j === supports ? 1 : .7 - .26 * level + .29 * fraction(seed, j, 3));
-    const reach = form.spread * ((bearing ? .93 : .79) + .32 * fraction(seed, j, 6)) * Math.sqrt(1 - .84 * level ** 2);
-    const rise = bearing ? -.22 - .6 * form.drop + .4 * fraction(seed, j, 15)
-      : form.rise * level - form.drop * (1 - level) ** 2 + .39 * (fraction(seed, j, 8) - .5);
-    const end = radial(start, yaw, reach * extent, tip.y - start.y + rise * extent);
-    // 左右の梢を幹の上へ寄せ、主枝の間にも葉を茂らせる。
-    if (main) end.x += (tree.x + .5 - end.x) * .63 * level ** 2;
-    const joint = radial(start.clone().lerp(end, .48), yaw + Math.PI / 2,
-      (fraction(seed, j, 12) - .5) * .41 * extent, (.54 * form.drop * (1 - level) - .08) * extent);
-    parts.rod(start, joint, .037 * extent, bark);
-    parts.rod(joint, end, .018 * extent, bark);
-    spray(parts, crown, extent, { joint, end, yaw, level, bearing, seed: seed ^ Math.imul(j, 5791) });
-    if (crown.leaves) target(tree, end, .39 * extent);
-    if (bearing) fruitStems[j * 2 + branch.index] = end;
-    else if (bloom && j >= count - bloom.count && bloom.progress < .52) {
-      parts.bloom(end, bloom.color, .145 * extent, 5, bloom.progress < .12 ? .16 : 1, .31 + .51 * fraction(seed, j, 4));
-    }
-  }
-}
-
-function orchard(parts, tree, season, snow, target, detail, dew, beds) {
-  const center = rootAt(tree), scale = treeScale(tree);
-  const form = treeAppearance(tree, season);
-  const bark = new Color(form.bark);
-  const shade = new Color(form.shade), light = new Color(form.light);
-  const palette = Array.from({ length: 7 }, (_, i) => shade.clone().lerp(light, i / 6));
-  // 寝床が隣り合う側は伸びた根を土に潜らせる。枝の分かれ目はマスの中心から測る。
-  const bed = beds.find(n => Math.abs(n.x - tree.x) + Math.abs(n.y - tree.y) === 1);
-  const base = bed ? offset(center, (tree.x - bed.x) * .46, 0, (tree.y - bed.y) * .46) : center;
-  const branches = branchSegments(tree), tips = treePoints(tree, branches);
-  const size = tree.growth;
-  const bend = fraction(tree.shape, 93, 6) - .5;
-  const fork = offset(center, -.8 * bend * scale, branches[0].from.z * (.91 - .14 * form.rise) * scale
-    + trunkLift(tree), (.4 * fraction(tree.shape, 93, 7) - .2) * scale);
-  const trunk = scale * (.08 + .127 * size) * (.86 + .15 * form.spread);
-  parts.shade(base, scale * .98);
-  const stem = parts.bough(base, fork, trunk, bend * tau, bark);
-  for (let i = 0; i < 8; i++) {
-    const angle = i * tau / 8 + bend + .28 * fraction(tree.shape, i, 18);
-    const length = (.36 + .42 * fraction(tree.shape, i, 9)) * scale;
-    const towardBed = bed && (bed.x - tree.x) * Math.sin(angle) + (bed.y - tree.y) * Math.cos(angle) > .2;
-    const foot = radial(base, angle, towardBed ? .2 * length : length, -.1);
-    parts.root(stem(.065 + .09 * fraction(tree.shape, i, 10)), foot,
-      trunk * (.42 + .39 * fraction(tree.shape, i, 17)), bark);
-    if (detail > .5 && !towardBed) {
-      const p = radial(base, angle, trunk * 1.24, .04);
-      for (let j = 0; j < 3; j++) parts.leaf(p, angle + j * 1.55, .46 + .17 * j,
-        .16 * scale, .09 * scale, palette[(i + j) % palette.length]);
-    }
-  }
-  target(tree, stem(.58), Math.max(.18, trunk * 1.75));
-  const bloom = orchardBloom(tree);
-  const leaves = Math.round(16 * (tree.vitality * season.foliage ** 1.65) * detail);
-  const fruitStems = [];
-  const crown = { tree, form, bark, bend, bloom, palette, leaves, detail, snow, dew, target, fruitStems };
-  for (const branch of branches) {
-    const { index: i, parent, length } = branch;
-    if (!length) continue;
-    const seed = tree.shape ^ (i * 11725);
-    const source = parent === -1 ? stem(i === Number(bend > 0) ? .67 + Math.abs(bend) * .47 : .93) : tips[parent];
-    const tip = tips[i];
-    const width = trunk * (parent === -1 ? .57 : .29 * Math.min(1, length * 4));
-    const arm = parts.bough(source, tip, width, tau * fraction(seed, i, 2), bark, true);
-    const extent = parent < 0 ? scale : scale * .74 * Math.sqrt(length);
-    target(tree, tip, extent * .69);
-    drawSprigs(parts, crown, branch, arm, tip, extent, seed);
-  }
-  const ripe = Math.floor(tree.fruit);
-  for (let i = 0; i < Math.ceil(tree.fruit); i++) {
-    const stem = fruitStems[i] ?? tips[i % 2];
-    const r = .15 * scale * (i < ripe ? 1 : .4 + .55 * (tree.fruit % 1));
-    const p = offset(stem, -.052, -1.73 * r - .16 * scale, 0);
-    parts.rod(stem, fruit(parts, p, r, i < ripe ? '#d54431' : '#9bb83a'), .013, '#553e26');
-    if (dew && detail > .68) parts.oval(offset(p, 0, -r, 0), '#e4ebe9', .023, .036, .023, 'dew');
-    target(tree, p, r + .04);
-  }
 }
 
 function shrub(parts, bush, palette, season, target) {
@@ -338,7 +212,7 @@ export function createGrove(scene) {
       new Color(mixColor(color, shrubFoliage[(season.index + 1) % 4][i], blend)));
     const beds = [...world.nests, ...world.abandonedNests].filter(n => n.leaves || n.twigs);
     for (const tree of world.trees) if (visible(tree)) {
-      // 遠景では同じ小枝の先に幅広の葉を少数だけ残す。果柄と鳥の足場は不変。
+      // 遠景では同じ小枝の先に大きな房を少数だけ残す。果柄と鳥の足場は不変。
       const distance = Math.hypot(tree.x - cx, tree.y - cz);
       const detail = overview ? .21 : Math.max(.19, Math.min(1, (14 - distance) / 8));
       orchard(parts, tree, season, world.seasons.snow, target, detail, dew && !overview, beds);

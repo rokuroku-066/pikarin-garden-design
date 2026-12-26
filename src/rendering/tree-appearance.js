@@ -4,21 +4,33 @@ import { seasonBlend } from './seasons.js';
 
 // 主枝の先を基準にした房の横幅、上への伸び、外縁の垂れ。各季節は陰と若葉の色の組。
 const crowns = [
-  { // 丸く茂る
-    spread: .92, rise: 1.12, drop: .22, width: .97, bark: '#956649',
-    colors: [['#407330', '#b2d455'], ['#235b36', '#91bf3b'], ['#b7461c', '#ffb32c'], ['#64543c', '#bb9650']],
+  {
+    kind: 'apple', spread: .96, rise: .72, drop: .25, width: 1, bark: '#95684d',
+    colors: [['#244f30', '#89cf5c'], ['#204b2d', '#7ab33f'], ['#9d401d', '#fbb638'], ['#67513c', '#bc9354']],
   },
-  { // 傘のように広がる
-    spread: 1.28, rise: .48, drop: .08, width: .8, bark: '#ac8054',
-    colors: [['#587528', '#c4d355'], ['#426b2b', '#a8c83d'], ['#ca7214', '#ffdc41'], ['#786539', '#cfac64']],
+  {
+    kind: 'zelkova', spread: 1.4, rise: 1.03, drop: .08, width: .92, bark: '#ac8d70',
+    colors: [['#476229', '#b8d74c'], ['#355f28', '#b4cd54'], ['#b84517', '#ffbe3b'], ['#7b6241', '#d6a95a']],
   },
-  { // 上に伸びる
-    spread: .69, rise: 1.5, drop: 0, width: .68, bark: '#805541',
-    colors: [['#286c42', '#91ce5c'], ['#185342', '#68ad47'], ['#962635', '#f67b2c'], ['#604538', '#a47753']],
+  {
+    kind: 'birch', spread: .73, rise: 1.48, drop: .36, width: 1, bark: '#fff8e6',
+    colors: [['#376641', '#93dd77'], ['#336c3a', '#a9d457'], ['#bc791c', '#ffe266'], ['#836c40', '#bfa874']],
   },
-  { // 枝垂れる
-    spread: 1.06, rise: .75, drop: .88, width: .49, bark: '#938067',
-    colors: [['#397753', '#adda80'], ['#236153', '#8dc460'], ['#a65c29', '#ffc454'], ['#615b46', '#afa37a']],
+  {
+    kind: 'willow', spread: 1.23, rise: .85, drop: 1.56, width: .8, bark: '#847058',
+    colors: [['#27574c', '#91d988'], ['#29614f', '#81bd79'], ['#8f7029', '#ffe46d'], ['#665d46', '#b4a177']],
+  },
+  {
+    kind: 'yew', spread: 1.06, rise: 1.63, drop: .18, width: .95, bark: '#975f42',
+    colors: [['#153f33', '#82b657'], ['#10382f', '#62a35a'], ['#173f34', '#77a455'], ['#193c38', '#749d77']],
+  },
+  {
+    kind: 'oak', spread: 1.32, rise: .96, drop: .3, width: 1.08, bark: '#765743',
+    colors: [['#224525', '#92bb43'], ['#294426', '#81a53e'], ['#833d1e', '#e69031'], ['#614834', '#aa7942']],
+  },
+  {
+    kind: 'rowan', spread: .93, rise: 1.16, drop: .14, width: .99, bark: '#897668',
+    colors: [['#2c613d', '#a3cc63'], ['#1f4c37', '#89b946'], ['#8c1d26', '#ff6623'], ['#663f35', '#b37453']],
   },
 ];
 
@@ -28,9 +40,15 @@ export function crownSpread(tree) {
   return crownOf(tree).spread * (.84 + .32 * traitValue(tree, 'branchSpread'));
 }
 
+// 主枝より下にも顔を隠す葉がある系統では、その高さでも重なりを調べる。
+export function lowerCrown(tree) {
+  const { kind, drop } = crownOf(tree);
+  return kind === 'willow' ? drop : kind === 'yew' ? 1.2 : 0;
+}
+
 // 親子で共通の輪郭に、受け継いだ形質の差を重ねる。庭と親子の挿絵で共有する。
 export function treeAppearance(tree, season) {
-  const { rise, drop, width, bark, colors } = crownOf(tree);
+  const { kind, rise, drop, width, bark, colors } = crownOf(tree);
   const blend = seasonBlend(season.progress);
   const [shade, light] = colors[season.index].map((color, i) =>
     mixColor(color, colors[(season.index + 1) % colors.length][i], blend));
@@ -38,6 +56,6 @@ export function treeAppearance(tree, season) {
     spread: crownSpread(tree),
     rise: rise * (.86 + .28 * traitValue(tree, 'height')),
     leafWidth: width * (.74 + .52 * traitValue(tree, 'leafWidth')),
-    drop, bark, shade, light,
+    kind, drop, bark, shade, light,
   };
 }

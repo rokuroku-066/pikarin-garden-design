@@ -11,6 +11,8 @@ import { createGroundDetails } from '../../src/rendering/three/meadow-details.js
 import { createHorizon } from '../../src/rendering/three/horizon.js';
 import { createSky, skyState } from '../../src/rendering/three/sky.js';
 import { createGrove, flowerTip, branchTips } from '../../src/rendering/three/grove.js';
+import { createPlantParts } from '../../src/rendering/three/botany.js';
+import { orchard } from '../../src/rendering/three/orchard.js';
 import { nestLanterns } from '../../src/rendering/three/homes.js';
 import { guestPosition } from '../../src/rendering/three/wildlife.js';
 import { flowerLightGarden } from '../support/flower-light-fixtures.js';
@@ -247,7 +249,7 @@ test('親子は同じ樹形と季節色を持ち、受け継いだ背丈・広�
   assert.equal(treeAppearance(parent, { index: 3, progress: 1 }).light, colors[0]);
 });
 
-test('同じ主枝から四つの異なる樹冠が育ち、葉の房を選べて全景にしても実と枝先が動かない', t => {
+test('同じ主枝から七つの樹形が育ち、葉の房を選べて全景にしても実と枝先が動かない', t => {
   const world = createWorld(), grove = createGrove(new THREE.Scene());
   t.after(grove.dispose);
   const tree = world.trees[0], { x, y } = tree;
@@ -266,11 +268,14 @@ test('同じ主枝から四つの異なる樹冠が育ち、葉の房を選べ�
     return frame.targets.filter(p => p.tile.x === x && p.tile.y === y);
   }
   const colors = new Set();
-  const shapes = [0, 1, 2, 3].map(family => {
+  const kinds = ['apple', 'zelkova', 'birch', 'willow', 'yew', 'oak', 'rowan'];
+  const shapes = kinds.map((kind, family) => {
     tree.heritage.family = family;
     world.tick++;
     const before = structuredClone(world);
-    colors.add(treeAppearance(tree, seasonInfo(world)).light);
+    const appearance = treeAppearance(tree, seasonInfo(world));
+    assert.equal(appearance.kind, kind);
+    colors.add(appearance.light);
     const targets = draw(camera);
     const top = targets.reduce((a, b) => a.y > b.y ? a : b);
     const width = Math.max(...targets.map(p => Math.abs(p.x - center.x)));
@@ -282,13 +287,44 @@ test('同じ主枝から四つの異なる樹冠が育ち、葉の房を選べ�
     assert.deepEqual(world, before);
     return { top: top.y, width };
   });
-  const [round, wide, tall, drooping] = shapes;
-  assert.equal(colors.size, 4);
-  assert.ok(tall.top > round.top && round.top > drooping.top && drooping.top > wide.top);
-  assert.ok(wide.width > round.width && round.width > tall.width);
+  const [apple, zelkova, birch, willow, yew, oak, rowan] = shapes;
+  assert.equal(colors.size, kinds.length);
+  assert.ok(birch.top > rowan.top && rowan.top > apple.top && yew.top > willow.top);
+  assert.ok(zelkova.width > apple.width && oak.width > birch.width);
   world.trees = [];
   world.tick++;
   assert.deepEqual(draw(camera), []);
+});
+
+test('冬もイチイは葉を保ち、落葉や遠景の簡略化で子枝や実の位置を変えない', t => {
+  const scene = new THREE.Scene(), parts = createPlantParts(scene);
+  t.after(parts.dispose);
+  const tree = createWorld().trees[0];
+  Object.assign(tree, { growth: 1, vitality: 1, fruit: 3.3 });
+  for (const branch of tree.branches) branch.length = 1;
+  tree.branches.push({ parent: 0, direction: 2, length: .55 });
+  function draw(index, detail = 1) {
+    const targets = [];
+    parts.clear();
+    orchard(parts, tree, { index, progress: 0, foliage: index === 3 ? .48 : 1 }, 0,
+      (_, p) => targets.push(p), detail, false, []);
+    parts.finish();
+    for (const tip of branchTips(tree)) assert.ok(targets.some(p => p.equals(tip)));
+    const triangles = scene.children.reduce((sum, mesh) => sum + mesh.count * mesh.geometry.index.count / 3, 0);
+    return { targets, triangles };
+  }
+  for (const family of [0, 3, 4]) {
+    tree.heritage.family = family;
+    const before = structuredClone(tree);
+    const summer = draw(1), winter = draw(3), distant = draw(1, .21);
+    if (family === 4) assert.equal(winter.triangles, summer.triangles);
+    else assert.ok(winter.triangles < summer.triangles);
+    assert.ok(distant.triangles < summer.triangles);
+    assert.deepEqual(winter.targets, summer.targets);
+    assert.deepEqual(distant.targets, summer.targets);
+    assert.deepEqual(draw(1), summer);
+    assert.deepEqual(tree, before);
+  }
 });
 
 test('果樹の枝・幹・花の茎と編み枝が地面から大きく突き出さず、枝先が樹冠に届く', () => {

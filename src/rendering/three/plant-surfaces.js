@@ -40,6 +40,15 @@ export function barkMap() {
   }, 256);
 }
 
+// 白樺の皮目。幹の周りに長さの違う水平な裂け目が入る。
+export function birchMap() {
+  return texture((u, v, grain) => {
+    const streak = noise(u * 8, v * 43 + .5 * Math.sin(u * 15));
+    const value = 196 + 48 * noise(u * 9, v * 4) + 22 * grain - 187 * rib(Math.max(0, .82 - streak), .17);
+    return [value + 9, value + 4, value];
+  }, 256);
+}
+
 export function peelMap() {
   return texture((u, v, grain) => {
     const stripe = noise(37 * u, 7 * v);
