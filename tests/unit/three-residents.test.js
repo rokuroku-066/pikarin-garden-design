@@ -41,6 +41,78 @@ function garden(t) {
   return { world, draw, part };
 }
 
+test('雨宿りで奥の花を見終えたら、身震いや休み直しを挟んでも顔と花びらが見える', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character, { x, y } = c;
+  world.weather = 'rain';
+  world.flowers = [{ x, y: y - 2, phase: 'bloom', vitality: 1 }];
+  world.bushes = [];
+  for (const tile of world.tiles) Object.assign(tile, { terrain: 'land', puddle: 0 });
+  world.treasures.carrying = { kind: 'petal', color: '#ffb661' };
+  Object.assign(c, { action: 'shelter', intent: 'shelter', target: { x, y }, facing: 'back', wetness: .5 });
+  const face = () => part('head').getWorldDirection(new THREE.Vector3());
+  function shelter(tick, options = {}) {
+    world.tick = tick;
+    c.actionTicks = tick % 180;
+    return draw({ time: (tick + (options.fraction ?? 0)) / 4, ...options });
+  }
+  shelter(43, { fraction: .8 });
+  assert.ok(face().z < -.95);
+  const feet = part('pikarin-1').position.clone();
+  const turning = shelter(44);
+  assert.ok(face().x < -.1 && face().z < 0);
+  shelter(44, { map: true, reduced: true, time: 0 });
+  assert.deepEqual(shelter(44), turning);
+  for (const tick of [48, 68, 83, 179, 180]) {
+    shelter(tick);
+    assert.ok(face().z > .5 && face().x < 0, String(tick));
+    assert.deepEqual(part('pikarin-1').position, feet);
+    const petal = part('prop-petal');
+    assert.ok(petal.visible && petal.getWorldPosition(new THREE.Vector3()).z > feet.z);
+  }
+  const before = structuredClone(world);
+  draw({ reduced: true, time: 0 });
+  assert.ok(face().z > .5);
+  assert.deepEqual(world, before);
+});
+
+test('雨上がりの水滴払いと足元の小枝拾いは斜め前を向き、葉を採るときは奥の木を向く', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character, { x, y } = c;
+  const face = () => part('head').getWorldDirection(new THREE.Vector3());
+  Object.assign(c, { action: 'shake', intent: 'shake', target: { x, y }, facing: 'back', actionTicks: 4 });
+  draw();
+  assert.ok(face().z > .5);
+  Object.assign(c, { action: 'gather', intent: 'gather', materialKind: 'twig' });
+  draw({ time: 2 });
+  assert.ok(face().z > .5);
+  Object.assign(c, { gatherSource: 'tree', materialKind: 'leaf', gatherTarget: { x, y: y - 1 } });
+  draw({ time: 3 });
+  assert.ok(face().z < -.9);
+});
+
+test('探索や日光浴で立ち止まると斜め前を向き、歩行や小鳥の見送りではその向きを優先する', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character, x = 0, y = c.y;
+  Object.assign(c, { x, facing: 'back', target: { x, y }, actionTicks: 7 });
+  let time = 0;
+  const facing = pose => {
+    draw({ time: ++time, pose });
+    return part('head').getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  };
+  assert.ok(facing({ x, y: y + .2, moving: true, facing: 'back' }).z < -.95);
+  const idle = facing();
+  assert.ok(idle.z > .5 && idle.x > 0);
+  world.bird = { phase: 'carry', watchUntil: world.tick + 4 };
+  assert.ok(facing().z < -.95);
+  world.bird = null;
+  world.treasures.carrying = { kind: 'stone' };
+  c.action = c.intent = 'sunbathe';
+  assert.ok(facing().z > .5);
+  c.facing = 'right';
+  assert.ok(facing().x > .9);
+});
+
 test('にらめっこは到着後の相手を向き、相手が去ったら元の向きに戻る', t => {
   const { world, draw, part } = garden(t);
   const c = world.character;

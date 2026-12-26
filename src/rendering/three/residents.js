@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
 import { actorView } from '../../simulation/actors.js';
+import { watchingBird } from '../../simulation/birds.js';
 import { seasonInfo } from '../../simulation/time.js';
 import { friendScene } from '../../simulation/friends.js';
 import { NEST_WORK_TICKS } from '../../simulation/nest-furnishing.js';
@@ -79,6 +80,9 @@ function posture(frame, resident, umbrella) {
   const subject = sharing?.flower || glance || resident.fruitTree || (c.action === 'chop' && c.cutTarget)
     || (c.action === 'gather' && c.gatherTarget) || shelter?.target
     || (c.action === 'lightFire' && c.fireTarget) || (resident.seated && world.campfire);
+  const shaking = shelter?.kind === 'shake' || c.action === 'shake';
+  const freeToTurn = shelter?.kind === 'rest' || shaking || c.action === 'sunbathe' || c.action === 'explore'
+    || (c.action === 'rest' && c.actionTicks > 0) || (c.action === 'gather' && !c.gatherSource);
   const facing = moving ? figure.pose.facing : outing?.facing || shelter?.facing || mealPose(view)?.facing || c.facing;
   let yaw = directions[facing] ?? 0;
   if (!moving) {
@@ -89,8 +93,11 @@ function posture(frame, resident, umbrella) {
       yaw = Math.atan2(subject.x + .5 - x, subject.y + .5 - z);
     }
     else if (social.response && !c.carrying) yaw = 0;
+    else if (freeToTurn && facing === 'back' && !c.path.length && !outing?.facing && !company && !watchingBird(view)) {
+      // 最後の一歩の向きだけが残るときは庭の内側へ。宝物があれば右手を手前に出す。
+      yaw = view.treasures?.carrying || c.x >= world.width / 2 ? -Math.PI / 4 : Math.PI / 4;
+    }
   }
-  const shaking = shelter?.kind === 'shake' || c.action === 'shake';
   if (shaking) yaw += Math.sin(time * 14) * .36;
   return { resident, view, time, reduced, moving, asleep, eating, sharing, petting, gesture, amount, age, company,
     guest, sunbath, sunbathY: figure.familySunbath ? .32 + .14 * sunbath : undefined,
