@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../../src/vendor/three.module.js';
+import { createWorld } from '../../src/simulation/world.js';
+import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
+import { createCamera, mapCamera, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
+import { createCampfire } from '../../src/rendering/three/campfire.js';
+import { createGrove } from '../../src/rendering/three/grove.js';
+import { createResidents } from '../../src/rendering/three/residents.js';
+
+test('炎と火の粉は表示時刻から描き、動きを減らすと静止し、消火後は光を残さない', () => {
+  const scene = new THREE.Scene(), sparks = [];
+  const fire = createCampfire(scene, (...sample) => sparks.push(sample));
+  const flames = scene.getObjectByName('campfire');
+  const light = scene.children.find(part => part.isPointLight);
+  const world = createWorld();
+  world.tick = 1170;
+  world.campfire = { x: 2, y: 2, litTick: 1150 };
+  const before = structuredClone(world);
+  function draw(time, reduced = false, visible = true) {
+    sparks.length = 0;
+    fire({ world, time, reduced, grove: { visible: () => visible } });
+    return { intensity: light.intensity, sparks: sparks.slice(), flames: flames.instanceMatrix.array.slice() };
+  }
+  const first = draw(1);
+  assert.ok(flames.visible && light.intensity > 0 && sparks.length > 1);
+  assert.equal(light.position.x, 2.5);
+  assert.equal(light.position.z, 2.5);
+  assert.notDeepEqual(draw(2), first);
+  assert.deepEqual(draw(1), first);
+  assert.deepEqual(draw(1, true), draw(3, true));
+  assert.equal(draw(4, false, false).intensity, 0);
+  assert.equal(flames.visible, false);
+  assert.deepEqual(draw(1), first);
+  assert.deepEqual(world, before);
+  world.campfire = null;
+  draw(4);
+  assert.equal(flames.visible, false);
+  assert.equal(light.intensity, 0);
+  assert.equal(sparks.length, 0);
+});
+
+test('地図の隅で四方から焚火を囲むと誰を観察しても炎を選べ、両手が火を向く', t => {
+  const world = createWorld(), scene = new THREE.Scene();
+  world.tick = 1210;
+  const fire = world.campfire = { x: 2, y: 2, litTick: 1200 };
+  const flower = Object.assign(world.flowers[0], { x: 3, y: 2 });
+  const bush = Object.assign(world.bushes[0], { x: 2, y: 1, growth: .95 });
+  const grove = createGrove(scene), models = createResidents(scene);
+  t.after(() => { models.dispose(); grove.dispose(); });
+  const follow = createCamera();
+  for (const [i, [x, y]] of [[0, 2], [4, 2], [2, 0], [2, 4]].entries()) {
+    if (i) world.characters.push({ ...structuredClone(world.characters[0]), id: i + 1 });
+    Object.assign(world.characters[i].character, { x, y, action: 'warmByFire', intent: 'warmByFire', target: { x, y } });
+  }
+  const before = structuredClone(world);
+  for (const { id } of world.characters) {
+    const layout = gardenSceneLayout(world, { actorId: id });
+    const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures.find(f => f.focused),
+      time: 0, reduced: true, day: 0, targets: [] };
+    const { yaw } = follow(frame, { watch: true, yaw: .47 }, 1280, 800);
+    assert.equal(yaw, .47);
+    Object.assign(frame, follow(frame, { watch: true }, 1280, 800));
+    const plants = grove.update(frame);
+    assert.ok(!plants.visible(flower) && !plants.visible(bush));
+    models.update(frame);
+    scene.updateMatrixWorld();
+    const view = projectScene(frame, 1280, 800);
+    const center = new THREE.Vector3(fire.x + .5, .54, fire.y + .5);
+    const p = center.clone().project(frame.camera);
+    assert.deepEqual(view.pick(640 * (p.x + 1), 400 * (1 - p.y)).tile, { x: fire.x, y: fire.y });
+    const actor = scene.getObjectByName('pikarin-' + id);
+    const face = actor.getWorldDirection(new THREE.Vector3());
+    assert.ok(face.dot(frame.camera.position.clone().sub(actor.position)) > 0);
+    for (const arm of ['arm-l', 'arm-r']) {
+      const hand = actor.getObjectByName(arm).localToWorld(new THREE.Vector3(0, 1, 0));
+      assert.ok(hand.distanceTo(center) < 1.4);
+    }
+  }
+  const map = grove.update({ world, camera: mapCamera(gardenSceneLayout(world)), targets: [],
+    residents: [], center: { x: 24, z: 18 }, range: 36 });
+  assert.ok(map.visible(flower) && map.visible(bush));
+  assert.deepEqual(world, before);
+});
+
+test('火に着いたら普段の目と口のまま腰を下ろし、足を前に伸ばすのは暖まる間だけ', t => {
+  const world = createWorld(), scene = new THREE.Scene(), models = createResidents(scene);
+  t.after(models.dispose);
+  const follow = createCamera(), c = world.character;
+  const part = name => scene.getObjectByName(name);
+  function draw(action, moving = false) {
+    c.action = action;
+    const pose = moving ? { x: c.x, y: c.y, moving, facing: 'right' } : null;
+    const layout = gardenSceneLayout(world, { pose });
+    const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0],
+      time: 0, reduced: true, day: 0, targets: [] };
+    Object.assign(frame, follow(frame, {}, 1280, 800));
+    models.update(frame);
+    return projectScene(frame, 1280, 800).characterBounds;
+  }
+  const standing = draw('lightFire');
+  const height = part('head').position.y;
+  world.campfire = { x: c.x + 2, y: c.y, litTick: world.tick };
+  draw('warmByFire', true);
+  assert.equal(part('head').position.y, height, '歩行の補間中はまだ座らない');
+  const sitting = draw('warmByFire');
+  assert.ok(sitting.height < standing.height);
+  assert.ok(Math.abs(part('head').position.y - part('head').scale.y) < .02);
+  assert.ok(part('upper-lip').parent.visible);
+  for (const side of ['l', 'r']) {
+    assert.ok(part('eye-' + side).visible);
+    const foot = part('foot-' + side);
+    assert.ok(foot.position.z > .35 && foot.rotation.x < 0);
+    assert.equal(part('contact-' + side).position.z, foot.position.z);
+  }
+  world.campfire = null;
+  draw('warmByFire');
+  assert.equal(part('head').position.y, height);
+  assert.ok(part('foot-l').position.z < .1);
+});

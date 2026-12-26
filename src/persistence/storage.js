@@ -11,6 +11,7 @@ import { validPersonality } from '../character/personality.js';
 import { validTreasures } from '../character/treasures.js';
 import { validateCacheTask, validateEmergence } from './emergence.js';
 import { validateFireflies } from './fireflies.js';
+import { CAMPFIRE_TICKS, isFireSeat } from '../simulation/campfire.js';
 import { validateFriends } from '../simulation/friends.js';
 import { validateSeasons } from '../simulation/seasons.js';
 import { validateOutings } from '../simulation/outings.js';
@@ -25,7 +26,7 @@ import { validInvention } from '../character/invention.js';
 const ACTIONS = ['explore', 'walk', 'forage', 'carry', 'eat', 'sleep', 'sunbathe', 'shelter', 'rest'];
 const INTENTS = ['explore', 'forage', 'carry', 'sleep', 'sunbathe', 'shelter'];
 const GARDEN_ACTIONS = ['gather', 'build', 'inspect', 'shake', 'relocate', 'chop', 'shareLight',
-  'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social', 'invent'];
+  'nestWork', 'stockForage', 'storeFruit', 'retrieveFruit', 'social', 'invent', 'lightFire', 'warmByFire'];
 const GARDEN_STATS = ['flowersBloomed', 'flowersSeeded', 'materialsGathered', 'nestBuilds', 'inspections', 'shakes'];
 const STAT_KEYS = [
   'steps', 'meals', 'seedsDropped', 'germinations', 'matured',
@@ -271,6 +272,7 @@ export function validateWorld(world) {
     validateEmergence(world, checks);
     validateFireflies(world, checks);
     for (const actor of world.characters) inspectCharacter(actorView(world, actor), checks);
+    inspectCampfire(world, point);
     requireThat(validateOutings(world), '外出と来訪者');
     requireThat(validateFriends(world), '仲良しと遊び');
     requireThat(validateSeasons(world), '季節と天候');
@@ -356,6 +358,47 @@ function inspectNests(world, point) {
   }
 }
 
+function inspectCampfire(world, point) {
+  const { campfire, lastCampfireTick, tick } = world;
+  if (lastCampfireTick != null) integer(lastCampfireTick, '最後の点火時刻', tick);
+  if (campfire != null) {
+    point(campfire, '焚火の位置');
+    integer(campfire.litTick, '点火時刻', tick);
+    requireThat(lastCampfireTick === campfire.litTick && tick - campfire.litTick < CAMPFIRE_TICKS,
+      '焚火の点火記録と燃焼時間');
+  }
+
+  // 到着前の子も行き先を確保する。保存後に席の取り合いが起きないよう全員を照合する。
+  let preparing = false;
+  const seats = new Set();
+  for (const { character: c } of world.characters) {
+    const lighting = c.intent === 'lightFire', warming = c.intent === 'warmByFire';
+    if (c.action === 'lightFire' || c.action === 'warmByFire') {
+      requireThat(c.action === c.intent, '焚火の行動と目的');
+    }
+    if (!lighting && !warming && c.fireTarget == null) continue;
+    requireThat(c.action === (c.path.length ? 'walk' : c.intent)
+      && c.gatherSource === null && c.inspectKind === null, '焚火の移動と作業');
+    if (!lighting) requireThat(c.carrying === null && c.carryingFrom === null, '焚火の手ぶら状態');
+    if (warming) {
+      requireThat(campfire && c.fireTarget == null && c.materialKind === null
+        && isFireSeat(campfire, c.target), '火を囲む立ち位置');
+      requireThat(c.lastDecisionTick >= campfire.litTick && c.actionTicks <= tick - c.lastDecisionTick,
+        '火を囲む時刻');
+      const seat = c.target.y * world.width + c.target.x;
+      requireThat(!seats.has(seat), '火を囲む立ち位置の重複');
+      seats.add(seat);
+    } else {
+      point(c.fireTarget, '焚火の予定地');
+      requireThat(!campfire && !preparing && (lighting || c.intent === 'gather')
+        && c.materialKind === 'twig', '焚火の準備と小枝');
+      preparing = true;
+      if (lighting) requireThat(c.carrying === 'twig' && c.carryingFrom && c.carriedTraits
+        && isFireSeat(c.fireTarget, c.target), '点火する足場と小枝');
+    }
+  }
+}
+
 function inspectCharacter(world, checks) {
   const { width, height } = world;
   const { point } = checks;
@@ -401,6 +444,7 @@ function inspectCharacter(world, checks) {
   let previous = character;
   for (const step of character.path) {
     point(step, '経路セル');
+    requireThat(step.x !== world.campfire?.x || step.y !== world.campfire.y, '焚火を避ける経路');
     requireThat(Math.abs(previous.x - step.x) + Math.abs(previous.y - step.y) === 1, '経路の隣接');
     previous = step;
   }

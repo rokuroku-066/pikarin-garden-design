@@ -159,10 +159,12 @@ function landscape(width, height, grain) {
     base.setHex(grassColors[season.index]).lerp(tint.setHex(grassColors[(season.index + 1) % 4]), blend);
     dirty.fill(0);
     bedding.fill(0);
-    // 寝床の敷き葉を押し上げないよう、周りの草までなだらかに低くする。
-    for (const nest of [...world.nests, ...world.abandonedNests]) {
+    // 敷き葉や火床に草が生えないよう、周りの草までなだらかに低くする。
+    const sites = [...world.nests, ...world.abandonedNests];
+    if (world.campfire) sites.push(world.campfire);
+    for (const site of sites) {
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        const at = index(nest.x + dx, nest.y + dz) / stride;
+        const at = index(site.x + dx, site.y + dz) / stride;
         if (at < count) bedding[at] = Math.max(bedding[at], 1 - .33 * (dx * dx + dz * dz));
       }
     }

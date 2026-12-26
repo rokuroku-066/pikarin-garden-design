@@ -7,6 +7,7 @@ import { clamp } from '../../core/config.js';
 import { actorView } from '../../simulation/actors.js';
 import { lightSharingPose, SHARE_LIGHT_TICKS } from '../../character/flower-light.js';
 import { flowerTip } from './grove.js';
+import { createCampfire } from './campfire.js';
 
 // 予約や移動中には発光させない。光の行き先は描画に使った実際の花の先端。
 export function giftLight({ world, focus, residents, reduced }) {
@@ -56,9 +57,12 @@ export function createLight(scene) {
     sparks.setColorAt(sparks.count, tint.set(color).multiplyScalar(brightness));
     sparks.setMatrixAt(sparks.count++, matrix.makeScale(radius, radius, radius).setPosition(x, y, z));
   }
+  const campfire = createCampfire(scene, spark);
   let lastWorld, lastTick, paths;
-  return ({ world, day, time, center, range, residents, gift, grove }) => {
+  return frame => {
+    const { world, day, time, center, range, residents, gift, grove } = frame;
     sparks.count = 0;
+    campfire(frame);
     if (lastWorld !== world || lastTick !== world.tick) {
       paths = nightPaths(world);
       lastWorld = world;

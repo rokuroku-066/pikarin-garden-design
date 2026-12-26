@@ -133,7 +133,8 @@ export function currentDream(world) {
 
 export function emotion(world) {
   const { personality: p, character: c, social } = world;
-  if (!p || ['sleep', 'eat', 'chop', 'gather', 'nestWork', 'build', 'shareLight', 'shake'].includes(c.action)) return null;
+  if (!p || ['sleep', 'eat', 'chop', 'gather', 'lightFire', 'warmByFire',
+    'nestWork', 'build', 'shareLight', 'shake'].includes(c.action)) return null;
   const reaction = reactions[social?.response?.kind];
   if (reaction) return reaction;
   if (currentVisit(world)?.visits > 1) return 'joy';
