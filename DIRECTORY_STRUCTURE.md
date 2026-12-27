@@ -66,9 +66,9 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 
 ## 観察と記録
 
-[行動音](src/audio/actions.js)は同じ子を続けて観察したときの位置と時刻から、足音や手元の音を選ぶ。観察先の変更や消音時には前の動作を引き継がない。[再生側](src/audio/player.js)は効果音をまとめて復号し、動作に合う区間だけを一度鳴らす。
+[行動音](src/audio/actions.js)は[描画したコマ](src/ui/game.js)ごとに見守る子の歩幅の残りを比べ、着地した足元や手元の動きから音を選ぶ。食事は[かじる時刻](src/character/meal-pose.js)を表情と共有する。観察先の変更や消音時には前の動作を引き継がない。[再生側](src/audio/player.js)は効果音をまとめて復号し、動作に合う区間だけを一度鳴らす。
 
-[環境音](src/audio/ambience.js)は見守る子のビューと自動観察の注目地点を参照する。観察先や天候に合わせて必要な音を読み込み、[再生側](src/audio/player.js)で音量をなめらかに変える。[設定](src/ui/ambience.js)は同一オリジンの localStorage の `pikarin-garden.ambience-volume` に音量と消音状態を保持する。世界・乱数・バックアップには含めない。
+[環境音](src/audio/ambience.js)は見守る子の表示位置と自動観察の注目地点を参照する。[炎の勢い](src/rendering/campfire.js)は焚火の描画と共有する。観察先や天候に合わせて必要な音を読み込み、[再生側](src/audio/player.js)で音量をなめらかに変える。[設定](src/ui/ambience.js)は同一オリジンの localStorage の `pikarin-garden.ambience-volume` に音量と消音状態を保持する。世界・乱数・バックアップには含めない。
 
 [自動観察](src/ui/highlights.js)と[休息中の景色](src/ui/rest-scenery.js)の選択履歴はカメラにだけ持たせる。[観察中の出会い](src/ui/visit.js)と[夜の蛍](src/ui/night-watch.js)から注目する相手を選び、[カメラ](src/rendering/three/camera.js)が画角と立ち位置から構図を決める。[親子の出来事](src/ui/family-story.js)は自動観察と[家族の物語](src/ui/story-album.js)で共有する。[前年との比較](src/ui/year-photos.js)は保存した季節写真と現在の全景から同じ場所を切り出す。
 

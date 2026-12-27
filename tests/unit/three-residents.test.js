@@ -477,6 +477,45 @@ test('食事用と貯蔵用の実を採る間だけ木を向いて枝を見上�
   }
 });
 
+test('実をかじる時刻に両手の実と口が接し、歩行中や実を眺める間はかじらない', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character, { x, y } = c;
+  Object.assign(c, { action: 'eat', intent: 'carry', target: { x, y }, carrying: 'fruit', facing: 'left' });
+  const open = () => part('upper-lip').parent.visible;
+  const mouth = () => part('pikarin-1').worldToLocal(part('head').localToWorld(new THREE.Vector3(0, .051, 1)));
+  const gap = () => mouth().distanceTo(part('prop-fruit').position);
+  for (const tick of [6, 13, 20]) {
+    world.tick = c.actionTicks = tick - 1;
+    draw({ fraction: .95 });
+    assert.ok(open());
+    world.tick = c.actionTicks = tick;
+    draw();
+    assert.ok(!open() && gap() < .105);
+    const fruit = part('prop-fruit').getWorldPosition(new THREE.Vector3());
+    for (const side of ['l', 'r']) {
+      const hand = part('arm-' + side).localToWorld(new THREE.Vector3(0, 1, 0));
+      assert.ok(hand.distanceTo(fruit) < .2);
+    }
+    world.tick = c.actionTicks = tick + 3;
+    draw({ fraction: .25 });
+    assert.ok(open());
+    draw({ fraction: .5 });
+    assert.ok(!open() && gap() > .15);
+  }
+  world.tick = c.actionTicks = 6;
+  draw({ pose: { x: x + .25, y, moving: true, facing: 'left' } });
+  assert.ok(open() && gap() > .15);
+  draw({ time: 1.02 });
+  assert.ok(!open() && gap() < .105);
+  assert.deepEqual(draw({ reduced: true, time: 0 }), draw({ reduced: true, time: 0, fraction: .75 }));
+  assert.ok(open());
+  world.personality.gesture = { kind: 'fruit', tick: 3 };
+  const before = structuredClone(world);
+  draw();
+  assert.ok(part('eye-l').position.y < 0 && gap() > .15);
+  assert.deepEqual(world, before);
+});
+
 test('日光浴では足元を保って両腕を上げ目を細め、移動中や終了後には元に戻る', t => {
   const { world, draw, part } = garden(t);
   const { x, y } = world.character;
@@ -638,7 +677,7 @@ test('笑顔の縁と舌、食事中や寝顔の口は正面から見えて横�
   const inside = surfaceMaterial(.001, .07), tongue = surfaceMaterial(.001, -.05);
   assert.equal(new Set([rim, inside, tongue]).size, 3);
   for (const [action, hunger, y] of [['eat', 0, .051], ['sleep', 0, .051], ['rest', 80, .119]]) {
-    Object.assign(world.character, { action, hunger });
+    Object.assign(world.character, { action, hunger, actionTicks: 6, carrying: action === 'eat' ? 'fruit' : null });
     draw();
     assert.equal(surfaceMaterial(.001, y), rim);
   }

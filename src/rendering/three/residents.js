@@ -6,7 +6,7 @@ import { friendScene } from '../../simulation/friends.js';
 import { NEST_WORK_TICKS } from '../../simulation/nest-furnishing.js';
 import { watchingFamilyHabit } from '../../character/family-habits.js';
 import { lightSharingPose } from '../../character/flower-light.js';
-import { mealPose } from '../../character/meal-pose.js';
+import { BITE_TICKS, mealPose } from '../../character/meal-pose.js';
 import { emotion, GESTURE_TICKS } from '../../character/personality.js';
 import { pettingPose } from '../../character/petting.js';
 import { shelterPose } from '../../character/shelter-pose.js';
@@ -21,6 +21,17 @@ const bends = { slip: .68, snag: -.24, scratch: .127, peek: .09 };
 const work = new Set(['gather', 'build', 'nestWork', 'relocate', 'storeFruit', 'stockForage', 'retrieveFruit']);
 const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const { lerp, smoothstep } = THREE.MathUtils;
+
+// 両手の実に口を寄せてかじり、顔を戻してからもう一度もぐもぐする。
+function bitePose(progress) {
+  for (const tick of BITE_TICKS) {
+    const age = progress - tick;
+    if (age >= -1.5 && age < 5) return {
+      reach: smoothstep(age, -1.5, 0) * (1 - smoothstep(age, .5, 2)),
+      closed: age >= 0 && age < 1.5 || age >= 3.5,
+    };
+  }
+}
 
 function posture(frame, resident, umbrella) {
   const { world, residents, time, reduced, layout, fraction = 0 } = frame;
@@ -44,6 +55,8 @@ function posture(frame, resident, umbrella) {
   const shelter = !moving && shelterPose(view);
   const petting = !moving && pettingPose(view, reduced);
   const gesture = !moving && personality.gesture?.kind;
+  const bite = eating && !reduced && c.carrying === 'fruit' && gesture !== 'fruit'
+    && bitePose(c.actionTicks + fraction);
   const age = gesture ? world.tick - personality.gesture.tick + fraction : 0;
   const amount = !gesture ? 0 : reduced ? 1 : Math.abs(Math.sin(Math.PI * (personality.gesture.double ? 2 : 1)
     * age / GESTURE_TICKS));
@@ -65,7 +78,7 @@ function posture(frame, resident, umbrella) {
   else if (petting?.smile || figure.wave || cheering || outing?.kind === 'stretch') expression = 'grin';
   else if (company?.joy || outing?.again || outing?.caught || outing?.kind === 'sway') expression = 'joy';
   else if (figure.familySunbath) expression = sunbath > .5 ? 'grin' : 'gaze';
-  else if (eating && Math.floor(time * 3.5) % 2) expression = 'chew';
+  else if (bite?.closed) expression = 'chew';
   else if (outing?.kind === 'yawn') expression = 'sleepy';
   else if (outing?.kind === 'hum') expression = 'hum';
   else if (outing?.kind === 'roll' || outing?.kind === 'sky') expression = 'surprise';
@@ -99,7 +112,7 @@ function posture(frame, resident, umbrella) {
     }
   }
   if (shaking) yaw += Math.sin(time * 14) * .36;
-  return { resident, view, time, reduced, moving, asleep, eating, sharing, petting, gesture, amount, age, company,
+  return { resident, view, time, reduced, moving, asleep, eating, bite, sharing, petting, gesture, amount, age, company,
     guest, sunbath, sunbathY: figure.familySunbath ? .32 + .14 * sunbath : undefined,
     expression: resident.seated ? null : expression, yaw, outing, umbrella, shaking, basking,
     inspecting: c.action === 'inspect' || !!sharing || shelter?.kind === 'look' || c.action === 'lightFire' };
@@ -120,7 +133,8 @@ function settlePose(rig, frame, state, delta) {
   }
   rig.pose = pose;
   if (!rig.transition) return;
-  const progress = smoothstep(now - rig.transition.start, 0, 1.5);
+  // 最後の一歩に時間がかかったときも、かじる瞬間には実を口元まで運ぶ。
+  const progress = Math.max(smoothstep(now - rig.transition.start, 0, 1.5), state.bite?.reach ?? 0);
   if (progress >= 1) {
     rig.transition = null;
     return;
@@ -196,6 +210,10 @@ function animate(rig, frame, state) {
       Math.hypot(target.x - x, target.z - z)), -.32, .5);
   }
   head.rotation.y = state.guest ? 0 : -(sharing ? .125 : .28) * Math.sin(root.rotation.y);
+  if (state.bite?.reach) {
+    head.rotation.x = lerp(head.rotation.x, .05, state.bite.reach);
+    head.rotation.y *= 1 - state.bite.reach;
+  }
   head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
   if (birth) {
     // 喜んで顔を上げ、手を下ろしたら小さな子をのぞき込む。

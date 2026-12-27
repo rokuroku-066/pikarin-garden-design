@@ -1,5 +1,8 @@
 import { isWalkable } from '../simulation/spatial.js';
 
+// 実を口元でかじる時刻を、表情と効果音で共有する。
+export const BITE_TICKS = Object.freeze([6, 13, 20]);
+
 // 食事中に変わらない固定地形だけを読む。植物・水量・描画寸法は向きに使わない。
 function landRoom(world, character, direction) {
   let count = 0;

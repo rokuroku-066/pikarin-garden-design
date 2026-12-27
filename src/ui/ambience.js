@@ -31,6 +31,7 @@ export function createAmbienceUI() {
   setting.append(label, level, slider, el('small', '観察中は M キーで消音・解除できます。'));
   const settings = readVolume();
   const actionSounds = createActionSounds();
+  let lastTick, lastFocus, lastMoving;
 
   function display() {
     const volume = settings.muted ? 0 : settings.volume;
@@ -49,18 +50,26 @@ export function createAmbienceUI() {
   slider.oninput = () => change(slider.valueAsNumber);
 
   function stop() {
+    if (lastTick == null) return;
+    lastTick = undefined;
+    warning.hidden = true;
     actionSounds(null);
     player.stop();
   }
 
-  function update(world, camera, paused) {
+  function update(world, camera, paused, pose, reduced) {
     if (!camera.watch || camera.overview || paused || settings.muted || document.hidden || byId('display-failure').open) {
-      warning.hidden = true;
       return stop();
     }
     const focus = camera.tour?.shot?.point;
+    const cue = actionSounds(focus ? null : world, pose);
+    // 歩みや観察先が変わらないコマでは、周囲の木や水辺を調べ直さない。
+    if (!cue && lastTick === world.tick && lastFocus === focus && lastMoving === pose?.moving) return;
+    lastTick = world.tick;
+    lastFocus = focus;
+    lastMoving = pose?.moving;
     const volume = settings.volume / 100;
-    player.update(ambienceLevels(world, focus, volume), actionSounds(focus ? null : world), volume);
+    player.update(ambienceLevels(world, focus, volume, pose, reduced), cue, volume);
   }
 
   return { setting, update, stop, toggle() { change(settings.muted ? settings.volume : 0); } };

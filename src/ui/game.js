@@ -123,7 +123,6 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     syncActor();
     chooseHighlight(camera, getWorld());
     const world = view();
-    ambience.update(world, camera, paused);
     byId('home').disabled = !world.character;
     byId('headcount').textContent = world.characters.length + '匹';
     if (page === 'companions') {
@@ -152,6 +151,13 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     for (const opener of controls.querySelectorAll('[data-open]')) {
       opener.setAttribute('aria-pressed', String(opener.dataset.open === page));
     }
+  }
+
+  function draw(world, layout, time, reduced) {
+    scene.draw(world, layout, time, reduced);
+    // 歩幅の途中でも足が着くので、実際に描けたコマの姿勢を渡す。
+    if (!camera.watch) return ambience.stop();
+    ambience.update(view(), camera, paused, layout.figures.find(f => f.focused)?.pose, reduced);
   }
 
   function fit() {
@@ -379,7 +385,7 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     if (event.key.toLowerCase() === 'h') toggleUI();
     if (event.key.toLowerCase() === 'm' && camera.watch) {
       ambience.toggle();
-      ambience.update(view(), camera, paused);
+      redraw();
     }
   });
   function start() {
@@ -390,6 +396,6 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     follow();
     if (!getWorld().characters.length) overview(true);
   }
-  return { camera, draw: scene.draw, fit, update, view, start, result, stopAudio: ambience.stop,
+  return { camera, draw, fit, update, view, start, result, stopAudio: ambience.stop,
     get paused() { return paused; } };
 }

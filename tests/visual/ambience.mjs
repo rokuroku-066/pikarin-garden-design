@@ -26,7 +26,9 @@ function monitorAudio() {
         const rate = buffer.sampleRate;
         for (let i = 0; i < Math.round(buffer.duration); i++) {
           const samples = data.subarray(i * rate, (i + 1) * rate);
-          window.actionClips.push(samples.some(value => Math.abs(value) > .001));
+          const audible = value => Math.abs(value) > .001;
+          window.actionClips.push(samples.subarray(0, .04 * rate).some(audible)
+            && !samples.subarray(.9 * rate).some(audible));
         }
       }
       return buffer;
@@ -59,7 +61,8 @@ export async function actionSoundCase(isolatedPage, screenshot, width) {
     const sounds = () => page.evaluate(() => window.actionSounds);
     await page.locator('#watch').click();
     await waitUntil(() => page.evaluate(() => window.actionClips.length), '採取の効果音を復号できません。');
-    assert.deepEqual(await page.evaluate(() => window.actionClips), Array(27).fill(true));
+    assert.deepEqual(await page.evaluate(() => window.actionClips), Array(30).fill(true),
+      'すべての効果音がすぐに立ち上がり、次の音の前に無音に戻る');
     await page.clock.fastForward(TICK_MS);
     assert.deepEqual(await sounds(), []);
     await page.clock.fastForward(TICK_MS);
@@ -85,14 +88,22 @@ export async function actionLoadingCase(isolatedPage, screenshot, width) {
     await page.locator('#watch').click();
     await waitUntil(() => page.evaluate(() => window.gardenAudible()), '効果音の読み込みが環境音を止めています。');
     await page.clock.fastForward(2 * TICK_MS);
+    await page.clock.fastForward(1.6 * TICK_MS);
     await page.keyboard.press('m');
     loading.resolve();
     await waitUntil(() => page.evaluate(() => window.actionClips.length), '消音中に効果音を復号できません。');
     await page.keyboard.press('m');
     assert.deepEqual(await page.evaluate(() => window.actionSounds), [], '最初の一歩は後追いしない');
-    await page.clock.fastForward(3 * TICK_MS);
-    assert.equal(await page.evaluate(() => window.actionSounds.length), 1, '次の一歩から鳴らす');
-    assert.deepEqual(await saveOnLeave(page), stepWorld(world, 5));
+    const count = () => page.evaluate(() => window.actionSounds.length);
+    await page.clock.fastForward(1.4 * TICK_MS);
+    assert.equal(await count(), 1, '次の一歩から鳴らす');
+    await page.clock.fastForward(1.2 * TICK_MS);
+    assert.equal(await count(), 1, 'まだ足が浮いている');
+    await page.clock.fastForward(.4 * TICK_MS);
+    assert.equal(await count(), 2, '同じtickの途中で反対の足が着く');
+    await page.keyboard.press('h');
+    assert.equal(await count(), 2, '同じコマを再描画しても鳴らし直さない');
+    assert.deepEqual(await saveOnLeave(page), stepWorld(world, 6));
   } finally {
     loading.resolve();
     await context.close();

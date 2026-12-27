@@ -16,7 +16,8 @@ export function createPlayer(onError) {
       source.connect(gain).connect(context.destination);
       source.start();
     }
-    track.gain.setTargetAtTime(track.level, context.currentTime, .55);
+    const fade = track.name === 'fire' ? (track.level ? .24 : .06) : .55;
+    track.gain.setTargetAtTime(track.level, context.currentTime, fade);
   }
 
   function stopEffect() {
@@ -33,7 +34,7 @@ export function createPlayer(onError) {
     const source = context.createBufferSource();
     source.buffer = buffer;
     const gain = context.createGain();
-    gain.gain.value = volume;
+    gain.gain.value = volume * cue.gain;
     source.connect(gain).connect(context.destination);
     source.onended = () => {
       if (effect?.source === source) effect = null;
@@ -59,7 +60,7 @@ export function createPlayer(onError) {
   function updateTrack(name, level, loop) {
     let track = tracks.get(name);
     if (!track && level > 0) {
-      track = { level, loop };
+      track = { name, level, loop };
       tracks.set(name, track);
       load(name, track);
     } else if (track && track.level !== level) {
