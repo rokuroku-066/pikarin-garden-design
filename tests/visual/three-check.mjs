@@ -10,6 +10,7 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { WATCH_TICKS } from '../../src/character/birth.js';
 import { captureGardenViews } from './garden-views.mjs';
+import { captureDreams } from './dreams.mjs';
 import { campfireGarden, checkCampfireView } from './campfire.mjs';
 import { openStoragePage, readGarden, savedWorld, seedGarden } from './saved-garden.mjs';
 import { resetNavigationCase, resetFailureCase } from './reset.mjs';
@@ -237,6 +238,16 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   assert.ok(await page.locator('#export-button').isEnabled());
   assert.deepEqual(errors, []);
   await page.close();
+});
+
+test('夢の題材としぐさ、二人の雲と目覚めを確認する', async () => {
+  const page = await browser.newPage({ viewport: screen, screen });
+  try {
+    await openStoragePage(page, origin);
+    await captureDreams(page, output);
+  } finally {
+    await page.close();
+  }
 });
 
 test('複数タブでの排他と保存の復旧', () => sessionCase(browser, origin));
