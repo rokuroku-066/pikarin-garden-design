@@ -50,6 +50,7 @@ test('つぼみ・到着前・途中で消えた株を数えず、3 tick眺め�
     { id, x, y, color: heritage.color, firstTick: 604, lastTick: 604, visits: 1 },
   ]);
   assert.equal(currentVisit(w).id, id);
+  assert.equal(describeAction(w), '花を眺めています');
   assert.equal(w.tiles.some(t => t.flowerGlow), false);
   assert.equal(w.diary.some(e => e.type === 'flower-reunion'), false);
 });

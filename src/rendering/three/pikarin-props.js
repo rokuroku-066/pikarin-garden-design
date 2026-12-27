@@ -2,7 +2,6 @@ import * as THREE from '../../vendor/three.module.js';
 import { LOOK_AROUND_TICKS } from '../../core/config.js';
 import { GESTURE_TICKS } from '../../character/personality.js';
 import { heldTreasure } from '../../character/treasures.js';
-import { currentVisit } from '../../character/flower-memory.js';
 import { flowerTip } from './grove.js';
 import { span } from './pikarin-model.js';
 
@@ -108,7 +107,6 @@ export function createProps(parts, rig) {
   const props = new Map();
   const petal = new THREE.MeshStandardMaterial({ color: 0xf5acbe });
   const blownFlower = petal.clone();
-  const memento = new THREE.MeshBasicMaterial();
   const beads = [];
   const stalk = new THREE.Group();
   stalk.name = 'umbrella-stalk';
@@ -242,20 +240,6 @@ export function createProps(parts, rig) {
       }
       return null;
     }
-    const color = actor.personality.flowerVisits?.at(-1)?.color;
-    const strength = actor.personality.flowerGlow;
-    if (color && strength && !eating && !['chop', 'nestWork', 'build', 'gather'].includes(action)) {
-      memento.color.set(color);
-      for (const side of [-1, 1]) {
-        const t = time * 1.6 + side * 1.7;
-        const memory = show('petal', side * (.31 + .05 * Math.sin(t)), 1.03 + .077 * Math.cos(t), .03,
-          'memory' + side, memento);
-        memory.rotation.z = side * .9;
-        memory.scale.setScalar(.62 * Math.sqrt(strength));
-      }
-      if (currentVisit(view)?.visits > 1) show('flower', 0, 1.16, .03, 'reunion', memento).scale.setScalar(.82);
-    }
-
     if (umbrella) {
       const leaf = show('umbrella', 0, 1.33, -.19);
       leaf.rotation.set(-.24, 0, 0);
@@ -367,7 +351,7 @@ export function createProps(parts, rig) {
     return hand.position;
   }
   function dispose() {
-    for (const material of [petal, blownFlower, memento, ...beads]) material.dispose();
+    for (const material of [petal, blownFlower, ...beads]) material.dispose();
   }
   return { update, holdUmbrella, dispose };
 }
