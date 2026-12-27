@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import { CAMPFIRE_TICKS } from '../../simulation/campfire.js';
+import { campfireStrength } from '../campfire.js';
 import { fraction, point, radial, tau } from './botany.js';
 
 const stoneColors = ['#827670', '#a79785', '#797580', '#9d8d81'];
@@ -92,8 +92,7 @@ export function createCampfire(scene, spark) {
     }
     const x = fire.x + .5, z = fire.y + .5;
     const t = reduced ? 0 : time;
-    const age = world.tick - fire.litTick + tickFraction;
-    const burn = reduced ? 1 : .48 + .52 * THREE.MathUtils.smoothstep(Math.min(age * 2, CAMPFIRE_TICKS - age), 0, 16);
+    const burn = campfireStrength(world, reduced, tickFraction);
     const flicker = Math.sin(t * 8) * .091 + Math.sin(t * 13.4) * .052;
     heat.position.set(x, .78 + flicker * .32, z);
     heat.intensity = 5.8 * (1 + flicker) * burn;
