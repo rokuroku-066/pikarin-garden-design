@@ -29,23 +29,20 @@ export async function ambienceCase(isolatedPage, screenshot, width) {
   const world = createWorld();
   const { page, context } = await isolatedPage({ width, height: 800 }, { world, initScript: monitorAudio });
   try {
-    const toggle = page.locator('#ambience-toggle');
+    const toggle = page.getByRole('button', { name: /環境音/ });
     const sound = expected => waitUntil(async () => await page.evaluate(() => window.gardenAudible()) === expected,
       expected ? '観察の環境音が聞こえません。' : '環境音が止まりません。');
-    assert.ok(await toggle.isHidden());
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
       .some(entry => entry.name.includes('/assets/audio/'))), false);
     await page.locator('#watch').click();
     await sound(true);
-    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await toggle.count(), 0);
     await screenshot(page, 'ambience');
-    await toggle.click();
-    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('m');
     await sound(false);
     await page.keyboard.press('m');
     await sound(true);
     await page.keyboard.press('h');
-    assert.ok(await toggle.isHidden());
     await sound(true);
     await page.keyboard.press('Escape');
     await sound(false);
@@ -58,6 +55,7 @@ export async function ambienceCase(isolatedPage, screenshot, width) {
     assert.equal(await volume.inputValue(), '1');
     await page.getByRole('button', { name: '自動観察', exact: true }).click();
     await sound(true);
+    assert.equal(await toggle.count(), 0);
     await page.keyboard.press('m');
     await sound(false);
     await page.keyboard.press('Escape');
@@ -70,7 +68,7 @@ export async function ambienceCase(isolatedPage, screenshot, width) {
     await page.locator('#close-sheet').click();
     await page.locator('#watch').click();
     await sound(false);
-    await toggle.click();
+    await page.keyboard.press('m');
     await sound(true);
     await page.keyboard.press('Escape');
     await page.locator('#settings').click();

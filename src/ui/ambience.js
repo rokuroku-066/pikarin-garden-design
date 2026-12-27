@@ -14,7 +14,6 @@ function readVolume() {
 }
 
 export function createAmbienceUI() {
-  const toggle = byId('ambience-toggle');
   const warning = byId('ambience-warning');
   const player = createPlayer(error => {
     console.warn('環境音を再生できませんでした。', error);
@@ -28,7 +27,7 @@ export function createAmbienceUI() {
   slider.id = label.htmlFor = 'ambience-volume';
   slider.min = 0;
   slider.max = 100;
-  setting.append(label, level, slider, el('small', '観察中は右上のスピーカーか M キーで消音・解除できます。'));
+  setting.append(label, level, slider, el('small', '観察中は M キーで消音・解除できます。'));
   const settings = readVolume();
 
   function display() {
@@ -36,8 +35,6 @@ export function createAmbienceUI() {
     slider.value = volume;
     level.textContent = volume ? volume + '%' : '消音';
     slider.setAttribute('aria-valuetext', level.textContent);
-    toggle.setAttribute('aria-pressed', String(volume > 0));
-    toggle.title = volume ? '環境音を消す（M）' : '環境音を鳴らす（M）';
   }
 
   function change(volume) {
