@@ -23,7 +23,7 @@ import { vegetationMapCase } from './vegetation-map.mjs';
 import { friendshipsCase, garlandCase } from './friendships.mjs';
 import { treeFamilyCase } from './tree-family.mjs';
 import { storyPictureCase } from './story-picture.mjs';
-import { ambienceCase, ambienceFailureCase } from './ambience.mjs';
+import { actionLoadingCase, actionSoundCase, ambienceCase, ambienceFailureCase } from './ambience.mjs';
 
 const port = process.env.THREE_PORT || '4192';
 const origin = 'http://127.0.0.1:' + port;
@@ -246,6 +246,7 @@ test('リセット失敗時に主保存を守る', () => resetFailureCase(browse
 const cases = [
   familyHeightCase, flowerAlbumCase, habitRelayCase, pollenCase, groupMapCase, vegetationMapCase,
   friendshipsCase, garlandCase, treeFamilyCase, storyPictureCase, ambienceCase, ambienceFailureCase,
+  actionSoundCase, actionLoadingCase,
 ];
 
 for (const run of cases) {
