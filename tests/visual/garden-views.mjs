@@ -23,6 +23,28 @@ export async function captureGardenViews(page, output) {
     if (day.character.action !== 'gather') throw new Error('朝の採取を確認できません。');
     capture('morning', day, {});
 
+    // 同じ地面と目線で来訪者の手元と殻を比べ、水辺では岸のカエルと鳥、魚を同時に見る。
+    for (const kind of ['squirrel', 'snail', 'frog']) {
+      const pond = kind === 'frog';
+      const world = pond ? createWorld({ season: 'summer', terrain: 'waterside' }) : createWorld();
+      world.tick = 630;
+      const from = pond ? { x: 18, y: 10 } : { x: 33, y: 14 };
+      world.outings.guest = { kind, ...from, from, moved: 620, since: 620 };
+      const tour = { shot: { key: 'guest', guestSince: 620 } };
+      if (pond) {
+        world.coevolution.heron = { x: 19, y: 10, since: 620 };
+        world.bird = { phase: 'carry', x: 21.2, y: 10.6, target: { x: 23, y: 11 }, heritage: world.trees[0].heritage };
+        capture('pond', world, { watch: true, tour, center: { x: 19.65, y: 10 }, yaw: -.04, pitch: .55, zoom: .95 });
+      } else {
+        Object.assign(world.character, { x: 35, y: 14, previousX: 35, previousY: 14, facing: 'left' });
+        if (kind === 'squirrel') {
+          world.landscape.carry = { since: 620, treeId: world.trees[0].id, heritage: world.trees[0].heritage, path: [from] };
+          world.butterflies = [{ id: 1, phase: 'wander', x: 31.75, y: 14 }];
+        }
+        capture(kind, world, { watch: true, tour, zoom: .63, yaw: -.15, pitch: .22 });
+      }
+    }
+
     // 時刻と視点をそろえ、背景の色を差し引いて虹の外側から内側への色の順を調べる。
     const sunny = createWorld();
     sunny.tick = 440;

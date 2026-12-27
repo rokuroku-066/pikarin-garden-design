@@ -172,19 +172,26 @@ function glassEyes() {
   material.onBeforeCompile = shader => {
     shader.uniforms.treeCrowns = { value: trees };
     shader.uniforms.skyLight = { value: sky };
-    shader.fragmentShader = 'uniform vec4 treeCrowns[6]; uniform vec3 skyLight;\n' + shader.fragmentShader.replace(
+    // ハイライトも瞳の曲面に描く。横顔や細めた目から白い粒だけがはみ出さない。
+    shader.vertexShader = 'varying vec2 pupil;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\npupil = position.xy;');
+    shader.fragmentShader = 'varying vec2 pupil; uniform vec4 treeCrowns[6]; uniform vec3 skyLight;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>', `
         vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
         float dir = atan(ray.z,ray.x);
-        float line = .064*sin(dir*8.)+.043*sin(dir*23.)+.028*sin(dir*60.);
-        float windowLight = smoothstep(line-.05,line+.05,ray.y) * (1.-.78*smoothstep(.35,.86,ray.y));
+        float line = .048*sin(dir*8.)+.022*sin(dir*23.);
+        float windowLight = smoothstep(line-.14,line+.14,ray.y) * (1.-.78*smoothstep(.35,.86,ray.y));
         for (int i=0; i<6; i++) {
           vec4 crown = treeCrowns[i];
           float edge = dot(ray,crown.xyz) + .008*sin(53.*ray.x)*sin(45.*ray.y);
-          windowLight *= 1.-.85*smoothstep(crown.w-.008,crown.w+.008,edge);
+          windowLight *= 1.-.85*smoothstep(crown.w-.025,crown.w+.025,edge);
         }
         outgoingLight = min(outgoingLight, vec3(.13,.072,.044)) + skyLight * windowLight;
-        outgoingLight += vec3(.026,.009,.002)*smoothstep(.1,.9,-ray.y);
+        float bounce = smoothstep(.08,.68,-pupil.y) * (1.-smoothstep(.64,.98,length(pupil)));
+        outgoingLight += vec3(.064,.027,.014)*bounce;
+        float glint = length(pupil - vec2(-.286,.455));
+        float aa = max(.012, .55*fwidth(glint));
+        outgoingLight = mix(outgoingLight, vec3(1.,.98,.94), 1.-smoothstep(.38-aa,.38+aa,glint));
         #include <opaque_fragment>`);
   };
   function reflect(frame, resident) {
@@ -214,7 +221,6 @@ function eye(parts, head, side, glass) {
   // 瞳とその上の反射を一緒に薄くし、横顔の輪郭に沿わせる。
   const iris = mesh(socket, 'cornea', glass, 0, 0, -.015, .174, .173, .037);
   iris.name = side < 0 ? 'eye-l' : 'eye-r';
-  mesh(iris, 'oval', materials.glint, -.294, .448, .815, .35, .355, .217);
   const lid = mesh(socket, 'eyelid', materials.cocoa, 0, 0, -1);
   return (expression, blink) => {
     const happy = ['joy', 'grin', 'shy', 'hum'].includes(expression);
@@ -253,6 +259,7 @@ function warmCoat(actor) {
   const bodySpace = new THREE.Matrix4();
   const joints = Array.from({ length: 4 }, () => new THREE.Vector3());
   const openEyes = new THREE.Vector2();
+  const cheek = new THREE.Color();
   const sun = { value: 1 };
   coat.onBeforeCompile = paws.onBeforeCompile = function(shader) {
     shader.uniforms.toBody = { value: bodySpace };
@@ -260,6 +267,7 @@ function warmCoat(actor) {
     shader.uniforms.torso = { value: this === coat };
     shader.uniforms.sunLevel = sun;
     shader.uniforms.openEyes = { value: openEyes };
+    shader.uniforms.cheek = { value: cheek };
     shader.vertexShader = 'uniform mat4 toBody; varying vec3 localPoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nlocalPoint = (toBody*modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = `
@@ -268,6 +276,7 @@ function warmCoat(actor) {
       uniform bool torso;
       uniform float sunLevel;
       uniform vec2 openEyes;
+      uniform vec3 cheek;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 n = inverseTransformDirection(normal, viewMatrix);
       float down = smoothstep(-.16,.96,-n.y);
@@ -289,12 +298,22 @@ function warmCoat(actor) {
       float rim = .24+.76*smoothstep(-.54,.92,n.y-.34*n.x);
       vec3 glow = totalEmissiveRadiance;
       outgoingLight -= glow;
-      outgoingLight *= mix(vec3(1.),vec3(.67,.58,.49),down);
+      outgoingLight *= mix(vec3(1.),vec3(.74,.68,.55),down);
+      outgoingLight += sunLevel * vec3(.052,.041,.020) * down;
       outgoingLight += glow * (1.12 + .42*n.y - .28*n.x + .16*edge) * mix(vec3(1.,1.17,1.34),vec3(.88,.69,.58),down);
       outgoingLight += mix(vec3(.12,.17,.28),vec3(.61,.41,.20),sunLevel) * rim * edge;
       // 手元の近い点光源や直射で黄色が白く飽和しないよう、高輝度域だけをなだらかに圧縮。
       vec3 excess = max(outgoingLight - .62,vec3(0.));
       outgoingLight = min(outgoingLight,vec3(.62)) + .385*excess/(.385 + excess);
+      // 頬は体と同じ面の上で陰影と体内光を受け、上側に柔らかな照りを残す。
+      if (torso && localPoint.z > .45) {
+        vec2 cheekPoint = (vec2(abs(localPoint.x),localPoint.y)-vec2(.623,-.022)) / vec2(.19,.20);
+        float flush = 1.-smoothstep(.74,1.10,length(cheekPoint));
+        float shine = 1.-smoothstep(0.,.58,length((cheekPoint-vec2(.06,.56))*vec2(1.,1.7)));
+        vec3 tint = cheek * (.08+.94*outgoingLight.r) * vec3(1.,.89,.82);
+        tint += vec3(.10,.073,.045)*shine*outgoingLight.r;
+        outgoingLight = mix(outgoingLight, tint, .9*flush);
+      }
       outgoingLight *= occlusion;
       #include <opaque_fragment>`);
   };
@@ -309,7 +328,7 @@ function warmCoat(actor) {
     coat.emissiveIntensity = .044 + light * 1.06;
     paws.emissiveIntensity = .036 + light * .8;
   }
-  return { coat, paws, shade, openEyes };
+  return { coat, paws, shade, openEyes, cheek };
 }
 
 export function createPikarin(parts, actor) {
@@ -317,17 +336,9 @@ export function createPikarin(parts, actor) {
   const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
   root.name = 'pikarin-' + actor.id;
   head.name = 'head';
-  const { coat, paws, shade, openEyes } = warmCoat(actor);
+  const { coat, paws, shade, openEyes, cheek } = warmCoat(actor);
   const glass = glassEyes();
   const blush = new THREE.Color(CHEEK_COLORS[actor.traits.appearance.cheek] ?? '#ffb870');
-  const cheek = new THREE.MeshStandardMaterial({ color: blush, roughness: .98, emissive: blush,
-    transparent: true, depthWrite: false });
-  cheek.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying float flush;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n flush = position.z;');
-    shader.fragmentShader = 'varying float flush;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight = min(outgoingLight,vec3(1.,.62,.33)); diffuseColor.a *= .84*smoothstep(.18,.98,flush);\n #include <opaque_fragment>');
-  };
   root.add(body);
   body.add(head);
   const shadow = mesh(root, 'plane', materials.shadow, 0, .044, 0, 1.53, 1.25);
@@ -350,10 +361,6 @@ export function createPikarin(parts, actor) {
     foot.name = side < 0 ? 'foot-l' : 'foot-r';
     arm.castShadow = foot.castShadow = true;
     arm.receiveShadow = foot.receiveShadow = true;
-    // 略球面の薄い頬。横を向いたときも頬が顔から浮かない。
-    const x = .65 * side, y = -.021;
-    const disk = mesh(head, 'oval', cheek, x, y, surface(x, y) - .015, .237, .206, .025);
-    disk.quaternion.setFromUnitVectors(Z, outward(x, y, surface(x, y)));
     return { arm, foot, contact, side, eye: eye(parts, head, side, glass.material) };
   });
   const rose = new THREE.Color(0xff8392);
@@ -368,16 +375,13 @@ export function createPikarin(parts, actor) {
     openEyes.set(Number(limbs[0].eye(expression, blink)), Number(limbs[1].eye(expression, blink)));
     glass.reflect(frame, resident);
     shade(root, head, limbs, light, frame.day);
-    cheek.color.copy(blush).lerp(rose, ['shy', 'grin'].includes(expression) ? .63 : 0);
-    cheek.emissive.copy(cheek.color);
-    cheek.emissiveIntensity = .12 * frame.day + light * .93;
+    cheek.copy(blush).lerp(rose, ['shy', 'grin'].includes(expression) ? .63 : 0);
   }
   function dispose() {
     root.removeFromParent();
     coat.dispose();
     paws.dispose();
     glass.material.dispose();
-    cheek.dispose();
     mist.material.dispose();
   }
   return { root, body, head, limbs, face, dispose };
