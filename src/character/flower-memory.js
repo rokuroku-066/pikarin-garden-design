@@ -29,7 +29,7 @@ export function rememberFlower(world, flower) {
   const { id, x, y } = flower;
   list.push({ id, x, y, color, firstTick: previous?.firstTick ?? tick, lastTick: tick, visits });
   if (list.length > MAX_EXPERIENCES) list.shift();
-  // 花房の大きさが同じでも、再会するほど光が満ちる。
+  // 花房の大きさが同じでも、再会するほど足あとに残す花あかりが強くなる。
   p.flowerGlow = 1 - ((1 - traitValue(flower, 'flowerCluster')) / 2) ** visits;
   p.flowerDreamColor = color;
   if (previous && dayInfo({ tick: previous.lastTick }).day < dayInfo(world).day) {

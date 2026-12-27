@@ -237,7 +237,6 @@ export function describeAction(world, pose, humming) {
   }
   if (c.intent === 'shelter' && isSnowing(world)) return walking ? '雪をしのげる場所へ' : '雪宿りしながらひと休みしています';
   if (c.intent === 'inspect') {
-    if (visit) return '花の色が、ふわっと光に映りました';
     if (!walking && c.action === 'inspect' && c.inspectKind === 'flower'
       && Array.isArray(c.path) && c.path.length === 0 && c.target?.x === c.x && c.target?.y === c.y
       && Number.isInteger(c.inspectFlowerId)) {

@@ -4,6 +4,7 @@ import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { TICKS_PER_DAY } from '../../src/core/config.js';
 import { BIRTH_TICKS, WATCH_TICKS } from '../../src/character/birth.js';
+import { rememberFlower } from '../../src/character/flower-memory.js';
 import { RESPONSE_TICKS, socialAction } from '../../src/character/social.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { birthView, createCamera, mapCamera, residentPositions } from '../../src/rendering/three/camera.js';
@@ -573,6 +574,27 @@ test('近くで見ても体と手足に毛並みの模様や凹凸がなく、�
   for (const name of ['coat', 'arm-l', 'arm-r', 'foot-l', 'foot-r']) {
     const { material } = part(name);
     assert.ok(!material.map && !material.bumpMap, name);
+  }
+});
+
+test('花を覚えたときも再会したときも、体内光の色を保ち手に持った花びらだけを描く', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  const flower = Object.assign(world.flowers[0], { x, y: y + 1, phase: 'bloom' });
+  Object.assign(world.character, { action: 'inspect', intent: 'inspect', inspectKind: 'flower',
+    inspectFlowerId: flower.id, target: { x, y }, actionTicks: 3, light: 85 });
+  world.treasures.carrying = { kind: 'petal', x, y: flower.y, tick: 0, color: flower.heritage.color };
+  draw({ day: 0 });
+  const light = part('coat').material.emissive.clone();
+  for (const tick of [3, 103]) {
+    world.tick = tick;
+    rememberFlower(world, flower);
+    const before = structuredClone(world);
+    draw({ day: 0 });
+    assert.deepEqual(part('coat').material.emissive, light);
+    const props = part('pikarin-1').children.filter(child => child.visible && child.name.startsWith('prop-'));
+    assert.deepEqual(props.map(child => child.name), ['prop-petal']);
+    assert.deepEqual(world, before);
   }
 });
 
