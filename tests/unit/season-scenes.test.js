@@ -6,6 +6,7 @@ import { updateHydrology } from '../../src/simulation/hydrology.js';
 import { tileAt, reachableIndices } from '../../src/simulation/spatial.js';
 import { treeShadeAt } from '../../src/simulation/tree-structure.js';
 import { branchTips } from '../../src/rendering/three/grove.js';
+import { rainbowStrength } from '../../src/rendering/three/rainbow.js';
 import { updateSeasons, growLandmark, isSnowing, RAINBOW_TICKS } from '../../src/simulation/seasons.js';
 import { seasonBlend } from '../../src/rendering/seasons.js';
 
@@ -40,6 +41,24 @@ test('日中の雨上がりに一度だけ虹を抽選し、陰ると消える�
     assert.equal(resumed.seasons.rainbow, null);
     assert.equal(resumed.diary.filter(e => e.type === 'rainbow').length, Number(rainbow));
   }
+});
+
+test('虹は表示中の tick の間も濃くなり、消える直前まで薄れる。再描画で時刻を進めない', () => {
+  const world = createWorld();
+  world.tick = 400;
+  assert.equal(rainbowStrength(world), 0);
+  world.seasons.rainbow = world.tick;
+  assert.equal(rainbowStrength(world), 0);
+  assert.ok(0 < rainbowStrength(world, .5) && rainbowStrength(world, .5) < rainbowStrength(world, 1));
+  world.tick += RAINBOW_TICKS / 2;
+  assert.equal(rainbowStrength(world), 1);
+  world.tick = world.seasons.rainbow + RAINBOW_TICKS - 1;
+  const before = structuredClone(world);
+  const fading = rainbowStrength(world, .5);
+  assert.ok(rainbowStrength(world) > fading && fading > 0);
+  assert.equal(rainbowStrength(world, 1), 0);
+  assert.equal(rainbowStrength(before, .5), fading);
+  assert.deepEqual(world, before);
 });
 
 test('長雨が岸から低地へ広がり、晴天で退く。通行・地形と乱数は保つ', () => {

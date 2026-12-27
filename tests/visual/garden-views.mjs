@@ -22,6 +22,33 @@ export async function captureGardenViews(page, output) {
     while (day.tick < 600 && !(day.character.action === 'gather' && day.character.actionTicks === 4)) stepWorld(day);
     if (day.character.action !== 'gather') throw new Error('朝の採取を確認できません。');
     capture('morning', day, {});
+
+    // 時刻と視点をそろえ、背景の色を差し引いて虹の外側から内側への色の順を調べる。
+    const sunny = createWorld();
+    sunny.tick = 440;
+    function rainbowView(start) {
+      sunny.seasons.rainbow = start;
+      capture(start == null ? 'clear' : 'rainbow', sunny, { watch: true });
+      const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return { pixels, photo: renderer.photo(sunny).toDataURL() };
+    }
+    const rainbow = rainbowView(400), clear = rainbowView(null);
+    if (rainbow.photo !== clear.photo) throw new Error('季節写真に虹が映り込んでいます。');
+    const { width, height } = canvas;
+    // WebGL の原点は左下。下端の字幕付近は左右の裾も含めて変化しない。
+    const delta = i => rainbow.pixels[i] - clear.pixels[i];
+    for (let i = 0; i < width * Math.floor(height / 4) * 4; i++) {
+      if (Math.abs(delta(i)) > 2) throw new Error('画面下部まで虹の色が残っています。');
+    }
+    let red = false, blue = false;
+    for (let y = height - 1; y >= height * 2 / 3; y--) {
+      const i = (y * width + Math.floor(width / 2)) * 4;
+      if (delta(i) - delta(i + 2) > 8) red = true;
+      if (red && delta(i + 2) - delta(i) > 8) blue = true;
+    }
+    if (!blue) throw new Error('画面上部に赤から青へ移る虹の弧が見えません。');
+
     const dusk = createWorld();
     dusk.tick = 1386;
     const bud = dusk.flowers.find(item => item.id === 5);
