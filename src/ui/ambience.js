@@ -1,4 +1,5 @@
 import { ambienceLevels } from '../audio/ambience.js';
+import { createActionSounds } from '../audio/actions.js';
 import { createPlayer } from '../audio/player.js';
 import { byId, el } from './elements.js';
 
@@ -30,6 +31,7 @@ export function createAmbienceUI() {
   slider.max = 100;
   setting.append(label, level, slider, el('small', '観察中は右上のスピーカーか M キーで消音・解除できます。'));
   const settings = readVolume();
+  const actionSounds = createActionSounds();
 
   function display() {
     const volume = settings.muted ? 0 : settings.volume;
@@ -49,13 +51,20 @@ export function createAmbienceUI() {
   display();
   slider.oninput = () => change(slider.valueAsNumber);
 
+  function stop() {
+    actionSounds(null);
+    player.stop();
+  }
+
   function update(world, camera, paused) {
     if (!camera.watch || camera.overview || paused || settings.muted || document.hidden || byId('display-failure').open) {
       warning.hidden = true;
-      return player.stop();
+      return stop();
     }
-    player.update(ambienceLevels(world, camera.tour?.shot?.point, settings.volume / 100));
+    const focus = camera.tour?.shot?.point;
+    const volume = settings.volume / 100;
+    player.update(ambienceLevels(world, focus, volume), actionSounds(focus ? null : world), volume);
   }
 
-  return { setting, update, stop: player.stop, toggle() { change(settings.muted ? settings.volume : 0); } };
+  return { setting, update, stop, toggle() { change(settings.muted ? settings.volume : 0); } };
 }

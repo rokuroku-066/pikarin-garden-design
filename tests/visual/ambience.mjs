@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { createWorld } from '../../src/simulation/world.js';
+import { TICK_MS } from '../../src/core/config.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { waitUntil } from '../support/wait-until.js';
 import { saveOnLeave } from './saved-garden.mjs';
 
 // Chrome で実際に復号・ミックスした波形を測り、スピーカーに届く直前で消音する。
 function monitorAudio() {
   const meters = [];
+  window.actionSounds = [];
+  window.actionClips = [];
   window.AudioContext = class extends AudioContext {
     constructor(options) {
       super(options);
@@ -16,6 +19,28 @@ function monitorAudio() {
       Object.defineProperty(this, 'destination', { value: meter });
       meters.push(meter);
     }
+    async decodeAudioData(bytes) {
+      const buffer = await super.decodeAudioData(bytes);
+      if (buffer.numberOfChannels === 1) {
+        const data = buffer.getChannelData(0);
+        const rate = buffer.sampleRate;
+        for (let i = 0; i < Math.round(buffer.duration); i++) {
+          const samples = data.subarray(i * rate, (i + 1) * rate);
+          window.actionClips.push(samples.some(value => Math.abs(value) > .001));
+        }
+      }
+      return buffer;
+    }
+    createBufferSource() {
+      const source = super.createBufferSource();
+      const start = source.start.bind(source);
+      source.start = (...args) => {
+        start(...args);
+        if (source.loop) return;
+        window.actionSounds.push(args.slice(1));
+      };
+      return source;
+    }
   };
   window.gardenAudible = () => meters.some(meter => {
     if (meter.context.state !== 'running') return false;
@@ -23,6 +48,55 @@ function monitorAudio() {
     meter.getFloatTimeDomainData(samples);
     return samples.some(value => Math.abs(value) > 0.00001);
   });
+}
+
+export async function actionSoundCase(isolatedPage, screenshot, width) {
+  const world = createWorld();
+  while (world.tick < 600 && !(world.character.action === 'gather' && world.character.actionTicks === 4)) stepWorld(world);
+  assert.equal(world.character.action, 'gather');
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world, initScript: monitorAudio });
+  try {
+    const sounds = () => page.evaluate(() => window.actionSounds);
+    await page.locator('#watch').click();
+    await waitUntil(() => page.evaluate(() => window.actionClips.length), '採取の効果音を復号できません。');
+    assert.deepEqual(await page.evaluate(() => window.actionClips), Array(27).fill(true));
+    await page.clock.fastForward(TICK_MS);
+    assert.deepEqual(await sounds(), []);
+    await page.clock.fastForward(TICK_MS);
+    assert.deepEqual(await sounds(), [[10, 1]], '葉を採るときに一つの区間だけ再生する');
+    await page.keyboard.press('h');
+    await page.keyboard.press('m');
+    await page.keyboard.press('m');
+    assert.deepEqual(await sounds(), [[10, 1]], '同じ時刻の再描画や消音解除で鳴らし直さない');
+    stepWorld(world, 2);
+    assert.deepEqual(await saveOnLeave(page), world);
+  } finally { await context.close(); }
+}
+
+export async function actionLoadingCase(isolatedPage, screenshot, width) {
+  const world = createWorld();
+  const { page, context } = await isolatedPage({ width, height: 800 }, { world, initScript: monitorAudio });
+  const loading = Promise.withResolvers();
+  try {
+    await page.route('**/assets/audio/actions.ogg', async route => {
+      await loading.promise;
+      await route.continue();
+    });
+    await page.locator('#watch').click();
+    await waitUntil(() => page.evaluate(() => window.gardenAudible()), '効果音の読み込みが環境音を止めています。');
+    await page.clock.fastForward(2 * TICK_MS);
+    await page.keyboard.press('m');
+    loading.resolve();
+    await waitUntil(() => page.evaluate(() => window.actionClips.length), '消音中に効果音を復号できません。');
+    await page.keyboard.press('m');
+    assert.deepEqual(await page.evaluate(() => window.actionSounds), [], '最初の一歩は後追いしない');
+    await page.clock.fastForward(3 * TICK_MS);
+    assert.equal(await page.evaluate(() => window.actionSounds.length), 1, '次の一歩から鳴らす');
+    assert.deepEqual(await saveOnLeave(page), stepWorld(world, 5));
+  } finally {
+    loading.resolve();
+    await context.close();
+  }
 }
 
 export async function ambienceCase(isolatedPage, screenshot, width) {
