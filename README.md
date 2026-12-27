@@ -89,6 +89,7 @@ npm.cmd run test:browser
 
 3Dの見え方は[比較用の場面](tests/visual/garden-views.mjs)でも確認します。`morning.png` は朝の採取、`dusk.png` は夕方の光分け、`moon.png` は月夜の寝床です。朝は標準の庭を進め、夕方と夜は比較のため時刻と行動を固定しています。
 
+生き物の比較では、`squirrel.png` で実を抱くリスと蝶、`snail.png` でカタツムリの殻と触角、`pond.png` で岸のカエルと鳥、水中の小魚を確認します。
 [焚火の場面](tests/visual/campfire.mjs)では、標準の庭を初日19時まで進めた `campfire-evening.png` と、3匹で囲む `campfire.png` で、木や寝床との間隔、石の周りの地面、座った子と字幕を確認します。
 
 雨上がりの虹は、同じ時刻と視点で虹を描いた `rainbow.png` と描いていない `clear.png` を見比べます。虹の色の順序と、字幕のある画面下部や季節写真に色が残らないことを試験します。

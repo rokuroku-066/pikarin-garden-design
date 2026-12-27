@@ -30,7 +30,7 @@ function wildlife(world) {
     }
     return result;
   }
-  return { sample, parts, mesh };
+  return { sample, parts, mesh, scene };
 }
 
 test('小鳥は左右どちらへ実を運ぶときも、止まった枝から飛び立つ', () => {
@@ -83,11 +83,38 @@ test('埋めた実を最後の跳躍中だけリスの手元にも描き、着�
     sample(.95);
     const fruit = parts(0xf05c26);
     assert.equal(fruit.length, 1);
+    const hands = parts(0xe88a48);
+    assert.equal(hands.length, 2);
+    assert.ok(hands.every(hand => hand.distanceTo(fruit[0]) < .15));
+    assert.ok(hands[0].distanceTo(hands[1]) > .2);
     if (i === 4) assert.ok(fruit[0].y < .15);
     stepWorld(world);
   }
   sample();
   assert.equal(parts(0xf05c26).length, 0);
+  assert.equal(parts(0x759335).length, 0);
+});
+
+test('跳躍と方向転換に尾や殻が付き、来訪者が去ると残らない', () => {
+  const world = createWorld(), { sample, scene } = wildlife(world);
+  world.tick = 80;
+  for (const [kind, name] of [['squirrel', 'squirrel-tail'], ['snail', 'snail-shell'], ['frog', null], [null, null]]) {
+    world.outings.guest = kind && { kind, x: 11, y: 10, from: { x: 10, y: 10 }, moved: 78 };
+    const before = structuredClone(world);
+    for (const time of [20, 0, 20]) {
+      const p = sample(.5, time);
+      const shown = [];
+      scene.traverseVisible(obj => {
+        if (obj.name === 'squirrel-tail' || obj.name === 'snail-shell') shown.push(obj);
+      });
+      assert.deepEqual(shown.map(m => m.name), name ? [name] : []);
+      if (!name) continue;
+      const root = shown[0].parent;
+      assert.ok(root.position.distanceTo(p) < .0001);
+      assert.equal(root.rotation.y, p.yaw);
+    }
+    assert.deepEqual(world, before);
+  }
 });
 
 test('来訪者は一つのtick内でも進み、目と跳躍の向きが進路に合う', () => {
@@ -142,6 +169,33 @@ test('蝶は花の芯へ近づき、曇って飛び去るときも同じ位置�
   assert.ok(previous.distanceTo(tip) > .5);
 });
 
+test('蝶の前後の羽に個体と訪花の色を使い、株を隠すと羽も小虫も消える', () => {
+  const world = createWorld(), { sample, scene, parts } = wildlife(world);
+  const plant = world.flowers.find(f => f.phase === 'bloom');
+  world.flowers = [plant];
+  plant.heritage.color = '#c6a1ff';
+  for (const patch of world.coevolution.patches) patch.midges = 1;
+  world.butterflies = [{ id: 1, phase: 'flower', x: plant.x, y: plant.y, targetFlowerId: plant.id, lastFlowerId: plant.id }];
+  world.coevolution.visitor = { id: 1, color: '#9ddfff' };
+  const before = structuredClone(world), color = new THREE.Color(), matrix = new THREE.Matrix4();
+  for (const visible of [true, false, true]) {
+    sample(0, 2.5, visible);
+    assert.equal(parts(0xe49925).length, Number(visible));
+    for (const [name, tint] of [['forewings', 0x9ddfff], ['hindwings', 0xc6a1ff]]) {
+      const wings = scene.getObjectByName(name);
+      assert.equal(wings.count, visible ? 2 : 0);
+      for (let i = 0; i < wings.count; i++) {
+        wings.getColorAt(i, color);
+        wings.getMatrixAt(i, matrix);
+        assert.equal(color.getHex(), tint);
+        const root = new THREE.Vector3().setFromMatrixPosition(matrix);
+        assert.ok(root.distanceTo(parts(0x342628)[0]) < .03);
+      }
+    }
+  }
+  assert.deepEqual(world, before);
+});
+
 test('風向きが変わる前後で綿毛の軌道をつなぎ、撮影と描き直しで世界を変えない', () => {
   const world = createWorld();
   // 風向の切り替わりを、木立の風陰で着地しない追加草地で迎える。
@@ -169,6 +223,10 @@ test('蛍の明滅を抑えても出現と消灯は保ち、出現直後の消�
   const world = createWorld(), scene = new THREE.Scene(), draw = createLight(scene);
   const fly = { id: 0, x: 4, y: 5, phase: 'glow', age: 100, fadeTicks: 0 };
   world.fireflies = [fly];
+  const { sample, parts } = wildlife(world);
+  sample();
+  assert.equal(parts(0xc96333).length, 1);
+  assert.equal(parts(0xc4e5cf).length, 2);
   function brightness(tick, reduced) {
     world.tick = tick;
     draw({ world, day: 0, reduced, time: reduced ? 0 : tick / 4, center: fly, range: 10,
@@ -190,6 +248,9 @@ test('蛍の明滅を抑えても出現と消灯は保ち、出現直後の消�
     last = value;
   }
   assert.equal(fireflyVisibility(fly), 0);
+  sample();
+  assert.equal(parts(0xc96333).length, 0);
+  assert.equal(parts(0xc4e5cf).length, 0);
 });
 
 test('小魚の折り返しで目と尾が飛ばず、狭い池でもひれまで水面に収まる', () => {
