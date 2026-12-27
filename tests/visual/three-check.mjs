@@ -180,16 +180,16 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   for (const item of report) {
     assert.ok(item.same && item.size && item.colors > 500 && !item.error, JSON.stringify(item));
   }
-  const fire = campfireGarden();
-  await seedGarden(page, origin, fire);
-  await page.goto(origin);
-  await page.waitForSelector('.observing #garden-depth');
-  await checkCampfireView(page, screenshot, fire);
-  assert.equal(await depth.evaluate(canvas => canvas.getContext('webgl2').getError()), 0);
+  await checkCampfireView(page, origin, screenshot, campfireGarden());
+  // 標準の庭の初日19時。斜め隣に果樹がある場所を避け、実際に選んだ空き地を映す。
+  const garden = stepWorld(createWorld(), 1300);
+  assert.ok(garden.campfire);
+  const { x, y } = garden.campfire;
+  assert.ok([...garden.trees, ...garden.nests].every(p => Math.hypot(p.x - x, p.y - y) >= 4));
+  await checkCampfireView(page, origin, screenshot, garden);
   // 朝のプレビューを経ない読み込み。光のない日中からも描けることを検証する。
-  const garden = createWorld();
   const birth = 2 * TICKS_PER_DAY;
-  for (const [tick, name] of [[2807, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
+  for (const [tick, name] of [[3440, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
     [birth + 5, 'birth-joy'], [birth + 16, 'birth-watch'], [birth + WATCH_TICKS, 'birth-awake'], [7201, 'family']]) {
     while (garden.tick < tick) stepWorld(garden);
     if (name === 'shelter') assert.equal(garden.character.action, 'shelter');
