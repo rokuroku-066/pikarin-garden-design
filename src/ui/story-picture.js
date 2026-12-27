@@ -49,7 +49,7 @@ export function storyPicture(world, camera) {
 function position(wrap, card, layout, site) {
   const { placement, characterBounds, dreamBounds } = layout;
   const scale = placement.width / layout.pixelWidth;
-  const avoid = [...document.querySelectorAll('.garden-caption, #controls > *, #observation-panel, .notice-stack')]
+  const avoid = [...document.querySelectorAll('.garden-caption, #controls > *, #observation-panel, #ambience-controls, .notice-stack')]
     .map(node => node.getBoundingClientRect()).filter(b => b.width && b.height);
   const reserve = b => {
     if (b) avoid.push(new DOMRect(placement.left + b.left * scale, placement.top + b.top * scale,

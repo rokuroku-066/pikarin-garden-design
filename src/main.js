@@ -42,6 +42,7 @@ let lastLayout;
 
 async function stopDisplay(error) {
   if (failure.open) return;
+  game?.stopAudio();
   console.warn('庭の描画が停止しました。', error);
   startButton.disabled = true;
   failure.addEventListener('cancel', event => event.preventDefault());
@@ -196,6 +197,7 @@ function frame(now) {
 }
 
 function leave() {
+  game?.stopAudio();
   // 非表示への移行と描画の停止が重なっても、同じ保存が終わるまで待つ。
   if (started) return leaving ??= persist(true);
 }

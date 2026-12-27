@@ -59,6 +59,20 @@ PCブラウザでWebGL 2を使い、庭と全景写真を同じモデルで描�
 
 全景と[季節写真](src/rendering/three/garden.js)は北を上に固定して真上から平行投影する。写真は1マス12 pxの全景に合わせ、操作パネルや選択枠を含めない。
 
+## 観察中の環境音
+
+Freesound で [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja) として公開されている自然音を使用する。各ページの高音質 MP3 から下表の区間を切り出し、低い風切り音や耳につく高音、突発的なピークを抑えた。先頭と末尾を重ねてから、32 kHz・ステレオの Ogg Vorbis に変換して同梱する。再生時は外部サイトへ接続しない。
+
+| 素材 | 録音者と出典 | 元の区間 | ループ長 |
+|---|---|---|---|
+| [葉擦れ](assets/audio/leaves.ogg) | teadrinker [wind_forest_08_strong_l_01.wav](https://freesound.org/people/teadrinker/sounds/403051/) | 17〜53秒 | 32秒 |
+| [鳥の声](assets/audio/birds.ogg) | felix.blume [Forest quiet atmosphere with some birds](https://freesound.org/people/felix.blume/sounds/414098/) | 50〜118秒 | 63秒 |
+| [雨音](assets/audio/rain.ogg) | SamsterBirdies [Rain on grass and leaves](https://freesound.org/people/SamsterBirdies/sounds/584268/) | 65〜110秒 | 41秒 |
+| [水音](assets/audio/water.ogg) | SamsterBirdies [Small brook, stream, water sound](https://freesound.org/people/SamsterBirdies/sounds/584269/) | 25〜70秒 | 42秒 |
+| [焚火](assets/audio/fire.ogg) | Duophonic [campfire in a forest at night.wav](https://freesound.org/people/Duophonic/sounds/248303/) | 69〜103秒 | 31秒 |
+
+調整の目安として各素材の平均的な音量を約 −29〜−28 LUFS にそろえ、観察時の初期音量を35%とする。差し替え時は、ループの継ぎ目と急な音量差に加え、水辺や焚火で鳥の声や葉擦れと重なる場面も試聴する。
+
 ## 住人と記録
 
 幼体は成体の55%の大きさで生まれ、2日で成体の大きさになる。近くの仲間と重なるときは成長と体格に応じて足元の間隔を取る。すれ違う子は歩きながら進路の脇に寄り、静止中の子の位置を保つ。寝床での作業や睡眠、伐採・採取・注光では手元と対象の位置を保つ。

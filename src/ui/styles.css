@@ -618,6 +618,34 @@ canvas[data-icon] { width: 25px; height: 25px; }
 .relay-picture .habit-frames { display: block; margin: 0 0 0 calc(-22 / 68 * 100%); width: calc(112 / 68 * 100%); }
 
 .quiet .weather { display: none; }
+#ambience-controls { display: none; }
+.quiet #ambience-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  z-index: 2;
+  top: var(--top);
+  right: var(--edge);
+  color: var(--paper);
+}
+#ambience-toggle, #ambience-warning { background: #102a1d85; border-radius: 22px; }
+#ambience-warning { padding: 6px 12px; font-size: 13px; }
+#ambience-toggle { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #fff6; }
+#ambience-toggle:is(:hover, :focus-visible) { background: #102a1dc9; }
+#ambience-toggle[aria-pressed=true] .muted, #ambience-toggle[aria-pressed=false] .waves { display: none; }
+.ambience-setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--green);
+  background: #e8efd8;
+  border-radius: 11px;
+}
+#sheet .ambience-setting label { font-size: 13px; font-weight: 600; }
+.ambience-setting small, #ambience-volume { grid-column: 1 / -1; }
+#ambience-volume { width: 100%; margin: 0; padding: 0; height: 28px; accent-color: var(--green); cursor: pointer; }
 .quiet .garden-caption, .quiet #observation-panel {
   left: var(--edge);
   transform: none;

@@ -1,5 +1,6 @@
 import { enqueueOperation } from '../progression/operations.js';
 import { createScene } from './scene.js';
+import { createAmbienceUI } from './ambience.js';
 import { createFlowerMap } from './flower-map.js';
 import { byId, button, el, row, here, pos } from './elements.js';
 import { home, inspect } from './inspection.js';
@@ -43,6 +44,7 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     },
   });
   const camera = scene.camera;
+  const ambience = createAmbienceUI();
   const surface = canvas.closest('.garden-panel');
   const flowers = createFlowerMap(camera, getWorld, fit, plant => open('inspect', xy(plant)));
   const mapKeys = { groups: byId('group-key'), flowers: byId('flower-key'), vegetation: byId('vegetation-key') };
@@ -121,6 +123,7 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     syncActor();
     chooseHighlight(camera, getWorld());
     const world = view();
+    ambience.update(world, camera, paused);
     byId('home').disabled = !world.character;
     byId('headcount').textContent = world.characters.length + '匹';
     if (page === 'companions') {
@@ -304,7 +307,7 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     } else if (name === 'options') {
       const manage = el('a', '復元・庭の削除');
       manage.href = '/reset';
-      content.append(el('p', '世界のたね　' + world.config.seed),
+      content.append(el('p', '世界のたね　' + world.config.seed), ambience.setting,
         button('自動観察', () => follow('tour')),
         el('p', '遊んでいる仲間や庭のお客さんを順に追います。庭をクリックすると元の子に戻ります。'),
         button('バックアップを書き出す', () => exportGarden(session, getWorld()).catch(error => announce(error.message))),
@@ -343,6 +346,10 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
   }
   byId('overview').onclick = () => overview(!camera.overview);
   byId('watch').onclick = () => follow('watch');
+  byId('ambience-toggle').onclick = () => {
+    ambience.toggle();
+    ambience.update(view(), camera, paused);
+  };
   byId('follow').onclick = () => follow();
   byId('hide-ui').onclick = toggleUI;
   byId('speed').onclick = () => {
@@ -371,9 +378,10 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     if (byId('display-failure').open) return;
     if (event.isComposing || event.repeat || event.defaultPrevented) return;
     if (event.key === 'Escape') return controls.hidden ? setDisplay('normal') : close();
-    if (event.key.toLowerCase() !== 'h' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
     if (event.target.isContentEditable || event.target.matches?.('input, textarea, select')) return;
-    toggleUI();
+    if (event.key.toLowerCase() === 'h') toggleUI();
+    if (event.key.toLowerCase() === 'm' && camera.watch) byId('ambience-toggle').click();
   });
   function start() {
     pending = null;
@@ -383,5 +391,6 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     follow();
     if (!getWorld().characters.length) overview(true);
   }
-  return { camera, draw: scene.draw, fit, update, view, start, result, get paused() { return paused; } };
+  return { camera, draw: scene.draw, fit, update, view, start, result, stopAudio: ambience.stop,
+    get paused() { return paused; } };
 }
