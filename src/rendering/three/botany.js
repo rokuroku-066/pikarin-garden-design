@@ -81,6 +81,30 @@ export function pebble() {
   return geometry;
 }
 
+// 火床の石は角を少し残し、土に埋まった底と傾いた上面を作る。
+function hearthStone() {
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const { position } = geometry.attributes;
+  const smooth = geometry.attributes.normal.clone();
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const ridge = .075 * Math.sin(4 * x + 3 * z) + .036 * Math.cos(7 * y - 5 * z);
+    const width = 1 + ridge - .13 * y;
+    position.setXYZ(i, x * width, Math.max(-.67, y * (1.3 - .42 * y * y) + .18 * x + ridge), z * width);
+    const shade = .84 + .26 * y + ridge;
+    colors.push(shade, shade, shade);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  const normal = geometry.attributes.normal;
+  for (let i = 0; i < normal.array.length; i++) {
+    normal.array[i] = normal.array[i] * .38 + smooth.array[i] * .62;
+  }
+  geometry.normalizeNormals();
+  return geometry;
+}
+
 function contactShadow() {
   const n = 64, rgba = new Uint8Array(n * n * 4).fill(255);
   for (let i = 0; i < n * n; i++) {
@@ -214,6 +238,7 @@ export function createPlantParts(scene) {
     berry: batch(scene, berry(), lit({ map: peel, bumpMap: peel, bumpScale: .0009, roughness: .32,
       vertexColors: true }, reflection + 'outgoingLight += sky;'), 128),
     stone: batch(scene, pebble(), lit({ vertexColors: true, roughness: .24 }, reflection + 'outgoingLight += sky;'), 16),
+    hearthStone: batch(scene, hearthStone(), lit({ vertexColors: true, map: bark, roughness: .95 }), 48),
     dew: batch(scene, new THREE.SphereGeometry(1, 9, 6), lit({ roughness: .14, transparent: true,
       opacity: .73, depthWrite: false }, reflection + `
         outgoingLight = sky * 2. + outgoingLight * (.24 + fresnel);
@@ -296,8 +321,8 @@ export function createPlantParts(scene) {
     plank(position, width, height, depth, color, yaw = 0) {
       parts.plank.add(position, orient(yaw, 0, 0), scale.set(width, height, depth), color);
     },
-    oval(position, color, rx, ry = rx, rz = rx, name = 'bead') {
-      parts[name].add(position, identity, scale.set(rx, ry, rz), color);
+    oval(position, color, rx, ry = rx, rz = rx, name = 'bead', yaw = 0) {
+      parts[name].add(position, yaw ? orient(yaw, 0, 0) : identity, scale.set(rx, ry, rz), color);
     },
     shoot(kind, position, angle, rise, roll, length, width, color, shade, dew, distant) {
       const shoots = distant ? far : near;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../../src/vendor/three.module.js';
+import { CAMPFIRE_TICKS } from '../../src/simulation/campfire.js';
 import { createWorld } from '../../src/simulation/world.js';
 import { gardenSceneLayout } from '../../src/rendering/scene-layout.js';
 import { createCamera, mapCamera, projectScene, residentPositions } from '../../src/rendering/three/camera.js';
@@ -8,19 +9,20 @@ import { createCampfire } from '../../src/rendering/three/campfire.js';
 import { createGrove } from '../../src/rendering/three/grove.js';
 import { createResidents } from '../../src/rendering/three/residents.js';
 
-test('炎と火の粉は表示時刻から描き、動きを減らすと静止し、消火後は光を残さない', () => {
+test('焚火の勢いは点火からの経過で変わり、動きを減らすと静止し、範囲外や消火後は光を残さない', () => {
   const scene = new THREE.Scene(), sparks = [];
   const fire = createCampfire(scene, (...sample) => sparks.push(sample));
   const flames = scene.getObjectByName('campfire');
   const light = scene.children.find(part => part.isPointLight);
   const world = createWorld();
-  world.tick = 1170;
   world.campfire = { x: 2, y: 2, litTick: 1150 };
+  world.tick = world.campfire.litTick + CAMPFIRE_TICKS / 2;
   const before = structuredClone(world);
-  function draw(time, reduced = false, visible = true) {
+  function draw(time, reduced = false, visible = true, fraction = 0) {
     sparks.length = 0;
-    fire({ world, time, reduced, grove: { visible: () => visible } });
-    return { intensity: light.intensity, sparks: sparks.slice(), flames: flames.instanceMatrix.array.slice() };
+    fire({ world, time, reduced, fraction, targets: [], grove: { visible: () => visible } });
+    return { height: flames.scale.y, intensity: light.intensity, time: flames.material.uniforms.time.value,
+      sparks: sparks.slice(), flames: flames.instanceMatrix.array.slice() };
   }
   const first = draw(1);
   assert.ok(flames.visible && light.intensity > 0 && sparks.length > 1);
@@ -28,11 +30,24 @@ test('炎と火の粉は表示時刻から描き、動きを減らすと静止�
   assert.equal(light.position.z, 2.5);
   assert.notDeepEqual(draw(2), first);
   assert.deepEqual(draw(1), first);
-  assert.deepEqual(draw(1, true), draw(3, true));
+  const still = draw(1, true);
+  assert.ok(flames.visible && still.intensity > 0);
+  assert.deepEqual(draw(3, true), still);
   assert.equal(draw(4, false, false).intensity, 0);
   assert.equal(flames.visible, false);
+  assert.equal(sparks.length, 0);
   assert.deepEqual(draw(1), first);
   assert.deepEqual(world, before);
+  // 揺れの位相をそろえ、点火直後と消える直前を燃焼中と比べる。
+  for (const age of [0, CAMPFIRE_TICKS - 1]) {
+    world.tick = world.campfire.litTick + age;
+    const weak = draw(1);
+    assert.ok(flames.visible && weak.height > 0 && weak.height < first.height);
+    assert.ok(weak.intensity > 0 && weak.intensity < first.intensity);
+    const next = draw(1, false, true, .5);
+    assert.ok(age === 0 ? next.height > weak.height : next.height < weak.height);
+    assert.deepEqual(draw(1, true), still);
+  }
   world.campfire = null;
   draw(4);
   assert.equal(flames.visible, false);
@@ -47,6 +62,7 @@ test('地図の隅で四方から焚火を囲み、どの子も両手を脇か�
   const flower = Object.assign(world.flowers[0], { x: 3, y: 2 });
   const bush = Object.assign(world.bushes[0], { x: 2, y: 1, growth: .95 });
   const grove = createGrove(scene), models = createResidents(scene);
+  const drawFire = createCampfire(scene, () => {});
   t.after(() => { models.dispose(); grove.dispose(); });
   const follow = createCamera();
   for (const [i, [x, y]] of [[0, 2], [4, 2], [2, 0], [2, 4]].entries()) {
@@ -61,14 +77,17 @@ test('地図の隅で四方から焚火を囲み、どの子も両手を脇か�
     const { yaw } = follow(frame, { watch: true, yaw: .47 }, 1280, 800);
     assert.equal(yaw, .47);
     Object.assign(frame, follow(frame, { watch: true }, 1280, 800));
-    const plants = grove.update(frame);
-    assert.ok(!plants.visible(flower) && !plants.visible(bush));
+    frame.grove = grove.update(frame);
+    assert.ok(!frame.grove.visible(flower) && !frame.grove.visible(bush));
+    drawFire(frame);
     models.update(frame);
     scene.updateMatrixWorld();
     const view = projectScene(frame, 1280, 800);
     const center = new THREE.Vector3(fire.x + .5, .54, fire.y + .5);
-    const p = center.clone().project(frame.camera);
-    assert.deepEqual(view.pick(640 * (p.x + 1), 400 * (1 - p.y)).tile, { x: fire.x, y: fire.y });
+    for (const height of [center.y, 1.22]) {
+      const p = center.clone().setY(height).project(frame.camera);
+      assert.deepEqual(view.pick(640 * (p.x + 1), 400 * (1 - p.y)).tile, { x: fire.x, y: fire.y });
+    }
     const actor = scene.getObjectByName('pikarin-' + id);
     const face = actor.getWorldDirection(new THREE.Vector3());
     assert.ok(face.dot(frame.camera.position.clone().sub(actor.position)) > 0);
