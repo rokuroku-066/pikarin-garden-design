@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorView } from '../../src/simulation/actors.js';
-import { CAMPFIRE_TICKS, isWarming } from '../../src/simulation/campfire.js';
+import { CAMPFIRE_TICKS, fireSiteAvailable, isWarming } from '../../src/simulation/campfire.js';
 import { distance, findPath, tileAt } from '../../src/simulation/spatial.js';
 import { stepCharacter } from '../../src/character/behavior.js';
+import { tryGatherFirewood } from '../../src/character/campfire.js';
 import { emotion } from '../../src/character/personality.js';
 import { LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
 import { memoryStorage, saveWorld, loadWorld } from '../support/memory-storage.js';
@@ -33,6 +34,62 @@ function evening() {
   tileAt(w, 37, 25).twigs = .32;
   return w;
 }
+
+test('石の輪と草木や寝床の間隔を斜めも含めて測り、大樹では広げる', () => {
+  const w = evening(), site = { x: 36, y: 25 };
+  const available = () => fireSiteAvailable(w, site);
+  assert.ok(available());
+  for (const [items, dx, dy] of [
+    ['trees', 1, 1], ['trees', 3, 2], ['nests', 2, 1], ['abandonedNests', 2, 2],
+    ['settlements', 3, 1], ['bushes', 2, 1], ['deadwood', 2, 0], ['flowers', 1, 1], ['foodCaches', 1, 0],
+  ]) {
+    w[items].push({ x: site.x + dx, y: site.y + dy });
+    assert.equal(available(), false, items);
+    w[items].pop();
+  }
+  const tree = { x: site.x + 4, y: site.y };
+  w.trees.push(tree);
+  assert.ok(available());
+  tree.giant = 1;
+  assert.equal(available(), false);
+  tree.x = site.x + 7;
+  assert.ok(available());
+  tileAt(w, site.x - 1, site.y + 1).plume = { kind: 'gold', age: 8 };
+  assert.equal(available(), false);
+  assert.equal(fireSiteAvailable(w, { x: 0, y: 25 }), false);
+});
+
+test('木に囲まれて空き地がなければ焚火の採集を始めず、小枝も乱数もそのままにする', () => {
+  const w = evening();
+  for (const dx of [-4, 0, 4]) for (const dy of [-4, 0, 4]) {
+    w.trees.push({ x: w.character.x + dx, y: w.character.y + dy });
+  }
+  const before = structuredClone(w);
+  assert.equal(tryGatherFirewood(w, assert.fail), false);
+  assert.deepEqual(w, before);
+});
+
+test('点火直前に斜め隣に木があれば一束を戻し、燃焼中なら再開後も火を消す', () => {
+  const w = evening(), c = w.character;
+  until(w, () => c.action === 'lightFire' && c.actionTicks === 15);
+  const burning = stepWorld(structuredClone(w));
+  const { x, y } = c.fireTarget;
+  const block = garden => Object.assign(garden.trees[0], { x: x + 1, y: y + 1 });
+  block(w);
+  const tile = tileAt(w, c.x, c.y), before = tile.twigs;
+  stepWorld(w);
+  assert.equal(w.lastCampfireTick, null);
+  assert.equal(c.carrying, null);
+  assert.equal(tile.twigs, before + LEAF_BUNDLE);
+  assert.ok(burning.campfire);
+  block(burning);
+  const copy = resume(burning);
+  stepWorld(burning);
+  assert.equal(burning.campfire, null);
+  assert.notEqual(burning.character.intent, 'warmByFire');
+  assert.equal(burning.lastCampfireTick, burning.tick - 1);
+  assert.deepEqual(stepWorld(copy), burning);
+});
 
 test('小枝一束を拾い、運び、点火して暖まる。途中の保存と通し実行で庭と乱数が一致する', () => {
   const w = evening(), c = w.character, copies = [];

@@ -1,6 +1,6 @@
 import { dreamScene } from '../character/dreams.js';
 
-export const DREAM_WIDTH = 88, DREAM_HEIGHT = 48;
+export const DREAM_WIDTH = 116, DREAM_HEIGHT = 52;
 const gap = 12;
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 
@@ -11,7 +11,7 @@ export function dreamPlacement(figures, neighborId, bounds) {
   if (!focus || focus.pose?.moving || (neighborId && (!neighbor || focus === neighbor || neighbor.pose?.moving))) return null;
   const left = Math.ceil(bounds.left), right = Math.floor(bounds.right);
   const top = Math.ceil(bounds.top), bottom = Math.floor(bounds.bottom);
-  const width = neighbor ? DREAM_WIDTH : 62;
+  const width = neighbor ? DREAM_WIDTH : 76;
   if (right - left < width) return null;
   const sleepers = [focus, neighbor].filter(Boolean).map(({ id, bounds: b }) => ({
     id, x: Math.round(b.left + b.width / 2), y: b.top + b.height / 2, box: b,

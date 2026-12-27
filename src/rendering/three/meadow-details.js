@@ -282,6 +282,13 @@ function tracks(parts, cell, tick, snow, x, z, h) {
       parts.oval(step, tint, .083, .009, .134, angle);
     }
   }
+}
+
+function nearHearth(fire, x, z) {
+  return fire && Math.abs(x - fire.x - .5) <= 1 && Math.abs(z - fire.y - .5) <= 1;
+}
+
+function fallenMaterials(parts, cell, x, z, h) {
   if (cell.twigs > .076 + fraction(h, 3, 4) * .36) {
     const wet = Math.max(cell.puddle, cell.shallow);
     const p = point(x + fraction(h, 3, 5) * .21 - .105, .021 - wet * .067,
@@ -304,8 +311,6 @@ function undergrowth(parts, world, near, seed, nests) {
   // 庭の端から端まで宝物を数え直さず、近くに下草のある寝床だけ一度調べる。
   const beds = new Map();
   function covered(p, width) {
-    const fire = world.campfire;
-    if (fire && Math.hypot(p.x - fire.x - .5, p.z - fire.y - .5) < .77 + width) return true;
     for (const nest of nests) {
       const dx = p.x - nest.x - .5, dz = p.z - nest.y - .5;
       if (Math.abs(dx) > 2.3 || Math.abs(dz) > 2.3) continue;
@@ -321,7 +326,7 @@ function undergrowth(parts, world, near, seed, nests) {
   for (const patch of world.landscape.patches) {
     const x = patch.index % world.width + .5;
     const z = Math.floor(patch.index / world.width) + .5;
-    if (!near(x, z)) continue;
+    if (!near(x, z) || nearHearth(world.campfire, x, z)) continue;
     // 株の順番や生えた日によらず、元のマス内で位置と姿を固定する。
     const variation = field => fraction(seed, patch.index, field);
     const yaw = variation(0) * tau;
@@ -393,7 +398,6 @@ export function createGroundDetails(scene, clock, grain) {
     const { foliage } = seasonInfo(world);
     const light = daylight(world);
     const reserved = cloverExclusions(world);
-    if (world.campfire) reserved.add(world.campfire.y * world.width + world.campfire.x);
     const nests = [...world.nests, ...world.abandonedNests];
     const frost = world.seasons.snow;
     const dew = (world.weather === 'rain' ? .48 : .27) * (1 - frost);
@@ -416,6 +420,9 @@ export function createGroundDetails(scene, clock, grain) {
           p.oval(gravel, n % 2 ? 0x865c3d : 0xb8a685, size, size * .52, size * 1.36, h + n);
         }
       }
+      // 石の周りは足跡と小石だけ残す。消火後は同じマスの記録から描き直す。
+      if (nearHearth(world.campfire, x, z)) continue;
+      fallenMaterials(p, cell, x, z, h);
       // 葉の茂った草地だけに三つ葉状の下草を群生させる。
       // 花の有無と金銀の穂の世代はそれぞれの記録からのみ描く。
       if (close && !reserved.has(i) && !cell.plume && cell.wear < .1 && cell.puddle < .16
