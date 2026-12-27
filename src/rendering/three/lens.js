@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { sunDirection } from './sky.js';
 import { canopyTexture, canopyShader } from './canopy.js';
+import { rainbowStrength, rainbowShader } from './rainbow.js';
 
 // 距離に応じてピントを調整する。手元とその前後は鮮明に保ち、遠景の色を手前に漏らさない。
 export function createLens(renderer) {
@@ -17,6 +18,7 @@ export function createLens(renderer) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const units = new THREE.Vector2();
   const focus = { value: 0 };
+  const rainbow = { value: 0 };
   const farNear = new THREE.Vector2();
   const canopy = canopyTexture();
   const sunlight = new THREE.Vector3(), eye = new THREE.Vector3(), subject = new THREE.Vector3();
@@ -27,7 +29,7 @@ export function createLens(renderer) {
     uniforms: { picture: { value: target.texture }, depthMap: { value: depth },
       canopy: { value: canopy }, sunlight: { value: sunlight }, eye: { value: eye },
       subject: { value: subject }, unproject: { value: unproject }, air: { value: air }, flower: { value: flower },
-      units: { value: units }, farNear: { value: farNear }, focus },
+      units: { value: units }, farNear: { value: farNear }, focus, rainbow },
     vertexShader: `
       varying vec2 coords;
       void main() {
@@ -41,6 +43,7 @@ export function createLens(renderer) {
       uniform vec4 flower;
       varying vec2 coords;
       ${canopyShader}
+      ${rainbowShader}
       float distanceAt(vec2 p) {
         float d = texture2D(depthMap,p).x;
         return farNear.x * farNear.y / mix(farNear.x,farNear.y,d);
@@ -97,6 +100,7 @@ export function createLens(renderer) {
         float high = max(0.,peak-.52);
         vec3 hue = color * (min(.52,peak) + high/(1.+1.9*high)) / max(.0001,peak);
         color = mix(compressed,hue,.66*(1.-smoothstep(1.35,3.4,peak)));
+        if (rainbow > 0.) color = rainbowLight(color, dist, world);
         gl_FragColor = vec4(color,1.);
         #include <colorspace_fragment>
       }`,
@@ -106,6 +110,7 @@ export function createLens(renderer) {
     draw(scene, frame, width, height) {
       if (frame.camera.isOrthographicCamera) return renderer.render(scene, frame.camera);
       focus.value = frame.distance;
+      rainbow.value = rainbowStrength(frame.world, frame.fraction);
       const resident = frame.residents.find(r => r.figure.focused);
       subject.set(resident.x, resident.size * .5, resident.z);
       if (frame.gift) flower.set(...frame.gift.flower, frame.gift.strength);
