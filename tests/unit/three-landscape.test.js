@@ -701,6 +701,25 @@ test('並んだキノコと保水草はマス内で姿が異なり、隣の株�
   assert.deepEqual(draw(world), plants);
 });
 
+test('焚火の周りだけ下草や小枝を隠し、消火したら同じ場所に戻す', t => {
+  const { world, draw } = undergrowthScene(t);
+  const center = 18 * world.width + 20, diagonal = center + world.width + 1, side = center + 2;
+  world.tiles[center - 1].twigs = .46;
+  world.landscape.patches = [center, diagonal, side].map(index => ({ index, kind: 'grass', water: .5 }));
+  const plants = draw(world);
+  assert.equal(plants.size, 4);
+  world.tick++;
+  world.campfire = { x: 20, y: 18, litTick: world.tick };
+  const before = structuredClone(world);
+  const visible = new Map([[side, plants.get(side)]]);
+  assert.deepEqual(draw(world), visible);
+  assert.deepEqual(draw(world, new THREE.OrthographicCamera()), visible);
+  assert.deepEqual(world, before);
+  world.tick++;
+  world.campfire = null;
+  assert.deepEqual(draw(world), plants);
+});
+
 test('寝床や宝物台を突き抜ける株だけを隠し、移転後は同じ場所に戻す', t => {
   const { world, draw } = undergrowthScene(t, '紅葉');
   const center = 10 * world.width + 18;

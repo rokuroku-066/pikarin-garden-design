@@ -55,6 +55,7 @@ export function tryGatherFirewood(world, start) {
   // 仲間が通る寝床の近くや、広く囲める場所を優先する。
   const sites = nearbyGround(world, p => fireSiteAvailable(world, p))
     .map(p => ({ point: p, spaces: openSeats(world, p).length })).filter(s => s.spaces >= 2);
+  if (!sites.length) return false;
   for (const twig of twigs) {
     const path = findPath(world, c, twig);
     if (!path || path.length > RANGE + 2) continue;
