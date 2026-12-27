@@ -346,10 +346,6 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
   }
   byId('overview').onclick = () => overview(!camera.overview);
   byId('watch').onclick = () => follow('watch');
-  byId('ambience-toggle').onclick = () => {
-    ambience.toggle();
-    ambience.update(view(), camera, paused);
-  };
   byId('follow').onclick = () => follow();
   byId('hide-ui').onclick = toggleUI;
   byId('speed').onclick = () => {
@@ -381,7 +377,10 @@ export function createGameUI(canvas, { session, photo, getWorld, persist, resume
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
     if (event.target.isContentEditable || event.target.matches?.('input, textarea, select')) return;
     if (event.key.toLowerCase() === 'h') toggleUI();
-    if (event.key.toLowerCase() === 'm' && camera.watch) byId('ambience-toggle').click();
+    if (event.key.toLowerCase() === 'm' && camera.watch) {
+      ambience.toggle();
+      ambience.update(view(), camera, paused);
+    }
   });
   function start() {
     pending = null;

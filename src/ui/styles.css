@@ -618,22 +618,19 @@ canvas[data-icon] { width: 25px; height: 25px; }
 .relay-picture .habit-frames { display: block; margin: 0 0 0 calc(-22 / 68 * 100%); width: calc(112 / 68 * 100%); }
 
 .quiet .weather { display: none; }
-#ambience-controls { display: none; }
-.quiet #ambience-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+body:not(.quiet) #ambience-warning { display: none; }
+#ambience-warning {
   position: absolute;
   z-index: 2;
   top: var(--top);
   right: var(--edge);
+  padding: 6px 12px;
+  border-radius: 22px;
+  background: #102a1d85;
   color: var(--paper);
+  font-size: 13px;
+  pointer-events: none;
 }
-#ambience-toggle, #ambience-warning { background: #102a1d85; border-radius: 22px; }
-#ambience-warning { padding: 6px 12px; font-size: 13px; }
-#ambience-toggle { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #fff6; }
-#ambience-toggle:is(:hover, :focus-visible) { background: #102a1dc9; }
-#ambience-toggle[aria-pressed=true] .muted, #ambience-toggle[aria-pressed=false] .waves { display: none; }
 .ambience-setting {
   display: grid;
   grid-template-columns: 1fr auto;

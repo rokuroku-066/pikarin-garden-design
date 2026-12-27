@@ -15,7 +15,7 @@ export async function storyPictureCase(isolatedPage, screenshot, width) {
         assert.ok(await card.evaluate(node => {
           const b = node.getBoundingClientRect();
           if (b.top < 0 || b.left < 0 || b.bottom > innerHeight || b.right > innerWidth) return false;
-          return [...document.querySelectorAll('.garden-caption, #controls > *, #observation-panel, #ambience-controls')].every(el => {
+          return [...document.querySelectorAll('.garden-caption, #controls > *, #observation-panel, #ambience-warning')].every(el => {
             const r = el.getBoundingClientRect();
             return !r.width || b.right <= r.left || b.left >= r.right || b.top >= r.bottom || b.bottom <= r.top;
           });
