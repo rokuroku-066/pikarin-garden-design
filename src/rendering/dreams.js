@@ -2,85 +2,106 @@ import { currentDream } from '../character/personality.js';
 import { clamp } from '../core/config.js';
 import { mixColor } from '../core/color.js';
 import { dreamBeat, dreamPlacement } from './dream-pair.js';
-import { floret, heart, oval, sparkle } from './illustration.js';
+import { dreamCloud } from './dream-cloud.js';
+import { dreamShower, dreamSubject } from './dream-subjects.js';
+import { heart, oval, sparkle } from './illustration.js';
 import { drawPortrait, pikarinScale } from './pikarin.js';
 
-function subject(ctx, { kind, color, phase }, x, y) {
-  if (kind === 'flower') {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1.55, 1.55);
-    floret(ctx, 0, 0, color);
-    ctx.restore();
-  } else if (kind === 'butterfly') {
-    const wing = 2.5 + .7 * Math.cos(phase * 3);
-    for (const side of [-1, 1]) {
-      oval(ctx, color, x + side * wing, y - 2, wing, 3.8, side * .55);
-      oval(ctx, '#f39caa', x + side * 2, y + 2, 2, 2.6);
-    }
-    oval(ctx, '#714856', x, y, .85, 3.5);
-  } else {
-    oval(ctx, color, x, y, 5);
-    oval(ctx, '#fff7db', x - 1.6, y - 1.7, 1.45);
-    if (kind === 'fruit') oval(ctx, '#67934d', x + 2, y - 5, 3, 1.3, -.5);
-    else sparkle(ctx, x + 4, y - 3);
-  }
-}
-
-function vignette(ctx, beat, x, facing) {
+function vignette(ctx, beat) {
   const { rise, phase, page, traits, ageTicks } = beat;
-  const dir = facing === 'left' ? -1 : 1;
-  const scale = .47 * pikarinScale(ageTicks, traits.appearance?.size);
-  const lift = page === 'lift' || page === 'ride' ? 7 : 3;
-  const foot = 37 - rise * lift;
-  const hug = page === 'hug', sleeping = page === 'hush';
-  const drift = page === 'follow' ? 3 * Math.sin(phase) : 0;
-  if (page === 'stars' || page === 'shower') {
-    for (let i = -1; i <= 1; i++) {
-      const y = 10 + 3 * Math.sin(phase + i * 2);
-      if (page === 'stars') sparkle(ctx, x + i * 10, y, 3);
-      else oval(ctx, beat.color, x + i * 10, y, 1.4, 2.2, i);
-    }
+  const size = pikarinScale(ageTicks, traits.appearance.size);
+  const bob = rise * 2 - 1;
+  const sway = Math.cos(phase);
+  function pose(x, foot, scale, angle, options) {
+    ctx.save();
+    ctx.translate(x, foot);
+    ctx.rotate(angle);
+    drawPortrait(ctx, traits, 0, 0, scale * size, options);
+    ctx.restore();
   }
-  drawPortrait(ctx, traits, x - dir * (hug || page === 'ride' ? 0 : 5) + drift, foot, scale,
-    { facing: hug ? null : facing, holding: hug, habit: sleeping ? 'pillow' : null });
-  const offset = hug ? 0 : page === 'ride' ? 1 : 9;
-  const y = hug ? foot - 5 : page === 'ride' ? foot + 2 : 23 - rise * 5;
-  subject(ctx, beat, x + dir * offset + drift, y);
+
+  switch (page) {
+    case 'lift':
+      pose(0, 42, .49, 0, { lookUp: true, reach: 1 });
+      dreamSubject(ctx, beat, 1.5 * sway, 14.5 - bob + 4 * (1 - size), .85, sway * .14);
+      break;
+    case 'ride': {
+      const y = 34 - bob;
+      const seat = beat.kind === 'butterfly' ? 4 : 6;
+      dreamSubject(ctx, beat, 0, y, 1.52, .08 * sway);
+      pose(0, y - seat, .46, .08 * sway, { reach: .78 });
+      break;
+    }
+    case 'shower':
+      dreamShower(ctx, beat);
+      pose(-7, 39, .55, -.06, { lookUp: true, reach: .5 });
+      dreamSubject(ctx, beat, 11, 21 - bob * 2, .96, .18 * sway);
+      break;
+    case 'follow': {
+      const step = Math.sin(phase * 2);
+      for (let i = 0; i < 3; i++) oval(ctx, '#ffefc5', -15 - i * 2, 36 - i * 2, 1.9, .55, -.25);
+      pose(-12 + sway, 39 - Math.abs(step) * 2, .54, .34 + .06 * step, { facing: 'right' });
+      dreamSubject(ctx, beat, 4 + 9 * size + sway, 27 - 5 * size - bob * 3, .95, .22);
+      break;
+    }
+    case 'stars':
+      for (const [x, y, r] of [[-20, 26, 3], [-2, 38, 3.6], [7, 13, 3], [17, 31, 2.6]]) {
+        sparkle(ctx, x, y, r + .55 * Math.sin(phase + x));
+      }
+      pose(-5, 35 - bob * 2, .55, -.21, { reach: .7 });
+      dreamSubject(ctx, beat, 8 + size * 3, 23 + bob * 2, .87, sway * .2);
+      break;
+    case 'hug':
+      pose(0, 39, .68, .08 * sway, {
+        embrace: (ctx, x, y) => dreamSubject(ctx, beat, x, y, 1.38),
+      });
+      break;
+    case 'hush':
+      ctx.beginPath();
+      ctx.arc(-10, 15, 4.3, -.5, 4.25);
+      ctx.bezierCurveTo(-13, 16.5, -8, 18, -6.2, 12.9);
+      ctx.fillStyle = '#ffefad';
+      ctx.fill();
+      oval(ctx, '#fff6ec', 0, 39, 17, 3.4);
+      pose(-5, 39 - bob * .45, .68, .09, { habit: 'pillow' });
+      dreamSubject(ctx, beat, 2 + size * 9, 33, .88, -.21);
+      break;
+    default:
+      pose(-8, 39, .6, 0, { facing: 'right' });
+      dreamSubject(ctx, beat, 3 + 8 * size, 35 - 11 * size - 2 * bob, 1.12, .12 * sway);
+  }
 }
 
 // 画面上の位置から吹き出しの空きを探す。二人分が入らなければ追従中の子だけを描く。
 export function drawDream(ctx, world, layout, time) {
   if (!currentDream(world) || !layout.characterBounds) return;
-  const scale = clamp(layout.pixelHeight / 420, 1.2, 3);
+  const scale = clamp(layout.pixelHeight / 330, 1.2, 3.5);
   const limits = { left: 2, top: 2, right: layout.pixelWidth / scale - 2, bottom: layout.pixelHeight / scale - 2 };
   const figures = layout.figures.map(({ id, focused, pose, bounds: b }) => ({ id, focused, pose,
     bounds: { left: b.left / scale, top: b.top / scale, width: b.width / scale, height: b.height / scale } }));
   const cloud = dreamPlacement(figures, layout.dreamNeighborId, limits) ??
     dreamPlacement(figures, null, limits);
   if (!cloud) return;
-  const { x, y, width, height, ids, dots } = cloud;
+  const { x, y, width, height, ids } = cloud;
+  const beats = ids.map(id => dreamBeat(world.characters.find(actor => actor.id === id), world.tick, time));
   ctx.save();
   ctx.scale(scale, scale);
-  for (const [a, b, large] of dots) oval(ctx, '#fffdf4', a, b, large ? 2.3 : 1.45);
-  ctx.translate(x, y);
-  ctx.beginPath();
-  ctx.roundRect(0, 4, width, height - 6, 18);
-  ctx.fillStyle = '#fffdf5';
-  ctx.fill();
-  oval(ctx, '#fffdf5', width * .46, 12, 15, 12);
-  const sky = ctx.createLinearGradient(0, 6, 0, height - 4);
-  sky.addColorStop(0, '#a3b5e9');
-  sky.addColorStop(1, '#ffe5df');
-  ctx.fillStyle = sky;
-  ctx.beginPath();
-  ctx.roundRect(3, 7, width - 6, height - 12, 16);
-  ctx.fill();
-  const beats = ids.map(id => dreamBeat(world.characters.find(actor => actor.id === id), world.tick, time));
-  beats.forEach((beat, i) => vignette(ctx, beat, width * (i + .5) / ids.length, i ? 'left' : 'right'));
-  if (beats.length === 2 && beats.every(beat => beat.rise > .6)) {
-    heart(ctx, width / 2, 16, mixColor(beats[0].color, beats[1].color, .5));
-  }
+  dreamCloud(ctx, cloud, () => {
+    beats.forEach((beat, i) => {
+      ctx.save();
+      // 雲の両肩が低くなる分、二人の絵を内側に寄せる。
+      const scale = ids.length === 2 ? .94 : 1;
+      const offset = ids.length === 2 ? (i ? 26 : -26) : 0;
+      ctx.translate(width / 2 + offset, height * (1 - scale) / 2);
+      ctx.scale(i ? -scale : scale, scale);
+      vignette(ctx, beat);
+      ctx.restore();
+    });
+    if (beats.length === 2) {
+      ctx.globalAlpha = clamp((Math.min(beats[0].rise, beats[1].rise) - .5) * 4, 0, 1);
+      heart(ctx, width / 2, 15, mixColor(beats[0].color, beats[1].color, .5));
+    }
+  });
   ctx.restore();
   return { left: x * scale, top: y * scale, width: width * scale, height: height * scale };
 }
