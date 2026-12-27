@@ -19,10 +19,12 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | [src/records/](src/records/) | 世界の出来事を記録し、家系や季節の記録を読み出す | [日記](src/records/journal.js)・[続柄](src/records/kin.js) |
 | [src/rendering/three/](src/rendering/three/) | 庭の描画、投影とクリック判定、全景の撮影 | [庭の描画](src/rendering/three/garden.js)・[カメラ](src/rendering/three/camera.js) |
 | [src/rendering/](src/rendering/) | 住人の配置・補間、地図や記録の挿絵 | [配置](src/rendering/scene-layout.js)・[補間](src/rendering/motion.js)・[肖像](src/rendering/pikarin.js) |
+| [src/audio/](src/audio/) | 観察先に応じた環境音の強弱と Web Audio での再生 | [音量の計算](src/audio/ambience.js)・[再生と休止](src/audio/player.js)・[音量の操作](src/ui/ambience.js) |
 | [src/vendor/](src/vendor/) | 同梱の描画ライブラリ | [Three.js](src/vendor/three.module.js)・[MITライセンス](src/vendor/THREE-LICENSE.txt) |
 | [src/ui/](src/ui/) | 初期設定、画面操作、観察、字幕、写真と保存管理 | [画面](src/ui/game.js)・[字幕](src/ui/narrative.js)・[スタイル](src/ui/styles.css) |
 | [src/persistence/](src/persistence/) | 保存内容の検証、主保存・予備・写真の読み書き | [セッション](src/persistence/session.js)・[検証](src/persistence/storage.js) |
 | [assets/references/](assets/references/) | タイトルと追従ボタンに使う[立体原画](assets/references/pikarin_volume.jpg) | [外見の基準](ASSET_SPECIFICATION.md#外見の基準) |
+| [assets/audio/](assets/audio/) | 観察と自動観察で使う自然音 | [録音者、出典と加工](ASSET_SPECIFICATION.md#観察中の環境音) |
 | [scripts/](scripts/) | 入口・ソース・素材を配信する開発用HTTPサーバー | [起動処理](scripts/serve.mjs) |
 
 ## 立体の庭
@@ -62,6 +64,8 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | 夢と宝物 | [夢の進行](src/character/dreams.js)・[宝物の持ち帰り](src/character/treasures.js) | [夢の雲](src/rendering/dreams.js)・[吹き出しの配置](src/rendering/dream-pair.js)・[宝物の記録](src/ui/treasure-album.js) |
 
 ## 観察と記録
+
+[環境音](src/audio/ambience.js)は見守る子のビューと自動観察の注目地点を参照する。観察先や天候に合わせて必要な音を読み込み、[再生側](src/audio/player.js)で音量をなめらかに変える。[設定](src/ui/ambience.js)は同一オリジンの localStorage の `pikarin-garden.ambience-volume` に音量と消音状態を保持する。世界・乱数・バックアップには含めない。
 
 [自動観察](src/ui/highlights.js)と[休息中の景色](src/ui/rest-scenery.js)の選択履歴はカメラにだけ持たせる。[観察中の出会い](src/ui/visit.js)と[夜の蛍](src/ui/night-watch.js)から注目する相手を選び、[カメラ](src/rendering/three/camera.js)が画角と立ち位置から構図を決める。[親子の出来事](src/ui/family-story.js)は自動観察と[家族の物語](src/ui/story-album.js)で共有する。[前年との比較](src/ui/year-photos.js)は保存した季節写真と現在の全景から同じ場所を切り出す。
 

@@ -23,6 +23,7 @@ import { vegetationMapCase } from './vegetation-map.mjs';
 import { friendshipsCase, garlandCase } from './friendships.mjs';
 import { treeFamilyCase } from './tree-family.mjs';
 import { storyPictureCase } from './story-picture.mjs';
+import { ambienceCase, ambienceFailureCase } from './ambience.mjs';
 
 const port = process.env.THREE_PORT || '4192';
 const origin = 'http://127.0.0.1:' + port;
@@ -244,16 +245,17 @@ test('リセット失敗時に主保存を守る', () => resetFailureCase(browse
 
 const cases = [
   familyHeightCase, flowerAlbumCase, habitRelayCase, pollenCase, groupMapCase, vegetationMapCase,
-  friendshipsCase, garlandCase, treeFamilyCase, storyPictureCase,
+  friendshipsCase, garlandCase, treeFamilyCase, storyPictureCase, ambienceCase, ambienceFailureCase,
 ];
 
 for (const run of cases) {
   test(run.name, async () => {
     const errors = [];
-    async function isolatedPage(viewport, { world }) {
+    async function isolatedPage(viewport, { world, initScript }) {
       const context = await browser.newContext({ viewport, screen: viewport });
       try {
         const page = await context.newPage();
+        if (initScript) await page.addInitScript(initScript);
         page.on('pageerror', error => errors.push(error.stack));
         const time = new Date('2026-05-02T06:00:00+09:00');
         await page.clock.install({ time });
