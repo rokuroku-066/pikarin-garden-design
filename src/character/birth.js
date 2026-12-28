@@ -1,4 +1,5 @@
-import { TICKS_PER_DAY } from '../core/config.js';
+import { ENVIRONMENT_INTERVAL, TICKS_PER_DAY } from '../core/config.js';
+import { hashString } from '../core/random.js';
 import { ADULT_AGE, ELDER_AGE } from '../simulation/actors.js';
 import { distance, isWalkable } from '../simulation/spatial.js';
 
@@ -6,6 +7,16 @@ export const BIRTH_TICKS = 12;
 export const WATCH_TICKS = 20;
 export const birthAction = action => action === 'giveBirth' || action === 'watchNewborn';
 export const sleepOrBirth = c => c.action === 'sleep' || birthAction(c.action);
+
+// その日の最初の機会をずらし、以後は休養明けやふたりが近づく機会を環境更新ごとに見る。
+export function birthOpportunity(world, due) {
+  const hour = TICKS_PER_DAY / 24;
+  const time = due % TICKS_PER_DAY;
+  if (!time || time > 13 * hour || time % ENVIRONMENT_INTERVAL) return false;
+  const day = Math.floor(due / TICKS_PER_DAY);
+  const slot = hashString(`${world.config.seed}:birth:${day}`) % (hour / ENVIRONMENT_INTERVAL);
+  return time >= (slot + 1) * ENVIRONMENT_INTERVAL;
+}
 
 // 出産は一組の共同作業。ふたりの手元と子の光、字幕は同じ時計を使う。
 export function birthScene(world, actorId) {
@@ -26,13 +37,14 @@ export function validBirth(world) {
   if (birth === undefined) return !active.length;
   if (!birth || active.length !== 2) return false;
   const { parents, started, spot, childId, sleepTicks } = birth;
+  const due = started + BIRTH_TICKS;
   if (!Number.isSafeInteger(started) || started < 0 || started > world.tick
-    || (started + BIRTH_TICKS) % TICKS_PER_DAY !== 0
+    // 朝6時の誕生を保存済みなら、そのまま光集めや見守りを続ける。
+    || (due % TICKS_PER_DAY !== 0 && !birthOpportunity(world, due))
     || !Array.isArray(parents) || parents.length !== 2 || parents[0] === parents[1]
     || !Array.isArray(sleepTicks) || sleepTicks.length !== 2
     || sleepTicks.some(n => n !== null && (!Number.isSafeInteger(n) || n < 0 || n > started))
     || !Number.isInteger(spot?.x) || !Number.isInteger(spot.y) || !isWalkable(world, spot.x, spot.y)) return false;
-  const due = started + BIRTH_TICKS;
   for (const actor of active) {
     const scene = birthScene(world, actor.id), c = actor.character;
     const age = actor.ageTicks + due - world.tick;

@@ -17,7 +17,7 @@ import { createProps } from './pikarin-props.js';
 
 // 正面から真後ろへは右手の荷物が見える側を通って振り向く。
 const directions = { front: 0, back: -Math.PI, left: -Math.PI / 2, right: Math.PI / 2 };
-const bends = { slip: .68, snag: -.24, scratch: .127, peek: .09 };
+const bends = { snag: -.24, scratch: .127, peek: .09 };
 const work = new Set(['gather', 'build', 'nestWork', 'relocate', 'storeFruit', 'stockForage', 'retrieveFruit']);
 const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const { lerp, smoothstep } = THREE.MathUtils;
@@ -39,7 +39,7 @@ function posture(frame, resident, umbrella) {
   const view = actorView(world, actor);
   const { character: c, personality, social } = actor;
   const birth = frame.birth;
-  if (birth?.adults.includes(resident)) {
+  if (!figure.pose?.moving && birth?.adults.includes(resident)) {
     const { target, gathering, progress } = birth;
     const yaw = Math.atan2(target.x - x, target.z - z);
     const cheer = gathering ? 0 : THREE.MathUtils.smoothstep(progress, 0, .19)
@@ -79,7 +79,7 @@ function posture(frame, resident, umbrella) {
   else if (company?.joy || outing?.again || outing?.caught || outing?.kind === 'sway') expression = 'joy';
   else if (figure.familySunbath) expression = sunbath > .5 ? 'grin' : 'gaze';
   else if (bite?.closed) expression = 'chew';
-  else if (outing?.kind === 'yawn') expression = 'sleepy';
+  else if (outing?.kind === 'yawn') expression = 'yawn';
   else if (outing?.kind === 'hum') expression = 'hum';
   else if (outing?.kind === 'roll' || outing?.kind === 'sky') expression = 'surprise';
   else if (['slip', 'snag'].includes(outing?.kind)) expression = outing.age >= 5 ? 'shy' : 'surprise';
@@ -148,6 +148,16 @@ function settlePose(rig, frame, state, delta) {
   };
 }
 
+// 最後の一歩に続けて足を前に振り出す。尻もちの衝撃が収まってから、前傾して立ち直る。
+function slipPose(age) {
+  const seat = smoothstep(age, 1.4, 2.65) * (1 - smoothstep(age, 5.4, 7.7));
+  const impact = smoothstep(age, 2.1, 2.65) * (1 - smoothstep(age, 2.65, 3.42));
+  const spread = smoothstep(age, 1, 1.9) * (1 - smoothstep(age, 1.9, 3.12));
+  const kick = smoothstep(age, 1.15, 2.32) * (1 - smoothstep(age, 2.32, 3.8));
+  const rise = smoothstep(age, 4.85, 6.13) * (1 - smoothstep(age, 6.13, 7.82));
+  return { seat, impact, spread, kick, rise };
+}
+
 // 一歩の途中の位相を補間位置から求め、速さを変えても足の運びを移動に追従させる。
 function animate(rig, frame, state) {
   const { body, root, head } = rig;
@@ -179,7 +189,7 @@ function animate(rig, frame, state) {
   const phase = time * 2.35 + actor.id;
   const breath = reduced ? 0 : Math.sin(phase * (asleep ? .8 : 1));
   const forward = ['left', 'back'].includes(figure.pose?.facing) ? -1 : 1;
-  const step = moving ? (figure.pose.x + figure.pose.y) * forward : 0;
+  const step = moving ? figure.pose.extraWalk ?? (figure.pose.x + figure.pose.y) * forward : 0;
   const slide = moving ? Math.cos(step * Math.PI * 2) : 0;
   const hop = reduced ? 0 : (figure.approach?.bounce ?? 0) / 40;
   const bounce = hop + Math.abs(Math.sin(step * Math.PI * 2)) * .038;
@@ -188,14 +198,17 @@ function animate(rig, frame, state) {
   const stretch = !reduced && outing ? Math.sin(Math.min(1, ((outing.age ?? 0) + 1 + fraction) / 10) * Math.PI) : 0;
   const bow = gesture === 'bow' ? amount : 0;
   const lift = outing?.kind === 'stretch' ? stretch : 0;
-  const tumble = outing?.kind === 'slip' ? .21 * stretch : 0;
+  const slip = !moving && outing?.kind === 'slip' && slipPose(reduced ? 4 : outing.age + fraction);
+  const blinkAt = (time + actor.id * .66) % 4.72;
+  const nod = expression !== 'sleepy' ? 0 : reduced ? 1 :
+    smoothstep(blinkAt, 1.1, 3.1) * (1 - smoothstep(blinkAt, 3.1, 4.42));
   const jump = reduced || seated ? 0 : cheer ? .085 * cheer * Math.max(0, Math.sin(phase * 2.2))
     : expression === 'joy' && !moving ? .065 * Math.max(0, Math.sin(phase * 2.2)) : 0;
   body.position.set(0, bounce + jump, 0);
   body.rotation.z = shaking ? Math.sin(time * 14) * .13 : outing?.kind === 'sway' ? Math.sin(phase) * .138 :
     (bends[outing?.kind] ?? 0) * stretch + slide * .063;
   blend?.(body);
-  const radius = (asleep ? .332 : seated ? .402 : .445) + breath * .007 + lift * .053 - (bow + lean) * .045 - tumble;
+  const radius = (asleep ? .332 : seated ? .402 : .445) + breath * .007 + lift * .053 - (bow + lean) * .045;
   head.scale.set(.447, radius, asleep ? .472 : .441);
   head.position.set(0, radius + (asleep ? -.04 : seated ? -.01 : .102), seated ? -.038 : (bow + lean) * .058);
   const lookDown = !moving && inspecting;
@@ -215,6 +228,19 @@ function animate(rig, frame, state) {
     head.rotation.y *= 1 - state.bite.reach;
   }
   head.rotation.z = asleep ? .077 : petting ? -.098 * petting.lift : lookDown ? .075 : 0;
+  if (expression === 'proud') head.rotation.x -= .105;
+  if (nod) {
+    head.rotation.x += .23 * nod;
+    head.rotation.z += .095 * nod;
+  }
+  if (slip) {
+    const { seat, spread, impact, rise } = slip;
+    head.scale.y -= .027 * seat + .042 * impact;
+    head.position.y = head.scale.y + .102 - .11 * seat;
+    head.position.z = -.044 * seat + .078 * rise;
+    head.rotation.x += -.18 * seat - .12 * spread + .41 * rise;
+    head.rotation.z += .105 * spread - .08 * seat;
+  }
   if (birth) {
     // 喜んで顔を上げ、手を下ろしたら小さな子をのぞき込む。
     head.rotation.x = .14 - .37 * cheer + breath * .026;
@@ -240,7 +266,12 @@ function animate(rig, frame, state) {
     const cycle = THREE.MathUtils.euclideanModulo(step + (side > 0 ? .5 : 0), 1);
     const stride = cycle < .5 ? .25 - cycle : .5 * THREE.MathUtils.smoothstep(cycle, .5, 1) - .25;
     const up = moving && cycle > .5 ? Math.sin((cycle - .5) * Math.PI * 2) : 0;
-    if (seated) {
+    if (slip) {
+      const { seat, kick } = slip;
+      foot.scale.set(.112, .12, .139 + .032 * seat);
+      foot.position.set((.134 + .049 * seat) * side, .107 + .019 * seat + .13 * kick, .056 + .33 * seat + .062 * kick);
+      foot.rotation.x = -.38 * seat - .49 * kick;
+    } else if (seated) {
       // 腰は地面に据えたまま、短い足を前に投げ出してつま先を上げる。
       foot.scale.set(.112, .11, .174);
       foot.position.set(.17 * side, .111, .398);
@@ -252,7 +283,7 @@ function animate(rig, frame, state) {
     }
     blend?.(foot);
     contact.position.set(foot.position.x, .038, foot.position.z);
-    contact.scale.set(.494, .51, 1).multiplyScalar(1 - up * .31);
+    contact.scale.set(.494, .51, 1).multiplyScalar(1 - up * .31 - (slip ? .5 * slip.kick : 0));
     let ax = .336, ay = .416, az = .065;
     let tx = .459, ty = .288, tz = .094 + swing * .127;
     const wave = figure.wave && (held?.palm ? side < 0 : figure.wave.right === (side > 0)) ? figure.wave.lift : 0;
@@ -282,6 +313,13 @@ function animate(rig, frame, state) {
     } else if (state.umbrella && side === 1) {
       tx = .51; ty = .44; tz = .21;
       rig.props.holdUmbrella(tx, ty, tz);
+    } else if (slip) {
+      const { seat, spread, rise } = slip;
+      ay += .13 * spread - .142 * seat;
+      az -= .12 * seat;
+      tx += .143 * spread;
+      ty += .31 * spread - .202 * seat;
+      tz += .19 * spread - .233 * seat + .19 * rise;
     } else if (held?.palm && side === 1) {
       ax -= .18 * held.reach;
       az += .24 * held.reach;
@@ -345,7 +383,8 @@ function animate(rig, frame, state) {
     span(arm, side * ax, ay, az, side * tx, ty, tz, .084, .049);
     if (!state.eating) blend?.(arm);
   }
-  rig.face(expression, !reduced && (time + actor.id * .66) % 4.72 > 4.55, light, near, exhale, frame, resident);
+  const blink = nod > .32 || (slip && slip.impact > .48) || (!reduced && blinkAt > 4.55);
+  rig.face(expression, blink, light, near, exhale, frame, resident);
 }
 
 export function createResidents(scene) {

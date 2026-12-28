@@ -31,7 +31,7 @@ function landing(before, now) {
   if (moved === 1) {
     if (now.stepsLeft < 2) return now; // 補間しないときも一度だけ鳴らす
     if (before.stepsLeft) return before;
-  } else if (before.stepsLeft > now.stepsLeft) return now;
+  } else if (before.stepsLeft > now.stepsLeft || now.extraSteps > before.extraSteps) return now;
 }
 
 function actionSound(world, previous, shaking) {
@@ -103,9 +103,11 @@ export function createActionSounds() {
       return before && { stop: true };
     }
     const stepsLeft = pose?.moving ? Math.ceil(distance(c, pose) * 2) : 0;
-    if (before?.character === c && before.tick === world.tick && before.stepsLeft === stepsLeft) return;
+    const extraSteps = Math.floor((pose?.extraWalk ?? 0) * 2);
+    if (before?.character === c && before.tick === world.tick && before.stepsLeft === stepsLeft
+      && before.extraSteps === extraSteps) return;
     const shaking = c.action === 'shake' || c.action === 'shelter' && shelterPose(world)?.kind === 'shake';
-    previous = { character: c, tick: world.tick, x: c.x, y: c.y, stepsLeft, shaking };
+    previous = { character: c, tick: world.tick, x: c.x, y: c.y, stepsLeft, extraSteps, shaking };
     if (before?.character !== c || world.tick < before.tick) return { stop: true };
     const point = landing(before, previous);
     let kind;

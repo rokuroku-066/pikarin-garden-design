@@ -1,7 +1,14 @@
 import { baseHabitStyle } from '../../src/character/family-habits.js';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY as DAY } from '../../src/core/config.js';
 import { recordEvent } from '../../src/simulation/events.js';
-import { createWorld } from '../../src/simulation/world.js';
+import { createWorld, stepWorld } from '../../src/simulation/world.js';
+
+// 標準の庭で、両親が初めて光を集め始めたところまで進める。
+export function stepToFirstBirth(world) {
+  while (!world.population.birth && world.tick < 3 * DAY) stepWorld(world);
+  if (!world.population.birth) throw new Error('標準の庭で3日間に子を迎える機会がありませんでした。');
+  return world;
+}
 
 // 同じ季節に、1号が眺めた花とおじぎを3号が覚えた庭。
 export function storyGarden() {

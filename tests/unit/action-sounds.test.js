@@ -81,6 +81,19 @@ test('同じtickの途中の着地、曲がり角、最後の一歩は描いた�
   assert.equal(frame(1910), undefined);
 });
 
+test('回り道を歩き切るときは、残りの足運びにも着地音が合う', () => {
+  const world = createWorld();
+  const { x, y } = world.character;
+  const sample = createActionSounds();
+  const frame = extraWalk => sample(world, { x, y, moving: true, extraWalk });
+  frame(0);
+  assert.equal(frame(.49), undefined);
+  assert.ok(frame(.5)?.kind);
+  assert.equal(frame(.5), undefined);
+  assert.ok(frame(1)?.kind);
+  assert.equal(sample(world), undefined);
+});
+
 test('観察を歩幅の途中で再開しても過去の接地を鳴らさず、遅れたコマは一音にまとめる', () => {
   const world = createWorld();
   const c = world.character;

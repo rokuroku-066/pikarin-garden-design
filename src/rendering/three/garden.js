@@ -26,11 +26,11 @@ export function createGarden3D(canvas, context) {
   let lastDraw;
 
   function prepare(world, layout, view, width, height, time) {
-    const previous = !view.reduced && !view.overview && lastDraw?.world === world ? lastDraw : null;
+    const weather = !view.reduced && lastDraw?.world === world ? lastDraw.weather : null;
     const fraction = view.reduced ? 0 : view.fraction ?? 0;
-    const frame = { world, layout, ...skyState(world, fraction), targets: [], reduced: view.reduced, fraction,
+    const frame = { world, layout, ...skyState(world, fraction, weather), targets: [], reduced: view.reduced, fraction,
       focus: layout.figures.find(f => f.focused),
-      residents: residentPositions(world, layout, previous?.residents, previous && time - previous.time),
+      residents: residentPositions(world, layout),
       time: view.reduced ? 0 : time / 1000 };
     frame.guest = guestPosition(world, frame.time, frame.fraction);
     frame.birth = birthView(frame);
@@ -61,7 +61,7 @@ export function createGarden3D(canvas, context) {
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
     const frame = prepare(world, layout, view, width, height, time);
     lens.draw(scene, frame, w, h);
-    lastDraw = { world, layout, view, width, height, time, residents: frame.residents };
+    lastDraw = { world, layout, view, width, height, time, weather: frame.weather };
     return frame.camera.isOrthographicCamera ? null : projectScene(frame, width, height);
   }
 

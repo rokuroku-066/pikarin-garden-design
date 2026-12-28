@@ -136,10 +136,15 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
   wrap.addEventListener('contextmenu', event => {
     if (layout?.pick) event.preventDefault();
   });
+  // 睡眠中の寄り引きの途中から、画面に見えている角度と距離で手動操作を始める。
+  function takeView({ sleepZoom, yaw, pitch }) {
+    if (sleepZoom) Object.assign(camera, { zoom: sleepZoom, yaw, pitch });
+  }
   wrap.addEventListener('wheel', event => {
     if (!layout?.pick || isQuiet() || event.ctrlKey) return;
     event.preventDefault();
     const delta = Math.sign(event.deltaY) * .115;
+    takeView(layout);
     camera.zoom = Math.min(2.1, Math.max(.43, (camera.zoom ?? 1) * Math.exp(delta)));
     document.getElementById('follow').hidden = false;
     redraw();
@@ -150,14 +155,17 @@ export function createScene(canvas, { selectPoint, redraw, isQuiet, restore, dra
     const point = layout.overhead ? gardenPoint(layout, rect, event.clientX, event.clientY)
       : layout.pick(event.clientX - rect.left, event.clientY - rect.top);
     pointer = { id: event.pointerId, point, x: event.clientX, y: event.clientY, dragged: false,
-      turn: event.button === 2, pan: layout.pan, pitch: layout.pitch, yaw: layout.yaw };
+      turn: event.button === 2, pan: layout.pan, pitch: layout.pitch, yaw: layout.yaw, sleepZoom: layout.sleepZoom };
     wrap.setPointerCapture(event.pointerId);
   });
   wrap.addEventListener('pointermove', event => {
     if (pointer?.id !== event.pointerId || isQuiet() || camera.overview || !pointer.pan) return;
     const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
     if (!pointer.dragged && Math.hypot(dx, dy) < 7) return;
-    if (!pointer.dragged) dragStart();
+    if (!pointer.dragged) {
+      takeView(pointer);
+      dragStart();
+    }
     pointer.dragged = true;
     if (pointer.turn) {
       camera.yaw = pointer.yaw - dx * .007;

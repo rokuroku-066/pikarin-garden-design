@@ -6,16 +6,42 @@ import { moonPhase } from '../moonlight.js';
 import { hash } from '../hash.js';
 import { createHorizon } from './horizon.js';
 
+const RAIN_TRANSITION_TICKS = 12;
+
+// world は同じオブジェクトのまま更新されるため、切り替え前の空は描画側だけに残す。
+function weatherState(world, tick, previous) {
+  const type = isSnowing(world) ? 'snow' : world.weather;
+  const weather = { type, tick: world.tick, rain: Number(type === 'rain'), sunny: Number(type === 'sunny'),
+    clear: type === 'sunny' ? 1 : type === 'cloudy' ? .36 : .12 };
+  if (!previous || type === 'snow' || previous.type === 'snow') return weather;
+  let change = previous.change;
+  if (previous.type !== type) {
+    if (previous.type !== 'rain' && type !== 'rain') return weather;
+    // 数 tick まとめて進んだ場合も、天気が変わった時刻から数える。
+    const start = world.diary.findLast(e => e.type === 'weather' && e.tick > previous.tick)?.tick ?? world.tick;
+    change = { start, clear: previous.clear, sunny: previous.sunny, rain: previous.rain };
+  }
+  if (change && tick - change.start < RAIN_TRANSITION_TICKS) {
+    const blend = THREE.MathUtils.smoothstep(tick - change.start, 0, RAIN_TRANSITION_TICKS);
+    weather.change = change;
+    weather.clear = THREE.MathUtils.lerp(change.clear, weather.clear, blend);
+    weather.sunny = THREE.MathUtils.lerp(change.sunny, weather.sunny, blend);
+    weather.rain = THREE.MathUtils.lerp(change.rain, weather.rain, blend);
+  }
+  return weather;
+}
+
 // 庭は朝6時から始まる。時刻欄の分に丸めず、日の長さと光の向きを同じ表示時刻から求める。
-export function skyState(world, fraction = 0) {
+export function skyState(world, fraction = 0, previous) {
   const tick = world.tick + fraction;
   const hour = (tick + TICKS_PER_DAY / 4) % TICKS_PER_DAY * 24 / TICKS_PER_DAY;
   const { dayLength } = seasonInfo({ tick, config: world.config });
   const arc = (hour - 13) / dayLength * Math.PI;
   const altitude = Math.cos(arc);
+  const weather = weatherState(world, tick, previous);
   return { arc, altitude, day: arc > 0 ? THREE.MathUtils.smoothstep(altitude, -.085, .32)
     : THREE.MathUtils.smoothstep(altitude, -.29, .045),
-    clear: world.weather === 'sunny' ? 1 : world.weather === 'rain' ? .12 : .36 };
+    weather, clear: weather.clear, wet: weather.type === 'snow' ? 1 : weather.rain };
 }
 
 // 水面の反射、影、木漏れ日は同じ光線に合わせる。夜は月光を斜め後方から当てる。
@@ -43,6 +69,7 @@ function precipitation(scene) {
     color: 0xe0f5ff, transparent: true, opacity: .26, depthWrite: false,
   }));
   const face = new THREE.Vector4();
+  const rainfall = { value: 0 };
   // レンズ直前の大粒を弱め、奥には大気の霧をそのまま使う。
   for (const { material } of [rain, snow]) {
     material.onBeforeCompile = shader => {
@@ -61,7 +88,11 @@ function precipitation(scene) {
           diffuseColor.a *= 1. - smoothstep(.14,.5,radius);`);
       } else {
         shader.uniforms.face = { value: face };
-        shader.vertexShader = 'uniform vec4 face;\n' + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+        shader.uniforms.rainfall = rainfall;
+        shader.vertexShader = 'uniform vec4 face; uniform float rainfall;\n' + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+          // 一本の雨筋の両端に同じ出始めを割り当て、まばらな小雨から本降りにする。
+          float start = .64 * fract(float(gl_VertexID / 2) * .618034);
+          visibility *= smoothstep(start, start + .36, rainfall);
           if (face.w > 0. && mvPosition.z > face.z) {
             vec2 delta = mvPosition.xy * face.z / min(-.01, mvPosition.z) - face.xy;
             visibility *= mix(.08, 1., smoothstep(.42, .77, length(delta) / face.w));
@@ -76,12 +107,13 @@ function precipitation(scene) {
   scene.add(snow, rain);
   const seeds = Array.from({ length: count }, (_, i) =>
     [0, 1, 2, 3].map(k => hash(i, k, 173) / 4294967296));
-  return ({ world, center, time, camera, residents, day }) => {
-    snow.visible = isSnowing(world);
-    rain.visible = !snow.visible && world.weather === 'rain';
+  return ({ weather, center, time, camera, residents, day }) => {
+    snow.visible = weather.type === 'snow';
+    rain.visible = weather.rain > 0;
     if (!snow.visible && !rain.visible) return;
     if (rain.visible) {
-      rain.material.opacity = .16 + day * .18;
+      rainfall.value = weather.rain;
+      rain.material.opacity = (.16 + day * .18) * (.6 + .4 * weather.rain);
       const subject = residents.find(r => r.figure.focused);
       if (subject && !camera.isOrthographicCamera) {
         const { x, z, size, actor } = subject;

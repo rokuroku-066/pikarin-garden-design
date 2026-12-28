@@ -11,12 +11,14 @@ import { newTreasureBead } from '../../src/character/treasures.js';
 
 const year = TICKS_PER_DAY * DAYS_PER_SEASON * SEASONS.length;
 const scenarios = [
-  { name: 'mild', expectRenovation: true },
-  { name: 'dry', config: { seed: 'dry-2', climate: 'dry', terrain: 'grove' }, expectRenovation: true },
-  { name: 'wet', config: { seed: 'wet-rain', climate: 'wet', terrain: 'waterside' }, expectRenovation: false },
+  { name: 'mild' },
+  { name: 'dry', config: { seed: 'dry-2', climate: 'dry', terrain: 'grove' } },
+  { name: 'wet', config: { seed: 'wet-pond', climate: 'wet', terrain: 'waterside' } },
+  { name: 'wet 再定住', config: { seed: 'wet-rain', climate: 'wet', terrain: 'waterside' },
+    emptyMornings: 1 },
 ];
 
-for (const { name, config, expectRenovation } of scenarios) {
+for (const { name, config, emptyMornings = 0 } of scenarios) {
   test(name + ' 自動観察の5年間、再紹介・同一場面・代替わりと見どころ', t => {
     const world = createWorld(config);
     const camera = { actorId: 1 };
@@ -24,13 +26,21 @@ for (const { name, config, expectRenovation } of scenarios) {
     chooseHighlight(camera, world);
     const visits = new Set(), introductions = new Set(), late = new Set(), seen = new Set(), fresh = new Set();
     const moonNights = new Set(), beads = new Set(), sceneryPairs = new Set(), garlands = new Set();
-    let walks = 0, varied = 0, renovation = false;
+    const renovationDays = new Set();
+    let walks = 0, varied = 0;
+    let vacant = 0, resettled = 0;
     let longest = 0, duration = 0, previous, guestTicks = 0, reactions = 0, fireflies = 0, light = 0;
     for (let tick = 1; tick <= 5 * year; tick++) {
       stepWorld(world);
       if (tick % TICKS_PER_DAY === 0) {
         assert.deepEqual(validateWorld(world), { ok: true }, '毎朝の保存 ' + tick);
-        assert.ok(world.characters.length > 0);
+        if (!world.characters.length) {
+          // 夜明け直前に無人になると定住に必要な半日分の測定がまだそろわない。
+          vacant++;
+          assert.ok(vacant <= emptyMornings);
+          assert.ok(tick - world.population.history.at(-1).deathTick < TICKS_PER_DAY / 2);
+          assert.ok(world.population.samples.length < 4);
+        }
       }
       if (tick === 5 * year) break;
       const guest = world.outings.guest;
@@ -38,7 +48,15 @@ for (const { name, config, expectRenovation } of scenarios) {
       const last = camera.tour.shot;
       chooseHighlight(camera, world);
       const shot = camera.tour.shot;
-      // 最後の住人が寿命を迎えてから次の定住まで、来訪者や夜景もない時間がある。
+      if (!world.characters.length) assert.ok(!Number.isInteger(shot?.key), 'いなくなった子を追わない');
+      if (vacant > resettled && world.characters.length) {
+        const [arrival] = world.characters;
+        assert.equal(arrival.origin, 'visitor');
+        assert.equal(arrival.bornTick, tick);
+        assert.equal(shot?.key, arrival.id);
+        resettled++;
+      }
+      // 最後の住人が光に還ってから次の定住まで、来訪者や夜景もない時間がある。
       if (!shot) {
         assert.equal(world.characters.length, 0, '住人がいれば観察対象が選ばれる');
         previous = undefined;
@@ -62,7 +80,17 @@ for (const { name, config, expectRenovation } of scenarios) {
       }
       if (tick >= 4 * year) {
         if (shot.story) late.add(shot.story);
-        renovation ||= world.settlements.some(site => site.renovator || site.renovations.at(-1)?.tick === tick);
+        // 誕生時刻によって工事の日も変わる。作業中か完成を知らせる間だけ、本人を映す。
+        for (const site of world.settlements) {
+          const last = site.renovations.at(-1);
+          if (site.renovator || last?.tick === tick) renovationDays.add(Math.floor(tick / TICKS_PER_DAY));
+        }
+        if (shot.story === 'renovation') {
+          assert.ok(world.settlements.some(site => {
+            const last = site.renovations.at(-1);
+            return site.renovator?.id === shot.key || last?.id === shot.key && tick - last.tick < 32;
+          }), '実際に増築した子と建物があるときだけ映す');
+        }
       }
       const actor = world.characters.find(a => a.id === camera.actorId);
       if (shot.story === 'beads') {
@@ -99,14 +127,15 @@ for (const { name, config, expectRenovation } of scenarios) {
       longest, reactions, fireflies, light, late: [...late], fresh: fresh.size, moonNights: moonNights.size,
       beads: beads.size, garlands: garlands.size, walks, varied, sceneryPairs: sceneryPairs.size,
       births: world.population.births, meals: world.stats.meals }));
+    assert.equal(resettled, emptyMornings, '無人の朝の次の朝には定住した子を映す');
     assert.ok(introductions.size && reactions && fireflies);
     assert.ok(guestTicks <= introductions.size * 28);
     assert.ok(longest < 300, '同じ対象と字幕のまま75秒以上経過');
     assert.ok(varied > 0 && sceneryPairs.size > 1);
     assert.ok(moonNights.size > 1);
-    assert.equal(renovation, expectRenovation, '5年目に増築を行う庭と未完成の庭を両方観察する');
-    assert.equal(late.has('renovation'), renovation, '実際に増築した庭でだけ増築を映す');
-    for (const kind of ['birth', 'inherit', 'flower', 'beads', 'stroll', 'garland']) {
+    assert.ok(renovationDays.size > 0 && renovationDays.size < year / TICKS_PER_DAY,
+      '各庭の5年目に増築がある日とない日の両方を観察する');
+    for (const kind of ['birth', 'inherit', 'flower', 'beads', 'stroll', 'garland', 'renovation']) {
       assert.ok(late.has(kind), kind);
     }
   });

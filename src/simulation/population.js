@@ -1,7 +1,7 @@
 import { TICKS_PER_DAY as DAY, ENVIRONMENT_INTERVAL, clamp } from '../core/config.js';
 import { hashString, nextRandom } from '../core/random.js';
 import { beginBirthAction, endBirthAction, observe, recordWake, returnMaterial } from '../character/behavior.js';
-import { BIRTH_TICKS, WATCH_TICKS, sleepOrBirth, validBirth } from '../character/birth.js';
+import { BIRTH_TICKS, WATCH_TICKS, birthOpportunity, sleepOrBirth, validBirth } from '../character/birth.js';
 import { initializeSocial } from '../character/social.js';
 import { initializeWalks } from '../character/walks.js';
 import { initializePersonality } from '../character/personality.js';
@@ -238,23 +238,26 @@ function beginBirth(world) {
 function advanceBirth(world, sources) {
   const { birth } = world.population;
   const parents = birth.parents.map(id => world.characters.find(a => a.id === id));
+  const [a, b] = parents;
   const elapsed = world.tick - birth.started;
   const watching = birth.childId !== null;
-  const together = parents.every(a => a?.character.action === (watching ? 'watchNewborn' : 'giveBirth'));
+  // 仲間の引っ越しや独立で産み場所を離れたら、誕生後でも見守りを終える。
+  const nest = a && actorView(world, a).nest;
+  const together = parents.every(parent => parent?.character.action === (watching ? 'watchNewborn' : 'giveBirth'))
+    && distance(nest, birth.spot) <= 1 && distance(nest, a.character) <= 4
+    && distance(a.character, b.character) <= 4;
   if (together && watching && elapsed < BIRTH_TICKS + WATCH_TICKS
-    && world.characters.some(a => a.id === birth.childId)) return;
+    && world.characters.some(child => child.id === birth.childId && child.groupId === a.groupId)) return;
   if (together && !watching) {
-    const [a, b] = parents;
-    const { group, nest } = actorView(world, a);
+    const { group } = actorView(world, a);
     const remaining = BIRTH_TICKS - elapsed;
-    const ready = parents.every(parent => eligible(world, parent, remaining))
-      && distance(nest, birth.spot) <= 1 && distance(nest, a.character) <= 4
-      && distance(a.character, b.character) <= 4;
+    const ready = parents.every(parent => eligible(world, parent, remaining));
     if (ready && remaining > 0) return;
-    // 朝の環境更新と加齢を反映してから、予約した一組・一か所を再確認する。再抽選はしない。
+    // 環境更新と加齢を反映してから、予約した一組・一か所を再確認する。再抽選はしない。
     if (ready && remaining === 0 && world.characters.length < MAX_RESIDENTS && foodMargin(world)) {
       const members = world.characters.filter(actor => actor.groupId === group.id);
-      const home = nursery(world, nest, members, foragingGrounds(world, sources), { reserved: birth.spot });
+      const grounds = foragingGrounds(world, sources ?? foodSources(world));
+      const home = nursery(world, nest, members, grounds, { reserved: birth.spot });
       if (home?.support) {
         parents.forEach((parent, i) => {
           if (birth.sleepTicks[i] !== null) recordWake(actorView(world, parent));
@@ -336,7 +339,7 @@ export function updatePopulation(world) {
   const p = world.population;
   const sources = !(world.tick % FOOD_SAMPLE) || !p.samples.length ? sampleFood(world) : null;
   if (p.birth) advanceBirth(world, sources);
-  else if (!((world.tick + BIRTH_TICKS) % DAY)) beginBirth(world);
+  else if (birthOpportunity(world, world.tick + BIRTH_TICKS)) beginBirth(world);
   else if (!(world.tick % DAY) && world.characters.length <= 1 && world.tick - p.lastAddition >= DAY
     && foodMargin(world) && p.samples.at(-1).dry) arrive(world);
 }

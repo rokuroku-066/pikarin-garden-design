@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_EXPERIENCES, TICKS_PER_DAY } from '../../src/core/config.js';
+import { ENVIRONMENT_INTERVAL, MAX_EXPERIENCES, TICKS_PER_DAY } from '../../src/core/config.js';
 import { currentVisit, favoriteFlower, rememberFlower } from '../../src/character/flower-memory.js';
 import { currentDream, emotion, updatePersonality } from '../../src/character/personality.js';
 import { flowerAtStop, strollPlan } from '../../src/character/walks.js';
@@ -138,6 +138,30 @@ test('実際に見た色を夢と家系図へ残し、入れ替わった株と�
   assert.deepEqual(a.personality.flowerVisits, remembered);
 });
 
+test('花あかりは最初の数歩を明るく照らし、以前の足あとも再開後に薄れて消える', () => {
+  const w = stepWorld(looking(), 3);
+  w.personality.flowerGlow = 1;
+  const lights = [];
+  for (let x = 10; x < 19; x++) {
+    const tile = tileAt(w, x, 10);
+    Object.assign(tile, { grass: 0, wear: 0, puddle: 0, shallow: 0 });
+    leaveFlowerGlow({ ...w, character: { x, y: 10 } });
+    lights.push(tile.flowerGlow?.strength ?? 0);
+  }
+  assert.deepEqual(lights, [1, .875, .75, .625, .5, .375, .25, .125, 0]);
+  assert.equal(w.personality.flowerGlow, undefined);
+  const tile = tileAt(w, 10, 10);
+  for (let i = 0; i < 200; i += ENVIRONMENT_INTERVAL) fadeFlowerGlow(tile, false);
+  assert.ok(Math.abs(tile.flowerGlow.strength - .5) < 1e-8);
+  const restored = tileAt(resume(w), 10, 10);
+  for (let i = 200; i < 400; i += ENVIRONMENT_INTERVAL) {
+    fadeFlowerGlow(tile, false);
+    fadeFlowerGlow(restored, false);
+  }
+  assert.equal(tile.flowerGlow, undefined);
+  assert.deepEqual(restored, tile);
+});
+
 test('交差した足あとの残量に応じて花色が混ざり、雨と踏み固めで薄れる', () => {
   const w = stepWorld(looking(), 3);
   const tile = tileAt(w, 10, 10), p = w.personality, rng = w.rngState;
@@ -156,7 +180,7 @@ test('交差した足あとの残量に応じて花色が混ざり、雨と踏�
   fadeFlowerGlow(worn, true);
   fadeFlowerGlow(grass, false);
   assert(worn.flowerGlow.strength < grass.flowerGlow.strength);
-  for (let i = 0; i < 300; i++) if (grass.flowerGlow) fadeFlowerGlow(grass, false);
+  for (let i = 0; i < 40; i++) if (grass.flowerGlow) fadeFlowerGlow(grass, false);
   assert.equal(grass.flowerGlow, undefined);
 });
 

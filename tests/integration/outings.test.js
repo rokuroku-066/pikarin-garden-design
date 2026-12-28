@@ -111,10 +111,10 @@ test('探索中の6通りのしぐさは落ち着いた時だけ。雨の相合�
   assert.equal(leafUmbrellas(w, walkers).size, 0);
 });
 
-test('自動観察は眠っている子から遊ぶ子へ。倍率、途中の視点、復帰先と世界の不変を確認', () => {
+test('自動観察は寝顔に寄った構図から遊ぶ子に向かい、倍率と角度を滑らかに戻す', () => {
   const w = stepWorld(createWorld(), 2400);
   const [a, b] = w.characters;
-  a.character.action = 'sleep';
+  Object.assign(a.character, { action: 'sleep', actionTicks: 68 });
   a.treasures.viewing = null;
   b.character.action = 'explore';
   b.character.x = 46;
@@ -130,7 +130,9 @@ test('自動観察は眠っている子から遊ぶ子へ。倍率、途中の�
   const pan = project();
   camera.reduced = true;
   const end = project();
-  assert.equal(start.distance, pan.distance);
+  assert.equal(end.distance, 7.7);
+  assert.ok(start.distance < pan.distance && pan.distance < end.distance);
+  assert.ok(start.yaw > pan.yaw && pan.yaw > end.yaw);
   assert.ok(start.center.x < pan.center.x && pan.center.x < end.center.x);
   stopHighlights(camera, w);
   assert.equal(camera.actorId, a.id);

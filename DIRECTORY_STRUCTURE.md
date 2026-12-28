@@ -18,7 +18,7 @@ PCブラウザ専用のアプリをビルド不要のJavaScriptモジュール�
 | [src/progression/](src/progression/) | 操作の受付と実行、進行中の状態の検証、花の系統 | [操作](src/progression/operations.js)・[進行](src/progression/garden.js)・[系統](src/progression/lineage.js) |
 | [src/records/](src/records/) | 世界の出来事を記録し、家系や季節の記録を読み出す | [日記](src/records/journal.js)・[続柄](src/records/kin.js) |
 | [src/rendering/three/](src/rendering/three/) | 庭の描画、投影とクリック判定、全景の撮影 | [庭の描画](src/rendering/three/garden.js)・[カメラ](src/rendering/three/camera.js) |
-| [src/rendering/](src/rendering/) | 住人の配置・補間、地図や記録の挿絵 | [配置](src/rendering/scene-layout.js)・[補間](src/rendering/motion.js)・[肖像](src/rendering/pikarin.js) |
+| [src/rendering/](src/rendering/) | 住人の配置・補間、地図や記録の挿絵 | [配置](src/rendering/scene-layout.js)・[木の脇の足場](src/rendering/tree-stance.js)・[補間](src/rendering/motion.js)・[肖像](src/rendering/pikarin.js) |
 | [src/audio/](src/audio/) | 観察先に応じた環境音と行動音の選択、Web Audio での再生 | [音量の計算](src/audio/ambience.js)・[行動音の判定](src/audio/actions.js)・[再生と休止](src/audio/player.js)・[音量の操作](src/ui/ambience.js) |
 | [src/vendor/](src/vendor/) | 同梱の描画ライブラリ | [Three.js](src/vendor/three.module.js)・[MITライセンス](src/vendor/THREE-LICENSE.txt) |
 | [src/ui/](src/ui/) | 初期設定、画面操作、観察、字幕、写真と保存管理 | [画面](src/ui/game.js)・[字幕](src/ui/narrative.js)・[スタイル](src/ui/styles.css) |

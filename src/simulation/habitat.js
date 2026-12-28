@@ -121,7 +121,7 @@ export function foragingGrounds(world, sources) {
 export function nursery(world, nest, members, grounds, { preparing = false, reserved } = {}) {
   const edge = neighbors(world, nest.x, nest.y);
   const water = floorWater(world, nest);
-  // 雨の間は乾いた場所を選ぶ。降っていないときだけ夜明けに水が引く余地を見込む。
+  // 雨の間は乾いた場所を選ぶ。降っていないときだけ誕生までに水が引く余地を見込む。
   const limit = preparing && world.weather !== 'rain' ? 0.46 : 0.45;
   const available = p => !reserved || !distance(p, reserved);
   const spot = edge.find(p => available(p) && surfaceWater(tileAt(world, p.x, p.y)) < limit)

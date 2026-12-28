@@ -276,17 +276,19 @@ export function createGrove(scene) {
         && (depth > distance * .37 && across < 3.1 + 1.6 * scale || across < .58 + 1.16 * scale)
         && depth / distance * camera.position.y < 4.26 * scale + trunkLift(tree);
       // 地面の材料を拾うときは、かがんで前へ出る顔の分だけ手元を空ける。
-      const intersects = nearby.some(r => {
+      const intersects = r => {
         const c = r.actor?.character;
         const reach = c?.action === 'gather' && !c.gatherTarget ? .12 : 0;
         return (tree.x + .5 - r.x) ** 2 + (tree.y + .5 - r.z) ** 2
           < (Math.min(.97, .45 * r.size + .31 * scale) + reach) ** 2;
-      });
-      const hide = obscures || intersects || watched.some(r => coversHead(camera, tree, scale, r));
+      };
+      const hide = obscures || nearby.some(intersects) || watched.some(r => coversHead(camera, tree, scale, r));
       // 隣のマスから手を伸ばしている採取先は残す。
       const harvesting = hide && nearby.some(r => {
         const c = r.actor?.character;
-        return r.fruitTree === tree || r.departureTree === tree
+        // 幹の真上で歩かずに採果を始めたときは、すでに隠した幹を体の中へ戻さない。
+        if (r.fruitTree === tree) return r.figure.pose?.moving || !intersects(r);
+        return r.departureTree === tree
           || c?.action === 'gather' && c.gatherSource === 'tree' && c.gatherTarget?.id === tree.id;
       });
       if (setHidden(tree, hide && !harvesting)) changed = true;

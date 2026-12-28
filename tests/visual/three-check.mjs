@@ -7,8 +7,8 @@ import { chromium } from '../../test-results/browser/node_modules/playwright/ind
 import { closeFailedContext } from '../support/close-failed-context.js';
 import { waitUntil } from '../support/wait-until.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { TICKS_PER_DAY } from '../../src/core/config.js';
-import { WATCH_TICKS } from '../../src/character/birth.js';
+import { BIRTH_TICKS, WATCH_TICKS } from '../../src/character/birth.js';
+import { stepToFirstBirth } from '../support/story-garden.js';
 import { captureGardenViews } from './garden-views.mjs';
 import { captureDreams } from './dreams.mjs';
 import { campfireGarden, checkCampfireView } from './campfire.mjs';
@@ -189,9 +189,7 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
   assert.ok([...garden.trees, ...garden.nests].every(p => Math.hypot(p.x - x, p.y - y) >= 4));
   await checkCampfireView(page, origin, screenshot, garden);
   // 朝のプレビューを経ない読み込み。光のない日中からも描けることを検証する。
-  const birth = 2 * TICKS_PER_DAY;
-  for (const [tick, name] of [[3440, 'shelter'], [birth - 3, 'birth-light'], [birth, 'birth'],
-    [birth + 5, 'birth-joy'], [birth + 16, 'birth-watch'], [birth + WATCH_TICKS, 'birth-awake'], [7201, 'family']]) {
+  async function captureAt(tick, name) {
     while (garden.tick < tick) stepWorld(garden);
     if (name === 'shelter') assert.equal(garden.character.action, 'shelter');
     await seedGarden(page, origin, garden);
@@ -202,13 +200,24 @@ test('PC版Chromeで立体の庭を開始し、観察・交流・写真と再開
     if (name.startsWith('birth')) {
       const caption = await page.locator('#current-action').textContent();
       if (name === 'birth-awake') assert.match(caption, /ひと休み/);
-      else assert.match(caption, tick < birth ? /ひかりを集め/ : /3号を見守/);
+      else assert.match(caption, name === 'birth-light' ? /ひかりを集め/ : /3号を見守/);
       assert.deepEqual(await savedWorld(page), garden);
     }
     const saved = await savedWorld(page);
     assert.equal(saved.tick, tick);
     assert.ok(saved.characters.length > 1);
     assert.equal(await depth.evaluate(canvas => canvas.getContext('webgl2').getError()), 0);
+  }
+  await captureAt(3440, 'shelter');
+  const birth = stepToFirstBirth(garden).tick + BIRTH_TICKS;
+  for (const [tick, name] of [[birth - 3, 'birth-light'], [birth, 'birth'], [birth + 5, 'birth-joy'],
+    [birth + 16, 'birth-watch'], [birth + WATCH_TICKS, 'birth-awake'],
+    [6549, 'sleep-close'], [6629, 'sleep-wide'], [7201, 'family']]) {
+    await captureAt(tick, name);
+    if (name.startsWith('sleep-')) {
+      assert.equal(garden.character.action, 'sleep');
+      assert.deepEqual(await savedWorld(page), garden);
+    }
   }
   // ふたりの夢の長い字幕が、仲間を開いたときも最後まで見える。
   await page.keyboard.press('Escape');

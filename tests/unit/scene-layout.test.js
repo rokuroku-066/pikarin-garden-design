@@ -6,7 +6,7 @@ import { projectGarden } from '../support/projection.js';
 import { createGardenMotion } from '../../src/rendering/motion.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { TICK_MS, TICKS_PER_DAY } from '../../src/core/config.js';
+import { TICK_MS } from '../../src/core/config.js';
 
 function group(...places) {
   const characters = places.map(([x, y, ageTicks], i) => ({ id: i + 1, character: { x, y }, ageTicks }));
@@ -15,16 +15,6 @@ function group(...places) {
 
 const focusPoint = scene => scene.figures.find(f => f.focused).point;
 const byId = scene => scene.figures.toSorted((a, b) => a.id - b.id).map(f => f.point);
-
-// すれ違いの再現用。各日の焚火を済ませた状態にし、夕方の寄り道で経路が変わるのを防ぐ。
-function walkingScene(config, tick) {
-  const w = createWorld(config);
-  while (w.tick < tick) {
-    w.lastCampfireTick = w.tick;
-    stepWorld(w, Math.min(TICKS_PER_DAY, tick - w.tick));
-  }
-  return w;
-}
 
 // 前日までの行動に左右されないよう、すれ違う二人の経路を決めてから庭を進める。
 function walkingPair(config) {
@@ -71,8 +61,12 @@ test('地図の四隅でも光と子の足元が一致し、誕生や見守り�
     assert.ok(points[2].x >= 0 && points[2].x <= born.worldWidth);
     assert.ok(points[2].y >= 0 && points[2].y <= born.worldHeight);
     assert.ok(points.slice(0, 2).every(p => Math.hypot(p.x - points[2].x, p.y - points[2].y) > 16));
+    w.characters.push({ id: 4, character: { x, y } });
+    const watching = gardenSceneLayout(w, { previous: born, elapsed: 250 });
+    assert.deepEqual(byId(watching).slice(0, 3), points, '見守り中に仲間が来ても親子の足元を動かさない');
+    w.characters.pop();
     delete w.population.birth;
-    const after = gardenSceneLayout(w, { previous: born, elapsed: 250 });
+    const after = gardenSceneLayout(w, { previous: watching, elapsed: 250 });
     assert.deepEqual(byId(after), points);
   }
 });
@@ -171,6 +165,26 @@ test('仲間の出現・移動・退出だけでは立ち位置も追従画面�
       if (y === 14) assert.notEqual(byId(scene)[1].x, focusPoint(first).x);
       previous = scene;
     }
+  }
+});
+
+test('仲間の横で次の作業を選んでも、歩き出すまで立ち位置を保つ', () => {
+  const w = group([15, 14], [15, 14]);
+  const pose = { x: 15, y: 14, moving: false, facing: 'front' };
+  let previous = gardenSceneLayout(w, { pose });
+  const start = residentPositions(w, previous)[0];
+  assert.notEqual(start.x, 15.5);
+  for (const action of ['gather', 'shareLight', 'warmByFire', 'chop', 'walk']) {
+    const path = action === 'walk' ? [{ x: 16, y: 14 }] : [];
+    Object.assign(w.character, { action, path, intent: path.length ? 'chop' : action });
+    const before = structuredClone(w);
+    for (const elapsed of [0, 16, 250, 1000]) {
+      previous = gardenSceneLayout(w, { pose, previous, elapsed });
+      const [resident] = residentPositions(w, previous);
+      assert.equal(resident.figure.pose.moving, false);
+      assert.deepEqual([resident.x, resident.z], [start.x, start.z], action);
+    }
+    assert.deepEqual(w, before);
   }
 });
 
@@ -421,8 +435,11 @@ test('仲間の隣で止まる最後の一歩で眠っている子を押さず�
 
 test('寝床へ曲がって到着する間、眠っている子の足元を保ち、歩く子が逆行も足踏みもしない（REQ-58）', () => {
   // 2号が東へ曲がり、寝床で眠る1号の北隣まで歩く。
-  const w = walkingScene({ seed: 'sleep-7' }, 4014);
-  assert.equal(w.character.action, 'sleep');
+  const w = walkingPair({ seed: 'sleep-7' });
+  w.tick = 4014;
+  Object.assign(w.character, { x: 15, y: 14, action: 'sleep', intent: 'sleep', target: { x: 15, y: 14 } });
+  w.characters[1].traits.appearance.size = 'small';
+  walk(w.characters[1].character, 'sleep', [12, 10], [[12, 11], [12, 12], [12, 13], [13, 13], [14, 13], [15, 13]]);
   const motion = createGardenMotion();
   let scene;
   const elapsed = TICK_MS / 15;
@@ -523,7 +540,10 @@ test('すれ違いの直後でも斧の届く位置まで加速せずに歩い�
           assert(walker.pose.moving, '残りの距離を歩いている');
           const redraw = gardenSceneLayout(w, { pose: frame, previous: next, elapsed: 0 });
           assert.deepEqual(byId(redraw), byId(next));
+          assert.equal(redraw.figures[0].pose.extraWalk, walker.pose.extraWalk);
         }
+        if (i > frames && walker.pose.moving) assert.ok(walker.pose.extraWalk > last.pose.extraWalk,
+          '元のマスに到着しても回り道の残りを進んだ分だけ足を運ぶ');
         const dy = focusPoint(scene).y - focusPoint(next).y;
         assert(dy >= 0 && dy <= 1, '手前へ跳ね返らず、最後の一歩で少しずつ戻る');
         scene = next;
