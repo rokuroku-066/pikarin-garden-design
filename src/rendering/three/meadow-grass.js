@@ -156,7 +156,7 @@ export function createMeadow(field, base, clock, sub) {
       if (guest && frame.world.outings.guest?.kind === 'snail' && !frame.camera.isOrthographicCamera) {
         snail.set(guest.x, guest.z, 1);
       } else snail.set(0, 0, 0);
-      dew.value = frame.world.weather === 'rain' ? 1 : .28 + .68 * (1 - Math.max(0, frame.altitude));
+      dew.value = THREE.MathUtils.lerp(.28 + .68 * (1 - Math.max(0, frame.altitude)), 1, frame.wet);
       mesh.visible = !frame.camera.isOrthographicCamera;
       geometry.instanceCount = frame.range > 22 ? Math.floor(total / 2) : total;
     },

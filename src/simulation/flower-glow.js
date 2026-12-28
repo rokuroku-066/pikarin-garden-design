@@ -1,7 +1,11 @@
-import { ENVIRONMENT_INTERVAL, FOOTSTEP_WEAR, TICKS_PER_DAY } from '../core/config.js';
+import { ENVIRONMENT_INTERVAL } from '../core/config.js';
 import { mixColor } from '../core/color.js';
 import { surfaceWater } from './hydrology.js';
 import { tileAt } from './spatial.js';
+
+// 強さ1の花あかりが乾いた陸で続く歩数と、草のない土に残る時間。
+const GLOW_STEPS = 8;
+const GLOW_TICKS = 400;
 
 // 花あかりは草に残る色。地面ごとに一色だけ持つ。
 export function leaveFlowerGlow(world) {
@@ -15,13 +19,13 @@ export function leaveFlowerGlow(world) {
     color: previous ? mixColor(previous.color, color, p.flowerGlow / total) : color,
     strength: Math.min(1, total),
   };
-  p.flowerGlow -= FOOTSTEP_WEAR * (1 + surfaceWater(tile));
+  p.flowerGlow -= (1 + surfaceWater(tile)) / GLOW_STEPS;
   if (p.flowerGlow <= 0) delete p.flowerGlow;
 }
 
 export function fadeFlowerGlow(tile, rain) {
   const glow = tile.flowerGlow;
-  glow.strength -= ENVIRONMENT_INTERVAL / TICKS_PER_DAY
+  glow.strength -= ENVIRONMENT_INTERVAL / GLOW_TICKS
     * (1 + tile.wear + surfaceWater(tile) + Number(rain)) / (1 + tile.grass);
   if (glow.strength <= 0) delete tile.flowerGlow;
 }

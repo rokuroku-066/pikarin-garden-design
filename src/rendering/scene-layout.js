@@ -10,6 +10,7 @@ import { actorView } from '../simulation/actors.js';
 import { distance } from '../simulation/spatial.js';
 import { TICK_MS } from '../core/config.js';
 import { placeHumming } from './humming.js';
+import { treeStance } from './tree-stance.js';
 
 export const WORLD_MARGIN = Object.freeze({ left: 24, right: 24, top: 44, bottom: 6 });
 
@@ -53,7 +54,7 @@ function fitGaps(row, pairs, reversed) {
 
 // 丸い体の中心を基準に、顔が隠れない程度まで横に寄り合えるようにする。
 function horizontalGap(a, b, pairsOfFriends) {
-  const dy = (a.point.y - 20 * a.scale) - (b.point.y - 20 * b.scale);
+  const dy = (a.point.y + (a.shiftY ?? 0) - 20 * a.scale) - (b.point.y + (b.shiftY ?? 0) - 20 * b.scale);
   // 横顔は口が輪郭まで来る。向き合う二人には本体の幅を確保する。
   const facing = pairsOfFriends?.get(a.id)?.partnerId === b.id
     || (a.intent === 'shelter' && b.intent === 'shelter');
@@ -97,7 +98,7 @@ function passFigures(walking, standing, width, height, previous) {
   const room = (f, sign) => !f.axis ? 0 : sign < 0 ? f.point[f.axis] : edge[f.axis] - f.point[f.axis];
   // 横によけた分だけ前進が遅れる。進行方向は表示上の足元、横方向は元の道を基準にする。
   const alongX = f => f.point.x + (f.axis === 'y' ? previous?.get(f.id)?.shift ?? 0 : 0);
-  const alongY = f => f.point.y + (f.axis === 'x' ? previous?.get(f.id)?.shiftY ?? 0 : 0);
+  const alongY = f => f.point.y + (f.axis === 'x' ? previous?.get(f.id)?.shiftY ?? 0 : f.shiftY ?? 0);
   // 歩く二人のよける側を先に決める。間に立ち止まった子がいても同じ側へ集めない。
   const ordered = walking.concat(standing);
   for (let i = 0; i < walking.length; i++) for (let j = i + 1; j < ordered.length; j++) {
@@ -194,7 +195,7 @@ function passingLane(f, from, figures, height, last) {
 
 // 近くで止まる子は目的地での空きを先に取る。通過用の弧を描いてから戻ると、
 // 最後に曲がった一歩で進行方向と逆に動いてしまう。
-function planStops(figures, memories, last, tile, width, height, dt) {
+function planStops(figures, memories, last, tile, width, height) {
   const occupied = [];
   const arriving = [];
   for (const f of figures) {
@@ -211,12 +212,9 @@ function planStops(figures, memories, last, tile, width, height, dt) {
       f.point.x = clamp(f.point.x + from.landing, f.range.min, f.range.max);
       occupied.push(f);
     } else if (from && !from.pose?.moving && !distance(from.position, f.position)) {
-      // 本人が作業を始めるときだけ、残りの歩幅では手元が届かない分を先に寄せる。
-      const x = f.point.x + from.shift;
-      const step = tile * dt / (3 * TICK_MS);
-      const room = f.steps * tile / 2;
-      const target = clamp(x, f.range.min - room, f.range.max + room);
-      f.point.x = clamp(target, x - step, x + step);
+      // 作業や次の行き先が決まっても、踏み出すまでは立ち位置を変えない。
+      f.point.x += from.shift;
+      f.shiftY = from.shiftY;
       occupied.push(f);
     } else if (last) arriving.push(f);
     else occupied.push(f);
@@ -285,14 +283,13 @@ function finishWalk(f, from, dx, dy, step) {
   const length = Math.hypot(x, y);
   if (length <= step + 1e-8) return;
   f.landing = f.shift;
-  f.pose = { ...f.position, moving: true, facing: from.pose?.facing };
   f.shift = from.shift - dx + x * step / length;
   f.shiftY = from.shiftY - dy + y * step / length;
 }
 
 function walkShift(f, from, tile, dt, last) {
   // 一歩の補間が途切れても、経路が残っていれば横によけた高さを保つ。
-  if (!from || !(f.pose?.moving || from.pose?.moving || from.shiftY)) return;
+  if (!from || !(f.pose?.moving || from.pose?.moving)) return;
   if (!f.pose?.moving && !Number.isFinite(dt)) return;
   // 追い越すときは全景のマス幅ではなく、立体の庭で体と足元が使う単位で一歩を測る。
   if (f.passing || f.alongside) tile = AVOIDANCE_SCALE;
@@ -309,10 +306,7 @@ function walkShift(f, from, tile, dt, last) {
     const ahead = other && direction * ((from.position.x - other.position.x) * tile + from.shift - other.shift);
     const remaining = direction * ((f.goal.x - from.position.x) * tile + (f.arrival ?? f.shift) - from.shift);
     if (other && ahead < Math.abs(offset) && remaining > step) {
-      if (!f.pose?.moving) {
-        f.landing = f.shift;
-        f.pose = { ...f.position, moving: true, facing: from.pose.facing };
-      }
+      if (!f.pose?.moving) f.landing = f.shift;
       // すぐ隣からよけ始めても、歩幅の4割以上は前へ進む。
       const limit = step * Math.sqrt(1 - .4 ** 2);
       const side = clamp(offset - from.shiftY, -limit, limit);
@@ -402,15 +396,15 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
   const birth = world.population?.birth;
   const child = birth?.childId && figures.find(f => f.id === birth.childId);
   const others = child ? figures.filter(f => f !== child) : figures;
-  planStops(others, memories, last, tile, worldWidth, worldHeight, dt);
+  planStops(others, memories, last, tile, worldWidth, worldHeight);
   if (birth) {
-    scene.birthPoint = birthPlace(scene, others, birth);
+    // 生まれた後に周りの子が動いても、最初に光が集まった足場を保つ。
+    scene.birthPoint = child && previous?.birthPoint || birthPlace(scene, others, birth);
     if (child) {
       // 歩き出した子は実際の移動に合わせて光の位置から離れる。
       const weight = clamp((4 - distance(child.position, birth.spot)) / 3, 0, 1);
       child.point.x += scene.birthPoint.shift * weight;
       child.shiftY = scene.birthPoint.shiftY * weight;
-      child.newborn = true;
       child.axis = null;
     }
   }
@@ -420,24 +414,21 @@ export function gardenSceneLayout(world, { pose = null, poses, actorId, previous
     const { point, position } = figure;
     const character = actors[index].character;
     const from = last?.get(figure.id);
-    // 実を採った木からの一歩では、出発前に立っていた側を全景にも引き継ぐ。
-    const source = character.carrying === 'fruit' && character.carryingFrom;
-    if (source && !distance(character, source)) {
-      figure.fruitEntry = { x: character.previousX, y: character.previousY };
-    } else if (source && figure.pose?.moving && character.previousX === source.x && character.previousY === source.y) {
-      figure.fruitEntry = from?.fruitEntry;
-    }
     const x = (position.x + 0.5) * tile, y = point.y;
     figure.shift = figure.axis === 'x' ? figure.detour : point.x - x;
     figure.shiftY = figure.axis === 'y' ? figure.detour : figure.shiftY ?? 0;
     point.x = x;
-    if (from?.newborn && !figure.pose?.moving && !distance(from.position, position)) {
-      // 見守りの終了だけでは足元を動かさない。次に歩き出すときに通常の補間へ戻す。
-      figure.newborn = true;
-      figure.shiftY = from.shiftY;
-    } else if (figure !== child) walkShift(figure, from, tile, dt, last);
+    if (figure !== child) walkShift(figure, from, tile, dt, last);
     figure.shift = clamp(figure.shift, -x, worldWidth - x);
     figure.shiftY = clamp(figure.shiftY, -y, worldHeight - y);
+    if (figure.landing != null) {
+      // 補間元のマスはすでに到着済み。回り道の残りは実際に進む距離で手足を動かす。
+      const dx = position.x - from.position.x + (figure.shift - from.shift) / AVOIDANCE_SCALE;
+      const dy = position.y - from.position.y + (figure.shiftY - from.shiftY) / AVOIDANCE_SCALE;
+      const extraWalk = (from.pose.extraWalk ?? 0) + Math.hypot(dx, dy);
+      figure.pose = { ...position, moving: true, facing: from.pose.facing, extraWalk };
+    }
+    figure.treeStance = treeStance(world, character, figure, from, figure.shift / AVOIDANCE_SCALE);
     point.x = Math.round(x + figure.shift);
     point.y = Math.round(y + figure.shiftY);
     if (!figure.pose?.moving && isWarming(world, character)) figure.seated = true;

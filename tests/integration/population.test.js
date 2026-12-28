@@ -5,7 +5,8 @@ import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { actorView, stageOf } from '../../src/simulation/actors.js';
 import { tileAt } from '../../src/simulation/spatial.js';
 import { LEAF_BUNDLE } from '../../src/character/plant-leaves.js';
-import { BIRTH_TICKS, WATCH_TICKS, birthScene } from '../../src/character/birth.js';
+import { BIRTH_TICKS, WATCH_TICKS, birthScene, birthOpportunity } from '../../src/character/birth.js';
+import { beginBirthAction } from '../../src/character/behavior.js';
 import { watchBird } from '../../src/simulation/birds.js';
 import { describeAction } from '../../src/ui/narrative.js';
 import { birthChance, foodMargin, TRAITS, updatePopulation } from '../../src/simulation/population.js';
@@ -65,6 +66,8 @@ test('標準の庭では4匹のうちに独立し、運搬途中から再開し�
 });
 
 let firstMorning;
+// 標準の庭の初産は定住翌日の6時12分。
+const firstBirthDelay = DAY + 20;
 function pair() {
   firstMorning ??= stepWorld(createWorld(), DAY);
   assert.equal(firstMorning.characters.length, 2);
@@ -75,8 +78,8 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   const world = stepWorld(createWorld(), DAY - 1);
   assert.equal(world.characters.length, 1);
   const resumed = resume(world);
-  stepWorld(world, DAY);
-  stepWorld(resumed, DAY);
+  stepWorld(world, firstBirthDelay);
+  stepWorld(resumed, firstBirthDelay);
   assert.deepEqual(resumed, world);
   assert.equal(world.characters.length, 2);
   const beforeBirth = resume(world);
@@ -109,7 +112,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
   // 標準の庭の初産で、個体の抽選と世界の乱数列を別々に確かめる。
   assert.deepEqual(world.characters.map(actor => actor.traits.hue), [0.5, 0.31739715149160475, 0.40115297211450524]);
   assert.equal(world.population.rngState, 4246276591);
-  assert.equal(world.rngState, 2855673858);
+  assert.equal(world.rngState, 3423568331);
   assert.deepEqual(world.characters.map(actor => actor.lifespan), [27242, 30311, 28381]);
   assert.equal(child.treasures.items.length, 0);
   assert.deepEqual(child.character.experiences, []);
@@ -118,7 +121,7 @@ test('最初の定住・初産は前日の保存から再現し、子どもが�
 });
 
 test('朝に子を迎えて見守った後は二度寝せず、途中で再開しても誕生と起床は一度だけ記録する', () => {
-  const world = stepWorld(pair(), DAY - BIRTH_TICKS - 1);
+  const world = stepWorld(pair(), firstBirthDelay - BIRTH_TICKS - 1);
   const straight = structuredClone(world);
   const until = BIRTH_TICKS + WATCH_TICKS + 1;
   const [a, b] = world.characters;
@@ -175,7 +178,7 @@ test('朝に子を迎えて見守った後は二度寝せず、途中で再開�
 });
 
 test('片方の親だけが眠っていた場合は、その親だけに起床を記録する', () => {
-  const w = stepWorld(pair(), DAY - BIRTH_TICKS - 1);
+  const w = stepWorld(pair(), firstBirthDelay - BIRTH_TICKS - 1);
   const [awake, asleep] = w.characters;
   const slept = asleep.character.actionTicks;
   Object.assign(awake.character, { action: 'explore', intent: 'explore', actionTicks: 0 });
@@ -186,8 +189,57 @@ test('片方の親だけが眠っていた場合は、その親だけに起床�
   assert.deepEqual(w.diary.filter(e => e.type === 'wake' && e.tick === w.tick).map(e => e.actorId), [asleep.id]);
 });
 
+test('朝に休養中だった親も昼に子を迎えられ、食料調査の合間の誕生を再開できる', () => {
+  const w = pair();
+  const due = 2 * DAY + 620; // 12時12分
+  const before = w.population.rngState;
+  for (const { character: c } of w.characters) {
+    Object.assign(c, { action: 'sunbathe', intent: 'sunbathe', target: { x: c.x, y: c.y }, path: [], actionTicks: 1 });
+  }
+  w.characters[0].restUntil = due;
+  // 場所と体調を同じにして、前の機会と休養が明ける機会を比べる。
+  w.tick = due - DAY / 24 - BIRTH_TICKS;
+  updatePopulation(w);
+  assert.ok(!w.population.birth);
+  assert.equal(w.population.rngState, before);
+  w.tick = due - BIRTH_TICKS;
+  updatePopulation(w);
+  assert.deepEqual(w.population.birth.sleepTicks, [null, null]);
+  const restored = resume(w);
+  stepWorld(w, BIRTH_TICKS);
+  assert.deepEqual(stepWorld(restored, BIRTH_TICKS), w);
+  assert.equal(w.characters[2].bornTick, due);
+  assert.equal(w.population.lastAddition, due);
+  assert.ok(!w.diary.some(e => e.type === 'wake' && e.tick === due));
+  assert.deepEqual(stepWorld(resume(w), WATCH_TICKS), stepWorld(w, WATCH_TICKS));
+});
+
+test('誕生の機会はたねと日付で変わり、夜間は光を集めない', () => {
+  const w = pair();
+  function times(world, day) {
+    return Array.from({ length: DAY }, (_, offset) => offset)
+      .filter(offset => birthOpportunity(world, day * DAY + offset));
+  }
+  const schedule = times(w, 2);
+  assert.notDeepEqual(schedule, times(w, 3));
+  assert.notDeepEqual(schedule, times({ config: { seed: 'ほかの庭' } }, 2));
+  assert.ok(schedule.some(t => t > 11 * DAY / 24));
+  assert.ok(schedule.every(t => t >= BIRTH_TICKS && t + WATCH_TICKS < 14 * DAY / 24));
+  assert.deepEqual(times(resume(w), 2), schedule);
+});
+
+test('以前の庭で朝6時の誕生に向けて光を集めていた親も保存時の予定どおり子を迎える', () => {
+  const w = stepWorld(pair(), DAY - BIRTH_TICKS);
+  w.population.birth = { started: w.tick, parents: [1, 2], childId: null,
+    spot: { x: w.nest.x, y: w.nest.y - 1 }, sleepTicks: w.characters.map(a => a.character.actionTicks) };
+  for (const parent of w.characters) beginBirthAction(actorView(w, parent), 'giveBirth');
+  const restored = stepWorld(resume(w), BIRTH_TICKS);
+  assert.equal(restored.characters[2].bornTick, 2 * DAY);
+  assert.deepEqual(stepWorld(resume(restored), WATCH_TICKS), stepWorld(w, BIRTH_TICKS + WATCH_TICKS));
+});
+
 test('出産の中断では分配も記録もせず、誕生後に親子が欠けたら見守りだけを終える', () => {
-  const w = stepWorld(pair(), DAY - 1);
+  const w = stepWorld(pair(), firstBirthDelay - 1);
   const rngState = w.population.rngState;
   const [a, b] = w.characters;
   const watching = stepWorld(structuredClone(w));
@@ -215,7 +267,7 @@ test('出産の中断では分配も記録もせず、誕生後に親子が欠�
 });
 
 test('光を集めていた場所に水がたまると、別の場所に産み直さずに出産を中断する', () => {
-  const w = stepWorld(pair(), DAY - 1);
+  const w = stepWorld(pair(), firstBirthDelay - 1);
   const { spot } = w.population.birth;
   tileAt(w, spot.x, spot.y).puddle = 1;
   const before = w.population.rngState;
@@ -227,8 +279,19 @@ test('光を集めていた場所に水がたまると、別の場所に産み�
   assert.deepEqual(validateWorld(w), { ok: true });
 });
 
+test('見守り中に仲間が寝床を移したら見守りだけを終え、親子を保存できる', () => {
+  const w = stepWorld(pair(), firstBirthDelay);
+  const { childId } = w.population.birth;
+  w.nest.x += 3;
+  stepWorld(w);
+  assert.equal(w.population.birth, undefined);
+  assert.equal(w.population.births, 1);
+  assert.equal(w.characters.at(-1).id, childId);
+  assert.deepEqual(stepWorld(resume(w)), stepWorld(w));
+});
+
 test('出産・見守りの親、時刻、場所、行動、子の番号が矛盾した保存を拒む', () => {
-  const w = stepWorld(pair(), DAY - 2);
+  const w = stepWorld(pair(), firstBirthDelay - 2);
   const reject = mutate => {
     const broken = structuredClone(w);
     mutate(broken.population.birth, broken);
@@ -249,7 +312,7 @@ test('出産・見守りの親、時刻、場所、行動、子の番号が矛�
 });
 
 test('同じ黄色の親からも大きめの変異で違う濃さの子が生まれ、再開後も色を保つ', () => {
-  const world = stepWorld(pair(), DAY - BIRTH_TICKS - 1);
+  const world = stepWorld(pair(), firstBirthDelay - BIRTH_TICKS - 1);
   world.characters[1].traits.hue = world.characters[0].traits.hue;
   world.population.rngState = 77; // 初産が成立し、色合いの変異幅が大きい場合。
   const restored = resume(world);

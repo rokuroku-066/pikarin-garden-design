@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../../src/vendor/three.module.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
-import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { stepToFirstBirth } from '../support/story-garden.js';
 import { BIRTH_TICKS, WATCH_TICKS } from '../../src/character/birth.js';
 import { rememberFlower } from '../../src/character/flower-memory.js';
 import { RESPONSE_TICKS, socialAction } from '../../src/character/social.js';
@@ -257,6 +257,78 @@ for (const action of ['sleep', 'warmByFire', 'eat']) {
   });
 }
 
+test('得意顔も眠気も左右の目がそろい、眠いときは立ったままゆっくりうなずく', t => {
+  const { world, draw, part } = garden(t);
+  function eyes(time, reduced = false) {
+    draw({ time, reduced });
+    const left = part('eye-l'), right = part('eye-r');
+    assert.equal(left.visible, right.visible);
+    assert.deepEqual(left.scale, right.scale);
+    return left.visible;
+  }
+  assert.ok(eyes(.2));
+  const radius = part('eye-l').scale.y;
+  const upright = part('head').rotation.x;
+  const feet = part('foot-l').position.clone();
+  world.personality.feeling = { kind: 'proud' };
+  assert.ok(eyes(.2));
+  assert.ok(part('head').rotation.x < upright);
+  assert.ok(!eyes(4), 'まばたきは両目同時');
+  world.personality.feeling = null;
+  world.character.energy = 12;
+  assert.ok(eyes(.2));
+  assert.equal(part('eye-l').scale.y, radius);
+  assert.ok(!eyes(1.5) && !eyes(2.5));
+  assert.ok(part('head').rotation.x > upright + .16);
+  assert.deepEqual(part('foot-l').position, feet);
+  assert.ok(eyes(3.8));
+  assert.ok(!eyes(0, true));
+  world.character.energy = 60;
+  assert.ok(eyes(0, true));
+});
+
+test('滑るとその場で両手を広げ、尻もちをついてから前傾して起き上がる', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character, { x, y } = c;
+  const to = { x, y: y + 1 };
+  Object.assign(c, { action: 'walk', path: [to] });
+  world.outings.pauses.push({ kind: 'slip', id: 1, since: 0, from: { x, y }, to });
+  function at(age, options = {}) {
+    world.tick = Math.floor(age);
+    return draw({ time: age / 4, fraction: age - world.tick, ...options });
+  }
+  at(0);
+  const root = part('pikarin-1'), head = part('head'), foot = part('foot-l'), arm = part('arm-r');
+  const anchor = root.position.clone(), upright = head.position.y;
+  const standing = foot.position.clone(), relaxed = arm.position.clone();
+  at(1.9);
+  assert.ok(arm.position.x > relaxed.x && arm.position.y > relaxed.y);
+  const impact = at(2.65);
+  assert.ok(!part('eye-l').visible && !part('eye-r').visible);
+  assert.ok(foot.position.y > standing.y + .1 && foot.position.z > .38);
+  assert.ok(head.position.y < upright - .13 && head.scale.y > .35);
+  const before = structuredClone(world);
+  at(2.65, { map: true, reduced: true, time: 0 });
+  assert.deepEqual(at(2.65), impact);
+  assert.deepEqual(world, before);
+  at(4);
+  const seated = head.position.y;
+  assert.ok(foot.position.z > .35 && foot.position.y < .14 && arm.position.y < relaxed.y);
+  at(6.25);
+  assert.ok(head.rotation.x > 0 && head.position.y > seated && head.position.y < upright);
+  at(7.9);
+  assert.deepEqual(foot.position, standing);
+  assert.deepEqual(arm.position, relaxed);
+  assert.deepEqual(root.position, anchor);
+  const still = at(1, { reduced: true, time: 0 });
+  assert.ok(foot.position.z > .35);
+  assert.deepEqual(at(4, { reduced: true, time: 0 }), still);
+  world.outings.pauses.length = 0;
+  at(4);
+  assert.deepEqual(foot.position, standing);
+  assert.deepEqual(arm.position, relaxed);
+});
+
 test('3Dの住人は目を閉じて伏せ、眠っている間は呼吸しても足元を動かさない', t => {
   const { world, draw, part } = garden(t);
   draw();
@@ -276,7 +348,7 @@ test('3Dの住人は目を閉じて伏せ、眠っている間は呼吸しても
 });
 
 test('両手から集めた光が子に変わり、親は笑って手を上げてから子を見守る', t => {
-  const world = stepWorld(createWorld(), 2 * TICKS_PER_DAY - BIRTH_TICKS);
+  const world = stepToFirstBirth(createWorld());
   const scene = new THREE.Scene(), models = createResidents(scene), light = createLight(scene);
   t.after(() => models.dispose());
   const follow = createCamera();
@@ -586,6 +658,28 @@ test('途中の向きと手元は写真を挟んでも変化せず、庭の状�
   let disposed = false;
   part('arm-l').material.addEventListener('dispose', () => { disposed = true; });
   t.after(() => assert.ok(disposed));
+});
+
+test('仲間の脇で伐採を始めても、立ち位置に合わせて斧が幹に届く', t => {
+  const { world, draw, part } = garden(t);
+  const c = world.character;
+  Object.assign(c, { action: 'chop', actionTicks: 6, cutTarget: { x: c.x + 3, y: c.y } });
+  for (const shift of [-11, 0, 11]) {
+    draw({ figure: { shift, shiftY: 5 } });
+    const { position, scale } = part('pikarin-1');
+    const reach = (part('prop-axe').scale.z + .46) * scale.z;
+    assert.ok(Math.abs(reach - Math.hypot(c.cutTarget.x + .5 - position.x, c.cutTarget.y + .5 - position.z)) < 1e-8);
+  }
+});
+
+test('すれ違いの残りを歩く間はマスが同じでも左右の足を交互に上げる', t => {
+  const { world, draw, part } = garden(t);
+  const { x, y } = world.character;
+  for (const extraWalk of [.25, .75]) {
+    draw({ time: 1 + extraWalk, pose: { x, y, moving: true, facing: 'front', extraWalk } });
+    const [up, down] = extraWalk < .5 ? ['foot-r', 'foot-l'] : ['foot-l', 'foot-r'];
+    assert.ok(part(up).position.y > part(down).position.y + .1);
+  }
 });
 
 test('敷き葉から踏み出す間、支える足とその影は地面の同じ位置に残る', t => {

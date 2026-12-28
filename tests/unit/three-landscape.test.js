@@ -149,6 +149,51 @@ test('視点の平行移動で同じ地点の影が画素の端数だけずれ�
   }
 });
 
+test('雨の降り始めと雨上がりは、日差しと雨筋を表示時刻に合わせて徐々に変える', () => {
+  const world = createWorld(), scene = new THREE.Scene();
+  const sky = createSky(scene), layout = gardenSceneLayout(world);
+  const frame = { world, layout, time: 0, residents: residentPositions(world, layout), focus: layout.figures[0] };
+  const view = createCamera()(frame, { watch: true }, 1280, 720);
+  const rain = scene.children.find(mesh => mesh.isLineSegments);
+  const sun = scene.children.find(light => light.isDirectionalLight && light.castShadow);
+  let previous;
+  function draw(tick, fraction = 0) {
+    world.tick = tick;
+    const state = skyState(world, fraction, previous);
+    sky({ ...frame, ...view, ...state });
+    previous = state.weather;
+    return { rain: state.weather.rain, opacity: rain.visible ? rain.material.opacity : 0,
+      sun: sun.intensity, fog: scene.fog.far };
+  }
+  const clear = draw(399, 1);
+  world.weather = 'rain';
+  world.diary.push({ tick: 400, type: 'weather' });
+  assert.deepEqual(draw(400), clear);
+  const drizzle = draw(404);
+  const before = structuredClone(world);
+  const during = draw(404, .5);
+  assert.deepEqual(draw(404, .5), during);
+  assert.deepEqual(world, before);
+  const downpour = draw(412);
+  assert.equal(clear.rain, 0);
+  assert.equal(downpour.rain, 1);
+  for (const key of ['rain', 'opacity']) {
+    assert.ok(clear[key] < drizzle[key] && drizzle[key] < during[key] && during[key] < downpour[key]);
+  }
+  for (const key of ['sun', 'fog']) {
+    assert.ok(clear[key] > drizzle[key] && drizzle[key] > during[key] && during[key] > downpour[key]);
+  }
+  assert.equal(draw(800).rain, 1, '雨が続けば薄くならない');
+  world.weather = 'cloudy';
+  world.diary.push({ tick: 1200, type: 'weather' });
+  assert.equal(draw(1206).rain, .5, '数 tick まとめて進めても雨上がりの途中を描く');
+  assert.equal(draw(1212).opacity, 0);
+  world.weather = 'rain';
+  assert.equal(skyState(world).weather.rain, 1, '再開直後は現在の天気で描く');
+  world.config.season = 'winter';
+  assert.equal(draw(1213).opacity, 0, '雪に雨筋を重ねない');
+});
+
 test('奥の林の霧が空とつながり、天気と積雪に応じて色や見通しが変わる', () => {
   const world = createWorld({ season: 'winter' }), scene = new THREE.Scene();
   const sky = createSky(scene);
@@ -464,9 +509,9 @@ test('近くの仲間に食い込む幹は隠し、全景と隣のマスから�
   camera.position.set(center.x, 3, z + 7);
   camera.lookAt(center.x, .8, z);
   camera.updateMatrixWorld();
-  function visible(gap, view = camera, fruitTree, character = {}) {
+  function visible(gap, view = camera, fruitTree, character = {}, moving = false) {
     const targets = [];
-    const residents = [{ x: x - gap, z, size: 1.65, fruitTree, figure: { focused: false }, actor: { character } }];
+    const residents = [{ x: x - gap, z, size: 1.65, fruitTree, figure: { focused: false, pose: { moving } }, actor: { character } }];
     const result = grove.update({ world, center, camera: view, targets, residents, range: 16 });
     assert.equal(targets.some(t => t.tile.x === tree.x && t.tile.y === tree.y), result.visible(tree));
     return result.visible(tree);
@@ -475,7 +520,8 @@ test('近くの仲間に食い込む幹は隠し、全景と隣のマスから�
   assert.ok(!visible(1, camera, null, { action: 'gather' }), 'かがんで拾う子の手元は空ける');
   assert.ok(visible(.9, camera, null, { action: 'gather', gatherSource: 'tree', gatherTarget: tree }));
   assert.ok(!visible(.3));
-  assert.ok(visible(.3, camera, tree), '実を採る立ち位置への補間中も対象の木は消さない');
+  assert.ok(visible(.3, camera, tree, {}, true), '実を採る立ち位置への補間中も対象の木は消さない');
+  assert.ok(!visible(.3, camera, tree), '幹の真上で歩かずに実を採る間は体と重なる木を隠す');
   assert.ok(!visible(.3, camera, world.trees[1]));
   assert.ok(visible(.3, mapCamera(gardenSceneLayout(world))));
   assert.ok(!visible(.3));

@@ -55,12 +55,12 @@ export function moonPool(world) {
   return pool;
 }
 
-export function moonlight(world) {
+export function moonlight(world, visibility = Number(world.weather === 'sunny')) {
   const tick = world.tick % TICKS_PER_DAY;
-  if (world.weather !== 'sunny' || tick < 1400) return null;
+  if (!visibility || tick < 1400) return null;
   const moon = moonPhase(world.tick);
   const progress = (tick - 1400) / 1000;
-  const strength = Math.min(1, progress * 6, (1 - progress) * 6);
+  const strength = visibility * Math.min(1, progress * 6, (1 - progress) * 6);
   const pool = moon.fraction && moonPool(world);
   const x = pool ? pool.x + (progress - .5) * 1.5 : null;
   return { ...moon, strength, x, y: pool ? pool.y + .5 - Math.sin(progress * Math.PI) : null };

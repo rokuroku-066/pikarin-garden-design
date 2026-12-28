@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BIRTH_TICKS, WATCH_TICKS } from '../../src/character/birth.js';
-import { TICKS_PER_DAY } from '../../src/core/config.js';
+import { stepToFirstBirth } from '../support/story-garden.js';
 import { actorView } from '../../src/simulation/actors.js';
 import { createWorld, stepWorld } from '../../src/simulation/world.js';
 import { familyStories } from '../../src/ui/family-story.js';
@@ -9,8 +9,8 @@ import { chooseHighlight, startHighlights, stopHighlights } from '../../src/ui/h
 import { describeAction } from '../../src/ui/narrative.js';
 
 test('両親が光を集めて子を見守るまで同じ親を追い、誕生前の字幕や物語に子を出さない', () => {
-  const morning = 2 * TICKS_PER_DAY;
-  const world = stepWorld(createWorld(), morning - BIRTH_TICKS);
+  const world = stepToFirstBirth(createWorld());
+  const due = world.tick + BIRTH_TICKS;
   const expected = stepWorld(structuredClone(world), BIRTH_TICKS + WATCH_TICKS);
   const camera = { actorId: 2 };
   startHighlights(camera);
@@ -19,8 +19,8 @@ test('両親が光を集めて子を見守るまで同じ親を追い、誕生�
   const births = () => familyStories(world, first).filter(item => item.kind === 'birth');
   assert.equal(births().length, 0);
   assert.match(caption(first), /2号.*子を産む.*ひかり/);
-  while (world.tick < morning + WATCH_TICKS) {
-    const before = world.tick < morning;
+  while (world.tick < due + WATCH_TICKS) {
+    const before = world.tick < due;
     chooseHighlight(camera, world);
     assert.equal(camera.actorId, second.id);
     const { story, caption: text } = camera.tour.shot;
@@ -33,7 +33,7 @@ test('両親が光を集めて子を見守るまで同じ親を追い、誕生�
       const child = world.characters[2];
       assert.match(text, /2号.*1号.*3号を見守/);
       assert.match(caption(first), /2号.*3号を見守/);
-      if (world.tick === morning) {
+      if (world.tick === due) {
         assert.match(caption(child), /1号.*2号.*生まれました/);
         const other = { actorId: child.id };
         startHighlights(other);

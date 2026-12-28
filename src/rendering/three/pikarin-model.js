@@ -216,15 +216,12 @@ function eye(parts, head, side, glass) {
   iris.name = side < 0 ? 'eye-l' : 'eye-r';
   mesh(iris, 'oval', materials.glint, -.294, .448, .815, .35, .355, .217);
   const lid = mesh(socket, 'eyelid', materials.cocoa, 0, 0, -1);
-  return (expression, blink) => {
-    const happy = ['joy', 'grin', 'shy', 'hum'].includes(expression);
-    const closed = happy || blink || expression === 'sleep' || (expression === 'proud' && side === 1);
+  return (expression, closed, happy) => {
     iris.visible = !closed;
     lid.visible = closed;
     lid.rotation.z = happy ? Math.PI : 0;
-    iris.scale.y = expression === 'sleepy' ? .073 : expression === 'surprise' ? .2 : .173;
+    iris.scale.y = expression === 'surprise' ? .2 : .173;
     iris.position.y = expression === 'gaze' ? -.059 : 0;
-    return iris.visible;
   };
 }
 
@@ -239,8 +236,8 @@ function mouth(parts, head) {
   const closed = mesh(head, 'grin', materials.cocoa);
   const round = mesh(head, 'round', materials.cocoa);
   return expression => {
-    round.visible = ['surprise', 'sleepy', 'hum'].includes(expression);
-    closed.visible = ['sleep', 'chew', 'shy', 'gaze', 'sad', 'proud'].includes(expression);
+    round.visible = ['surprise', 'yawn', 'hum'].includes(expression);
+    closed.visible = ['sleep', 'sleepy', 'chew', 'shy', 'gaze', 'sad', 'proud'].includes(expression);
     closed.geometry = expression === 'sad' ? parts.geometry.frown : parts.geometry.grin;
     open.visible = !closed.visible && !round.visible;
   };
@@ -252,14 +249,14 @@ function warmCoat(actor) {
   const paws = coat.clone();
   const bodySpace = new THREE.Matrix4();
   const joints = Array.from({ length: 4 }, () => new THREE.Vector3());
-  const openEyes = new THREE.Vector2();
+  const openEyes = { value: 0 };
   const sun = { value: 1 };
   coat.onBeforeCompile = paws.onBeforeCompile = function(shader) {
     shader.uniforms.toBody = { value: bodySpace };
     shader.uniforms.joints = { value: joints };
     shader.uniforms.torso = { value: this === coat };
     shader.uniforms.sunLevel = sun;
-    shader.uniforms.openEyes = { value: openEyes };
+    shader.uniforms.openEyes = openEyes;
     shader.vertexShader = 'uniform mat4 toBody; varying vec3 localPoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nlocalPoint = (toBody*modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = `
@@ -267,7 +264,7 @@ function warmCoat(actor) {
       uniform vec3 joints[4];
       uniform bool torso;
       uniform float sunLevel;
-      uniform vec2 openEyes;
+      uniform float openEyes;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 n = inverseTransformDirection(normal, viewMatrix);
       float down = smoothstep(-.16,.96,-n.y);
@@ -279,8 +276,7 @@ function warmCoat(actor) {
         }
         if(localPoint.z>.68) {
           float eye = length(vec2(abs(localPoint.x)-.367,localPoint.y-.215));
-          float visible = localPoint.x < 0. ? openEyes.x : openEyes.y;
-          occlusion *= 1.-visible*.30*(1.-smoothstep(.144,.229,eye));
+          occlusion *= 1.-openEyes*.30*(1.-smoothstep(.144,.229,eye));
         }
       } else {
         occlusion = .52 + .48*smoothstep(.96,1.34,length(localPoint));
@@ -365,7 +361,10 @@ export function createPikarin(parts, actor) {
       mist.material.opacity = .43 * Math.sin(exhale * Math.PI);
     }
     lips(expression);
-    openEyes.set(Number(limbs[0].eye(expression, blink)), Number(limbs[1].eye(expression, blink)));
+    const happy = ['joy', 'grin', 'shy', 'hum'].includes(expression);
+    const closed = happy || blink || expression === 'sleep' || expression === 'yawn';
+    openEyes.value = Number(!closed);
+    for (const limb of limbs) limb.eye(expression, closed, happy);
     glass.reflect(frame, resident);
     shade(root, head, limbs, light, frame.day);
     cheek.color.copy(blush).lerp(rose, ['shy', 'grin'].includes(expression) ? .63 : 0);

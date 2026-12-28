@@ -283,7 +283,7 @@ export function createProps(parts, rig) {
     if (figure.familySunbath) spark('habit', 0, state.sunbathY, .42 + .09 * state.sunbath, 1.45 * c.light / 100);
     else if (amount > 0 && c.light > 0) spark('habit', 0, .35 + amount * .07, .515, amount * c.light / 100);
     if (!state.moving && c.action === 'chop' && c.cutTarget && !c.path.length && !c.carrying) {
-      const reach = Math.hypot(c.cutTarget.x - c.x, c.cutTarget.y - c.y) / size - .46;
+      const reach = Math.max(.1, Math.hypot(c.cutTarget.x + .5 - x, c.cutTarget.y + .5 - z) / size - .46);
       const swing = reduced ? 0 : .5 - .5 * Math.cos(progress * Math.PI / 6);
       const axe = show('axe', 0, .31, .466);
       axe.scale.z = reach;

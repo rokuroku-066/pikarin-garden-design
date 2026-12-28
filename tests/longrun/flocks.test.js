@@ -74,7 +74,7 @@ for (const [climate, seed] of scenarios) {
           picked.set(key, choice.count);
         }
         result.highestGeneration = Math.max(result.highestGeneration, a.generation);
-        if (result === late && a.bornTick === w.tick && a.origin === 'birth') {
+        if (result === late && a.bornTick > w.tick - TICKS_PER_DAY && a.origin === 'birth') {
           if (!lineages.has(a.groupId)) lineages.set(a.groupId, new Set());
           lineages.get(a.groupId).add(a.generation);
         }

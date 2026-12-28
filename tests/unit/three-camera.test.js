@@ -9,6 +9,70 @@ import { giftLight } from '../../src/rendering/three/light.js';
 import { SHARE_LIGHT_TICKS } from '../../src/character/flower-light.js';
 import { flowerLightGarden, arriveToShareLight } from '../support/flower-light-fixtures.js';
 
+test('眠りの深さに合わせて寝顔に寄り、停止中は静止し、起床後は追従の構図へ戻る', () => {
+  const world = createWorld();
+  const c = world.character;
+  Object.assign(c, { action: 'sleep', intent: 'sleep', actionTicks: 0 });
+  const layout = gardenSceneLayout(world);
+  const frame = { world, layout, residents: residentPositions(world, layout), focus: layout.figures[0], targets: [] };
+  for (const watch of [false, true]) {
+    const camera = createCamera();
+    const draw = (time, fraction = 0) => camera({ ...frame, time, fraction }, { watch }, 1280, 720);
+    Object.assign(c, { action: 'sleep', actionTicks: 0 });
+    const start = draw(0);
+    assert.equal(start.distance, watch ? 7.7 : 12.3);
+    c.actionTicks = 68;
+    const close = draw(17);
+    assert.ok(close.yaw > start.yaw + .35 && close.pitch < start.pitch && close.distance < start.distance * .85);
+    const next = draw(17.1, .4);
+    assert.ok(Math.abs(next.distance - close.distance) < .01 && next.distance > close.distance);
+    const before = structuredClone(world);
+    const matrix = next.camera.matrixWorld.clone();
+    assert.deepEqual(draw(17.1, .4).camera.matrixWorld, matrix);
+    const scene = projectScene({ ...frame, ...next }, 1280, 720);
+    const { x, y } = scene.figures[0].screen;
+    assert.ok(scene.pick(x, y).actorIds.includes(frame.focus.id));
+    assert.equal(scene.sleepZoom, next.distance / start.distance);
+    assert.deepEqual(world, before);
+    c.actionTicks = 148;
+    const far = draw(37);
+    assert.ok(far.distance > close.distance && far.yaw < start.yaw && far.pitch > close.pitch);
+    c.action = 'rest';
+    assert.ok(Math.abs(draw(37.016).yaw - far.yaw) < .001);
+    const awake = draw(41);
+    assert.equal(awake.distance, start.distance);
+    assert.ok(Math.abs(awake.yaw - start.yaw) < .001);
+  }
+});
+
+test('睡眠中の自動移動は手動操作、風景、動きを減らす設定、最後の一歩を優先し、二人の寝顔を収める', () => {
+  const world = createWorld();
+  Object.assign(world.character, { action: 'sleep', intent: 'sleep', actionTicks: 68 });
+  const layout = gardenSceneLayout(world);
+  const focus = layout.figures[0], residents = residentPositions(world, layout);
+  const frame = { world, layout, residents, focus, targets: [], time: 10 };
+  const draw = (view, options) => createCamera()({ ...frame, ...options }, view, 1024, 768);
+  for (const view of [{ preview: true }, { center: { x: 2, y: 1 } }, { yaw: 0 }, { pitch: .2 }, { zoom: 1 },
+    { tour: { shot: { key: 'pond', point: { x: 3, y: 4 } } } }]) {
+    assert.ok(!draw(view).sleepZoom);
+  }
+  assert.ok(!draw({}, { reduced: true }).sleepZoom);
+  focus.pose = { moving: true };
+  assert.ok(!draw({}).sleepZoom);
+  focus.pose = null;
+  const first = residents[0];
+  const second = { ...first, figure: { id: 2 }, x: first.x + 2 };
+  const pair = { ...frame, residents: [first, second], layout: { ...layout, dreamNeighborId: 2 } };
+  const view = draw({ watch: true, right: 360, tour: { shot: { key: focus.id } } }, pair);
+  assert.ok(view.sleepZoom > 1);
+  const scene = projectScene({ ...pair, ...view }, 1024, 768);
+  assert.equal(scene.figures.length, 2);
+  for (const { bounds: b } of scene.figures) {
+    assert.ok(b.left > 0 && b.left + b.width < 1024 - 360);
+    assert.ok(b.top > 0 && b.top + b.height < 768);
+  }
+});
+
 test('自動観察で来訪者と見守る子を映すときだけ、手前の別の子の頭を画面下へよける', () => {
   const focus = { id: 3 }, guest = { x: 12.5, y: 0, z: 9.75 };
   const child = { figure: focus, actor: { character: { action: 'rest' } }, x: 14.9, z: 12.25, size: 1 };
@@ -170,7 +234,7 @@ test('雨宿りで真後ろの花を見る間だけ観察で横に回り、通�
   assert.equal(restored.pitch, watch.pitch);
 });
 
-test('雨宿りでは幹と南の花をよけ、雨がやんでも足元が飛ばない', () => {
+test('雨宿りでは幹と南の花をよけ、雨がやんでも歩き出すまでは足元を保つ', () => {
   const world = createWorld();
   const c = world.character;
   const { x, y } = c;
@@ -191,14 +255,26 @@ test('雨宿りでは幹と南の花をよけ、雨がやんでも足元が飛�
   assert.deepEqual(world, before);
   world.weather = 'sunny';
   Object.assign(c, { action: 'rest', intent: null, target: null });
-  const moving = residentPositions(world, layout, still, 16);
-  const step = foot(moving[0]).distanceTo(foot(still[0]));
-  assert.ok(step > 0 && step < .1);
-  assert.deepEqual(foot(residentPositions(world, layout, moving, 500)[0]), root);
-  assert.deepEqual(foot(residentPositions(world, layout)[0]), root);
+  let previous = layout;
+  for (const elapsed of [16, 500, 0]) {
+    previous = gardenSceneLayout(world, { previous, elapsed });
+    assert.deepEqual(foot(residentPositions(world, previous)[0]), foot(still[0]));
+    assert.deepEqual(mapLayout(world, previous, {}).figures[0].point, map.figures[0].point);
+  }
+  Object.assign(c, { y: y + 1, previousX: x, previousY: y });
+  let last = foot(still[0]);
+  for (let i = 0; i <= 45; i++) {
+    const pose = { x, y: y + i / 45, moving: i < 45, facing: 'front' };
+    previous = gardenSceneLayout(world, { pose, previous, elapsed: 16 });
+    const next = foot(residentPositions(world, previous)[0]);
+    assert.ok(next.distanceTo(last) < .08);
+    assert.ok(next.distanceTo(root) > .9);
+    last = next;
+  }
+  assert.deepEqual(last, new THREE.Vector2(x + .5, y + 1.5));
 });
 
-test('実を採るときは幹の脇の陸に立ち、採取終了や木の消失で足元を戻す', () => {
+test('実を採るときは幹の脇の陸に立ち、木の生長、採取の中断や木の消失でも足元を保つ', () => {
   for (const [intent, side] of [['forage', 1], ['stockForage', -1]]) {
     const world = createWorld(), c = world.character;
     const { x, y } = c;
@@ -214,13 +290,39 @@ test('実を採るときは幹の脇の陸に立ち、採取終了や木の消�
     assert.ok(gap(picking[0]) > .9);
     assert.equal(mapLayout(world, layout, {}).figures[0].point.x, picking[0].x * layout.tile);
     assert.deepEqual(world, before);
+    world.trees[0].growth = .75;
+    const resized = gardenSceneLayout(world, { previous: layout, elapsed: 500 });
+    assert.equal(gap(residentPositions(world, resized)[0]), gap(picking[0]));
     if (intent === 'forage') Object.assign(c, { action: 'rest', intent: null, target: null });
     else world.trees.shift();
-    const returning = residentPositions(world, layout, picking, 16);
-    assert.ok(gap(returning[0]) > 0 && gap(returning[0]) < gap(picking[0]));
-    const [rest] = residentPositions(world, layout, returning, 500);
-    assert.deepEqual([rest.x, rest.z], [x + .5, y + .5]);
+    const after = gardenSceneLayout(world, { previous: resized, elapsed: 500 });
+    const [rest] = residentPositions(world, after);
+    assert.equal(rest.fruitTree, undefined);
+    assert.deepEqual([rest.x, rest.z], [picking[0].x, picking[0].z]);
   }
+});
+
+test('幹の真上で雨宿りや採果に切り替えるときは、採果の対象を保ちつつ足元をずらさない', () => {
+  const world = createWorld(), c = world.character;
+  const { x, y } = c;
+  const tree = Object.assign(world.trees[0], { x, y, growth: 1, fruit: 2 });
+  let previous = gardenSceneLayout(world);
+  const grove = createGrove(new THREE.Scene()), camera = createCamera();
+  for (const intent of ['shelter', 'forage', 'stockForage']) {
+    Object.assign(c, { action: intent, intent, target: { x, y } });
+    const before = structuredClone(world);
+    const layout = gardenSceneLayout(world, { previous, elapsed: 250 });
+    const residents = residentPositions(world, layout);
+    const [r] = residents;
+    assert.deepEqual([r.x, r.z], [x + .5, y + .5]);
+    assert.equal(r.fruitTree, intent === 'shelter' ? undefined : tree);
+    const frame = { world, layout, residents, focus: r.figure, targets: [] };
+    Object.assign(frame, camera(frame, { watch: true }, 1280, 720));
+    assert.ok(!grove.update(frame).visible(tree));
+    assert.deepEqual(world, before);
+    previous = layout;
+  }
+  grove.dispose();
 });
 
 test('採果の観察では距離を保ち、普通の成木は枝を見上げ、大樹はぴかりんを中心に映す', () => {
@@ -279,7 +381,7 @@ test('採果は入ってきた側に立ち、実を持って出発するまで�
     function draw(t, moving) {
       const pose = { x: x + t * dx, y: y + t * dz, moving };
       layout = gardenSceneLayout(world, { pose, previous: layout, elapsed: 16 });
-      residents = residentPositions(world, layout, residents, 16);
+      residents = residentPositions(world, layout);
       const [r] = residents;
       assert.ok(Math.hypot(r.x - x - .5, r.z - y - .5) > .9, '足元が幹を横切らない');
       const map = mapLayout(world, layout, {}).figures[0];

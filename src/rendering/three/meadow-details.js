@@ -372,17 +372,20 @@ function undergrowth(parts, world, near, seed, nests) {
 export function createGroundDetails(scene, clock, grain) {
   const p = parts(scene, clock, grain);
   const stems = [];
-  let previous, tick, left, top, far, watching;
+  let previous, tick, left, top, far, watching, lastWet;
   function update(frame) {
     const { world, center, camera } = frame;
     const cx = Math.floor(center.x), cz = Math.floor(center.z);
     const map = camera.isOrthographicCamera;
+    // 露の粒数は段階的に変え、雨の補間中も地表の小物を毎フレーム組み直さない。
+    const wet = Math.round((frame.wet ?? Number(world.weather === 'rain')) * 12) / 12;
     const guest = !map && frame.watchedGuest;
     const covers = guest && guestSight(camera, guest);
     // 紹介中に視点だけが動いたら、遮る穂が変わったときだけ地表の小物を組み直す。
-    if (world === previous && tick === world.tick && left === cx && top === cz && map === far
+    if (world === previous && tick === world.tick && left === cx && top === cz && map === far && wet === lastWet
       && watching === !!guest && !stems.some(s => covers(s.root, s.head) !== s.hidden)) return;
     watching = !!guest;
+    lastWet = wet;
     stems.length = 0;
     function hideStem(root, head) {
       const hidden = covers(root, head);
@@ -400,7 +403,7 @@ export function createGroundDetails(scene, clock, grain) {
     const reserved = cloverExclusions(world);
     const nests = [...world.nests, ...world.abandonedNests];
     const frost = world.seasons.snow;
-    const dew = (world.weather === 'rain' ? .48 : .27) * (1 - frost);
+    const dew = (.27 + .21 * wet) * (1 - frost);
     const near = (x, z) => map || (x - cx) ** 2 + (z - cz) ** 2 < 17 ** 2;
     p.clear();
     for (let i = 0; i < world.tiles.length; i++) {

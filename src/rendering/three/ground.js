@@ -3,7 +3,6 @@ import { hashString } from '../../core/random.js';
 import { clamp } from '../../core/config.js';
 import { CREEK_DEPTH } from '../../simulation/landscape.js';
 import { seasonInfo } from '../../simulation/time.js';
-import { isSnowing } from '../../simulation/seasons.js';
 import { hash } from '../hash.js';
 import { seasonBlend } from '../seasons.js';
 import { PATH_WEAR } from '../path-clover.js';
@@ -339,7 +338,7 @@ function waterSurface(width, height, grain, clock, field) {
         float phase = texture2D(grain, floor(drop) * .057).r * 13.;
         float age = fract(clock * 1.8 + phase);
         float ring = length(fract(drop) - .5 + .15 * vec2(sin(phase),cos(phase))) - age * .35;
-        slope.y += .16 * (1. - age) * exp(-ring * ring * 870.);
+        slope.y += sky.y * .16 * (1. - age) * exp(-ring * ring * 870.);
       }
       vec3 p = vec3(waterPos.x, ${WATER}, waterPos.y);
       vec3 incident = isOrthographic ? vec3(0., -1., 0.) : normalize(p - cameraPosition);
@@ -395,12 +394,12 @@ function waterSurface(width, height, grain, clock, field) {
       #include <opaque_fragment>
     `);
   };
-  return { mesh, reflection, update({ world, day, residents, arc, altitude, clear }) {
-    const light = moonlight(world);
+  return { mesh, reflection, update({ world, day, residents, arc, altitude, weather }) {
+    const light = moonlight(world, weather.sunny);
     moon.set(0, 0, 0, 0);
     if (light?.x != null) moon.set(light.x + .5, light.y + .5,
       light.fraction * (light.waxing ? 1 : -1), light.strength);
-    sky.set(day, Number(world.weather === 'rain' && !isSnowing(world)), clear, world.seasons.snow);
+    sky.set(day, weather.rain, weather.clear, world.seasons.snow);
     sunDirection(sun, arc, altitude);
     const subject = residents.find(r => r.figure.focused);
     if (subject) resident.set(subject.x, subject.size * .52, subject.z, subject.size * .46);

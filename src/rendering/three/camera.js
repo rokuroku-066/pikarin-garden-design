@@ -2,7 +2,6 @@ import * as THREE from '../../vendor/three.module.js';
 import { clamp } from '../../core/config.js';
 import { AVOIDANCE_SCALE } from '../scene-layout.js';
 import { actorView } from '../../simulation/actors.js';
-import { isWalkable } from '../../simulation/spatial.js';
 import { shelterPose } from '../../character/shelter-pose.js';
 import { birthScene } from '../../character/birth.js';
 import { flowerTip } from './grove.js';
@@ -26,46 +25,7 @@ export function birthView({ world, residents, layout, reduced, fraction = 0 }) {
   return { adults, target, gathering, progress, hands: [] };
 }
 
-// 進入側の斜め前か後ろへ踏み出す。水辺で余地がなければ来た道側に立つ。
-function treeDirections(tree, entry, side) {
-  if (entry) {
-    const x = entry.x - tree.x, z = entry.y - tree.y;
-    if (Math.abs(x) + Math.abs(z) === 1) {
-      return x ? [[.75 * x, .66], [.75 * x, -.66], [x, 0]]
-        : [[side * .66, .75 * z], [-side * .66, .75 * z], [0, z]];
-    }
-  }
-  const angles = entry ? [[.98, -.2], [.46, .89], [.46, -.89]] : [[.46, .89], [.46, -.89]];
-  return angles.flatMap(([x, z]) => [[side * x, z], [-side * x, z]]);
-}
-
-function treeOffset(world, tree, figure, size, entry) {
-  const room = size * .46 + .38 * tree.growth;
-  let fallback;
-  for (const [across, forward] of treeDirections(tree, entry, figure.shift < 0 ? -1 : 1)) {
-    const x = tree.x + .5 + figure.shift / AVOIDANCE_SCALE + room * across;
-    const z = tree.y + .5 + room * forward;
-    if (!isWalkable(world, Math.floor(x), Math.floor(z))) continue;
-    const offset = { x: room * across, z: room * forward };
-    fallback ??= offset;
-    if (!world.flowers.some(f => Math.hypot(f.x + .5 - x, f.y + .5 - z) < size * .6)) return offset;
-  }
-  return fallback;
-}
-
-// 採取後も足を運ぶまではその場に残す。反対側へ出る一歩でも幹を横切らないよう弧を描く。
-function treeStep(tree, position, stance, leaving) {
-  const dx = position.x - tree.x, dz = position.y - tree.y;
-  const t = clamp(Math.hypot(dx, dz));
-  if (!leaving) return { x: stance.x * (1 - t), z: stance.z * (1 - t) };
-  const start = Math.atan2(stance.x, stance.z);
-  const turn = Math.atan2(dx, dz) - start;
-  const angle = start + Math.atan2(Math.sin(turn), Math.cos(turn)) * t;
-  const radius = THREE.MathUtils.lerp(Math.hypot(stance.x, stance.z), 1, t);
-  return { x: radius * Math.sin(angle) - dx, z: radius * Math.cos(angle) - dz };
-}
-
-export function residentPositions(world, layout, previous, elapsed) {
+export function residentPositions(world, layout) {
   const actors = new Map(world.characters.map(actor => [actor.id, actor]));
   return layout.figures.map(figure => {
     const size = 1.5 * figure.scale;
@@ -73,27 +33,13 @@ export function residentPositions(world, layout, previous, elapsed) {
     const z = figure.position.y + .5 + figure.shiftY / AVOIDANCE_SCALE;
     const actor = actors.get(figure.id);
     const c = actor.character;
-    const picking = c.intent === 'forage' || c.intent === 'stockForage';
-    const source = figure.fruitEntry && c.carryingFrom;
-    const atTree = (picking || c.intent === 'shelter') && c.target && !c.path.length;
-    const target = source || (atTree && c);
-    const tree = target ? world.trees.find(t => t.x === target.x && t.y === target.y) : undefined;
-    const entry = figure.fruitEntry ?? (picking && { x: c.previousX, y: c.previousY });
-    const stance = tree && treeOffset(world, tree, figure, size, entry);
-    let offset = stance && treeStep(tree, figure.position, stance, source && (c.x !== tree.x || c.y !== tree.y));
-    // 木から離れるときに足元と追従先が飛ばないよう、位置補正だけを戻す。
-    const last = previous?.find(r => r.actor === actor);
-    const from = last?.offset;
-    if (from && elapsed >= 0 && !(stance && entry) && !last.departureTree) {
-      const dx = (offset?.x ?? 0) - from.x, dz = (offset?.z ?? 0) - from.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance > elapsed / 360) {
-        const t = elapsed / 360 / distance;
-        offset = { x: from.x + dx * t, z: from.z + dz * t };
-      }
-    }
-    return { figure, actor, size, offset, seated: figure.seated, fruitTree: picking ? tree : undefined,
-      departureTree: source ? tree : undefined,
+    const { tree, offset } = figure.treeStance ?? {};
+    const picking = (c.intent === 'forage' || c.intent === 'stockForage') && c.target && !c.path.length;
+    const fruitTree = picking ? world.trees.find(t => t.x === c.x && t.y === c.y) : undefined;
+    const leaving = tree && world.trees.includes(tree) && c.carrying === 'fruit' && c.carryingFrom
+      && c.carryingFrom.x === tree.x && c.carryingFrom.y === tree.y;
+    return { figure, actor, size, offset, seated: figure.seated, fruitTree,
+      departureTree: leaving ? tree : undefined,
       x: clamp(x + (offset?.x ?? 0), 0, world.width), z: clamp(z + (offset?.z ?? 0), 0, world.height) };
   });
 }
@@ -196,16 +142,39 @@ function visitPitch(residents, subject, center, yaw, pitch, aim, distance, halfA
   return result;
 }
 
+// 寝顔の見える側を往復する。寄り引きと回り込みの周期をずらし、毎回違う角度から寝床を見渡す。
+function sleepView(frame, subject, watch, last) {
+  const c = subject.actor.character;
+  if (c.action === 'sleep' && !subject.figure.pose?.moving) {
+    const age = (c.actionTicks ?? 0) + (frame.fraction ?? 0);
+    const enter = THREE.MathUtils.smoothstep(age, 0, 16);
+    const close = .5 - .5 * Math.cos(age * 2 * Math.PI / 136);
+    const across = Math.sin(age * 2 * Math.PI / 196 - .52);
+    return {
+      actor: subject.actor, time: frame.time,
+      yaw: enter * (.16 + .48 * across),
+      pitch: enter * (watch ? .16 - .19 * close : -.025 - .20 * close),
+      zoom: enter * (watch ? .04 - .23 * close : -.025 - .26 * close),
+    };
+  }
+  // 目覚めた瞬間の構図から普段の追従へ戻す。停止中の再描画では進めない。
+  if (!last || last.actor !== subject.actor || !(frame.time >= last.time)) return;
+  const back = 1 - THREE.MathUtils.smoothstep(frame.time - last.time, 0, 1.6);
+  if (back) return { ...last, back };
+}
+
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 100);
   let tourView;
   let closeUp;
   let glance;
+  let sleep;
   return (frame, view, width, height) => {
     const { layout, focus, residents, reduced, birth } = frame;
     const subject = residents.find(r => r.figure === focus);
     const inset = Math.min(view.right || 0, width * .6);
-    let distance = (view.zoom ?? 1) * (view.preview ? 7.3 : view.watch ? 7.7 : 12.3);
+    const normalDistance = view.preview ? 7.3 : view.watch ? 7.7 : 12.3;
+    let distance = (view.zoom ?? 1) * normalDistance;
     const shot = view.tour?.shot;
     const halfAngle = camera.fov * Math.PI / 360;
     const target = view.center ? { x: view.center.x + .5, z: view.center.y + .5 }
@@ -214,7 +183,8 @@ export function createCamera() {
       x: subject.x + (layout.partnerShift || 0) / AVOIDANCE_SCALE,
       z: subject.z,
     };
-    const family = birth && !target && !view.zoom && view.yaw == null && view.pitch == null
+    const automatic = !view.center && !view.zoom && view.yaw == null && view.pitch == null;
+    const family = birth && !target && automatic
       && (birth.adults.includes(subject) || birth.target === subject);
     let pitch = view.pitch ?? (view.preview ? .39 : view.watch ? .29 : .67);
     let yaw = view.yaw ?? (view.preview ? -.36 : -.18);
@@ -235,10 +205,29 @@ export function createCamera() {
       const fit = span * Math.max(1.8, 3.6 * height / (width - inset));
       distance = THREE.MathUtils.lerp(distance, Math.max(view.watch ? 5.3 : 7, fit), blend);
     }
-    const visit = frame.watchedGuest && target && shot?.key === focus.id
-      && !view.center && !view.zoom && view.yaw == null && view.pitch == null;
+    const visit = frame.watchedGuest && target && shot?.key === focus.id && automatic;
     if (visit) pitch = visitPitch(residents, subject, center, yaw, pitch, aim, distance, halfAngle, width / height);
-    const automatic = !view.center && !view.zoom && view.yaw == null && view.pitch == null;
+    const following = automatic && !reduced && !view.preview && !family && !target
+      && (!shot || shot.key === focus.id);
+    const lastSleep = sleep;
+    sleep = following ? sleepView(frame, subject, view.watch, lastSleep) : null;
+    if (sleep) {
+      const weight = sleep.back ?? 1;
+      yaw += weight * sleep.yaw;
+      pitch += weight * sleep.pitch;
+      if (!sleep.back) {
+        // 狭い画面でも二人の寝顔を収める。片方が手前に来る分にも余白を取る。
+        const neighbor = layout.dreamNeighborId && residents.find(r => r.figure.id === layout.dreamNeighborId);
+        const span = neighbor ? Math.max(...[subject, neighbor].map(r =>
+          Math.hypot(r.x - center.x, r.z - center.z) + .62 * r.size)) : 0;
+        const fit = span * Math.hypot(1, height / ((width - inset) * Math.tan(halfAngle)));
+        // 夢の相手が変わっても、必要な余白だけをなめらかに調整する。
+        const margin = Math.max(0, fit - normalDistance * (1 + sleep.zoom));
+        sleep.margin = lastSleep?.actor === subject.actor && frame.time >= lastSleep.time
+          ? THREE.MathUtils.lerp(lastSleep.margin, margin, 1 - Math.exp((lastSleep.time - frame.time) * 4)) : margin;
+      }
+      distance += weight * (normalDistance * sleep.zoom + sleep.margin);
+    }
     if (view.tour && tourView && !reduced && automatic) {
       const blend = 1 - Math.exp(-Math.max(0, view.elapsed ?? 0) / 340);
       center.x = THREE.MathUtils.lerp(tourView.x, center.x, blend);
@@ -246,8 +235,10 @@ export function createCamera() {
       // 来訪者を紹介し終えた後も、見下ろす角度と注視点の高さを一緒に戻す。
       pitch = THREE.MathUtils.lerp(tourView.pitch, pitch, blend);
       aim = THREE.MathUtils.lerp(tourView.aim, aim, blend);
+      yaw = THREE.MathUtils.lerp(tourView.yaw, yaw, blend);
+      distance = THREE.MathUtils.lerp(tourView.distance, distance, blend);
     }
-    tourView = view.tour && automatic ? { ...center, pitch, aim } : null;
+    tourView = view.tour && automatic ? { ...center, pitch, aim, yaw, distance } : null;
     const watch = view.watch && !view.tour && automatic && !family;
     if (watch && !frame.gift) {
       const tip = watchedFlower(frame.world, subject);
@@ -313,7 +304,8 @@ export function createCamera() {
     camera.lookAt(center.x, aim, center.z);
     camera.updateMatrixWorld();
     const range = clamp(Math.ceil(distance * Math.max(1.5, camera.aspect * .85)), 12, 42);
-    return { camera, center, range, pitch, yaw, distance };
+    const sleepZoom = sleep && distance / normalDistance;
+    return { camera, center, range, pitch, yaw, distance, sleepZoom };
   };
 }
 
@@ -384,5 +376,5 @@ export function projectScene(frame, width, height) {
   }
   return { ...layout, figures, pixelWidth: width, pixelHeight: height,
     placement: { width, height, left: 0, top: 0 }, characterBounds: figures.find(f => f.focused)?.bounds,
-    pick, tileBox, pan, yaw, pitch };
+    pick, tileBox, pan, yaw, pitch, sleepZoom: frame.sleepZoom };
 }
